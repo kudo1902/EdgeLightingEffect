@@ -37,7 +37,10 @@ cmake --build build/neon-scale-check-other
 
 The tool uses only public headers (`core/`, `util/capture-util.h`, and for
 `partition` `gl/shader-program.h` plus the generated `shaders.h`), taken from
-`EL_ROOT` and `EL_ROOT/build` so they match the library.
+`EL_ROOT` and `EL_ROOT/build` so they match the library. A mode whose library
+API a checkout lacks is left out of that build: `sequence` (`NeonBypass`),
+`flare-reuse` (`LensFlareRenderer::SetBypass`) and `formats`
+(`core/format-availability.h`).
 
 ## `check`
 
@@ -157,6 +160,15 @@ when:
   over the pixels within the filament's half-width of the edge);
 - the hue variant never reaches the field's composite, or the buffer is ready
   while the neon is off, or not ready once it is on again;
+- in any cell, a texel outside the last write's window
+  (`SharedBuffer::GetLastWriteWindow`) is not 0 (marked `s`), or no cell's
+  window leaves a texel outside it. Every cell changes the scale, so every one
+  reallocates the buffer, and every texture the run allocates with no data
+  starts out 0x3C in every byte (`DrawTargetWatch::InstallFreshTextureFill`):
+  a reallocation not cleared whole leaves that there, where the zeros a
+  desktop GL hands back would pass. With `BeginWrite`'s whole clear after a
+  reallocation removed, this mode passed before this check, fill or no fill;
+  with it, it fails nearly every cell - with the fill, and only with it;
 - after a rect that moves and shrinks at one scale, the buffer differs by a
   single texel from the moved rect's drawn on a fresh effect. Both on effects
   whose hue rate never moved: the hue's phase is the rate integrated over the
@@ -165,9 +177,12 @@ when:
 
 The last is the windowed clear (`SharedBuffer::BeginWrite`: this write's
 window and the last write's). The scenes never reach it - every cell changes
-the scale, which reallocates the buffer and clears it whole - and no frame
-shows a stale texel, since the blit reads only where the write drew, so
-neither `check` nor the `cover` set can catch one. A scratch build that cleared
+the scale, which reallocates the buffer and clears it whole, which the check
+before it holds them to - and a frame shows a stale texel only within the
+blit's reach past the write's window: two texels on `small_rect` at 0.5
+(measured with the whole clear after a reallocation reverted, which put the
+fill in a 4 px column of the frame at 60 levels). So neither `check` nor the
+`cover` set can catch most of one. A scratch build that cleared
 only this write's window left 2790-218880 stale texels (scales 0.125-1.0, up
 to 47/255) and passed everything else; this check fails it at every scale.
 
@@ -266,6 +281,13 @@ that misses one field is hidden on any frame another field it does read moved
 with it. Each frame is drawn by every effect at the same clock (`Update(1/60)`)
 over transparent black, and compared with its alpha; each effect's shared
 buffer is read by a probe renderer after the neon and compared as floats.
+Every texture the run allocates with no data starts out 0x3C in every byte
+(`DrawTargetWatch::InstallFreshTextureFill`), so a skip that leaves a texel
+unwritten shows against `forced`, which clears the shared buffer whole on
+every write, instead of matching it on the zeros a desktop GL hands back:
+with `BeginWrite`'s whole clear after a reallocation removed, 6 sequences
+failed 338 frames of `exact` and `normal` with the fill and passed without
+it.
 
 Each failing frame prints the run, the sequence and frame, the worst level and
 the pixel count, the frame's events and its config; the exit code is 1 if
@@ -288,7 +310,8 @@ every frame). On this tree it found V28 and I76 in
 and with V28's one-line fix applied, V29 in a 100 x 150 run (`exact` failed 1
 frame of 15,000; `normal` only on I76). Apple M2 Pro: the default run takes
 about 14 s; 100 x 150 with `--isolate` (16 effects per frame) took most of an
-hour.
+hour. On 2026-10-29 the default run took 4.5-6.5 minutes on the same machine,
+the range a busy one gave.
 
 Run it after adding an input to any offscreen pass, after touching a skip key
 or a gate in `OnConfigChanged`, or a `LazyBake` schedule. A new skip belongs in
@@ -324,6 +347,170 @@ that is not a function of `Config::lensFlare` belongs in `FlareInputs`, and the
 script should move it. Dropping the sun's position from the key fails the four
 rect-move frames and the three still frames after them, which is the check
 that the script reaches the key.
+
+## `formats`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check formats [--verbose]
+```
+
+The library on a driver that refuses render-target formats - the 8-bit
+fallback rows, which neither Mac reaches, since both render every format the
+library asks for. The refusal is forced through the effect's
+`FormatAvailability` (`SetRefusedFormats`, a verification hook), on a fresh
+effect per run, before `Initialize`; see
+[`docs/design/render-target-format-check-plan.md`](../../docs/design/render-target-format-check-plan.md)
+sections 4 and 6. It prints the GPU and the startup report, then draws 112
+cells six times - every `check` scene at 1.0, 0.5 and 0.25, still, with the
+hue rotating and with the intensity moving (the frames the half-float fields
+serve), plus a flare and a spotlight at 0.5 and at 1.0 - with the neon, the
+flare, the spotlight and a reader of the neon's shared buffer registered:
+
+- **A**, nothing refused: the reference. It must reach half-float targets,
+  link all three field programs and hand the reader an RGBA16F buffer, or the
+  checks on B could not fail.
+- **B**, RGBA16F, RG16F and R16F refused - GLES 3.0 with neither
+  `EXT_color_buffer_half_float` nor `EXT_color_buffer_float`. No offscreen draw
+  may write a refused format (a wrapper in front of `glad_glDrawArrays`,
+  `tools/common/draw-target-watch.h`, reads each draw's target format), no
+  texture alive at the end may have one, the shared buffer must be RGBA8, no
+  field program may link (counted from the library's own "linked" log lines),
+  and every frame must match B with both fields bypassed byte for byte.
+- **B against A**, per layer, variant and scale: the worst cell's largest
+  channel difference and its share of lit channels more than one level off,
+  against `FORMAT_QUALITY_BOUNDS` - measured on an AMD Radeon Pro 5300M and
+  padded, and inside every bound on the Apple M2 Pro too, so a gate on the
+  8-bit rows getting worse, not a judgement that they are good enough. Every scene but one stays within 3 levels; `segments` is
+  ~53 off at every scale, because its boosts of 2.0 are clamped to 1.0 by the
+  emission table's RGBA8 row (its own fallback line says so), and has a bound
+  of its own.
+- **C**, every format the library allocates refused: the neon must be dropped
+  (its emission table has no row left) and no neon cell may draw anything; the
+  flare and the spotlight, with no scaled buffer to be had, must fall back to
+  the 1.0 path, which needs none - every one of their frames byte-identical to
+  A's at 1.0, and the fallback logged once each; and the shared buffer
+  must never be ready.
+- **D**, nothing refused, but every full-size allocation in half float failed
+  (`SetFailedAllocations`): the walks' own fallback, for what a probe cannot
+  predict. A fallback must be logged naming the hook, no half-float format
+  drawn into or alive, and every frame must match B's byte for byte - the
+  fallback lands every buffer where B's probe did.
+- **E**, half float unknown to the probe (`SetUnknownFormats`): what a 4 x 4
+  upload that failed for a passing reason - out of memory, a transfer pair the
+  GL rejects - leaves, which must not count as "no". The report must print the
+  three rows UNKNOWN, no row may be skipped or fall back, every half-float
+  target and all three field programs must be reached, the shared buffer must
+  be RGBA16F, and every frame must match A's byte for byte: unknown leaves the
+  allocation to decide, and here it succeeds.
+- **D4**, **D5**, **D6** and **S**
+  (`format-check-causes.cpp`): what each cause of a failed allocation may
+  block, and may not. A failed allocation is kept by format and attachment
+  count, at every size, for good - out of memory included: a buffer that fell
+  back stays where it landed for the effect's life - and a buffer past
+  `GL_MAX_TEXTURE_SIZE` is refused before any format is tried, keeping
+  nothing.
+  - **D4**, on the main cells: RGBA16F incomplete with two attachments (a
+    `ForcedFailure` reporting `GL_FRAMEBUFFER_UNSUPPORTED`), the gather's
+    segment attachment. The gather falls back on the segment scenes only;
+    every cell without segments must match A byte for byte and the shared
+    buffer stay RGBA16F. Built with every failure kept by size alone, as
+    before the causes were told apart, 91 of 103 such cells differ and the
+    shared buffer goes to RGBA8.
+  - **D5**, on cells of its own - the flare and the spotlight at 1.0, 0.5
+    and 0.25, the neon on `arcs` at 0.5 and 0.25 - with the fields bypassed (the edge ring's is
+    full resolution at every scale) beside its own A: a size limit one px
+    under the viewport at 0.5 (`SetMaxTextureSize`). Every 0.5 scaled buffer
+    is refused before it is tried - logged once each, no allocation fails -
+    so the flare and the spotlight draw their 0.5 cells as A draws 1.0, and
+    at 0.25 everything matches A.
+  - **D6**, on the `segments` cells beside their own A: the segment coverage
+    table's RG16F and RG8 refused - never tried, its fill program never
+    built - then failing every allocation - tried once, both rows failing,
+    the fill program built once before it (nothing knows an allocation fails
+    until it is made). Either way the held-back warning is logged once, the
+    frames stay within 2 levels of A's (1 on the M2 Pro) and the shared
+    buffer RGBA16F; A must build the fill program.
+  - **S**: the neon, the flare and the spotlight drawn outside an effect,
+    each making its own `FormatAvailability`: five probes by the end of
+    `Initialize` and none after, no GL error, and every frame byte for byte
+    A's for the same cell.
+
+Every run must make exactly the report's probes less the formats a hook
+answers (5 for A, D, D4, D5 and D6 failing, 3 for D6 refused, 2 for B and E, 0 for C) and leave no GL error - the
+scan of the textures alive at the end included, which looks up to the highest
+name `glGenTextures` returned (`DrawTargetWatch`). Every texture a run
+allocates with no data starts out 0x3C in every byte (`DrawTargetWatch`
+wraps `glTexImage2D`): the GL leaves those texels undefined - a device's may
+hold another buffer's old contents - and a desktop GL hands back zeros, so
+without it a buffer that reads a texel it never cleared or drew would pass on
+every Mac. Every case passes with it, so no buffer the gate reaches does. About 5 s on an M2 Pro; exits non-zero on any failure.
+`--verbose` also prints each run's WARN and ERROR lines and every cell's
+B-against-A numbers, which is how to recalibrate the bounds on another GPU.
+Run it after adding a buffer or a format list: a buffer that allocates without
+asking `FormatAvailability` fails B, which is the point - built with the gather
+buffer's walk not asking, or with the half-float fields' gate removed, it
+fails. A buffer or gate that takes an unknown answer for "no" fails E - built
+with the fields' gate asking `IsRenderable` instead of `MayAllocate`, or with
+the walk skipping unknown rows, it fails.
+
+## `fuzz`
+
+```bash
+./build-old/neon-scale-check fuzz --write before.txt [--seed S]
+./build/tools/neon-scale-check/neon-scale-check fuzz --against before.txt [--seed S] [--dump DIR]
+```
+
+A differential gate between two builds, for a change that should move no
+pixel of the neon. The fixed scenes above miss most of the config space and
+most of the ways a host reaches it; this draws seeded random configs instead,
+through four runs, every frame with a fixed delta of 1/60 s:
+
+| run | what | frames |
+| --- | ---- | ------ |
+| `seq` | one effect, a new unrelated config every three frames, every frame captured | 1,800 |
+| `fresh` | a new effect per config, frames 0 and 1 (program builds, first bakes) | 240 |
+| `drift` | eight runs of 150 frames, each frame up to three small changes (size, position, corner, intensity, glow, bloom, line width, an arc's ends, a segment travelling, hue rate, scale, a cutoff, opaque mode, glow side, the base gradient) | 1,200 |
+| `anim` | fifty random configs under one to three neon presets, some one-shot, every sixth frame | 500 |
+
+Every `NeonConfig` field is drawn at random - up to `MAX_ARCS` arcs and
+`MAX_SEGMENT_BOOSTS` segments with their own colour stops, preserved segments,
+every opaque mode, glow side, cutoff and blend space, scales from 0.1 to 1.0,
+glow radii to 200 - with the geometry (tiny, larger than the screen, partly off
+it, sharp to round, either winding), six viewports from 640 x 1136 to
+3840 x 2160, and a transparent or solid background. The neon draws with the
+debug layer, whose shared-buffer inset is on in about a third of the configs,
+so the neon's shared buffer is compared as well as the frame. Values stay
+inside the ranges `ConfigValidation` keeps, so a build from before it draws
+them too.
+
+Each frame is hashed (FNV-1a over its RGBA bytes) under a key
+`phase run frame`. `--write FILE` writes the hashes, with the GPU on a comment
+line; `--against FILE` fails on any frame whose hash differs, and on a key
+either side lacks, and warns when the file was written on another GPU, since a
+switch alone moves pixels. With `--dump DIR` it writes this build's frame for
+each differing key as `DIR/fuzz_<phase>_<run>_<frame>.png` (RGBA): run the
+other build with `--against` this one's file and a `--dump` of its own, then
+`diff` the two directories to see by how much. Without `--against` it still
+fails on a GL error left after any frame. The random sequence is the tool's
+own (xorshift), so a seed draws the same configs on every platform; `--seed`
+picks another. About a minute a seed on an M2 Pro. `--dump` creates its
+directory.
+
+**Build both sides with the same build type.** The CPU side (LUT bakes,
+projections, every bound) rounds differently at `-O0` and `-O3`, and that alone
+moves pixels: a Debug build against a Release one differed on 35 of seed 4's
+frames, each by 1 level, where Release against Release differed on none. The
+in-tree `build/` is whatever it was configured as, so check
+`CMAKE_BUILD_TYPE` in its `CMakeCache.txt` before reading a failure.
+
+The "before" build is this tool built standalone against the old checkout
+(see Build above). It was added on 2026-11-14 for the uncommitted work on
+`add_renderable_target_formats`: against `d6904ea`, seeds 1 to 6 (22,440
+frames, from a scratch version without the base gradient's stops) and seeds 1
+to 7 of this mode (26,180 frames, Release against Release) all byte-identical. Run it, with a few seeds, after a refactor or
+a change to a skip, a cache or `EdgeLightingEffect`'s notification - anything
+meant to move no pixel. It cannot judge a change that is meant to move pixels:
+that is `generate --set cover` and `diff`.
 
 ## `generate`
 

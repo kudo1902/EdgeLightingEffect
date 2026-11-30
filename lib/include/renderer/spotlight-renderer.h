@@ -4,7 +4,7 @@
 #include "renderer/base-renderer.h"
 #include "gl/shader-program.h"
 #include "gl/vertex-array.h"
-#include "gl/framebuffer.h"
+#include "core/adaptive-format-target.h"
 
 #include <vector>
 
@@ -69,8 +69,10 @@ namespace EdgeLighting
     /// or the flare's bargain: those shade the whole viewport, so quartering
     /// their fragments always beats a blit. This pass already bounds itself to
     /// what the lamps light, so the blit's full viewport of fragments is a
-    /// FIXED cost it may not earn back - measured, it wins only above about
-    /// six lamps at default settings. The default is 1.0 for that reason.
+    /// FIXED cost it may not earn back - measured in frame time, it loses
+    /// below about six lamps and wins above (0.6-0.7x at 0.5 on eight lamps,
+    /// 0.4x on a wide, bloomed rig). The default is 1.0 for that reason; see
+    /// docs/guides/spotlight-renderer.md section 6.
     ///
     /// **The geometry is the interesting part.** Each lamp gets a strip of
     /// @c SPOT_STRIP_SEGMENTS quads that hugs the region where that lamp
@@ -190,10 +192,11 @@ namespace EdgeLighting
         void setupBlitGeometry();
 
         /// Allocate @c mScaledBuffer at @p width x @p height in the best
-        /// format the driver will render to - half float, else RGBA8 - and
-        /// leave @c mScaledFormat on it. See SCALED_FORMATS in the .cpp.
+        /// format this context may render at that size - half float, else
+        /// RGBA8. See SCALED_FORMATS in the .cpp.
         /// @return false only if no format allocated, in which case there is
-        ///         no attachment and nothing may be bound or cleared.
+        ///         no attachment and nothing may be bound or cleared - Render
+        ///         then draws at 1.0.
         bool resizeScaledBuffer(int width, int height);
 
         /// Allocate the VBO at its CEILING size and record the attribute
@@ -235,7 +238,7 @@ namespace EdgeLighting
         /// y-flipped ortho over the @p viewportWidth x @p viewportHeight app
         /// viewport, whatever the target's size - the viewport transform alone
         /// carries the scale. @p scaled says the target is the scaled buffer,
-        /// which picks @c uDither (see @c mScaledFormat). The caller sets the
+        /// whose format picks @c uDither (HoldsSubLevels). The caller sets the
         /// target and the blend (UseScreenBlend in the .cpp).
         void drawLamps(int viewportWidth, int viewportHeight, bool scaled, const Config &config);
 
@@ -252,13 +255,14 @@ namespace EdgeLighting
         /// a config stops asking for it. Half float where the driver renders
         /// to it, RGBA8 otherwise - see @ref resizeScaledBuffer. Drawn by
         /// @ref RenderOffscreen, read by @ref Render.
-        Framebuffer mScaledBuffer{"Spotlight.Scaled"};
-        /// Index into SCALED_FORMATS (the .cpp) of the best format the driver
-        /// has not refused for @c mScaledBuffer, where the walk resumes. Kept
-        /// beside the buffer rather than in it because the buffer is released
-        /// between uses. Also picks spotlight.frag's @c uDither on the scaled
-        /// path: 0 in half float, 1 in RGBA8.
-        size_t mScaledFormat = 0;
+        /// Its format picks spotlight.frag's @c uDither on the scaled path: 0
+        /// in half float, 1 in RGBA8.
+        AdaptiveFormatTarget mScaledBuffer{"Spotlight.Scaled", GL_LINEAR,
+                                           "The dark tail is rounded to 8 bits before the blit reads it."};
+        /// The last frame that wanted the scaled path drew at 1.0, because no
+        /// scaled buffer could be allocated: for logging the switch, both
+        /// ways, once each.
+        bool mScaledFellBack = false;
         VertexArray mVertexArray{"SpotlightRenderer"};
         /// Fullscreen NDC quad for the blit. A second VAO rather than a reuse
         /// of @c mVertexArray: that one carries the five-attribute strip

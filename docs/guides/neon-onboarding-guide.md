@@ -296,11 +296,18 @@ Things to know:
   must switch back to whatever was bound before, which is not necessarily the
   window (a frame capture binds a real FBO). The code captures it with
   `RenderTargetState::Capture()` / `Framebuffer::GetBoundId()` and restores it
-  afterwards, never with `BindDefault()`.
+  afterwards, never by binding framebuffer 0.
 - **Completeness.** A framebuffer is only usable if the driver accepts its
   attachments' formats (`glCheckFramebufferStatus`). RGBA8 is always accepted;
-  RGBA16F needs an extension on GLES 3.0. `Framebuffer::Resize` returns false
-  when the driver refuses, and the neon then tries the next format in a list.
+  RGBA16F needs an extension on GLES 3.0 (`EXT_color_buffer_half_float` or
+  `EXT_color_buffer_float`; GLES 3.2 and desktop GL have it in core, with no
+  extension listed). So the library asks before it allocates: the effect's
+  `FormatAvailability` probes each format once - a 4 x 4 texture, an FBO, the
+  status - and every buffer with a list of formats starts at the first one the
+  driver renders. `Framebuffer::Resize` still returns false if a full-size
+  allocation fails anyway, and the walk then tries the next format in its list.
+  The startup log's "Render-target formats" table says what this driver
+  renders.
 - **Clearing.** `Framebuffer::ClearBuffer()` uses `glClearBufferfv`, which does
   not touch the global clear-colour state. A clear respects the scissor box,
   which is why offscreen passes disable the host's scissor
@@ -479,8 +486,8 @@ with and without that ring.
 ### 2.1 How shaders get into the binary
 
 Shaders are not loaded from disk. At **CMake configure time**,
-`lib/CMakeLists.txt` reads every file in `lib/shaders/` with `file(READ ...)`
-and substitutes it into `lib/shaders/shaders.h.in` with `configure_file`,
+`lib/CMakeLists.txt` reads every file in `lib/shaders/` with `file(READ ...)`,
+strips its `//` comments (keeping the newlines), and substitutes it into `lib/shaders/shaders.h.in` with `configure_file`,
 producing `build/lib/generated/shaders.h`. Each shader becomes a C++ raw
 string, for example `EdgeLighting::ShaderSource::NEON_FRAG_SRC`.
 
@@ -533,9 +540,10 @@ composites (`neon-field.frag`, `neon-ring-field.frag`) the same, then
   returns. `#version` stays the first line, which must stay first. Part 7.4 lists what
   each program includes.
 - **Editing a shader or a tuning header re-runs configure automatically** on
-  the next build, because `CMAKE_CONFIGURE_DEPENDS` lists them all.
-- **Adding a new shader file** means updating three places: both lists in
-  `lib/CMakeLists.txt` and `shaders.h.in`. Do not write an `@NAME@`
+  the next build, because the shader list in `lib/CMakeLists.txt` makes each
+  a configure dependency.
+- **Adding a new shader file** means updating two places: that list
+  (`EDGE_LIGHTING_SHADER_TEXTS`) and `shaders.h.in`. Do not write an `@NAME@`
   placeholder in a comment in `shaders.h.in`: `configure_file` expands it
   there too.
 
@@ -619,7 +627,7 @@ RAII wrappers in `lib/include/gl/`:
 | `VertexArray` | one VAO + one VBO | Creates its GL names in the **constructor**, so a context must be current. Does not unbind after use. The attribute format is set once and remembered by the VAO. |
 | `Framebuffer` | FBO + 1-3 colour textures | `Resize` is a no-op when nothing changed, so call it every frame; a format, filter or size change reallocates. `Bind()` also sets the viewport. `Release()` frees memory; never while the FBO is bound mid-pass. |
 | `UniformBuffer` | a std140 UBO | `SetData` skips identical bytes; the caller does the std140 packing. |
-| `Texture` / `Texture2D` | a 2D texture | Uploads switch the active unit to 0; `BaseLUT::Upload` saves and restores it. |
+| `Texture2D` | a 2D texture | Uploads switch the active unit to 0; `BaseLUT::Upload` saves and restores it. |
 | `RenderTargetState` (in `framebuffer.h`) | saved framebuffer + viewport | `Capture()` before going offscreen, `Restore()` after. |
 
 `lib/include/util/capture-util.h` (`OffscreenCapture`, `CaptureUtil::Read*`,
@@ -1371,8 +1379,15 @@ compiles it. A program that fails to compile is logged once, recorded in
 | `mGlowCover.segBuffer` | the segment table: `GetGlowCoverSegmentWidth` x 128 - from 128 columns, 4 per standard deviation of the narrowest bell | RG16F, else RG8, linear filter | only while the segments have a table of their own (not too short, the fill built); released with the main table and when the segments go direct |
 | `mGather.buffer` | a region around the rect, at the gather scale | RGBA16F, else RGBA8 (`GATHER_FORMATS`); 1 attachment, 2 with segments | every frame it gathers; resized then (no-op if unchanged) |
 | `mScaled` | the neon's shared buffer (`SharedBuffer`, `SharedBufferId::NEON`): the whole viewport at `resolutionScale` (`GetViewportRegion`), what the blit and any other renderer read | RGBA16F, else RGBA8 (`SCALED_FORMATS`), 1 attachment | every frame that draws P1b or P1c, through `BeginWrite` - resized then, and cleared only over the glow quad's window and the last write's |
-| `mGlowField.buffer` | the glow quad's box as a window of whole texels of the reduced buffer's grid (`GetFieldRegion`) | R16F, RG16F with segments (`GetFieldFormat`); no 8-bit fallback | only on configs the field serves (Part 5.5) |
+| `mGlowField.buffer` | the glow quad's box as a window of whole texels of the reduced buffer's grid (`GetFieldRegion`) | R16F, RG16F with segments (`GetFieldFormats`); no 8-bit fallback - where the driver cannot render it, the field is never built and the glow is shaded directly | only on configs the field serves (Part 5.5) |
 | `mRingField.buffer` | the edge ring's four strips, packed (`RingFieldLayout`) | R16F, RG16F with segments | only on configs the ring field serves |
+
+Every "else" in that table is the effect's `FormatAvailability` deciding:
+each buffer with a list of formats asks it when it allocates and starts at the
+first format this driver renders, and the two fields ask it before their
+programs are built. On both development Macs every format renders, so the
+"else" rows run only on a device without half-float render targets - or under
+`neon-scale-check formats`, which refuses formats on purpose to draw them.
 
 `OnConfigChanged` releases the reduced buffer, the gather buffer and the
 coverage table when the layer is disabled, the segment table also whenever the
@@ -1387,10 +1402,13 @@ names in their constructors, so a GL context must be current when a
 
 1. `ensureProgram` builds `mEmissionShader`, the one program every frame uses.
    Every other program, the fill's included, is built on first use.
-2. `ResizeInBestFormat`: allocate the 128x2 emission table, RGBA16F or
-   RGBA8. Fails `Initialize` only if neither format allocates. The 1024x128
-   coverage table is NOT allocated here: at 1 MB it is most of what the
-   renderer holds, and the default ring never reads it.
+2. `AdaptiveFormatTarget::Ensure` (`ensureEmissionBuffer`): allocate the
+   128x2 emission table, RGBA16F or RGBA8 - the first the effect's
+   `FormatAvailability` says this driver renders (the effect's startup report
+   probed both already, so this is a lookup). Fails `Initialize` only if
+   neither format renders or allocates. The 1024x128 coverage table is NOT
+   allocated here: at 1 MB it is most of what the renderer holds, and the
+   default ring never reads it.
 3. Declare the vertex format (attribute 0, two floats) on the five rebuildable
    meshes, once.
 4. `rebuildLoopSamples`, `setupGeometry`, `setupFillGeometry`,
@@ -2588,8 +2606,8 @@ scaled path ships to.
 is visible to `neon.frag`, `neon-gather.frag`, `neon-emission.frag`,
 `neon-blit.frag` and the C++ code at once.
 
-**Add a shader file:** `lib/CMakeLists.txt` (both the
-`CMAKE_CONFIGURE_DEPENDS` list and the `file(READ ...)` list) and
+**Add a shader file:** one line in `lib/CMakeLists.txt`'s
+`EDGE_LIGHTING_SHADER_TEXTS` and its placeholder in
 `lib/shaders/shaders.h.in`. If it needs code another shader has, move that
 code into a `.glsl` chunk injected into both (as `neon-common.glsl` is) rather
 than copying it.

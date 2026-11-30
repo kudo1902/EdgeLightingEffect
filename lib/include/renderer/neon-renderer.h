@@ -3,6 +3,7 @@
 
 #include "renderer/base-renderer.h"
 #include "animation/clock.h"
+#include "core/adaptive-format-target.h"
 #include "core/shared-buffer.h"
 #include "gl/shader-program.h"
 #include "gl/uniform-buffer.h"
@@ -603,14 +604,15 @@ namespace EdgeLighting
         /// @par Written
         /// Only by @ref NeonRenderer::renderEmissionPass, on its way out, after
         /// the draw - the only thing that ever writes the buffer, which is
-        /// allocated once in @ref NeonRenderer::Initialize and never released.
-        /// So the record never has to be reset: it describes the buffer for the
-        /// renderer's whole life.
+        /// allocated in @ref NeonRenderer::Initialize. So the record never has
+        /// to be reset: @c generation says whether it describes the allocation
+        /// the buffer holds.
         ///
         /// @par Read
         /// By @ref NeonRenderer::isEmissionTableStale, which says the table
         /// has to be baked again when any of these holds:
-        ///   - @c baked is false - nothing has been written yet;
+        ///   - @c generation is not the buffer's (AdaptiveFormatTarget::GetGeneration)
+        ///     - nothing has been written into this allocation yet;
         ///   - @ref NeonRenderer::getEmissionInputs differs from @c inputs
         ///     - a value uniform, or the upload count of a LUT or a light
         ///     block the pass binds, moved;
@@ -622,10 +624,10 @@ namespace EdgeLighting
         /// key too, and the version is how it does without comparing texels.
         typedef struct EmissionBake
         {
-            bool baked = false;    ///< Written at all: until then the buffer holds undefined texels, whatever @c inputs holds.
-            EmissionInputs inputs; ///< The inputs other than the hue phase it was baked from.
-            float huePhase = 0.0f; ///< The hue phase it was baked at (uHuePhase, mHuePhase).
-            uint32_t version = 0;  ///< How many times it has been written - the table's version, for @ref GatherInputs. Only ever compared for equality.
+            uint32_t generation = 0; ///< The buffer's generation it was baked into: any other holds undefined texels, whatever @c inputs holds.
+            EmissionInputs inputs;   ///< The inputs other than the hue phase it was baked from.
+            float huePhase = 0.0f;   ///< The hue phase it was baked at (uHuePhase, mHuePhase).
+            uint32_t version = 0;    ///< How many times it has been written - the table's version, for @ref GatherInputs. Only ever compared for equality.
         } EmissionBake;
 
         /// Everything pass 1a reads besides the region it draws and the quad
@@ -701,7 +703,9 @@ namespace EdgeLighting
         /// through @c region, when all of these hold:
         ///   - @c drawn - the last gather succeeded;
         ///   - @c mGather.buffer is still allocated - it is released when the
-        ///     layer is disabled, which @c drawn alone would not see;
+        ///     layer is disabled, which @c drawn alone would not see - and has
+        ///     not been allocated since (@c generation): a reallocation leaves
+        ///     undefined texels and may keep the same region;
         ///   - @ref NeonRenderer::getGatherInputs equals @c inputs - among
         ///     them the emission table's version (@ref EmissionBake), so a
         ///     fresh table makes the gather run again;
@@ -720,10 +724,11 @@ namespace EdgeLighting
         /// gathers afresh, not bit for bit (I55).
         typedef struct GatherCache
         {
-            bool drawn = false;  ///< The buffer holds a gather at all.
-            GatherInputs inputs; ///< What it was drawn from.
-            Annulus bounds;      ///< The quad it covered, as @c mGatherBounds was then.
-            BufferRegion region; ///< The region it was laid out over (GetBufferRegion).
+            bool drawn = false;      ///< The buffer holds a gather at all.
+            GatherInputs inputs;     ///< What it was drawn from.
+            Annulus bounds;          ///< The quad it covered, as @c mGatherBounds was then.
+            BufferRegion region;     ///< The region it was laid out over (GetBufferRegion).
+            uint32_t generation = 0; ///< The generation it was drawn into (AdaptiveFormatTarget::GetGeneration).
         } GatherCache;
 
         /// When a field is baked and when it is read - the schedule the
@@ -733,36 +738,24 @@ namespace EdgeLighting
         /// gradient ring upload - a cross-fade frame - invalidate it.
         ///
         /// The bake is LAZY: only a config that has held for a frame is baked
-        /// (@c settled), so an animation that changes the config every frame
-        /// keeps shading directly and never pays a bake it cannot reuse - a
-        /// bake AND a composite on every frame measured 5-7% slower than
-        /// shading directly.
+        /// (@c settled), so an animation that changes the config every frame keeps
+        /// shading directly and never pays a bake it cannot reuse.
         ///
-        /// Except on the FIRST frame a renderer draws a config the field can
-        /// serve, which builds the field's programs and bakes it at once,
-        /// while still shading directly. Building alone is not enough: this
-        /// driver finishes a program's compile on its first DRAW, in the
-        /// target and blend state it draws with, so a bake program only linked
-        /// there left a ~125 ms stall on the bake frame after it (~155 ms all
-        /// told, AMD Radeon Pro 5300M). And that frame still shades directly
-        /// so that the shading program's first draw lands there too -
-        /// compositing instead deferred THAT stall to the first config change.
-        /// The price is one bake an animated config may not reuse, once per
-        /// renderer.
+        /// Except on the FIRST frame a renderer draws a config the field can serve,
+        /// which builds the field's programs and bakes it at once, while still
+        /// shading directly: a driver may finish a program's compile on its first
+        /// DRAW, in the target and blend state it draws with, so the bake's, the
+        /// composite's and the shading's first draws all belong on that one frame.
+        /// The price is one bake an animated config may not reuse, once per renderer.
         ///
-        /// The neon's INTENSITY is the one config change that does not
-        /// invalidate a field (I56): neon.frag's output is near enough
-        /// I * G with G fixed while only the intensity moves, so a field baked
-        /// at intensity I0 serves intensity I as Fa * I / I0 (@c Decision::gain).
-        /// Near enough, not exactly: the bloom's reach and the quad's fade and
-        /// hole also follow the intensity, and the field holds them as they
-        /// were at I0 - up to 2 levels on the default look across
-        /// IntensityPulse's 0.4-1.0, 6 on a 1.5 bloom (docs/neon-reduced-scale-
-        /// plan.md, D1). So only while the intensity is MOVING, and only below
-        /// I0, whose quad covers every dimmer one's; a brighter frame bakes
-        /// again at its own intensity, so a pulse settles on its peak after
-        /// one cycle; and the frame the intensity stops on bakes again too,
-        /// exactly - a held config never shows a scaled field.
+        /// The neon's INTENSITY is the one config change that does not invalidate a
+        /// field (I56): a field baked at intensity I0 serves intensity I as
+        /// Fa * I / I0 (@c Decision::gain). Near enough, not exactly - the bloom's
+        /// reach and the quad's fade and hole follow the intensity too - so only
+        /// while the intensity is MOVING, and only below I0, whose quad covers every
+        /// dimmer one's; a brighter frame bakes again at its own intensity, and the
+        /// frame the intensity stops on bakes again too, exactly - a held config
+        /// never shows a scaled field.
         ///
         /// @par One frame
         /// @ref Decide, in this order - the first row that holds decides:
@@ -786,8 +779,14 @@ namespace EdgeLighting
         ///     config that cannot use it.
         ///   - A failed program build sets @c unavailable
         ///     (@ref NeonRenderer::ensureFieldPrograms,
-        ///     @ref NeonRenderer::ensureRingFieldPrograms), as a failed bake
-        ///     does through @ref OnBaked: no half-float target on this driver.
+        ///     @ref NeonRenderer::ensureRingFieldPrograms); nothing else does.
+        ///   - A driver that cannot render the field's half-float format never
+        ///     gets this far, nor a field whose allocation already failed:
+        ///     @ref NeonRenderer::RenderOffscreen asks the
+        ///     effect's FormatAvailability (MayAllocate, with the field's
+        ///     size) before it builds the programs or calls @ref Decide, every
+        ///     frame, since the format follows the segments and the size the
+        ///     rect.
         typedef struct LazyBake
         {
             /// What @ref Decide says a frame does with the field:
@@ -805,12 +804,12 @@ namespace EdgeLighting
                 float gain = 1.0f; ///< What the composite multiplies the field by: I / I0, exactly 1 unless scaled.
             } Decision;
 
-            bool current = false;         ///< The buffer describes this frame up to its intensity: nothing else invalidated it since its bake.
-            bool settled = false;         ///< Nothing invalidated it on the last frame, so a bake now would be reused.
-            bool unavailable = false;     ///< Not on this driver (a program failed, or no half-float target): shade directly.
-            glm::ivec2 viewport{0};       ///< The viewport it was decided for.
-            uint32_t gradientUploads = 0; ///< The gradient ring's upload count it was decided for.
-            float intensity = 0.0f;       ///< NeonConfig::intensity it was baked at (I0).
+            bool current = false;           ///< The buffer describes this frame up to its intensity: nothing else invalidated it since its bake.
+            bool settled = false;           ///< Nothing invalidated it on the last frame, so a bake now would be reused.
+            bool unavailable = false;       ///< Not on this driver (a program failed to build): shade directly.
+            glm::ivec2 viewport{0};         ///< The viewport it was decided for.
+            uint32_t gradientUploads = 0;   ///< The gradient ring's upload count it was decided for.
+            float intensity = 0.0f;         ///< NeonConfig::intensity it was baked at (I0).
 
             /// The schedule's step for a frame whose config the field can
             /// serve, drawn at @p frameViewport with the gradient ring at
@@ -833,13 +832,14 @@ namespace EdgeLighting
             }
 
             /// A bake ran, at @p bakedIntensity: what the buffer holds is
-            /// current if it @p baked, and the field is never used again on
-            /// this driver if not - a bake fails only when the buffer cannot be
-            /// allocated, i.e. no half-float render target.
+            /// current if it @p baked. A bake fails only when the buffer cannot
+            /// be allocated - a format this driver does not render is turned
+            /// away before it - and that failure is the effect's
+            /// FormatAvailability's to remember: the gate then keeps the field
+            /// off, so a failed bake does NOT set @c unavailable.
             void OnBaked(bool baked, float bakedIntensity)
             {
                 current = baked;
-                unavailable = !baked;
                 intensity = bakedIntensity;
             }
         } LazyBake;
@@ -953,11 +953,12 @@ namespace EdgeLighting
             /// the buffer is allocated once and nothing else writes it, so its
             /// contents survive between frames.
             ///
-            /// Also remembers, on the renderer's behalf, whether the driver would
-            /// give it RGBA16F: @ref renderEmissionPass asks a live buffer for the
-            /// format it already holds, so the RGBA8 fallback sticks without a flag
-            /// here to say so.
-            Framebuffer buffer{"NeonRenderer.Emission"};
+            /// GL_NEAREST: the gather reads it with texelFetch - adjacent
+            /// texels are unrelated perimeter samples (and the two rows are
+            /// different quantities entirely), so filtering across them is
+            /// meaningless.
+            AdaptiveFormatTarget buffer{"NeonRenderer.Emission", GL_NEAREST,
+                                        "Arc intensities and stacked segment boosts above 1.0 will clamp."};
             EmissionBake bake; ///< What @c buffer holds - see @ref EmissionBake.
         } EmissionTable;
 
@@ -979,7 +980,10 @@ namespace EdgeLighting
             /// (@ref Update); two channels while the config has no segments. Its
             /// lengths are ratios that scale together, so every resolution scale
             /// shares it.
-            Framebuffer buffer{"NeonRenderer.GlowCover"};
+            /// GL_LINEAR: neon.frag interpolates between neighbouring
+            /// positions round each piece.
+            AdaptiveFormatTarget buffer{"NeonRenderer.GlowCover", GL_LINEAR,
+                                        "The halo and bloom coverage will be stored at 8 bits."};
 
             /// The column layout @c buffer was allocated at and is baked and
             /// read through - see @ref GlowCoverLayout for why it lives here
@@ -1007,7 +1011,9 @@ namespace EdgeLighting
             /// so neon.frag still reads one texel per piece. Allocated only
             /// while @c segDirect is false; released with @c buffer, and when
             /// the segments are baked directly.
-            Framebuffer segBuffer{"NeonRenderer.GlowCoverSegments"};
+            /// GL_LINEAR: the fill reads it with one linear fetch.
+            AdaptiveFormatTarget segBuffer{"NeonRenderer.GlowCoverSegments", GL_LINEAR,
+                                           "The segments' coverage will be stored at 8 bits."};
 
             /// @c segBuffer's layout, set with its allocation - the same
             /// invariant as @c layout.
@@ -1037,49 +1043,34 @@ namespace EdgeLighting
             /// for the life of the renderer.
             bool fillUnavailable = false;
 
-            /// Index into the glow coverage table's format lists of the best
-            /// format the driver has not refused: the tier ResizeInBestFormat
-            /// resumes from, one for both lists. Only ever advances - see
-            /// @ref ensureGlowCoverBuffer.
-            size_t format = 0;
+            /// The config wants the segment table and it cannot be allocated
+            /// (@ref NeonRenderer::segmentTableMayAllocate), so the segments
+            /// are baked directly - for logging the change, both ways, once
+            /// each: the gate decides before any walk could log it.
+            bool segTableBlocked = false;
 
-            /// Which pieces of @c mGlowCover.buffer have to be re-baked: bit 2b is
-            /// band b's straight, bit 2b + 1 its corner, all eight when the shape
-            /// moves. NOT set on every config change, as the emission table's
-            /// flag used to be: the bake
-            /// reads the two light blocks (the arcs and the effective segments),
-            /// the rect's width, height, corner radius and winding, and the glow
-            /// radius - every one of them in @ref renderGlowCoverPass or the
-            /// blocks it binds - so @ref OnConfigChanged gates it on exactly
-            /// those, as the light blocks once were gated. The bake is the costly
-            /// pass (0.14-0.27 ms on an AMD Radeon Pro 5300M), and "any change"
-            /// re-ran it every frame under an intensity or colour animation, or an
-            /// animation of another LAYER's fields, none of which it reads.
+            /// Which pieces of @c mGlowCover.buffer have to be re-baked: bit 2b is band
+            /// b's straight, bit 2b + 1 its corner. @ref OnConfigChanged sets them on
+            /// exactly what the bake reads - the two light blocks, the rect's width,
+            /// height, corner radius and winding, and the glow radius (I34) - so add an
+            /// input to @ref renderGlowCoverPass and it joins that gate.
             ///
-            /// Per PIECE because each piece's texels integrate the lights over that
-            /// piece alone: a changed arc or segment dirties only the pieces its
-            /// old and new supports reach (GetGlowCoverDirtyArcPieces,
-            /// GetGlowCoverDirtySegmentPieces), so a segment
-            /// travelling along one straight re-bakes that band rather than the
-            /// table - 1.18-1.91x on such frames on an Apple M2 Pro
-            /// (neon-perf-plan.md, item 5). The shape, the winding and the
-            /// glow radius dirty all eight, as do the brightest arc's intensity
-            /// and any light covering the whole ring.
+            /// Per PIECE, because each piece's texels integrate the lights over that
+            /// piece alone: a changed arc or segment dirties only the pieces its old and
+            /// new supports reach (GetGlowCoverDirtyArcPieces,
+            /// GetGlowCoverDirtySegmentPieces). The shape, the winding and the glow
+            /// radius dirty all eight, as do the brightest arc's intensity and any light
+            /// covering the whole ring. Per LIGHT TYPE, because a piece's arc channels
+            /// (.r / .g) depend on the arcs and the geometry alone and its segment
+            /// channels (.b / .a) on the segments alone: the bake integrates and writes
+            /// only the kind a piece needs.
             ///
-            /// Accumulated, never assigned, because OnConfigChanged can run more than once between frames, and
-            /// cleared only by the bake - so a change made while the bake is
-            /// skipped (a ring lit uniformly) is still pending when it next runs.
-            /// Also set whole by @ref ensureGlowCoverBuffer on a fresh allocation.
+            /// Accumulated, never assigned, because OnConfigChanged can run more than
+            /// once between frames, and cleared only by the bake - so a change made while
+            /// the bake is skipped (a ring lit uniformly) is still pending when it next
+            /// runs. Also set whole by @ref ensureGlowCoverBuffer on a fresh allocation.
             /// Never depends on time. Starts with every piece - the buffer holds
             /// undefined texels until the first bake.
-            ///
-            /// And per LIGHT TYPE: a piece's arc channels (.r / .g) depend on the
-            /// arcs and the geometry alone, its segment channels (.b / .a) on the
-            /// segments alone. So the two kinds keep separate masks, and the bake
-            /// integrates and writes only the kind a piece needs - arcs animating
-            /// over still segments no longer re-integrate every segment's bell
-            /// in each dirty piece (1.35 -> 0.36 ms of bake with 4 + 4 on an AMD
-            /// Radeon Pro 5300M). The geometry dirties both.
             uint32_t dirtyArcPieces = 0xFFu;     ///< Pieces whose arc channels need a bake; GLOW_COVER_ALL_PIECES in the .cpp.
             uint32_t dirtySegmentPieces = 0xFFu; ///< Pieces whose segment channels need a bake, likewise.
 
@@ -1100,13 +1091,10 @@ namespace EdgeLighting
             /// second attachment for the segments' only when there are segments,
             /// RGBA16F where the driver renders to it and RGBA8 where not. Read by
             /// pass 1 and the edge ring; released when the layer is disabled.
-            Framebuffer buffer{"NeonRenderer.Gather"};
+            /// GL_LINEAR: pass 1 and the ring read it with a bilinear fetch.
+            AdaptiveFormatTarget buffer{"NeonRenderer.Gather", GL_LINEAR,
+                                        "Below resolutionScale 1.0 the glow reads up to ~2/255 further from 1.0."};
 
-            /// Index into the gather buffer's format list (GATHER_FORMATS) of the
-            /// best format the driver has not refused: the tier
-            /// ResizeInBestFormat resumes from, kept here because the buffer is
-            /// released and cannot record it. Only ever advances.
-            size_t format = 0;
             GatherCache cache; ///< What @c buffer holds - see @ref GatherCache.
         } GatherTarget;
 
@@ -1116,7 +1104,7 @@ namespace EdgeLighting
         typedef struct GlowField
         {
             /// The hue-invariant field (pass 1f): Fa, R16F - or Fa and Fs, RG16F,
-            /// with segments (GetFieldFormat, D3) - over a region of its own, the
+            /// with segments (GetFieldFormats, D3) - over a region of its own, the
             /// glow quad's box as whole texels of the reduced buffer's grid
             /// (GetFieldRegion): the reduced buffer covers the whole viewport,
             /// and a field that size would fail FIELD_MIN_FILL for any rect
@@ -1124,7 +1112,9 @@ namespace EdgeLighting
             /// conditions that want it - see OnConfigChanged - and never allocated
             /// for a config that cannot use it (a hue that does not rotate with
             /// the intensity still).
-            Framebuffer buffer{"NeonRenderer.Field"};
+            /// GL_NEAREST: the composite reads one texel per fragment, its
+            /// own. Half float alone, so no fallback line to end.
+            AdaptiveFormatTarget buffer{"NeonRenderer.Field", GL_NEAREST, ""};
 
             /// When @c mGlowField.buffer is baked and read - see @ref LazyBake.
             LazyBake schedule;
@@ -1149,7 +1139,8 @@ namespace EdgeLighting
             /// @c mRingField.layout. Only for a config @ref Render finds eligible
             /// (a colour-stop alpha time cannot move). Released with the conditions
             /// that want it - see OnConfigChanged.
-            Framebuffer buffer{"NeonRenderer.RingField"};
+            /// GL_NEAREST, half float alone - as @c mGlowField's buffer.
+            AdaptiveFormatTarget buffer{"NeonRenderer.RingField", GL_NEAREST, ""};
             RingFieldLayout layout{}; ///< The packing it was baked with.
 
             /// The layout's box as one quad, FULL-RES rect-local px, a pixel
@@ -1181,45 +1172,34 @@ namespace EdgeLighting
         /// viewport that decision holds for.
         typedef struct OffscreenState
         {
-            /// Whether the offscreen phase's buffers - @c mGather.buffer and
-            /// @c mScaled, at every scale - still hold exactly what this
-            /// frame's passes 1a and 1b would draw into them, so @ref Render can
-            /// skip both and never leave the caller's framebuffer.
-            ///
-            /// The gather has a skip of its own since I55 (@ref GatherCache), which
-            /// a still frame meets too; pass 1b has no other. So what this flag
-            /// alone saves is pass 1b's shading - the glow's field serves only hue
-            /// and intensity frames, and is not consulted on a frame that reuses
-            /// the buffers - and the trip off the caller's framebuffer and back,
-            /// with the target capture it takes.
+            /// Whether the offscreen phase's buffers - @c mGather.buffer and @c mScaled -
+            /// still hold exactly what this frame's passes 1a and 1b would draw into
+            /// them, so @ref Render can skip both and never leave the caller's
+            /// framebuffer. The gather has a skip of its own (@ref GatherCache); what this
+            /// flag alone saves is pass 1b and the trip off the caller's framebuffer.
             ///
             /// Both passes are pure functions of the config, the viewport, the two
-            /// tables they read (emission, glow coverage) and - only through the
-            /// hue rotation - the time; both buffers persist between frames and
-            /// nothing else writes them. So: cleared by @ref OnConfigChanged on ANY
-            /// change to the neon's config or the geometry (pass 1b reads too much
-            /// of the former for a narrower gate to be worth its risk), but not on
-            /// another layer's, which nothing here reads and an animation of which
-            /// would otherwise clear it every frame; set by @ref Render on every
-            /// frame whose offscreen phase drew or reused both, unless the reduced
-            /// buffer holds the field's composite rather than the shading (I56: the
-            /// frame the intensity stops on redraws pass 1b exactly); and honoured
-            /// only on a frame whose emission table is current
-            /// (@ref isEmissionTableStale, which carries the hue phase and the ring's
-            /// cross-fade), whose glow coverage table needs no bake, and whose
-            /// viewport is @c viewport. Byte-identical. With the gather's own
-            /// skip in place, a still frame without this flag is 4.2x slower
-            /// at scale 0.5 (3.1-5.5x across neon-scale-check's twelve scenes),
-            /// 10.3x at 1.0 and 2.1x at 0.125; frames whose config changes are
-            /// unaffected, since every change clears it (AMD Radeon Pro 5300M,
-            /// 1920 x 1080, 2026-10-08). First built as neon-perf-plan.md
-            /// item 4.
+            /// tables they read and - only through the hue - the time, and nothing else
+            /// writes their buffers. So: cleared by @ref OnConfigChanged on ANY change to
+            /// the neon's config or the geometry, but not on another layer's (I47); set
+            /// on every frame whose offscreen phase drew or reused both, unless the
+            /// reduced buffer holds the field's composite rather than the shading (I56);
+            /// and honoured only on a frame whose emission table is current
+            /// (@ref isEmissionTableStale), whose glow coverage table needs no bake, and
+            /// whose viewport is @c viewport. Byte-identical.
             bool reusable = false;
 
             /// The viewport, px, the offscreen buffers were drawn for. The regions
             /// they cover are placed in it (GetBufferRegion), so @c reusable holds
             /// only on a frame drawn at this same viewport.
             glm::ivec2 viewport{0};
+
+            /// The generations of @c mScaled and @c mGather.buffer they were
+            /// drawn into (AdaptiveFormatTarget::GetGeneration): @c reusable
+            /// holds only while both are the buffers' own, since any
+            /// allocation leaves undefined texels.
+            uint32_t scaledGeneration = 0;
+            uint32_t gatherGeneration = 0;
         } OffscreenState;
 
         // --- Programs: built once, on first use ------------------------------
@@ -1251,8 +1231,10 @@ namespace EdgeLighting
 
         /// The segment table's fill program (neon-glow-cover-fill.frag, pass
         /// 0f), built on the first frame whose segments get a table of their
-        /// own. A failure is logged once and sends the segments back into the
-        /// main table's own bake for good (@c GlowCoverTable::fillUnavailable).
+        /// own - not while that table cannot be allocated
+        /// (@ref segmentTableMayAllocate), since nothing would read it. A
+        /// failure is logged once and sends the segments back into the main
+        /// table's own bake for good (@c GlowCoverTable::fillUnavailable).
         bool ensureGlowCoverFillProgram();
 
         /// Make sure the field's two programs - neon-field-bake.frag and
@@ -1278,6 +1260,13 @@ namespace EdgeLighting
         bool ensureFillProgram();
 
         // --- Buffers: allocated in the best format the driver gives ----------
+        /// Make sure @c mEmission.buffer is allocated, in the best row of
+        /// EMISSION_FORMATS this context may render - by @ref Initialize, and
+        /// again on a frame after a failed move left it without a buffer.
+        /// @return false if no row allocates; the frame then draws the fill
+        /// alone.
+        bool ensureEmissionBuffer();
+
         /// Make sure @c mGlowCover.buffer is allocated, allocating it if not, at
         /// the width the config wants (@c mGlowCover.wantedWidth,
         /// GetGlowCoverWidth) in the best format the driver will give, and
@@ -1294,12 +1283,17 @@ namespace EdgeLighting
         /// table at @c mGlowCover.segWantedWidth with the same hysteresis
         /// when the segments get one, and marks every segment piece dirty when
         /// the mode or that table changes. A segment table that cannot be
-        /// allocated sends the segments back into the main table's bake.
+        /// allocated at its size - asked of the effect's FormatAvailability
+        /// before the mode moves - sends the segments back into the main
+        /// table's bake, and is tried again once its size drops below the
+        /// allocation that failed; only a fill program that will not build
+        /// keeps them there for good (@c mGlowCover.fillUnavailable).
         ///
-        /// The format walk is ResizeInBestFormat's, resumed from
-        /// @c mGlowCover.format, since a released buffer has no format of its
-        /// own to resume from. A fresh allocation holds undefined texels, so it
-        /// sets both of @c mGlowCover's dirty masks whole.
+        /// The format walk is AdaptiveFormatTarget::Ensure's, which keeps
+        /// nothing in the renderer: the probe results and any failed allocation
+        /// are the effect's FormatAvailability's. A fresh allocation holds
+        /// undefined texels, so it sets both of @c mGlowCover's dirty masks
+        /// whole.
         ///
         /// Two channels (RG16F, 0.5 MB at the full width) when the config has
         /// no segments (@p segments false), whose coverage would fill .b / .a
@@ -1310,6 +1304,14 @@ namespace EdgeLighting
         /// @return false only if NO candidate could be allocated, in which case
         ///         the frame draws the fill alone, as for a failed program.
         bool ensureGlowCoverBuffer(bool segments);
+
+        /// Whether the segment table may be allocated at the width the config
+        /// wants (@c mGlowCover.segWantedWidth): some row of its list renders
+        /// here, or may, and has not failed that large (the effect's
+        /// FormatAvailability). The one gate on the segment table's mode,
+        /// asked by @ref ensureGlowCoverBuffer before the mode moves and by
+        /// @ref ensureGlowCoverFillProgram before it builds.
+        bool segmentTableMayAllocate();
 
         // --- CPU-side inputs: rebuilt on a config change ---------------------
         /// Place @c NeonConfig::numSamples points (clamped) evenly by arc
@@ -1547,7 +1549,7 @@ namespace EdgeLighting
         /// @pre @c mEmission.buffer is allocated, which @ref Initialize
         ///      guarantees for the renderer's lifetime - hence no failure to
         ///      report and nothing to allocate here.
-        void renderEmissionPass(int viewportWidth, int viewportHeight, float huePhase, const Config &config);
+        void renderEmissionPass(float huePhase, const Config &config);
 
         /// Pass 0b: bake the glow coverage table into @c mGlowCover.buffer -
         /// for each piece of the emitter, the arcs' and the segments' coverage
@@ -1592,7 +1594,7 @@ namespace EdgeLighting
         /// window of the reduced buffer's grid, which pass 1c reads it over -
         /// reading the gather through
         /// @p gatherUV, as pass 1b reads it. R16F, Fa alone - RG16F, Fa and Fs,
-        /// with segments (GetFieldFormat). Leaves the buffer bound;
+        /// with segments (GetFieldFormats). Leaves the buffer bound;
         /// @ref RenderOffscreen restores the target.
         /// @pre Blending disabled; pass 1a has run or its buffer is current.
         /// @return false if the buffer could not be allocated - the field is

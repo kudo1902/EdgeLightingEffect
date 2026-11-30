@@ -1,5 +1,7 @@
 #include "core/edge-lighting.h"
 #include "animation/animation-manager.h"
+#include "core/config-validation.h"
+#include "core/format-availability.h"
 #include "renderer/neon-renderer.h"
 #include "renderer/droplets-renderer.h"
 #include "renderer/lens-flare-renderer.h"
@@ -15,7 +17,8 @@ namespace EdgeLighting
 
     EdgeLightingEffect::EdgeLightingEffect()
         : mAnimationManager(std::make_unique<AnimationManager>()),
-          mSharedBufferRegistry(std::make_shared<SharedBufferRegistry>())
+          mSharedBufferRegistry(std::make_shared<SharedBufferRegistry>()),
+          mFormatAvailability(std::make_shared<FormatAvailability>())
     {
     }
 
@@ -23,8 +26,11 @@ namespace EdgeLighting
 
     bool EdgeLightingEffect::Initialize()
     {
-        GLUtils::LogExtensions();
+        GLUtils::LogRendererInfo();
         GLUtils::LogCaps();
+        // Before any renderer's Initialize, so the report's probes are the
+        // effect's: every format walk then finds its answer kept.
+        mFormatAvailability->LogReport();
 
         bool allOk = true;
         for (auto it = mRenderers.begin(); it != mRenderers.end();)
@@ -50,6 +56,7 @@ namespace EdgeLighting
     {
         mAnimationManager->Update(mClock.Update(deltaTime));
         refreshActiveConfig();
+        notifyRenderers();
 
         const double time = mClock.GetTime();
         for (auto &renderer : mRenderers)
@@ -60,6 +67,10 @@ namespace EdgeLighting
 
     void EdgeLightingEffect::Render(int viewportWidth, int viewportHeight)
     {
+        // A SetConfig with no Update after it: the renderers hear of it here,
+        // before they draw. Nothing on a frame Update already notified.
+        notifyRenderers();
+
         const double t = mClock.GetTime();
         // Two phases: every layer's offscreen work first, then every layer's
         // composite. A layer that reads another's shared image (SharedBufferRegistry)
@@ -83,6 +94,12 @@ namespace EdgeLighting
             return;
         }
         mBaseConfig = config;
+        // Copy-assigned, so its vectors keep their capacity: no allocation on
+        // a SetConfig that does not grow one.
+        mSanitizedBase = config;
+        ConfigValidation::Sanitize(mSanitizedBase);
+        // CPU only: the composite follows at once (GetActiveConfig), the
+        // renderers hear of it at the next Update or Render (notifyRenderers).
         refreshActiveConfig();
     }
 
@@ -104,6 +121,9 @@ namespace EdgeLighting
         // The shared buffers first, so the renderer holds them from its
         // Initialize on: a producer publishes into them, a reader reads them.
         renderer->setSharedBufferRegistry(mSharedBufferRegistry);
+        // And what this context renders to, for the same reason: a walk asks
+        // it at its first allocation, which may be in Initialize.
+        renderer->setFormatAvailability(mFormatAvailability);
 
         // Registering after Initialize used to leave the renderer with no
         // shaders: Initialize walks the list exactly once, so nothing would
@@ -319,11 +339,13 @@ namespace EdgeLighting
     {
         if (mAnimationManager->GetCount() == 0)
         {
-            if (mActiveConfig == mBaseConfig)
+            // The sanitised base (SetConfig keeps it), so a base with a value
+            // out of range does not read as a change on every frame.
+            if (mActiveConfig == mSanitizedBase)
             {
                 return;
             }
-            mActiveConfig = mBaseConfig;
+            mActiveConfig = mSanitizedBase;
         }
         else
         {
@@ -333,6 +355,11 @@ namespace EdgeLighting
             // mScratchConfig for the measurements behind that.
             mScratchConfig = mBaseConfig;
             mAnimationManager->Apply(mScratchConfig);
+            // After the overlays: an animation writes what it likes - a Remap
+            // past a float's range, a NaN - and no C ABI check stands in its
+            // way. Before the comparison, so a NaN cannot read as a change on
+            // every frame.
+            ConfigValidation::Sanitize(mScratchConfig);
             if (mScratchConfig == mActiveConfig)
             {
                 return;
@@ -346,6 +373,16 @@ namespace EdgeLighting
             std::swap(mActiveConfig, mScratchConfig);
         }
 
+        mRenderersStale = true;
+    }
+
+    void EdgeLightingEffect::notifyRenderers()
+    {
+        if (!mRenderersStale)
+        {
+            return;
+        }
+        mRenderersStale = false;
         for (auto &renderer : mRenderers)
         {
             renderer->OnConfigChanged(mActiveConfig);

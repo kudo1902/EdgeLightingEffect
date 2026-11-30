@@ -59,12 +59,31 @@
 //       (LensFlareRenderer::SetBypass) must match byte for byte; then times
 //       still frames both ways. See flare-reuse.h.
 //
+//   neon-scale-check formats
+//       A gate for the 8-bit fallback rows: the scenes drawn with formats
+//       refused through the effect's FormatAvailability (half float, then
+//       everything) against nothing refused. No refused format may be drawn
+//       or alive, no field program may build, the frames must stay within
+//       their measured bounds, and refusing everything must drop the neon.
+//       See format-check.h.
+//
+//   neon-scale-check fuzz [--seed S] [--write FILE] [--against FILE] [--dump DIR]
+//       A differential gate between two builds: seeded random neon configs,
+//       sequences, fresh effects, small per-frame changes and presets, every
+//       captured frame hashed. --write records the hashes; --against fails on
+//       any frame whose hash differs, and --dump writes those frames. Also
+//       fails on a GL error after any frame. See fuzz.h.
+//
 //   --verbose on any of them passes the library's INFO log through; without it
 //   only the library's WARN and ERROR lines are shown, on stderr.
 
 #include "clock-check.h"
 #include "flare-reuse.h"
+#ifdef NEON_SCALE_CHECK_FORMATS
+#include "format-check.h"
+#endif
 #include "cover.h"
+#include "fuzz.h"
 #include "harness.h"
 #include "partition.h"
 #ifdef NEON_SCALE_CHECK_SEQUENCE
@@ -1021,10 +1040,20 @@ int main(int argc, char **argv)
     {
         return ClockCheck(argc, argv);
     }
+    if (argc >= 2 && std::strcmp(argv[1], "fuzz") == 0)
+    {
+        return FuzzCheck(argc, argv);
+    }
 #ifdef NEON_SCALE_CHECK_FLARE_REUSE
     if (argc >= 2 && std::strcmp(argv[1], "flare-reuse") == 0)
     {
         return FlareReuseCheck(argc, argv);
+    }
+#endif
+#ifdef NEON_SCALE_CHECK_FORMATS
+    if (argc >= 2 && std::strcmp(argv[1], "formats") == 0)
+    {
+        return FormatCheck(argc, argv);
     }
 #endif
     std::fprintf(stderr,
@@ -1040,6 +1069,8 @@ int main(int argc, char **argv)
                  "  neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--isolate]\n"
                  "                            [--dump DIR] [--verbose]\n"
                  "  neon-scale-check clock [--frames K] [--dump DIR] [--verbose]\n"
-                 "  neon-scale-check flare-reuse [--no-time] [--dump DIR] [--verbose]\n");
+                 "  neon-scale-check flare-reuse [--no-time] [--dump DIR] [--verbose]\n"
+                 "  neon-scale-check formats [--verbose]\n"
+                 "  neon-scale-check fuzz [--seed S] [--write FILE] [--against FILE] [--dump DIR] [--verbose]\n");
     return 2;
 }

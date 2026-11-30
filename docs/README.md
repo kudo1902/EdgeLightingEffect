@@ -9,14 +9,15 @@ The folders sort the documents by what they are for:
 | ------ | ----- | ------------ |
 | [`guides/`](guides/) | how the library works today, and what every field does | you use, extend or upgrade it |
 | [`pages/`](pages/) | HTML pages with diagrams and renders - open them in a browser | you want the picture before the prose |
-| [`design/`](design/) | plans that have been built, and the measured studies behind specific decisions | you are about to change the code they describe |
+| [`design/`](design/) | plans that have been built (or are proposed, and say so), and the measured studies behind specific decisions | you are about to change the code they describe |
 | [`perf/`](perf/) | the lens flare's performance review, with its measurements | you are about to change the flare for speed |
 | [`records/`](records/) | the progress log, the review findings and the naming audit | you want to know where the work stands or why something is the way it is |
 | [`images/`](images/) | every figure, shared by all of the above; written by `tools/` | - |
 
 The plans in `design/` are **historical**: each one says at its top that it has
 been built, and what it describes may have moved since. They are
-kept for the reasoning and the measurements, not as instructions.
+kept for the reasoning and the measurements, not as instructions. A plan not
+built yet, or built in part, says so at its top instead.
 
 ## Start here
 
@@ -63,6 +64,7 @@ Built plans:
 | [`neon-glow-cover-resolution-plan.md`](design/neon-glow-cover-resolution-plan.md) | The glow coverage table sized per light type, and what it measured. |
 | [`neon-shader-cleanup-plan.md`](design/neon-shader-cleanup-plan.md) | The neon's program slots and shader variants before the cleanup, and why each was kept or cut. |
 | [`spotlight-renderer-plan.md`](design/spotlight-renderer-plan.md) | The spotlight's design and the offscreen verification behind it. |
+| [`render-target-format-check-plan.md`](design/render-target-format-check-plan.md) | Asking the driver which render-target formats it can draw into before allocating: a probe, cached per effect in one `FormatAvailability` that the startup report, every format walk and the half-float fields ask, and `neon-scale-check formats`, which refuses formats so the 8-bit fallbacks run. Built but for step 6 (the device); section 10 is what was measured. |
 
 Studies of specific mechanisms:
 
@@ -70,6 +72,7 @@ Studies of specific mechanisms:
 | -------- | ---------- |
 | [`emission-prepass.md`](design/emission-prepass.md) | The per-sample emission table: why it exists, what it is keyed on, and its before / after. |
 | [`neon-frag-notes.md`](design/neon-frag-notes.md) | The measured history behind `neon.frag`'s lines, one section per block in shader order. |
+| [`neon-renderer-notes.md`](design/neon-renderer-notes.md) | The measured history behind `NeonRenderer`'s C++ comments, moved out of the code on 2026-11-12. |
 | [`corner-crease-and-filament-nyquist.md`](design/corner-crease-and-filament-nyquist.md) | The analytic emission's corner and filament defects and their fixes. Read before touching the halo / bloom or filament blocks. |
 | [`glow-side-comparison.md`](design/glow-side-comparison.md) | Edges as coverage on the graded output, and the one-sided cut moved into the blit. |
 | [`glow-inner-reach.md`](design/glow-inner-reach.md) | The glow quad's interior hole with no cutoff set, and the proof it changes no pixel. |
@@ -90,6 +93,7 @@ is the `time` section of
 | document | what it is |
 | -------- | ---------- |
 | [`progress-log.md`](records/progress-log.md) | Dated entries, newest first. |
+| [`change-summary-2026-11-14.md`](records/change-summary-2026-11-14.md) | What the work of 2026-11-09 to 2026-11-14 on top of `d6904ea` changes and why, in one place: config validation, the comment moves, shader comment stripping, the dead API, final allocation failures, the spotlight scale's round trip and the deferred `SetConfig`. |
 | [`review-findings.md`](records/review-findings.md) | The open defects and rough edges in full, with repros, the state table, and a one-line index of every item ever found (the closed items' full text is in git - see Removed below). Check here before assuming a behaviour is intended. |
 | [`naming-review.md`](records/naming-review.md) | Identifier audit against `AGENTS.md`. Read before renaming anything. |
 

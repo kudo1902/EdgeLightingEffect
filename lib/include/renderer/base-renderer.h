@@ -7,6 +7,11 @@
 
 namespace EdgeLighting
 {
+    // Declared, not included: this header reaches every host through
+    // edge-lighting.h, and format-availability.h brings the GL loader with
+    // it - which collides with a host's own GL headers. A renderer that asks
+    // it a question includes core/format-availability.h itself.
+    class FormatAvailability;
 
     /// Which visual layer a renderer draws - its identity in
     /// @ref EdgeLightingEffect's layer calls (@ref EdgeLightingEffect::AddRenderer
@@ -116,7 +121,10 @@ namespace EdgeLighting
         /// @param config     Current active configuration.
         virtual void Render(int viewportWidth, int viewportHeight, double time, const Config &config) = 0;
 
-        /// Called when the configuration changes (e.g. on key press).
+        /// Called when the configuration a renderer sees has changed: by the
+        /// effect from its Update or its Render, never from SetConfig, so at
+        /// most once a frame and where the frame's GL work belongs - and once,
+        /// with the current config, when the renderer is registered.
         /// @param config  The new configuration to adapt to.
         virtual void OnConfigChanged(const Config &config) = 0;
 
@@ -137,6 +145,18 @@ namespace EdgeLighting
             return mSharedBufferRegistry;
         }
 
+        /// What this renderer's GL context can render to: the
+        /// @ref FormatAvailability of the effect it is registered with, set
+        /// before @ref Initialize. Every buffer with a list of formats asks it
+        /// at its allocation, by being an AdaptiveFormatTarget
+        /// (core/adaptive-format-target.h), sized by
+        /// AdaptiveFormatTarget::Ensure. Never null: a renderer no effect holds
+        /// makes a private one on its first ask, and probes the library's
+        /// formats into it then - so a renderer that uses it calls this from
+        /// its Initialize, keeping that probe off the frame. Defined in
+        /// base-renderer.cpp, since this header only declares the class.
+        FormatAvailability &GetFormatAvailability();
+
     private:
         /// Only the effect hands a renderer its registry, once, as it registers
         /// it - so no renderer can be pointed at another effect's after it has
@@ -151,8 +171,19 @@ namespace EdgeLighting
             mSharedBufferRegistry = registry;
         }
 
+        /// Called by @ref EdgeLightingEffect::AddRenderer, before Initialize,
+        /// beside @ref setSharedBufferRegistry: one object per effect, so the
+        /// effect's renderers share one answer per format.
+        void setFormatAvailability(const std::shared_ptr<FormatAvailability> &availability)
+        {
+            mFormatAvailability = availability;
+        }
+
     private:
         std::shared_ptr<SharedBufferRegistry> mSharedBufferRegistry; ///< See @ref GetSharedBufferRegistry.
+        /// See @ref GetFormatAvailability. A shared_ptr to a declared-only
+        /// type is fine here: its deleter is captured where it is made.
+        std::shared_ptr<FormatAvailability> mFormatAvailability;
     };
 
 } // namespace EdgeLighting
