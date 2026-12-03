@@ -45,25 +45,25 @@ namespace NeonScaleCheck
     {
         Config c;
         c.neon.enable = true;
-        c.neon.colorTransitionDuration = 0.0f;
+        c.neon.rects[0].colorTransitionDuration = 0.0f;
         c.debug.showWireframe = false;
-        c.geometry.position = glm::vec2(x, y);
-        c.geometry.width = w;
-        c.geometry.height = h;
+        c.neon.rects[0].geometry.position = glm::vec2(x, y);
+        c.neon.rects[0].geometry.width = w;
+        c.neon.rects[0].geometry.height = h;
         return c;
     }
 
     /// @p n arcs sharing @p length of the ring, evenly spaced.
     inline void CoverArcs(Config &c, int n, float length)
     {
-        c.neon.arcs.clear();
+        c.neon.rects[0].arcs.clear();
         for (int i = 0; i < n; ++i)
         {
             Arc a;
             a.start = float(i) / float(n) + 0.03f;
             a.length = length / float(n);
             a.intensity = 0.7f + 0.1f * float(i % 4);
-            c.neon.arcs.push_back(a);
+            c.neon.rects[0].arcs.push_back(a);
         }
     }
 
@@ -76,7 +76,7 @@ namespace NeonScaleCheck
             s.position = (float(i) + 0.5f) / float(n);
             s.length = length;
             s.boost = 0.8f + 0.1f * float(i % 3);
-            c.neon.segmentBoosts.push_back(s);
+            c.neon.rects[0].segmentBoosts.push_back(s);
         }
     }
 
@@ -109,8 +109,8 @@ namespace NeonScaleCheck
          }, true, false, true},
         {"big_thin", 1920, 1080, [](Config &c) {
              c = CoverRect(40, 40, 1840, 1000);
-             c.neon.glowRadius = 2.0f;
-             c.neon.lineWidth = 2.0f;
+             c.neon.rects[0].glowRadius = 2.0f;
+             c.neon.rects[0].lineWidth = 2.0f;
              CoverArcs(c, 4, 0.6f);
              CoverSegments(c, 2, 0.03f);
          }, true, true, false},
@@ -126,21 +126,21 @@ namespace NeonScaleCheck
          }, true, true, false},
         {"circle", 1920, 1080, [](Config &c) {
              c = CoverRect(710, 290, 500, 500);
-             c.geometry.cornerRadius = 250.0f;
+             c.neon.rects[0].geometry.cornerRadius = 250.0f;
              CoverArcs(c, 3, 0.6f);
              CoverSegments(c, 2, 0.1f);
          }, true, true, false},
         {"band_cut", 1920, 1080, [](Config &c) {
              c = CoverRect(40, 40, 1840, 1000);
-             c.neon.glowSide = GlowSide::OUTSIDE;
-             c.neon.outsideCutoff = {true, 20.0f, 4.0f};
+             c.neon.rects[0].glowSide = GlowSide::OUTSIDE;
+             c.neon.rects[0].outsideCutoff = {true, 20.0f, 4.0f};
              CoverArcs(c, 2, 0.8f);
              CoverSegments(c, 2, 0.05f);
          }, true, false, true},
         {"uhd_thin", 3840, 2160, [](Config &c) {
              c = CoverRect(120, 80, 3600, 2000);
-             c.neon.glowRadius = 2.0f;
-             c.neon.lineWidth = 2.0f;
+             c.neon.rects[0].glowRadius = 2.0f;
+             c.neon.rects[0].lineWidth = 2.0f;
              CoverArcs(c, 4, 0.6f);
              CoverSegments(c, 2, 0.02f);
          }, true, true, false},
@@ -148,37 +148,37 @@ namespace NeonScaleCheck
         // pre-table has to resolve.
         {"seg_short", 1920, 1080, [](Config &c) {
              c = CoverRect(480, 270, 960, 540);
-             c.neon.segmentBoosts = {CoverSegment(0.20f, 0.01f, 2.0f), CoverSegment(0.55f, 0.02f, 1.5f),
+             c.neon.rects[0].segmentBoosts = {CoverSegment(0.20f, 0.01f, 2.0f), CoverSegment(0.55f, 0.02f, 1.5f),
                                      CoverSegment(0.80f, 0.01f, 1.0f)};
          }, false, true, true},
         // Long segments over partial arcs, overlapping and abutting pairs.
         {"seg_long", 1920, 1080, [](Config &c) {
              c = CoverRect(480, 270, 960, 540);
              CoverArcs(c, 2, 0.7f);
-             c.neon.segmentBoosts = {CoverSegment(0.30f, 0.20f, 2.0f), CoverSegment(0.34f, 0.05f, 1.5f),
+             c.neon.rects[0].segmentBoosts = {CoverSegment(0.30f, 0.20f, 2.0f), CoverSegment(0.34f, 0.05f, 1.5f),
                                      CoverSegment(0.62f, 0.06f, 1.0f), CoverSegment(0.68f, 0.06f, 0.5f)};
          }, true, true, false},
         // Segments sitting on, then travelling past, the corners.
         {"seg_corners", 1920, 1080, [](Config &c) {
              c = CoverRect(480, 270, 960, 540);
-             c.neon.segmentBoosts = {CoverSegment(0.0f, 0.04f, 2.0f), CoverSegment(0.25f, 0.04f, 2.0f),
+             c.neon.rects[0].segmentBoosts = {CoverSegment(0.0f, 0.04f, 2.0f), CoverSegment(0.25f, 0.04f, 2.0f),
                                      CoverSegment(0.5f, 0.04f, 2.0f), CoverSegment(0.75f, 0.04f, 2.0f)};
          }, false, false, true},
         {"sharp", 1920, 1080, [](Config &c) {
              c = CoverRect(480, 270, 960, 540);
-             c.geometry.cornerRadius = 0.0f;
+             c.neon.rects[0].geometry.cornerRadius = 0.0f;
              CoverArcs(c, 3, 0.7f);
              CoverSegments(c, 2, 0.08f);
          }, true, true, false},
         {"big_radius", 1920, 1080, [](Config &c) {
              c = CoverRect(480, 270, 960, 540);
-             c.geometry.cornerRadius = 200.0f;
+             c.neon.rects[0].geometry.cornerRadius = 200.0f;
              CoverArcs(c, 3, 0.6f);
              CoverSegments(c, 2, 0.1f);
          }, true, true, false},
         {"ccw", 1920, 1080, [](Config &c) {
              c = CoverRect(480, 270, 960, 540);
-             c.geometry.winding = Winding::COUNTER_CLOCKWISE;
+             c.neon.rects[0].geometry.winding = Winding::COUNTER_CLOCKWISE;
              CoverArcs(c, 3, 0.6f);
              CoverSegments(c, 3, 0.06f);
          }, true, true, true},
@@ -186,9 +186,9 @@ namespace NeonScaleCheck
         {"arc_stops", 1920, 1080, [](Config &c) {
              c = CoverRect(480, 270, 960, 540);
              CoverArcs(c, 3, 0.75f);
-             c.neon.arcs[0].colorStops = {ColorStop{0.0f, glm::vec4(0.0f, 0.9f, 1.0f, 1.0f)},
+             c.neon.rects[0].arcs[0].colorStops = {ColorStop{0.0f, glm::vec4(0.0f, 0.9f, 1.0f, 1.0f)},
                                           ColorStop{1.0f, glm::vec4(1.0f, 0.2f, 0.6f, 1.0f)}};
-             c.neon.arcs[2].colorStops = {ColorStop{0.0f, glm::vec4(1.0f, 0.8f, 0.1f, 1.0f)},
+             c.neon.rects[0].arcs[2].colorStops = {ColorStop{0.0f, glm::vec4(1.0f, 0.8f, 0.1f, 1.0f)},
                                           ColorStop{1.0f, glm::vec4(0.2f, 1.0f, 0.3f, 1.0f)}};
          }, true, false, false},
     };
@@ -205,19 +205,19 @@ namespace NeonScaleCheck
         Config c;
         scene.apply(c);
         c.neon.resolutionScale = scale;
-        c.neon.hueRotationRate = 0.3f;
+        c.neon.rects[0].hueRotationRate = 0.3f;
         const float f = float(frame);
-        for (size_t i = 0; scene.arcsMove && i < c.neon.arcs.size(); ++i)
+        for (size_t i = 0; scene.arcsMove && i < c.neon.rects[0].arcs.size(); ++i)
         {
-            c.neon.arcs[i].length *= 0.6f + 0.4f * std::sin(0.7f * f + float(i));
+            c.neon.rects[0].arcs[i].length *= 0.6f + 0.4f * std::sin(0.7f * f + float(i));
         }
-        for (size_t i = 0; scene.segmentsMove && i < c.neon.segmentBoosts.size(); ++i)
+        for (size_t i = 0; scene.segmentsMove && i < c.neon.rects[0].segmentBoosts.size(); ++i)
         {
-            c.neon.segmentBoosts[i].length *= 0.7f + 0.3f * std::sin(0.9f * f + float(i));
+            c.neon.rects[0].segmentBoosts[i].length *= 0.7f + 0.3f * std::sin(0.9f * f + float(i));
         }
-        for (size_t i = 0; scene.segmentsTravel && i < c.neon.segmentBoosts.size(); ++i)
+        for (size_t i = 0; scene.segmentsTravel && i < c.neon.rects[0].segmentBoosts.size(); ++i)
         {
-            c.neon.segmentBoosts[i].position = std::fmod(c.neon.segmentBoosts[i].position + 0.013f * f, 1.0f);
+            c.neon.rects[0].segmentBoosts[i].position = std::fmod(c.neon.rects[0].segmentBoosts[i].position + 0.013f * f, 1.0f);
         }
         return c;
     }

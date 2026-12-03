@@ -37,8 +37,8 @@ namespace NeonScaleCheck
         Config ClockConfig()
         {
             Config c = BaseConfig();
-            c.neon.colorStops = {Stop(0.0f, 0.2f, 0.9f, 1.0f), Stop(0.5f, 1.0f, 0.3f, 0.9f)};
-            c.neon.hueRotationRate = HUE_RATE;
+            c.neon.rects[0].colorStops = {Stop(0.0f, 0.2f, 0.9f, 1.0f), Stop(0.5f, 1.0f, 0.3f, 0.9f)};
+            c.neon.rects[0].hueRotationRate = HUE_RATE;
             c.droplets.enable = true;
             c.droplets.speed = 1.0f;
             c.lensFlare.enable = true;

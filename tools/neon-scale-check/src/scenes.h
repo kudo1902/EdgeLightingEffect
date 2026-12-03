@@ -41,12 +41,12 @@ namespace NeonScaleCheck
     inline Config BaseConfig()
     {
         Config c;
-        c.geometry.width = 640.0f;
-        c.geometry.height = 360.0f;
-        c.geometry.position = glm::vec2(320.0f, 180.0f);
+        c.neon.rects[0].geometry.width = 640.0f;
+        c.neon.rects[0].geometry.height = 360.0f;
+        c.neon.rects[0].geometry.position = glm::vec2(320.0f, 180.0f);
         c.neon.enable = true;
-        c.neon.hueRotationRate = 0.0f;
-        c.neon.colorTransitionDuration = 0.0f;
+        c.neon.rects[0].hueRotationRate = 0.0f;
+        c.neon.rects[0].colorTransitionDuration = 0.0f;
         c.debug.showWireframe = false;
         return c;
     }
@@ -54,56 +54,56 @@ namespace NeonScaleCheck
     static const Scene SCENES[] = {
         {"default", {272, 132, 128, 96}, 640, 144, 180, [](Config &) {}},
         {"hairline", {272, 132, 128, 96}, 640, 144, 180, [](Config &c) {
-             c.neon.colorStops = {Stop(0.0f, 0.2f, 0.9f, 1.0f), Stop(0.5f, 1.0f, 0.3f, 0.9f)};
-             c.neon.lineWidth = 1.0f;
-             c.neon.filamentFalloff = 2.0f;
-             c.neon.glowRadius = 3.0f;
-             c.neon.bloomStrength = 0.15f;
+             c.neon.rects[0].colorStops = {Stop(0.0f, 0.2f, 0.9f, 1.0f), Stop(0.5f, 1.0f, 0.3f, 0.9f)};
+             c.neon.rects[0].lineWidth = 1.0f;
+             c.neon.rects[0].filamentFalloff = 2.0f;
+             c.neon.rects[0].glowRadius = 3.0f;
+             c.neon.rects[0].bloomStrength = 0.15f;
          }},
         {"crisp_tube", {272, 132, 128, 96}, 640, 144, 180, [](Config &c) {
-             c.neon.colorStops = {Stop(0.0f, 1.0f, 0.25f, 0.55f)};
-             c.neon.lineWidth = 8.0f;
-             c.neon.filamentFalloff = 4.0f;
-             c.neon.glowRadius = 4.0f;
-             c.neon.bloomStrength = 0.2f;
+             c.neon.rects[0].colorStops = {Stop(0.0f, 1.0f, 0.25f, 0.55f)};
+             c.neon.rects[0].lineWidth = 8.0f;
+             c.neon.rects[0].filamentFalloff = 4.0f;
+             c.neon.rects[0].glowRadius = 4.0f;
+             c.neon.rects[0].bloomStrength = 0.2f;
          }},
         {"soft_wash", {240, 100, 192, 144}, 640, 144, 180, [](Config &c) {
-             c.neon.colorStops = {Stop(0.0f, 0.1f, 0.5f, 1.0f), Stop(0.5f, 0.6f, 0.1f, 1.0f)};
-             c.neon.lineWidth = 10.0f;
-             c.neon.glowRadius = 30.0f;
-             c.neon.bloomStrength = 1.2f;
-             c.neon.intensity = 1.5f;
+             c.neon.rects[0].colorStops = {Stop(0.0f, 0.1f, 0.5f, 1.0f), Stop(0.5f, 0.6f, 0.1f, 1.0f)};
+             c.neon.rects[0].lineWidth = 10.0f;
+             c.neon.rects[0].glowRadius = 30.0f;
+             c.neon.rects[0].bloomStrength = 1.2f;
+             c.neon.rects[0].intensity = 1.5f;
          }},
         {"sharp_corners", {272, 132, 128, 96}, 640, 144, 180, [](Config &c) {
-             c.geometry.cornerRadius = 0.0f;
+             c.neon.rects[0].geometry.cornerRadius = 0.0f;
          }},
         {"small_rect", {536, 288, 208, 144}, 640, 276, 312, [](Config &c) {
-             c.geometry.width = 160.0f;
-             c.geometry.height = 96.0f;
-             c.geometry.position = glm::vec2(560.0f, 312.0f);
-             c.geometry.cornerRadius = 20.0f;
-             c.neon.lineWidth = 3.0f;
+             c.neon.rects[0].geometry.width = 160.0f;
+             c.neon.rects[0].geometry.height = 96.0f;
+             c.neon.rects[0].geometry.position = glm::vec2(560.0f, 312.0f);
+             c.neon.rects[0].geometry.cornerRadius = 20.0f;
+             c.neon.rects[0].lineWidth = 3.0f;
          }},
         {"glow_inside", {272, 132, 128, 96}, 640, 144, 180, [](Config &c) {
-             c.neon.colorStops = {Stop(0.0f, 1.0f, 0.55f, 0.1f), Stop(0.5f, 1.0f, 0.1f, 0.35f)};
-             c.neon.glowSide = GlowSide::INSIDE;
-             c.neon.glowSideSoftness = 0.0f;
-             c.neon.glowRadius = 12.0f;
-             c.neon.bloomStrength = 0.6f;
+             c.neon.rects[0].colorStops = {Stop(0.0f, 1.0f, 0.55f, 0.1f), Stop(0.5f, 1.0f, 0.1f, 0.35f)};
+             c.neon.rects[0].glowSide = GlowSide::INSIDE;
+             c.neon.rects[0].glowSideSoftness = 0.0f;
+             c.neon.rects[0].glowRadius = 12.0f;
+             c.neon.rects[0].bloomStrength = 0.6f;
          }},
         {"card_outside", {272, 132, 128, 96}, 640, 144, 180, [](Config &c) {
-             c.neon.glowSide = GlowSide::OUTSIDE;
-             c.neon.opaqueMode = OpaqueMode::INSIDE;
-             c.neon.opaqueColor = glm::vec4(0.12f, 0.13f, 0.18f, 1.0f);
-             c.neon.colorStops = {Stop(0.0f, 0.3f, 1.0f, 0.6f), Stop(0.5f, 0.2f, 0.6f, 1.0f)};
-             c.neon.glowRadius = 10.0f;
-             c.neon.bloomStrength = 0.5f;
+             c.neon.rects[0].glowSide = GlowSide::OUTSIDE;
+             c.neon.rects[0].opaqueMode = OpaqueMode::INSIDE;
+             c.neon.rects[0].opaqueColor = glm::vec4(0.12f, 0.13f, 0.18f, 1.0f);
+             c.neon.rects[0].colorStops = {Stop(0.0f, 0.3f, 1.0f, 0.6f), Stop(0.5f, 0.2f, 0.6f, 1.0f)};
+             c.neon.rects[0].glowRadius = 10.0f;
+             c.neon.rects[0].bloomStrength = 0.5f;
          }},
         {"bounded_band", {272, 132, 128, 96}, 640, 144, 180, [](Config &c) {
-             c.neon.insideCutoff = {true, 6.0f, 2.0f};
-             c.neon.outsideCutoff = {true, 14.0f, 3.0f};
-             c.neon.glowRadius = 20.0f;
-             c.neon.bloomStrength = 0.8f;
+             c.neon.rects[0].insideCutoff = {true, 6.0f, 2.0f};
+             c.neon.rects[0].outsideCutoff = {true, 14.0f, 3.0f};
+             c.neon.rects[0].glowRadius = 20.0f;
+             c.neon.rects[0].bloomStrength = 0.8f;
          }},
         {"arcs", {296, 140, 192, 144}, 640, 144, 180, [](Config &c) {
              Arc a;
@@ -119,11 +119,11 @@ namespace NeonScaleCheck
              d.length = 0.24f;
              d.intensity = 0.8f;
              d.colorStops = {Stop(0.0f, 0.3f, 1.0f, 0.3f), Stop(1.0f, 1.0f, 1.0f, 0.2f)};
-             c.neon.arcs = {a, b, d};
+             c.neon.rects[0].arcs = {a, b, d};
          }},
         {"segments", {256, 382, 128, 96}, 678, 144, 180, [](Config &c) {
-             c.neon.intensity = 0.35f;
-             c.neon.colorStops = {Stop(0.0f, 0.25f, 0.4f, 1.0f)};
+             c.neon.rects[0].intensity = 0.35f;
+             c.neon.rects[0].colorStops = {Stop(0.0f, 0.25f, 0.4f, 1.0f)};
              auto boost = [](float position, float length, float r, float g, float b) {
                  SegmentBoost s;
                  s.position = position;
@@ -132,16 +132,16 @@ namespace NeonScaleCheck
                  s.colorStops = {Stop(0.0f, r, g, b)};
                  return s;
              };
-             c.neon.segmentBoosts = {boost(0.12f, 0.05f, 1.0f, 1.0f, 1.0f),
+             c.neon.rects[0].segmentBoosts = {boost(0.12f, 0.05f, 1.0f, 1.0f, 1.0f),
                                      boost(0.45f, 0.04f, 1.0f, 0.3f, 0.7f),
                                      boost(0.80f, 0.06f, 0.4f, 1.0f, 0.9f)};
          }},
         {"overdrive", {272, 132, 128, 96}, 640, 144, 180, [](Config &c) {
-             c.neon.colorStops = {Stop(0.0f, 1.0f, 0.15f, 0.05f), Stop(0.5f, 1.0f, 0.75f, 0.1f)};
-             c.neon.intensity = 3.0f;
-             c.neon.bloomStrength = 1.5f;
-             c.neon.lineWidth = 6.0f;
-             c.neon.glowRadius = 8.0f;
+             c.neon.rects[0].colorStops = {Stop(0.0f, 1.0f, 0.15f, 0.05f), Stop(0.5f, 1.0f, 0.75f, 0.1f)};
+             c.neon.rects[0].intensity = 3.0f;
+             c.neon.rects[0].bloomStrength = 1.5f;
+             c.neon.rects[0].lineWidth = 6.0f;
+             c.neon.rects[0].glowRadius = 8.0f;
          }},
     };
 

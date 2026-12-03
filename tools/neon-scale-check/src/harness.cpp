@@ -197,40 +197,40 @@ namespace NeonScaleCheck
             Config c = config;
             if (mode == TimeMode::HUE || mode == TimeMode::LIGHTS)
             {
-                c.neon.hueRotationRate = 0.5f;
+                c.neon.rects[0].hueRotationRate = 0.5f;
             }
             if (mode == TimeMode::LIGHTS)
             {
-                c.neon.arcs.clear();
+                c.neon.rects[0].arcs.clear();
                 if (lights.arcs <= 0)
                 {
-                    c.neon.arcs.push_back(Arc{});
+                    c.neon.rects[0].arcs.push_back(Arc{});
                 }
                 for (int i = 0; i < lights.arcs; ++i)
                 {
                     Arc a;
                     a.start = float(i) / float(lights.arcs);
                     a.length = 0.6f / float(lights.arcs);
-                    c.neon.arcs.push_back(a);
+                    c.neon.rects[0].arcs.push_back(a);
                 }
-                c.neon.segmentBoosts.clear();
-                c.neon.preservedSegmentBoosts.clear();
+                c.neon.rects[0].segmentBoosts.clear();
+                c.neon.rects[0].preservedSegmentBoosts.clear();
                 for (int i = 0; i < lights.segments; ++i)
                 {
                     SegmentBoost s;
                     s.position = (float(i) + 0.5f) / float(lights.segments);
                     s.length = 0.1f;
                     s.boost = 1.0f;
-                    c.neon.segmentBoosts.push_back(s);
+                    c.neon.rects[0].segmentBoosts.push_back(s);
                 }
             }
-            if (mode == TimeMode::SEGMENT_TRAVEL && c.neon.segmentBoosts.empty())
+            if (mode == TimeMode::SEGMENT_TRAVEL && c.neon.rects[0].segmentBoosts.empty())
             {
                 SegmentBoost segment;
                 segment.position = 0.1f;
                 segment.length = 0.1f;
                 segment.boost = 1.0f;
-                c.neon.segmentBoosts.push_back(segment);
+                c.neon.rects[0].segmentBoosts.push_back(segment);
             }
             return c;
         }
@@ -247,32 +247,32 @@ namespace NeonScaleCheck
             {
                 for (int i = 0; i < lights.arcs; ++i)
                 {
-                    c.neon.arcs[size_t(i)].length =
+                    c.neon.rects[0].arcs[size_t(i)].length =
                         (0.3f + 0.6f * (0.5f + 0.5f * std::sin(0.05f * f + 1.3f * float(i)))) / float(lights.arcs);
                 }
                 for (int i = 0; i < lights.segments; ++i)
                 {
-                    c.neon.segmentBoosts[size_t(i)].length =
+                    c.neon.rects[0].segmentBoosts[size_t(i)].length =
                         0.05f + 0.10f * (0.5f + 0.5f * std::sin(0.05f * f + 1.3f * float(i)));
                 }
                 return c;
             }
             if (mode == TimeMode::INTENSITY)
             {
-                c.neon.intensity = start.neon.intensity * (1.0f + 0.1f * std::sin(0.1f * f));
+                c.neon.rects[0].intensity = start.neon.rects[0].intensity * (1.0f + 0.1f * std::sin(0.1f * f));
             }
-            else if (mode == TimeMode::ARC_WIPE && !c.neon.arcs.empty())
+            else if (mode == TimeMode::ARC_WIPE && !c.neon.rects[0].arcs.empty())
             {
-                c.neon.arcs[0].length = 0.3f + 0.6f * (0.5f + 0.5f * std::sin(0.05f * f));
+                c.neon.rects[0].arcs[0].length = 0.3f + 0.6f * (0.5f + 0.5f * std::sin(0.05f * f));
             }
             else if (mode == TimeMode::RESIZE)
             {
-                c.geometry.width = start.geometry.width * (1.0f + 0.15f * std::sin(0.05f * f));
-                c.geometry.height = start.geometry.height * (1.0f + 0.15f * std::cos(0.05f * f));
+                c.neon.rects[0].geometry.width = start.neon.rects[0].geometry.width * (1.0f + 0.15f * std::sin(0.05f * f));
+                c.neon.rects[0].geometry.height = start.neon.rects[0].geometry.height * (1.0f + 0.15f * std::cos(0.05f * f));
             }
             else if (mode == TimeMode::SEGMENT_TRAVEL)
             {
-                c.neon.segmentBoosts[0].position = std::fmod(start.neon.segmentBoosts[0].position + 0.003f * f, 1.0f);
+                c.neon.rects[0].segmentBoosts[0].position = std::fmod(start.neon.rects[0].segmentBoosts[0].position + 0.003f * f, 1.0f);
             }
             return c;
         }

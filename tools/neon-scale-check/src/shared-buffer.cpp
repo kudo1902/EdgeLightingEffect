@@ -87,8 +87,8 @@ namespace NeonScaleCheck
         /// those, so its light is compared only where none is set.
         bool IsUnmasked(const Config &c)
         {
-            return c.neon.glowSide == GlowSide::BOTH && !c.neon.insideCutoff.enable &&
-                   !c.neon.outsideCutoff.enable && c.neon.opaqueMode == OpaqueMode::NONE;
+            return c.neon.rects[0].glowSide == GlowSide::BOTH && !c.neon.rects[0].insideCutoff.enable &&
+                   !c.neon.rects[0].outsideCutoff.enable && c.neon.rects[0].opaqueMode == OpaqueMode::NONE;
         }
 
         /// The buffer's texels as RGBA floats, bottom row first, read through
@@ -192,10 +192,10 @@ namespace NeonScaleCheck
         /// against @p reference's over the same pixels.
         double LineEnergyRatio(const RGB &image, const RGB &reference, const Config &config)
         {
-            const glm::vec2 half(config.geometry.width * 0.5f, config.geometry.height * 0.5f);
-            const glm::vec2 centre = config.geometry.position + half;
-            const float radius = GeometryUtils::GetEffectiveCornerRadius(config.geometry);
-            const float band = std::max(config.neon.lineWidth * 0.5f, 1.5f);
+            const glm::vec2 half(config.neon.rects[0].geometry.width * 0.5f, config.neon.rects[0].geometry.height * 0.5f);
+            const glm::vec2 centre = config.neon.rects[0].geometry.position + half;
+            const float radius = GeometryUtils::GetEffectiveCornerRadius(config.neon.rects[0].geometry);
+            const float band = std::max(config.neon.rects[0].lineWidth * 0.5f, 1.5f);
             const double clear = 0.2126 * 5.0 + 0.7152 * 5.0 + 0.0722 * 8.0;
             double sumImage = 0.0;
             double sumReference = 0.0;
@@ -236,10 +236,10 @@ namespace NeonScaleCheck
         Config MovedRect(const Config &from)
         {
             Config to = from;
-            to.geometry.width *= 0.5f;
-            to.geometry.height *= 0.5f;
-            to.geometry.position.x += from.geometry.width * 0.4f;
-            to.geometry.position.y += from.geometry.height * 0.3f;
+            to.neon.rects[0].geometry.width *= 0.5f;
+            to.neon.rects[0].geometry.height *= 0.5f;
+            to.neon.rects[0].geometry.position.x += from.neon.rects[0].geometry.width * 0.4f;
+            to.neon.rects[0].geometry.position.y += from.neon.rects[0].geometry.height * 0.3f;
             return to;
         }
 
@@ -315,7 +315,7 @@ namespace NeonScaleCheck
                     Config config = BaseConfig();
                     scene.apply(config);
                     config.neon.resolutionScale = SCALES[s];
-                    config.neon.hueRotationRate = variant.hueRotationRate;
+                    config.neon.rects[0].hueRotationRate = variant.hueRotationRate;
 
                     // The steady frame. Under the hue the clock moves across the
                     // config change, as a host's frame loop moves it: with the
