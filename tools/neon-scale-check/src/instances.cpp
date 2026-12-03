@@ -3,6 +3,9 @@
 #include "harness.h"
 #include "scenes.h"
 
+#include "core/shared-buffer-registry.h"
+#include "core/shared-buffer.h"
+#include "renderer/base-renderer.h"
 #include "renderer/neon-renderer.h"
 #include "util/capture-util.h"
 
@@ -430,6 +433,104 @@ namespace NeonScaleCheck
             }
         }
 
+        /// The neon's shared buffer as a reader's Render is handed it, read back as
+        /// floats (RGBA, bottom row first). Draws nothing; one per effect.
+        class BufferTap : public BaseRenderer
+        {
+        public:
+            bool Initialize() override { return true; }
+            void Update(float, double, const Config &) override {}
+            void OnConfigChanged(const Config &) override {}
+            RendererLayer GetLayer() const override { return RendererLayer::CUSTOM; }
+            void Render(int, int, double, const Config &) override
+            {
+                const std::shared_ptr<const SharedBuffer> buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
+                ready = buffer && buffer->IsReady();
+                texels = ready ? buffer->GetTexels() : glm::ivec2(0);
+                data.clear();
+                if (!ready)
+                {
+                    return;
+                }
+                data.assign(size_t(texels.x) * size_t(texels.y) * 4, 0.0f);
+                GLint previous = 0;
+                glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous);
+                GLuint fbo = 0;
+                glGenFramebuffers(1, &fbo);
+                glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, buffer->GetTextureId(), 0);
+                if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
+                {
+                    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+                    glReadPixels(0, 0, texels.x, texels.y, GL_RGBA, GL_FLOAT, data.data());
+                }
+                glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previous));
+                glDeleteFramebuffers(1, &fbo);
+            }
+
+            bool ready = false;
+            glm::ivec2 texels{0};
+            std::vector<float> data;
+        };
+
+        /// The shared buffer the rects' own single-rect effects would give,
+        /// combined on the CPU as the combine pass does: back to front,
+        /// premultiplied over, in double. A rect that is not drawing adds
+        /// nothing. Empty (and @p any false) when no rect drew.
+        std::vector<double> CombineOnCpu(const std::vector<BufferTap *> &taps, bool &any)
+        {
+            std::vector<double> out;
+            any = false;
+            for (const BufferTap *tap : taps)
+            {
+                if (!tap->ready)
+                {
+                    continue;
+                }
+                if (!any)
+                {
+                    out.assign(tap->data.size(), 0.0);
+                    any = true;
+                }
+                for (size_t i = 0; i + 3 < tap->data.size() && i + 3 < out.size(); i += 4)
+                {
+                    const double a = double(tap->data[i + 3]);
+                    for (size_t k = 0; k < 4; ++k)
+                    {
+                        out[i + k] = double(tap->data[i + k]) + out[i + k] * (1.0 - a);
+                    }
+                }
+            }
+            return out;
+        }
+
+        /// How far @p tap's buffer is from @p reference, as the worst ratio of
+        /// the error to the tolerance (half-float rounding of a few blend
+        /// operations: 4e-3 relative plus 1e-5 absolute); > 1 fails. -1 when
+        /// readiness or size disagree.
+        double BufferError(const BufferTap &tap, const std::vector<double> &reference, bool referenceReady)
+        {
+            if (tap.ready != referenceReady)
+            {
+                return -1.0;
+            }
+            if (!tap.ready)
+            {
+                return 0.0;
+            }
+            if (tap.data.size() != reference.size())
+            {
+                return -1.0;
+            }
+            double worst = 0.0;
+            for (size_t i = 0; i < reference.size(); ++i)
+            {
+                const double err = std::fabs(double(tap.data[i]) - reference[i]);
+                worst = std::max(worst, err / (4e-3 * std::fabs(reference[i]) + 1e-5));
+            }
+            return worst;
+        }
+
         int Differences(const RGBA &a, const RGBA &b, long &differing)
         {
             int worst = 0;
@@ -498,6 +599,9 @@ namespace NeonScaleCheck
         int failedCases = 0;
         long framesChecked = 0;
         long litFrames = 0;
+        long buffersChecked = 0;
+        long badBuffers = 0;
+        double worstBufferError = 0.0;
         for (int count = 2; count <= 4; ++count)
         {
             for (float scale : CASE_SCALES)
@@ -520,6 +624,17 @@ namespace NeonScaleCheck
                         for (const std::unique_ptr<EdgeLightingEffect> &s : singles)
                         {
                             singlePtrs.push_back(s.get());
+                        }
+                        // A reader of the shared buffer on every effect: the
+                        // multi-rect one must hold what the singles' buffers
+                        // combine to.
+                        const std::shared_ptr<BufferTap> multiTap = std::make_shared<BufferTap>();
+                        multi.AddRenderer(multiTap);
+                        std::vector<std::shared_ptr<BufferTap>> singleTaps;
+                        for (const std::unique_ptr<EdgeLightingEffect> &s : singles)
+                        {
+                            singleTaps.push_back(std::make_shared<BufferTap>());
+                            s->AddRenderer(singleTaps.back());
                         }
 
                         int worst = 0;
@@ -548,6 +663,30 @@ namespace NeonScaleCheck
                                 }
                             }
                             worst = std::max(worst, diff);
+
+                            // The shared buffer against the singles' combined.
+                            std::vector<BufferTap *> tapPtrs;
+                            for (const std::shared_ptr<BufferTap> &t : singleTaps)
+                            {
+                                tapPtrs.push_back(t.get());
+                            }
+                            bool anyReady = false;
+                            const std::vector<double> expected = CombineOnCpu(tapPtrs, anyReady);
+                            const double bufferError = BufferError(*multiTap, expected, anyReady);
+                            ++buffersChecked;
+                            worstBufferError = std::max(worstBufferError, bufferError);
+                            if (bufferError < 0.0 || bufferError > 1.0)
+                            {
+                                ++badBuffers;
+                                ++badFrames;
+                                if (badBuffers <= 5)
+                                {
+                                    std::printf("  BUFFER %d rects scale %.2f %s variant %d frame %d: %s (error %.2f of the tolerance)\n",
+                                                count, scale, MotionName(motion), variant, f,
+                                                bufferError < 0.0 ? "readiness or size differs" : "texels differ",
+                                                bufferError);
+                                }
+                            }
                             if (diff != 0)
                             {
                                 ++badFrames;
@@ -578,6 +717,9 @@ namespace NeonScaleCheck
             }
         }
         std::printf("\n%d case(s), %ld frame(s) compared, %ld with light\n", cases, framesChecked, litFrames);
+        std::printf("shared buffer: %ld frame(s) against the single-rect buffers combined on the CPU, worst error "
+                    "%.3f of the half-float tolerance, %ld outside it\n",
+                    buffersChecked, worstBufferError, badBuffers);
         if (dither)
         {
             DitherProbe();

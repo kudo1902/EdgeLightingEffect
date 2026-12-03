@@ -137,9 +137,10 @@ property of the rasteriser, which only running on it can confirm.
 ./build/tools/neon-scale-check/neon-scale-check shared-buffer [--images DIR]
 ```
 
-The neon's shared buffer (`SharedBufferId::NEON`, a `SharedBuffer`):
-`mScaled`, ready on every frame that draws the glow, with the filament in it
-although the blit never shows it. The command reads it the way an internal
+The neon's shared buffer (`SharedBufferId::NEON`, a `SharedBuffer`): with one
+rect drawing, that rect's `mScaled`; with two or more, the combined buffer
+`NeonRenderer` draws from theirs (below). Ready on every frame that draws the
+glow, with the filament in it although the blit never shows it. The command reads it the way an internal
 renderer does - probe renderers, one registered after the neon and one moved
 before it, each taking the buffer with `SharedBufferRegistry::Find` in its `Render` -
 on every scene at every scale, still and with the hue rotating (the clock moved
@@ -163,7 +164,26 @@ when:
   clock (`PhaseAccumulator`), so an effect that ran the hue variant holds its
   hue where the rotation stopped, and differs from a fresh one everywhere.
 
-The last is the windowed clear (`SharedBuffer::BeginWrite`: this write's
+**Several rects** (the second half of the output, when the tool is built
+against a library with the rect group). Scenes of two and three overlapping
+rects (`0+3`, `9+10`, `1+4+3`: page scene numbers) at scales 1.0, 0.5 and
+0.25, still and with every hue rotating, fail when the probe is handed no
+ready buffer, when the buffer's light on ANY rect's line (the lowest of them)
+is under 0.9 of the frame's, when a still frame moves the version, or when a
+still frame draws a combine pass - counted through `PassRecorder`, which files
+`neon-combine.frag`'s draws as `Pcombine`. Then the rects that draw change on
+one effect: one rect, two, one again, rect 0 off with rect 1 on, two again,
+both off, an empty group, rect 1 alone again, two once more. Each state must
+be ready or not as the rects say (not ready for none drawing), draw no combine
+on a held frame, draw one combine per rect on the frame that changed it
+(and none with fewer than two rects), and hold texel for texel what a fresh
+effect given the same rects holds - with exactly one rect drawing, that rect
+ALONE at index 0 in a fresh effect, which is the buffer a single-rect layer has
+always had. The fresh-effect compare is the windowed clear and the
+re-registration across a switch: a texel left from the state before shows.
+`--images DIR` also writes the multi-rect buffers as `DIR/multi_*.png`.
+
+The last single-rect check above is the windowed clear (`SharedBuffer::BeginWrite`: this write's
 window and the last write's). The scenes never reach it - every cell changes
 the scale, which reallocates the buffer and clears it whole - and no frame
 shows a stale texel, since the blit reads only where the write drew, so
@@ -247,7 +267,7 @@ shipped):
 
 | run | bypassed | bound against `forced` |
 | --- | -------- | ---------------------- |
-| `forced` | everything (`NeonBypass::ALL`): every pass every frame, every pass 0b piece, every `OnConfigChanged` gate open, the shared buffer cleared whole, no field | - (the reference) |
+| `forced` | everything (`NeonBypass::ALL`): every pass every frame, every pass 0b piece, every `OnConfigChanged` gate open, the shared buffer cleared whole, no field, the combined shared buffer redrawn on every frame (`NeonBypass::COMBINE`) | - (the reference) |
 | `exact` | the reuses documented approximate (`APPROXIMATE`: the gather's held region, both fields) | byte-identical: every frame and every shared-buffer texel |
 | `normal` | nothing | 2 levels on any channel of the frame or the shared buffer (I55's held region within 1, a field's composite within 1); 6 on a frame whose intensity moved (I56's gain, up to 6 at bloom 1.5, the generator's ceiling) |
 
@@ -277,7 +297,7 @@ side and a cutoff - so frames where only a later rect moved are common while
 the first rect holds. It also adds, removes and reorders rects, switches them
 on and off (`NeonConfig::enable`), and toggles `OpaqueMode::ALL` on any rect
 (honoured only on the backmost enabled one). The same three runs compare the
-whole frame and the shared buffer (rect 0's, until the combine pass). After
+whole frame and the shared buffer (every rect's, combined). After
 the sequences, unless `--only` is given, a fixed **isolation check** runs
 through the pass recorder: a rect 0 that is still, under a rect 1 that moves
 every frame, must draw none of the offscreen passes (emission, coverage
@@ -337,6 +357,15 @@ target, and fails on any difference at all: byte-identical or the exit code
 is 1. 108 cases and 1728 frames at the default 6 variants (about 40 s on an
 Apple M2 Pro). The single-rect effects see the layer's scale (the first
 rect's) and the `ALL` rule as the several-rect renderer applies them.
+
+Every case also reads the neon's shared buffer on both sides: the several-rect
+effect's against the N single-rect effects' buffers combined on the CPU (back
+to front, premultiplied over, in double). The combine draws in the buffer's
+half-float format, so this one is compared with a tolerance - 4e-3 relative
+plus 1e-5, a few half-float roundings of the blend, not a loosened byte
+compare - and a readiness mismatch (a rect off on one side only) fails it. The
+largest error is printed as a share of the tolerance. The frames stay
+byte-identical.
 
 `--bypass MASK` sets `NeonRenderer::SetBypass` on every effect, to tell a
 difference in the rects from one in the skips (the first build of this mode
