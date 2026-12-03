@@ -64,6 +64,12 @@ Built plans:
 | [`neon-shader-cleanup-plan.md`](design/neon-shader-cleanup-plan.md) | The neon's program slots and shader variants before the cleanup, and why each was kept or cut. |
 | [`spotlight-renderer-plan.md`](design/spotlight-renderer-plan.md) | The spotlight's design and the offscreen verification behind it. |
 
+Proposed, not built yet (the status line at the top says how far each got):
+
+| document | what it is |
+| -------- | ---------- |
+| [`neon-multi-rect-plan.md`](design/neon-multi-rect-plan.md) | 2-4 rects, each with its own neon, glows overlapping: one `NeonRenderer` with an instance per rect, composited over in z-order, and the shared buffer as every rect combined. Steps, checks, risks and open decisions. |
+
 Studies of specific mechanisms:
 
 | document | what it is |

@@ -5,6 +5,20 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-03 - Plan: several neon rects in one effect
+
+Documents only, on top of `dce6d45`. [`neon-multi-rect-plan.md`](../design/neon-multi-rect-plan.md)
+proposes 2-4 rects with a neon each and overlapping glows: `NeonRenderer`
+split into shared programs plus a `NeonInstance` per rect, each instance's
+blit and ring compositing its own complete glow over in z-order, and
+`SharedBufferId::NEON` holding every rect combined through a new combine pass
+(no pass and no new memory with one rect). Decided: over in z-order first,
+screen between rects only if the device shows the notch where two hues cross
+(computed: over halves the lower glow there). Open: D1-D9 in section 9 of the
+plan - D8 keeps `OpaqueMode::ALL`, a whole-viewport clear, to the backmost
+rect, D9 makes `enable` per rect. Section 10 is what the change does to the
+features that exist. Nothing built.
+
 ## 2026-10-21 - The flare's ray needles are no longer cut in half (V36)
 
 Not committed; on top of `4467d61`, the V32 entry below. The rest of the thirty-eighth
