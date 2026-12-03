@@ -1006,8 +1006,13 @@ which still peaks on the outline because it does not see alpha.*
 
 ## Part 4. Every configuration field
 
-The neon reads `Config::geometry` (a `RectGeometry`), `Config::neon` (a
-`NeonConfig`) and one field of `Config::debug`. For each field this part
+The neon reads `Config::neon` (a `NeonConfig`: the layer's `enable` and
+`resolutionScale`, and `rects`, a vector of per-rect `NeonRectConfig`, each
+holding its own `RectGeometry`) and one field of `Config::debug`. **A field
+this guide writes as `NeonConfig::X`, `config.neon.X` or `Config::geometry` is
+a per-rect field at `config.neon.rects[0].X` (`NeonRectConfig::X`,
+`rects[0].geometry`) since step 2b of the several-rects plan; only `enable`
+and `resolutionScale` stayed on `NeonConfig`.** For each field this part
 gives: type and default, units, what it does on screen, how it travels
 through the code (which function reads it and what it becomes on the GPU),
 which passes it affects, what it marks stale in `OnConfigChanged`, and its C

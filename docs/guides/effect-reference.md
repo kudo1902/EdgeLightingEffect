@@ -13,6 +13,15 @@ tuning constants from
 [`lib/include/renderer/neon-tuning.h`](../../lib/include/renderer/neon-tuning.h).
 When a doc value drifts from those headers, the headers win.
 
+> **Config paths (2026-12-03, step 2b of the several-rects plan).** `NeonConfig`
+> is a group now: a field this guide writes as `cfg.neon.X` or `NeonConfig::X`
+> is a per-rect field and lives at `cfg.neon.rects[0].X` (`NeonRectConfig::X`);
+> `Config::geometry` is `cfg.neon.rects[0].geometry`. `enable` and
+> `resolutionScale` are the layer's and stay on `cfg.neon` (and a rect has its
+> own `enable`, default true). The tables and examples below keep the short
+> names - read them with that mapping. See
+> [`upgrade-notes.md`](upgrade-notes.md) section 9.
+
 ---
 
 ## 1. What the effect is

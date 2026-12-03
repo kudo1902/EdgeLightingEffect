@@ -298,3 +298,40 @@ cover only where the glow can be lit. This changes at most 1/255 on a few dozen
 pixels from rounding, and saves up to 97% of the composite's fragments on a
 cutoff band. See [`neon-resolution-scale-plan.md`](../design/neon-resolution-scale-plan.md)
 section 12.
+
+## 9. `NeonConfig` is a group of per-rect configs (several-rects step 2b)
+
+NOT drop-in for a C++ host that writes the config structs: it stops
+compiling until it follows the new shape. A host that only uses the C ABI is
+unaffected - no signature, no export and no behaviour changed.
+
+| Before | Now |
+| ------ | --- |
+| `config.neon.<field>` (every per-rect field: `intensity`, `arcs`, `colorStops`, cutoffs, fill, ...) | `config.neon.rects[0].<field>` |
+| `config.geometry` | `config.neon.rects[0].geometry` |
+| `NeonConfig` (the per-rect struct) | `NeonRectConfig`; `NeonConfig` is now the group |
+| `config.neon.enable` | `config.neon.enable` (the LAYER switch, same meaning) plus `config.neon.rects[i].enable` (this rect's own, default true) |
+| `config.neon.resolutionScale` | unchanged path, now the layer's by type |
+| `NeonConfig::MAX_ARCS_CAP` and the other statics | `NeonRectConfig::MAX_ARCS_CAP`, ... |
+
+- A default-constructed `Config` has exactly one rect with today's defaults
+  and renders byte-identically to before.
+- `Config::geometry`, `Config::extraNeons` and `NeonRect` (the first several-
+  rects build, never released) are removed. Helpers: `Config::GetPrimaryRect()`
+  (the first rect or `nullptr`), `GetPrimaryRectOrDefault()`,
+  `GetPrimaryGeometry()`, `GetDrawnNeonRectCount()`, `IsAnyNeonEnabled()`.
+- An EMPTY `rects` is legal and means "no neon drawn" (D10). Code that
+  indexes `rects[0]` on a config it did not build must check `rects.empty()`.
+  The library is safe on it: the other layers read a default geometry,
+  animations write nothing, a C rect setter returns `EL_ERROR_INVALID_HANDLE`
+  (documented in `el-effect.h`) and a C getter returns a default rect's value.
+- `Animation` and `FieldBoundAnimation` subclasses that touch the neon of a
+  `Config` should go through `cfg.GetPrimaryRect()` the way the built-in ones
+  do, and do nothing when it is null.
+- C ABI: `el_effect_set/get_neon_renderer_enabled` address the layer switch;
+  every other neon or geometry setter, getter and `el_effect_read_*` addresses
+  `rects[0]` until the several-rects plan's step 5 adds a target index. The
+  deprecated shims keep working (`el_effect_set_optimized_renderer_enabled`
+  edits the layer's `enable` and `resolutionScale`).
+- `neon-scale-check` and the other tools were moved to the new shape in the
+  same change; they no longer build against a checkout older than it.

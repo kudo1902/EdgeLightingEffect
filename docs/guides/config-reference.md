@@ -24,6 +24,10 @@ Related docs:
   `EdgeLightingEffect::SetConfig` and `refreshActiveConfig` skip
   `OnConfigChanged` when the composited config is equal. Adding a field
   without adding it to `operator==` silently breaks rebuilds.
+* **Neon field paths**: the neon is a group. A field named `neon.X` or
+  `NeonConfig::X` below is a per-rect field at `neon.rects[i].X`
+  (`NeonRectConfig::X`); only `enable` and `resolutionScale` live on
+  `NeonConfig` itself. `Config::geometry` is `neon.rects[i].geometry`.
 * **Caps**: `MAX_SEGMENT_BOOSTS = 8`, `MAX_ARCS = 8` (`neon-tuning.h`),
   `SPOT_MAX_LAMPS = 8` (`spotlight-tuning.h`). Entries past the cap are
   ignored at draw time (neon logs a one-shot overflow warning).
@@ -196,7 +200,8 @@ first half, `{0.8, 0.4, 1}` wraps `0.8 -> 0.2`.
 
 ## RectGeometry
 
-Geometry of the target rectangle. Read by every renderer.
+Geometry of one neon rect (`NeonRectConfig::geometry`, `Config::neon.rects[i].geometry`).
+The other layers read the first rect's (`Config::GetPrimaryGeometry()`).
 
 | Field | Unit | Default | Range | Renderer effect |
 |---|---|---|---|---|
@@ -205,16 +210,36 @@ Geometry of the target rectangle. Read by every renderer.
 | `cornerRadius` | px | `40` | `[0, min(w,h)/2]` | Corner rounding. `0` = sharp. Clamped internally at every consumer; `Config` value itself is never rewritten. On a 420x300 rect, `150`, `151` and `400` render identically |
 | `winding` | enum | `COUNTER_CLOCKWISE` | - | Perimeter traversal direction |
 
-## NeonConfig -> NeonRenderer
+## NeonConfig and NeonRectConfig -> NeonRenderer
 
-Filament (bright line) + halo (sharp colored glow) + bloom (wide spill),
-summed in HDR and tone-mapped together. Also owns the opaque fill pass
-(`black-rect.frag`).
+The neon is a GROUP: `NeonConfig` holds the layer's two fields and a vector of
+per-rect configs, drawn back to front. Every other table row below is a field
+of `NeonRectConfig` and is reached as `config.neon.rects[i].<field>`
+(`rects[0]` is the one a single-rect host uses).
+
+```cpp
+typedef struct NeonConfig {
+    bool  enable = false;                        // the LAYER switch
+    float resolutionScale = 0.5f;                // the LAYER's scale (D2)
+    std::vector<NeonRectConfig> rects{1};        // one rect with today's defaults
+} NeonConfig;
+```
 
 | Field | Unit | Default | Range | Effect |
 |---|---|---|---|---|
-| `enable` | bool | `false` | - | Master switch. Nothing draws when false |
-| `resolutionScale` | fraction `(0, 1]` | `0.5` | `[0.001, 1.0]`, useful `0.25-1.0` | One path at every scale (the direct path at `1.0` was removed in I57; `1.0` is the same passes with a full-size buffer). The gather runs alone into a small buffer at its own coarse scale (about 2 texels per colour kernel, `GetGatherScale`), the glow is shaded from it into an offscreen buffer at that fraction, then bilinear-blitted (`neon-blit.frag`) everywhere except a thin ring around the edge, which is re-shaded at full res from the same gather result (`neon.frag`, second program object). Buys the gather loop (~95% of the cost) almost entirely, and the rest of the shading on (1 - scale^2) of the glow. Clamped at draw time; `>= 1.0` all identical, `<= 0.001` all identical (a 1 px buffer). Within 2/255 of `1.0` down to `0.125` on the comparison page's scenes, except a 160 x 96 rect (4 at `0.25`, 10 at `0.125`) - the error grows as the rect shrinks (20 x 17: 18 / 53 / 93 at `0.5` / `0.25` / `0.125`), so keep small rects at `1.0`; before the edge ring the defaults sat 7/255 away at `0.5` and 25 at `0.25`. NOT a guaranteed saving: the ring and the blit are a fixed cost, so a tight cutoff band rendered ~2x SLOWER below `1.0` on an AMD 5300M (before the ring and blit were bounded to the lit band, which took 44% off that scene at `0.25` on llvmpipe), and a soft filament (`filamentFalloff` < ~0.3) widens the ring. Memory below `1.0`: an RGBA8 buffer over what the blit reads, never more than the whole viewport at that fraction, plus an RGBA16F gather buffer (two attachments with segments) over the glow - at 1920 x 1080 and `0.5`, 2.15 MB for a full-screen rect, 1.8 MB for a 900 x 540 one, against 4.1 MB before `neon-resolution-scale-plan.md` section 13. See `neon-resolution-scale-comparison.html` |
+| `NeonConfig::enable` | bool | `false` | - | Layer master switch. Nothing draws when false. The layer is on while this is set AND some rect is enabled (`Config::IsAnyNeonEnabled()`) |
+| `NeonConfig::rects` | `vector<NeonRectConfig>` | one default rect | `0 .. MAX_NEON_RECTS` (4) drawn | Back to front: `rects[0]` first, each later rect over the ones behind. Entries past the cap are ignored and logged once per change of the count. **Empty is legal (D10) and draws nothing**; every consumer is safe on it (renderers read a default rect, animations do nothing, a C rect setter returns `EL_ERROR_INVALID_HANDLE`, a C getter reads a default rect) |
+| `NeonConfig::resolutionScale` | fraction `(0, 1]` | `0.5` | `[0.001, 1.0]`, useful `0.25-1.0` | One path at every scale (the direct path at `1.0` was removed in I57; `1.0` is the same passes with a full-size buffer). The gather runs alone into a small buffer at its own coarse scale (about 2 texels per colour kernel, `GetGatherScale`), the glow is shaded from it into an offscreen buffer at that fraction, then bilinear-blitted (`neon-blit.frag`) everywhere except a thin ring around the edge, which is re-shaded at full res from the same gather result (`neon.frag`, second program object). Buys the gather loop (~95% of the cost) almost entirely, and the rest of the shading on (1 - scale^2) of the glow. Clamped at draw time; `>= 1.0` all identical, `<= 0.001` all identical (a 1 px buffer). Within 2/255 of `1.0` down to `0.125` on the comparison page's scenes, except a 160 x 96 rect (4 at `0.25`, 10 at `0.125`) - the error grows as the rect shrinks (20 x 17: 18 / 53 / 93 at `0.5` / `0.25` / `0.125`), so keep small rects at `1.0`; before the edge ring the defaults sat 7/255 away at `0.5` and 25 at `0.25`. NOT a guaranteed saving: the ring and the blit are a fixed cost, so a tight cutoff band rendered ~2x SLOWER below `1.0` on an AMD 5300M (before the ring and blit were bounded to the lit band, which took 44% off that scene at `0.25` on llvmpipe), and a soft filament (`filamentFalloff` < ~0.3) widens the ring. Memory below `1.0`: an RGBA8 buffer over what the blit reads, never more than the whole viewport at that fraction, plus an RGBA16F gather buffer (two attachments with segments) over the glow - at 1920 x 1080 and `0.5`, 2.15 MB for a full-screen rect, 1.8 MB for a 900 x 540 one, against 4.1 MB before `neon-resolution-scale-plan.md` section 13. See `neon-resolution-scale-comparison.html` |
+
+
+Everything below is per rect (`NeonRectConfig`). Filament (bright line) + halo
+(sharp colored glow) + bloom (wide spill), summed in HDR and tone-mapped
+together. Also owns the opaque fill pass (`black-rect.frag`).
+
+| Field | Unit | Default | Range | Effect |
+|---|---|---|---|---|
+| `geometry` | `RectGeometry` | see `RectGeometry` | - | This rect's own shape and place (moved here from `Config::geometry`) |
+| `enable` | bool | `true` | - | This rect's own switch: a disabled rect draws nothing and releases its buffers, the others are unaffected |
 | `numSamples` | int | `128` (`NEON_MAX_LOOP_SAMPLES`) | `[1, 128]`, converged `>= 96` | Gather samples per fragment. Lower = faster + grainier halo. `128`, `129` and `512` are identical; so are `0` and `1`. Against `128`: `96` is 1/255, `64` is 3/255, `32` is 12/255, `16` is 29/255 |
 | `gradientLutSize` | texels | `256` | `>= 4`, no cap; converged `>= 128` | Baked ring LUT width. Size change snaps, never cross-fades. Floored at 4 (`1` through `4` identical, `5` is the first that differs); there is NO upper clamp - the demo's `32-256` slider is a UI choice, and `512`/`4096` do render (3/255 and 5/255 past `256`) |
 | `opaqueMode` | enum | `NONE` | - | Fill geometry (see `OpaqueMode`) |
@@ -596,8 +621,7 @@ not in the ones that clamp.
 
 ```cpp
 typedef struct Config {
-    RectGeometry geometry;
-    NeonConfig neon;
+    NeonConfig neon;          // the group: layer enable, scale, rects (geometry per rect)
     DebugConfig debug;
     DropletsConfig droplets;
     LensFlareConfig lensFlare;
@@ -605,7 +629,34 @@ typedef struct Config {
 } Config;
 ```
 
-Renderers composite by blending in registration order (demo default:
-neon, droplets, flare, spotlight, debug last so annotations sit on top).
-Core also supports `AddRenderer / GetLayerOrder / SetLayerOrder` by
-`RendererLayer`. Enable any subset.
+`Config::geometry`, `Config::extraNeons` and `NeonRect` of the first several-rects
+build are gone (step 2b): the geometry is a field of each `NeonRectConfig`.
+Accessors: `GetPrimaryRect()` (the first rect or `nullptr`),
+`GetPrimaryRectOrDefault()`, `GetPrimaryGeometry()` (rect 0's geometry or a
+default `RectGeometry` - what the droplets, lens flare, spotlight and debug
+layers read), `GetDrawnNeonRectCount()` (`rects.size()` clamped to
+`MAX_NEON_RECTS`) and `IsAnyNeonEnabled()`.
+
+| Constant | Type | Value | Notes |
+|---|---|---|---|
+| `MAX_NEON_RECTS` | `constexpr int` | `4` | Caps `rects.size()`; cost grows about linearly with the count |
+
+Rules for several rects:
+
+- `NeonConfig::resolutionScale` is layer-wide, one field of the group.
+- `opaqueMode == ALL` clears the whole viewport, so it is honoured only on the
+  backmost ENABLED rect; on any other it is drawn as `NONE` (logged once per
+  change). A disabled rect does not count: the rect behind it inherits the
+  right.
+- A rect's `enable` is its own; the glow layer is on while `NeonConfig::enable`
+  is set and any drawn rect is enabled.
+- `debug.opaqueOnly` is layer-wide.
+- The droplets, lens flare, spotlight and debug layers follow `rects[0].geometry`
+  (D4); with `rects` empty they read a default `RectGeometry`.
+- The neon's shared buffer holds the first rect only, until the combine pass
+  of the several-rects plan lands: a reader of it is not shown the other
+  rects' glow, and sees nothing while the first rect is disabled or `rects` is
+  empty.
+- The C ABI has no rect index yet: every neon and geometry setter, getter and
+  read addresses `rects[0]`; `el_effect_set/get_neon_renderer_enabled` and
+  `..._neon_resolution_scale` address the group. See `upgrade-notes.md`.
