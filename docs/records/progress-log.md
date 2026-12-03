@@ -5,6 +5,73 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-03 - Several neon rects, step 2b: `NeonConfig` becomes a group of per-rect configs
+
+On `feature/neon-multi-rect`. An owner decision after step 2,
+recorded in [`neon-multi-rect-implementation.md`](../design/neon-multi-rect-implementation.md)
+(Step 2b) and the plan (section 6, D2 / D9 resolved, D10 new). `NeonConfig` is
+now `{ enable, resolutionScale, std::vector<NeonRectConfig> rects{1} }` and a
+`NeonRectConfig` holds one rect's geometry, its own `enable` and every
+per-rect field; `Config::geometry`, `Config::extraNeons` and `NeonRect` are
+removed (`GetPrimaryRect`, `GetPrimaryRectOrDefault`, `GetPrimaryGeometry`,
+`GetDrawnNeonRectCount`, `IsAnyNeonEnabled` replace the step-2 accessors). The
+scale and the layer switch are the group's by type (D2, D9); an empty `rects`
+is legal and draws nothing (D10) - renderers read a default rect, animations
+do nothing, a C rect setter returns `EL_ERROR_INVALID_HANDLE`. The C ABI is
+unchanged in signatures and exports and addresses `rects[0]` (the renderer
+toggle and the scale are the group's). Inside `NeonInstance` an internal
+`InstanceConfig` adapter keeps the pass code reading `config.neon.X`. NOT
+drop-in for a C++ host: `config.neon.X` is `config.neon.rects[0].X`
+(`upgrade-notes.md` section 9). Demos and tools were moved by rename;
+`instances` and `sequence --extras` build the group directly. The default
+config is byte-identical to `1a0d804` again: `cover` 306 frames, page images
+and `head.json`, shared-buffer images, clock dump md5-identical; the
+`neon-guide-figures` output is byte-identical to the baseline commit's (37 of
+the 69 committed images already differ from what the baseline commit's tool
+writes, untouched here). Open: step 3, the C target index (step 5).
+
+## 2026-12-03 - Several neon rects, step 2: `Config::extraNeons`, one instance per rect
+
+On `feature/neon-multi-rect`. Step 2 of
+[`neon-multi-rect-plan.md`](../design/neon-multi-rect-plan.md) (D2, D5, D7, D8,
+D9), recorded in [`neon-multi-rect-implementation.md`](../design/neon-multi-rect-implementation.md).
+`Config` gained `extraNeons` (`NeonRect`, up to `MAX_NEON_RECTS` = 4 rects in
+all, the cap applied in `NeonRenderer` since there is no validation layer);
+`NeonRenderer` keeps one `NeonInstance` per rect, each handed only its own
+`(geometry, neon)` pair plus the layer inputs (scale from rect 0, `ALL` only on
+the backmost enabled rect, `opaqueOnly`), each drawing its own fill, blit and
+ring over the one before, back to front. A change to one rect clears none of
+another's skip keys (asserted from the draws). The shared buffer is still rect
+0's until step 3. With no extras: byte-identical to `1a0d804` (`cover` 306
+frames, page images, shared-buffer images, clock dump; `check`, `partition`,
+`shared-buffer`, `clock`, `sequence --extras 0` logs identical), `time` within
+noise. New `neon-scale-check instances` (108 cases, 1728 frames, one effect of N
+rects against N effects in turn: byte-identical) and `sequence` with up to
+three moving, added, removed and reordered extra rects plus the isolation
+assertion. Found and fixed by the first run: a rect's field first-frame bake was
+decided from the SHARED programs' validity (1-2 levels off on a later rect's
+intensity frames). Measured and left: the output dither is the same noise in
+every layer, so overlapping dark tails carry 3-4x one tail's grain (std 0.8
+against 0.4 of a level); N rects cost about N times one. Open: step 3 (the
+combined shared buffer), the dither offset, the C ABI.
+
+## 2026-12-03 - Several neon rects, steps 0-1: `NeonInstance` extracted
+
+On `feature/neon-multi-rect`, on top of `1a0d804`. Steps 0 and 1 of
+[`neon-multi-rect-plan.md`](../design/neon-multi-rect-plan.md), recorded in
+[`neon-multi-rect-implementation.md`](../design/neon-multi-rect-implementation.md).
+`NeonRenderer` is now a thin layer over a `NeonPrograms` (the eleven programs,
+their failure record, the NDC quad - shared) and one `NeonInstance` (everything
+that describes a rect, and every pass): a pure move, no config, shader or
+behaviour change. Verified against a baseline worktree of `1a0d804`: `check`,
+`partition`, `shared-buffer`, `clock` and `sequence` pass with identical logs;
+the `cover` set (306 frames), the page images (210) and metrics, the shared
+buffer images (144) and the clock dump (30) are byte-identical; `time` in
+`still` / `hue` / `intensity` / `lights` within 0.6% (Apple M2 Pro, median of 7
+interleaved rounds). Open: step 2 (config and N instances); the uniform-block
+bindings and the per-instance debug names it has to handle are listed at the
+end of the implementation document.
+
 ## 2026-12-03 - Plan: several neon rects in one effect
 
 Documents only, on top of `dce6d45`. [`neon-multi-rect-plan.md`](../design/neon-multi-rect-plan.md)
