@@ -5,6 +5,34 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-03 - Several neon rects, step 3: the combined shared buffer
+
+On `feature/neon-multi-rect` (uncommitted when written), on top of `01b0761`;
+recorded in [`neon-multi-rect-implementation.md`](../design/neon-multi-rect-implementation.md)
+(Step 3). `SharedBufferId::NEON` keeps its contract and now holds every rect
+that draws, back to front, premultiplied over. One rect drawing (whichever
+index): its own `mScaled` is registered, no pass, no allocation. Two or more:
+`neon-combine.frag` (a `texelFetch` over each rect's write window, blended
+`GL_ONE, GL_ONE_MINUS_SRC_ALPHA`) draws a separate viewport-wide `mCombined` in
+`NeonRenderer::RenderOffscreen` after every instance's, only when a drawing
+instance's buffer version, the set or order of drawing instances or the
+viewport changed (`NeonBypass::COMBINE` forces it); the slot is moved with
+`Unregister` / `Register` on 1 <-> N and the combined buffer is released below
+two. A disabled rect 0 no longer hides a drawing rect 1; an empty group or no
+rect drawing is not ready. The frame and the output dither are unchanged
+(the correlated dither stays open). Gate: one rect byte-identical to `01b0761`
+(`cover` 306 frames, page images, shared-buffer images, `check`, `partition`,
+`clock`, `sequence --extras 0`); `instances` 1728 frames byte-identical and
+the combined buffer within half-float rounding of the single-rect buffers
+combined on the CPU (worst 0.685 of the tolerance); `shared-buffer` gained
+multi-rect scenes and the 1 -> 2 -> 1 / rect 0 off / empty-group steps, with a
+`PassRecorder` assertion that a still frame draws no combine; `sequence` 64 x
+120 `--isolate` `exact` and every `exact-no-*` 0 levels. A planted defect (the
+key without versions) fails all three. Cost on an M2 Pro: one rect within
+noise, still frames unchanged, the combine 0.02-0.04 ms a changing frame at 0.5
+(up to 0.1 ms with four 1.0-scale rects). Open: step 4 (region-sized
+buffers), the dither, the AMD timing.
+
 ## 2026-12-03 - Several neon rects, step 2b: `NeonConfig` becomes a group of per-rect configs
 
 On `feature/neon-multi-rect`. An owner decision after step 2,
