@@ -653,10 +653,13 @@ Rules for several rects:
 - `debug.opaqueOnly` is layer-wide.
 - The droplets, lens flare, spotlight and debug layers follow `rects[0].geometry`
   (D4); with `rects` empty they read a default `RectGeometry`.
-- The neon's shared buffer holds the first rect only, until the combine pass
-  of the several-rects plan lands: a reader of it is not shown the other
-  rects' glow, and sees nothing while the first rect is disabled or `rects` is
-  empty.
+- The neon's shared buffer holds every rect that draws, back to front,
+  premultiplied over: with one rect drawing it is that rect's own reduced
+  buffer (whichever index it has - a disabled rect 0 no longer hides a drawing
+  rect 1), with two or more a combined buffer drawn from theirs
+  (`neon-combine.frag`, only on frames where one of them changed). It is not
+  ready while no rect draws: the layer off, `debug.opaqueOnly`, every rect
+  disabled or `rects` empty.
 - The C ABI has no rect index yet: every neon and geometry setter, getter and
   read addresses `rects[0]`; `el_effect_set/get_neon_renderer_enabled` and
   `..._neon_resolution_scale` address the group. See `upgrade-notes.md`.
