@@ -14,7 +14,7 @@ precision highp float;
 // vertex(highp)->fragment(mediump) varying mismatch can even fail to link.
 //
 // Cutoffs are positive pixel distances measured from the rect edge along
-// their respective sides. They are the FILL's own pair (NeonConfig::
+// their respective sides. They are the FILL's own pair (NeonRectConfig::
 // opaqueInsideCutoff / opaqueOutsideCutoff), not the glow's - the two layers
 // are bounded independently.
 //
@@ -60,9 +60,9 @@ uniform float uCornerRadius;
 uniform vec2  uRectCenter;     // rect centre in window pixels (gl_FragCoord space, y-up)
 uniform int   uOpaqueMode;
 uniform float uInsideCutoff;          // Cutoff::size: positive distance INSIDE the edge where the inside fade starts. Disabled sides collapse to a huge sentinel CPU-side.
-uniform float uInsideCutoffSoftness;  // feather width in px, running on from uInsideCutoff toward the centre (NeonConfig::opaqueInsideCutoff.softness).
+uniform float uInsideCutoffSoftness;  // feather width in px, running on from uInsideCutoff toward the centre (NeonRectConfig::opaqueInsideCutoff.softness).
 uniform float uOutsideCutoff;         // Cutoff::size: positive distance OUTSIDE the edge where the outside fade starts. Disabled sides collapse to a huge sentinel CPU-side.
-uniform float uOutsideCutoffSoftness; // feather width in px, running on from uOutsideCutoff away from the rect (NeonConfig::opaqueOutsideCutoff.softness).
+uniform float uOutsideCutoffSoftness; // feather width in px, running on from uOutsideCutoff away from the rect (NeonRectConfig::opaqueOutsideCutoff.softness).
 uniform vec4  uOpaqueColor;           // fill colour; only .rgb used today, .a reserved for a later partial-fill pass
 
 // sdRoundBox and the band boundaries (bandOuterDistance, bandInnerDistance)

@@ -31,8 +31,8 @@ namespace EdgeLighting
     /// can be toggled and tuned independently. Two layers take a pair each, and
     /// the fields read slightly differently for them:
     ///
-    ///   - the neon GLOW - @c NeonConfig::insideCutoff / @c outsideCutoff;
-    ///   - the opaque FILL - @c NeonConfig::opaqueInsideCutoff /
+    ///   - the neon GLOW - @c NeonRectConfig::insideCutoff / @c outsideCutoff;
+    ///   - the opaque FILL - @c NeonRectConfig::opaqueInsideCutoff /
     ///     @c opaqueOutsideCutoff.
     ///
     ///   enable   - true = the layer ends at @c size, faded out over the
@@ -86,9 +86,9 @@ namespace EdgeLighting
     ///
     ///              On the glow the feather is coverage applied to the graded
     ///              output, not a multiply into the linear emission ahead of
-    ///              the tone map - the same as @c NeonConfig::glowSideSoftness.
+    ///              the tone map - the same as @c NeonRectConfig::glowSideSoftness.
     ///
-    /// A cutoff on the side @c NeonConfig::glowSide ALREADY CULLS does nothing
+    /// A cutoff on the side @c NeonRectConfig::glowSide ALREADY CULLS does nothing
     /// to the glow, and is ignored rather than merely redundant:
     /// @c GlowSide::OUTSIDE subsumes @c insideCutoff, @c INSIDE subsumes
     /// @c outsideCutoff. The one-sided cut is the tighter bound at every
@@ -116,9 +116,9 @@ namespace EdgeLighting
     } Cutoff;
 
     /// Where the opaque-mode fill covers pixels. All modes fill @c
-    /// NeonConfig::opaqueColor; the neon emission still composites on top of the
+    /// NeonRectConfig::opaqueColor; the neon emission still composites on top of the
     /// fill inside the glow band. Cutoff distances come from the fill's OWN
-    /// pair, @c NeonConfig::opaqueInsideCutoff / @c opaqueOutsideCutoff (both
+    /// pair, @c NeonRectConfig::opaqueInsideCutoff / @c opaqueOutsideCutoff (both
     /// positive pixel values measured from the rect edge along their respective
     /// sides) - not from the glow's @c insideCutoff / @c outsideCutoff.
     typedef enum class OpaqueMode
@@ -256,7 +256,7 @@ namespace EdgeLighting
 
     /// A travelling coloured light on the perimeter. Several can be active at
     /// once; each contributes additively to the shader output (independent of
-    /// @c NeonConfig::intensity), so a segment can shine on a dark arc.
+    /// @c NeonRectConfig::intensity), so a segment can shine on a dark arc.
     ///
     /// The @c boost sets its peak brightness (was a multiplier under the old
     /// multiplicative model; now the segment's absolute amplitude in the
@@ -273,7 +273,7 @@ namespace EdgeLighting
         float boost = 0.0f;    ///< Peak brightness (absolute; added on top of the base arc).
         /// Colour stops laid across the segment's span, head-to-tail. Empty
         /// means "inherit the base gradient" - the segment then reads its
-        /// colour from @c NeonConfig::colorStops at each perimeter sample it
+        /// colour from @c NeonRectConfig::colorStops at each perimeter sample it
         /// touches.
         std::vector<ColorStop> colorStops;
         /// Blend space for interpolating @c colorStops. Ignored when
@@ -292,7 +292,7 @@ namespace EdgeLighting
     } SegmentBoost;
 
     /// A @ref SegmentBoost tagged with a stable identity for the preserved pool
-    /// (@c NeonConfig::preservedSegmentBoosts). Keeping the id out of
+    /// (@c NeonRectConfig::preservedSegmentBoosts). Keeping the id out of
     /// @c SegmentBoost leaves that struct pure render data; identity is layered
     /// on only where it is needed. The id is handed out by
     /// @c SegmentUtils::AcquireSegment and is stable for the entry's lifetime -
@@ -321,7 +321,7 @@ namespace EdgeLighting
     /// different colours crossfade smoothly at the seam because the arc mask
     /// is already smoothstepped one sample-wide.
     ///
-    /// The @c intensity multiplier is independent of @c NeonConfig::intensity -
+    /// The @c intensity multiplier is independent of @c NeonRectConfig::intensity -
     /// dropping one arc's intensity to 0 leaves the others unaffected.
     ///
     /// If @c colorStops is empty, the arc inherits the base gradient at its
@@ -330,10 +330,10 @@ namespace EdgeLighting
     {
         float start = 0.0f;     ///< Arc start in [0, 1) perimeter position.
         float length = 1.0f;    ///< Fraction of the perimeter lit (0 = off, 1 = full).
-        float intensity = 1.0f; ///< Per-arc brightness multiplier (independent of NeonConfig::intensity).
+        float intensity = 1.0f; ///< Per-arc brightness multiplier (independent of NeonRectConfig::intensity).
         /// Colour stops laid across the arc's span, head-to-tail. Empty means
         /// "inherit the base gradient" - the arc then reads its colour from
-        /// @c NeonConfig::colorStops at each perimeter sample it touches.
+        /// @c NeonRectConfig::colorStops at each perimeter sample it touches.
         std::vector<ColorStop> colorStops;
         /// Blend space for interpolating @c colorStops. Ignored when
         /// @c colorStops is empty (the base gradient's blend space applies).
@@ -377,65 +377,23 @@ namespace EdgeLighting
         bool operator!=(const RectGeometry &o) const { return !(*this == o); }
     } RectGeometry;
 
-    /// Neon-style LED strip rendering configuration.
+    /// ONE neon rect: its geometry and everything that describes how its glow
+    /// looks - the unit @c NeonRectConfig::rects holds, one or more of, back to front.
     ///
     /// The renderer composites three layers: a crisp **filament** (the bright
     /// line), a sharp coloured **halo** around it, and a wide soft background
     /// **bloom**. All three are summed in HDR and tone-mapped together.
-    typedef struct NeonConfig
+    typedef struct NeonRectConfig
     {
-        bool enable = false; ///< Enable or disable the neon renderer
+        /// This rect's place and shape. Moved here from @c Config::geometry: the
+        /// layers that follow "the rect" (droplets, lens flare, spotlight clip, debug)
+        /// follow the first rect's, @c Config::GetPrimaryGeometry().
+        RectGeometry geometry;
 
-        // --- Resolution and cost knobs ---
-        //
-        // The renderer shades the glow into an offscreen buffer at
-        // @c resolutionScale of the viewport, bilinear-blits it back, and
-        // re-shades a ring around the edge at full resolution - at every scale,
-        // 1.0 included. The default is 0.5.
-
-        /// Resolution scale for the internal neon buffer. The gather - the
-        /// sample loop that is most of the cost - runs once into a small buffer
-        /// at its own, coarser resolution, set by how smooth its result is
-        /// rather than by this value; the glow is shaded from that result into
-        /// a buffer of this fraction of the viewport (0.5 = half-res, 0.25 =
-        /// quarter, 1.0 = full size) and composited back with bilinear
-        /// filtering everywhere except a thin ring around the rect edge, which
-        /// is re-shaded at FULL resolution from the same result - so the
-        /// filament, the one-sided cut and the cutoffs near the line come out
-        /// at full resolution whatever this value. Clamped to (0, 1] at draw
-        /// time.
-        ///
-        /// Default 0.5 (I57). There used to be a separate path at 1.0 that
-        /// shaded straight onto the target with no buffer, blit or ring; it was
-        /// removed once no shipped config used 1.0, which now takes the same
-        /// path with a full-size buffer - within a couple of levels of what the
-        /// old path drew, and slower than it on a still frame.
-        ///
-        /// Quality: within 2/255 of the 1.0 render at every scale down to
-        /// 0.125 on every scene in docs/pages/neon-resolution-scale-comparison.html
-        /// except a 160 x 96 rect, which reads 4 at 0.25 and 10 at 0.125; a
-        /// moving hairline stays within +/-0.07 px of its edge at every scale.
-        /// The error GROWS as the rect shrinks, because the halo just outside
-        /// the edge ring changes faster than a reduced buffer can follow round
-        /// a small rect: a 20 x 17 rect reads 18 / 53 / 93 at 0.5 / 0.25 /
-        /// 0.125 (measured on Mesa llvmpipe).
-        ///
-        /// Cost: the reduced shading pass is the only one this value scales;
-        /// the gather, the coverage table, the edge ring and the blit do not.
-        /// So it pays on frames whose config animates (an intensity pulse, an
-        /// arc wipe, a travelling segment), where the shading reruns, and
-        /// barely on still or hue-rotating frames, which the renderer mostly
-        /// serves from cached buffers and fields. Below ~0.35 the passes it
-        /// does not scale are most of an animated frame. See
-        /// neon-reduced-scale-plan.md.
-        ///
-        /// Memory: an RGBA8 buffer at this scale over the part of the frame
-        /// the glow can reach - never more than the whole viewport at it - and
-        /// an RGBA16F gather buffer (two attachments with segments) over the
-        /// same area at the gather's scale. At 1920 x 1080: 2.15 MB at 0.5 and
-        /// 0.6 MB at 0.25 for a full-screen rect, 1.8 / 0.54 MB for a
-        /// 900 x 540 one. Released when the layer is disabled.
-        float resolutionScale = 0.5f;
+        /// Per-rect switch: a disabled rect is not drawn and holds no buffers,
+        /// and does not count as "behind" for @c OpaqueMode::ALL. Default on.
+        /// The LAYER's switch is @c NeonConfig::enable.
+        bool enable = true;
 
         /// Number of perimeter gather samples per fragment. Capped at
         /// @c NEON_MAX_LOOP_SAMPLES - the UBO and the shader's array are both
@@ -663,10 +621,10 @@ namespace EdgeLighting
         /// it works even when the two stop sets differ in count or position.
         float colorTransitionDuration = 0.3f;
 
-        bool operator==(const NeonConfig &o) const
+        bool operator==(const NeonRectConfig &o) const
         {
-            return enable == o.enable &&
-                   resolutionScale == o.resolutionScale &&
+            return geometry == o.geometry &&
+                   enable == o.enable &&
                    numSamples == o.numSamples &&
                    gradientLutSize == o.gradientLutSize &&
                    opaqueMode == o.opaqueMode &&
@@ -689,6 +647,112 @@ namespace EdgeLighting
                    preservedSegmentBoosts == o.preservedSegmentBoosts &&
                    arcs == o.arcs &&
                    colorTransitionDuration == o.colorTransitionDuration;
+        }
+        bool operator!=(const NeonRectConfig &o) const { return !(*this == o); }
+    } NeonRectConfig;
+
+    /// The most neon rects one effect draws: @c NeonRectConfig::rects is capped at
+    /// this. A limit of the library, not of the shaders - no GLSL reads it - so
+    /// it lives here beside the type it caps rather than in neon-tuning.h, and
+    /// the public headers (the C ABI included) can name it. The cost grows
+    /// about linearly with the rect count (one reduced buffer, one gather and
+    /// the tables per rect), which is what bounds it; see
+    /// docs/design/neon-multi-rect-plan.md section 9, D6.
+    constexpr int MAX_NEON_RECTS = 4;
+
+    /// The neon LAYER: a switch, the resolution knob every rect shares, and
+    /// the rects, back to front.
+    ///
+    /// @c rects holds one @ref NeonRectConfig per rect, in z-order: index 0 is
+    /// drawn first (backmost) and each later rect OVER the one before
+    /// (premultiplied over), so the glows overlap with the front rect
+    /// occluding the one behind where it is bright. The default is exactly one
+    /// rect with @ref NeonRectConfig's defaults, which is the one-rect neon
+    /// every host had. At most @c MAX_NEON_RECTS are drawn; past that the rest
+    /// are ignored and the renderer logs it.
+    ///
+    /// **An EMPTY @c rects is legal (D10) and means "no neon drawn":** no
+    /// instance, no buffer, no draw, the shared buffer not ready. Everything
+    /// that reads the group is safe on it - the renderers, the animations
+    /// (they write nothing), the C ABI (a setter of a rect field returns
+    /// @c EL_ERROR_INVALID_HANDLE, a getter reads a default rect), and the
+    /// layers that follow the rect (@c Config::GetPrimaryGeometry gives a
+    /// default-constructed geometry).
+    ///
+    /// Layer-wide, and not per rect: @c enable and @c resolutionScale. A rect's
+    /// own switch is @c NeonRectConfig::enable.
+    typedef struct NeonConfig
+    {
+        /// The layer's switch: enable or disable the neon renderer. The glow is
+        /// drawn while this is on AND some rect is enabled
+        /// (@c Config::IsAnyNeonEnabled).
+        bool enable = false;
+
+        // --- Resolution and cost knob ---
+        //
+        // The renderer shades the glow into an offscreen buffer at
+        // @c resolutionScale of the viewport, bilinear-blits it back, and
+        // re-shades a ring around the edge at full resolution - at every scale,
+        // 1.0 included. The default is 0.5.
+
+        /// Resolution scale for the internal neon buffer. The gather - the
+        /// sample loop that is most of the cost - runs once into a small buffer
+        /// at its own, coarser resolution, set by how smooth its result is
+        /// rather than by this value; the glow is shaded from that result into
+        /// a buffer of this fraction of the viewport (0.5 = half-res, 0.25 =
+        /// quarter, 1.0 = full size) and composited back with bilinear
+        /// filtering everywhere except a thin ring around the rect edge, which
+        /// is re-shaded at FULL resolution from the same result - so the
+        /// filament, the one-sided cut and the cutoffs near the line come out
+        /// at full resolution whatever this value. Clamped to (0, 1] at draw
+        /// time.
+        ///
+        /// Default 0.5 (I57). There used to be a separate path at 1.0 that
+        /// shaded straight onto the target with no buffer, blit or ring; it was
+        /// removed once no shipped config used 1.0, which now takes the same
+        /// path with a full-size buffer - within a couple of levels of what the
+        /// old path drew, and slower than it on a still frame.
+        ///
+        /// Quality: within 2/255 of the 1.0 render at every scale down to
+        /// 0.125 on every scene in docs/pages/neon-resolution-scale-comparison.html
+        /// except a 160 x 96 rect, which reads 4 at 0.25 and 10 at 0.125; a
+        /// moving hairline stays within +/-0.07 px of its edge at every scale.
+        /// The error GROWS as the rect shrinks, because the halo just outside
+        /// the edge ring changes faster than a reduced buffer can follow round
+        /// a small rect: a 20 x 17 rect reads 18 / 53 / 93 at 0.5 / 0.25 /
+        /// 0.125 (measured on Mesa llvmpipe).
+        ///
+        /// Cost: the reduced shading pass is the only one this value scales;
+        /// the gather, the coverage table, the edge ring and the blit do not.
+        /// So it pays on frames whose config animates (an intensity pulse, an
+        /// arc wipe, a travelling segment), where the shading reruns, and
+        /// barely on still or hue-rotating frames, which the renderer mostly
+        /// serves from cached buffers and fields. Below ~0.35 the passes it
+        /// does not scale are most of an animated frame. See
+        /// neon-reduced-scale-plan.md.
+        ///
+        /// Memory: an RGBA8 buffer at this scale over the part of the frame
+        /// the glow can reach - never more than the whole viewport at it - and
+        /// an RGBA16F gather buffer (two attachments with segments) over the
+        /// same area at the gather's scale. At 1920 x 1080: 2.15 MB at 0.5 and
+        /// 0.6 MB at 0.25 for a full-screen rect, 1.8 / 0.54 MB for a
+        /// 900 x 540 one. Released when the layer is disabled.
+        ///
+        /// **This is the LAYER's scale, shared by every rect** (D2, resolved by
+        /// type): every rect's reduced buffer is a window of one texel grid
+        /// anchored to the viewport (the shared buffer's), so they cannot
+        /// differ.
+        float resolutionScale = 0.5f;
+
+
+        /// The rects, back to front. See the type's comment for the empty case.
+        std::vector<NeonRectConfig> rects = std::vector<NeonRectConfig>(1);
+
+        bool operator==(const NeonConfig &o) const
+        {
+            return enable == o.enable &&
+                   resolutionScale == o.resolutionScale &&
+                   rects == o.rects;
         }
         bool operator!=(const NeonConfig &o) const { return !(*this == o); }
     } NeonConfig;
@@ -765,7 +829,7 @@ namespace EdgeLighting
         /// that would not. Clamped to [0.1, 1].
         float sharedBufferInsetSize = 0.35f;
 
-        /// Render ONLY the @c NeonConfig::opaqueMode fill and skip the neon
+        /// Render ONLY the @c NeonRectConfig::opaqueMode fill and skip the neon
         /// emission entirely - no filament, no halo, no bloom. Isolates the
         /// fill's silhouette so it can be compared against where the light
         /// actually reaches.
@@ -809,7 +873,7 @@ namespace EdgeLighting
     ///
     /// Droplets live in a band that follows the rounded-rect perimeter, whose
     /// thickness is @c bandWidth and whose side comes from
-    /// @c NeonConfig::glowSide. Rain falls with screen-space gravity, so it
+    /// @c NeonRectConfig::glowSide. Rain falls with screen-space gravity, so it
     /// streaks down the vertical runs of the band and beads along the
     /// horizontal ones. Droplet size scales with @c bandWidth, so the effect
     /// holds up however thin the band is.
@@ -838,7 +902,7 @@ namespace EdgeLighting
         /// Band thickness in pixels. This is the droplets' entire world: the
         /// field is parameterised across it, and droplet size scales with it.
         /// Which side of the rect edge the band occupies is taken from
-        /// @c NeonConfig::glowSide - OUTSIDE grows outward, INSIDE inward,
+        /// @c NeonRectConfig::glowSide - OUTSIDE grows outward, INSIDE inward,
         /// BOTH straddles the edge centred on it.
         float bandWidth = 24.0f;
         /// Gap in pixels between the rect edge and the band's inner boundary.
@@ -1233,17 +1297,60 @@ namespace EdgeLighting
     /// any subset; their visual layers composite via additive blending.
     typedef struct Config
     {
-        RectGeometry geometry;     ///< Rectangle geometry
-        NeonConfig neon;           ///< Neon stroke settings, including its resolution scale
+        NeonConfig neon;           ///< The neon layer: its switch, its resolution scale and its rects (geometry included)
         DebugConfig debug;         ///< LUT strip / colour-stop marker overlays
         DropletsConfig droplets;   ///< Rain-on-glass droplets settings
         LensFlareConfig lensFlare; ///< Sun + lens flare (rays, chromatic ghosts)
         SpotlightConfig spotlight; ///< Freely placed and aimed cones of light
 
+        /// The first neon rect, or nullptr when @c neon.rects is empty (D10).
+        /// What the layers that follow "the rect", the animations and the C ABI
+        /// address until they get a target index.
+        NeonRectConfig *GetPrimaryRect() { return neon.rects.empty() ? nullptr : &neon.rects.front(); }
+        const NeonRectConfig *GetPrimaryRect() const { return neon.rects.empty() ? nullptr : &neon.rects.front(); }
+
+        /// The first neon rect, or a default-constructed one when there is none:
+        /// for a reader that has nothing to do without a rect but must not crash.
+        const NeonRectConfig &GetPrimaryRectOrDefault() const
+        {
+            static const NeonRectConfig DEFAULT_RECT;
+            return neon.rects.empty() ? DEFAULT_RECT : neon.rects.front();
+        }
+
+        /// The first rect's geometry, or a default-constructed @ref RectGeometry
+        /// when there is none (D10): what droplets, the lens flare, the spotlight
+        /// clip and the debug overlays follow (D4).
+        const RectGeometry &GetPrimaryGeometry() const { return GetPrimaryRectOrDefault().geometry; }
+
+        /// How many neon rects are drawn: @c neon.rects capped at @c MAX_NEON_RECTS.
+        int GetDrawnNeonRectCount() const
+        {
+            const int count = static_cast<int>(neon.rects.size());
+            return count < MAX_NEON_RECTS ? count : MAX_NEON_RECTS;
+        }
+
+        /// Whether the neon glow is on at all: the layer's switch AND some drawn
+        /// rect's. What "the glow is visible" means for the debug overlays.
+        bool IsAnyNeonEnabled() const
+        {
+            if (!neon.enable)
+            {
+                return false;
+            }
+            const int drawn = GetDrawnNeonRectCount();
+            for (int i = 0; i < drawn; ++i)
+            {
+                if (neon.rects[static_cast<size_t>(i)].enable)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         bool operator==(const Config &o) const
         {
-            return geometry == o.geometry &&
-                   neon == o.neon &&
+            return neon == o.neon &&
                    debug == o.debug &&
                    droplets == o.droplets &&
                    lensFlare == o.lensFlare &&

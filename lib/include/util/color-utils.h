@@ -241,7 +241,7 @@ namespace EdgeLighting
         /// and an already-sorted list comes back byte-identical.
         ///
         /// Ordering is not something a caller can be relied on to maintain:
-        /// nothing in @ref NeonConfig enforces it, the debug UI lets a stop be
+        /// nothing in @ref NeonRectConfig enforces it, the debug UI lets a stop be
         /// dragged past its neighbour, and a @c ColorStopField::POSITION
         /// animation can drive two stops through each other mid-playback. An
         /// unsorted ring does not fail loudly - it renders a silently wrong
@@ -266,7 +266,7 @@ namespace EdgeLighting
         /// instead. Neither is the "default" - they describe two different data
         /// shapes, and picking the wrong one is silent:
         ///
-        ///   ring - @c NeonConfig::colorStops. Genuinely circular (position 1.0
+        ///   ring - @c NeonRectConfig::colorStops. Genuinely circular (position 1.0
         ///          IS position 0.0), baked into a @c GL_REPEAT texture.
         ///   span - a per-arc or per-segment row, laid head-to-tail across a
         ///          finite stretch and baked @c CLAMP_TO_EDGE.

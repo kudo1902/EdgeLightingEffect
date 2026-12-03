@@ -360,7 +360,7 @@
 
 // --- Perimeter gather-loop upper bound. Sizes the LoopSamplesBlock UBO and
 //     the shader's array. The gather iterates only uNumSamples of them
-//     (NeonConfig::numSamples, which defaults to this), so it is a ceiling,
+//     (NeonRectConfig::numSamples, which defaults to this), so it is a ceiling,
 //     not a fixed cost. ---
 #define NEON_MAX_LOOP_SAMPLES     128
 

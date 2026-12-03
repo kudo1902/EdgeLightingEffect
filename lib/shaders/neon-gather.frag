@@ -43,7 +43,7 @@ layout(std140) uniform LoopSamplesBlock
 };
 
 // How many of the block's entries are actually in use this frame, from
-// NeonConfig::numSamples (clamped to 1..NEON_MAX_LOOP_SAMPLES CPU-side). The
+// NeonRectConfig::numSamples (clamped to 1..NEON_MAX_LOOP_SAMPLES CPU-side). The
 // block is always allocated at full size; entries past this are (0,0,0,0) and
 // never read, because the gather stops here.
 //
@@ -115,7 +115,7 @@ PerimeterGather gatherPerimeter(vec2 p) {
     // to be scaled by. See neon.frag's glow-coverage block.
     float wsumAll   = 0.0;
 
-    // Runtime loop bound, from NeonConfig::numSamples. The UBO behind
+    // Runtime loop bound, from NeonRectConfig::numSamples. The UBO behind
     // uLoopSamples is always NEON_MAX_LOOP_SAMPLES long, so this only ever
     // stops the walk EARLY - it can never run off the end. Hoisted into a
     // local because a uniform in the condition is re-read per iteration on
