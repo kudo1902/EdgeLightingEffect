@@ -69,6 +69,7 @@ Proposed, not built yet (the status line at the top says how far each got):
 | document | what it is |
 | -------- | ---------- |
 | [`neon-multi-rect-plan.md`](design/neon-multi-rect-plan.md) | 2-4 rects, each with its own neon, glows overlapping: one `NeonRenderer` with an instance per rect, composited over in z-order, and the shared buffer as every rect combined. Steps, checks, risks and open decisions. |
+| [`neon-multi-rect-implementation.md`](design/neon-multi-rect-implementation.md) | What has been built of that plan and why, one section per step: steps 0-1 (the baseline, and `NeonRenderer` split into `NeonPrograms` + `NeonInstance`, byte-identical). |
 
 Studies of specific mechanisms:
 
