@@ -225,7 +225,7 @@ frames at an ordinary uptime.
 ## `sequence`
 
 ```bash
-./build/tools/neon-scale-check/neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--isolate] [--dump DIR]
+./build/tools/neon-scale-check/neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--extras E] [--isolate] [--dump DIR]
 ```
 
 A differential check of the neon's skips and reuses. `NeonRenderer` keeps
@@ -267,6 +267,25 @@ with it. Each frame is drawn by every effect at the same clock (`Update(1/60)`)
 over transparent black, and compared with its alpha; each effect's shared
 buffer is read by a probe renderer after the neon and compared as floats.
 
+**Several rects.** With `--extras E` (default 3, `MAX_NEON_RECTS - 1`; 0 draws
+the single-rect sequences exactly as before this option existed) every
+sequence also carries up to E extra rects (rects 1.. of `NeonConfig::rects`), moved by a
+random process of its own, seeded apart from the first rect's: sequence K
+starts with `K mod (E + 1)` of them, and a frame moves ONE of the rects in
+most cases - position, size, an arc, intensity, hue, glow, a segment, the glow
+side and a cutoff - so frames where only a later rect moved are common while
+the first rect holds. It also adds, removes and reorders rects, switches them
+on and off (`NeonConfig::enable`), and toggles `OpaqueMode::ALL` on any rect
+(honoured only on the backmost enabled one). The same three runs compare the
+whole frame and the shared buffer (rect 0's, until the combine pass). After
+the sequences, unless `--only` is given, a fixed **isolation check** runs
+through the pass recorder: a rect 0 that is still, under a rect 1 that moves
+every frame, must draw none of the offscreen passes (emission, coverage
+tables, gather, shading, field bakes) that a renderer holding rect 1 alone
+does not - the two effects' per-frame counts of those draws are asserted
+equal - and a control frame where rect 0 moves too must draw more, so the
+count is known to see what it checks. Part of the exit code.
+
 Each failing frame prints the run, the sequence and frame, the worst level and
 the pixel count, the frame's events and its config; the exit code is 1 if
 `exact` or `normal` failed. Sequence K is seeded `S + K`, so `--only K`
@@ -298,6 +317,37 @@ self-guards (`GradientRingLUT::Bake` and the atlases decide for themselves),
 and the hysteresis choices (the coverage table's width, the segment table's
 direct mode), which depend on history by design and evolve identically in
 every run, since all of them see the same sequence.
+
+## `instances`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--dither] [--dump DIR]
+```
+
+The several-rects neon (rects 1.. of `NeonConfig::rects`) against N separate renderers.
+For 2, 3 and 4 overlapping rects of varied sizes, colours, arcs, segments,
+one-sided glows, cutoffs and fills (the opaque `ALL` on the back rect; `ALL`
+on a rect that is not the back one, which must draw as `NONE`), at scales 1.0
+and 0.5, still, with every hue rotating and with every intensity pulsing
+(so each rect's fields bake and settle), and with rect 1 switched off for four
+frames (and, in a third of the variants, rect 0 for two, so the rect behind
+it inherits `ALL`), it draws F frames (16) of ONE effect holding all the
+rects, and of N effects holding one rect each, drawn in turn onto the same
+target, and fails on any difference at all: byte-identical or the exit code
+is 1. 108 cases and 1728 frames at the default 6 variants (about 40 s on an
+Apple M2 Pro). The single-rect effects see the layer's scale (the first
+rect's) and the `ALL` rule as the several-rect renderer applies them.
+
+`--bypass MASK` sets `NeonRenderer::SetBypass` on every effect, to tell a
+difference in the rects from one in the skips (the first build of this mode
+failed on intensity-pulsing rects in the `RING_FIELD` bit only: a first-frame
+decision read from the shared programs; see the implementation document).
+`--time` appends the cost table: one effect holding N rects against N effects
+drawn in turn, still / hue / intensity, at both scales, with the CPU time of
+the calls before `glFinish`. `--dither` measures plan section 8's correlated
+output dither: the noise variance of the glow's dark tail for one rect, two
+coincident rects, and one rect at twice the intensity. `--dump DIR` writes a failing frame from each
+side.
 
 ## `flare-reuse`
 
@@ -344,7 +394,7 @@ build agree on every metric.
 ```
 
 Timing only: every scene at every scale, each on a freshly initialised effect
-(minimum over 5 runs of 40 frames between `glFinish` calls), plus how long each
+(minimum over 5 runs of 300 frames between `glFinish` calls), plus how long each
 of those 72 effects took to construct and initialise (`initMs`) and its first
 frame took, `glFinish` to `glFinish` (`firstFrameMs`) - the shader compiles,
 which both drivers this project measures on finish on a program's first draw. At
@@ -397,6 +447,10 @@ steadily across configs, so ratios between configs and passes hold while the
 milliseconds do not. The default figure, wall-clock between `glFinish` calls,
 is the frame's real cost. (The per-pass queries also serialise the draws, so
 the passes add up to more than the frame.)
+
+(Since the several-rects step 2b the tool reads `config.neon.rects[0]`, so it
+no longer builds against a checkout from before the per-rect `NeonConfig`
+group; take such a checkout's numbers from that checkout's own tools build.)
 
 For a before / after comparison, build the tool once per library (standalone
 mode, above), run `time` for every build in rounds with the build order

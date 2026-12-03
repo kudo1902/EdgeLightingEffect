@@ -3,11 +3,14 @@
 #include "harness.h"
 #include "scenes.h"
 
+#include "pass-recorder.h"
+
 #include "core/shared-buffer-registry.h"
 #include "core/shared-buffer.h"
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
 #include "renderer/neon-renderer.h"
+#include "util/capture-util.h"
 
 #include <algorithm>
 #include <cmath>
@@ -87,6 +90,229 @@ namespace NeonScaleCheck
             glm::vec2 velocity{0.0f};
         } Anim;
 
+#ifdef NEON_SCALE_CHECK_INSTANCES
+        /// The extra neon rects of a sequence (rects 1.. of NeonConfig::rects), moved by a
+        /// random process of their own - seeded apart from the first rect's, so
+        /// a run with no extras draws the sequences it always drew. Most frames
+        /// move ONE of the rects (the first's generator holds on its own
+        /// stretches), so a frame where only a later rect moved is common: the
+        /// case the per-rect skips exist for. It also adds, removes and
+        /// reorders rects and switches them on and off.
+        class ExtraRects
+        {
+        public:
+            ExtraRects(uint32_t seed, int maxExtras, int initial)
+                : mRng(seed * 2654435761u + 0x9e37u)
+                , mMax(maxExtras)
+            {
+                for (int i = 0; i < initial && i < mMax; ++i)
+                {
+                    mExtras.push_back(randomRect(glm::ivec2(1280, 720), float(i)));
+                }
+            }
+
+            /// One frame's change, written to @p out. @p intensityMoved is set
+            /// when any extra's intensity changed.
+            void Advance(const glm::ivec2 &viewport, std::vector<NeonRectConfig> &rects,
+                         std::string &events, bool &intensityMoved)
+            {
+                if (mMax == 0)
+                {
+                    return;
+                }
+                if (mHold > 0)
+                {
+                    --mHold;
+                }
+                else
+                {
+                    step(viewport, events, intensityMoved);
+                    if (mRng.Chance(0.2f))
+                    {
+                        mHold = 1 + int(mRng.Pick(5));
+                    }
+                }
+                // The group is the first rect (kept) and then the extras.
+                rects.resize(1);
+                rects.insert(rects.end(), mExtras.begin(), mExtras.end());
+            }
+
+            size_t Count() const { return mExtras.size(); }
+
+        private:
+            static void note(std::string &events, const std::string &what)
+            {
+                events += (events.empty() ? "" : " ") + what;
+            }
+
+            NeonRectConfig randomRect(const glm::ivec2 &viewport, float salt)
+            {
+                Config c = BaseConfig();
+                const int sceneCount = int(sizeof(SCENES) / sizeof(SCENES[0]));
+                SCENES[mRng.Pick(uint32_t(sceneCount))].apply(c);
+                c.neon.rects[0].bloomStrength = std::min(c.neon.rects[0].bloomStrength, 1.5f);
+                c.neon.rects[0].hueRotationRate = mRng.Chance(0.4f) ? 0.4f : 0.0f;
+                RectGeometry &g = c.neon.rects[0].geometry;
+                g.width = std::floor(mRng.Uniform(0.15f, 0.8f) * float(viewport.x));
+                g.height = std::floor(mRng.Uniform(0.15f, 0.8f) * float(viewport.y));
+                g.position.x = std::floor(mRng.Uniform(0.0f, float(viewport.x)) - g.width * 0.5f + salt);
+                g.position.y = std::floor(mRng.Uniform(0.0f, float(viewport.y)) - g.height * 0.5f);
+                g.cornerRadius = mRng.Chance(0.2f) ? 0.0f : mRng.Uniform(0.0f, 0.5f) * std::min(g.width, g.height);
+                if (mRng.Chance(0.4f))
+                {
+                    Arc a;
+                    a.start = mRng.Uniform(0.0f, 1.0f);
+                    a.length = mRng.Uniform(0.1f, 0.6f);
+                    c.neon.rects[0].arcs = {a};
+                }
+                if (mRng.Chance(0.3f))
+                {
+                    SegmentBoost sb;
+                    sb.position = mRng.Uniform(0.0f, 1.0f);
+                    sb.length = mRng.Uniform(0.03f, 0.2f);
+                    sb.boost = mRng.Uniform(0.5f, 2.0f);
+                    c.neon.rects[0].segmentBoosts = {sb};
+                }
+                return c.neon.rects[0];
+            }
+
+            void step(const glm::ivec2 &viewport, std::string &events, bool &intensityMoved)
+            {
+                // Structure: add, remove, reorder.
+                if (int(mExtras.size()) < mMax && mRng.Chance(0.04f))
+                {
+                    mExtras.insert(mExtras.begin() + long(mRng.Pick(uint32_t(mExtras.size()) + 1)),
+                                   randomRect(viewport, 0.0f));
+                    note(events, "x-add");
+                }
+                if (!mExtras.empty() && mRng.Chance(0.03f))
+                {
+                    mExtras.erase(mExtras.begin() + long(mRng.Pick(uint32_t(mExtras.size()))));
+                    note(events, "x-remove");
+                }
+                if (mExtras.size() > 1 && mRng.Chance(0.04f))
+                {
+                    const size_t i = mRng.Pick(uint32_t(mExtras.size() - 1));
+                    std::swap(mExtras[i], mExtras[i + 1]);
+                    note(events, "x-reorder");
+                }
+                // One extra moves most frames.
+                if (mExtras.empty())
+                {
+                    return;
+                }
+                NeonRectConfig &r = mExtras[mRng.Pick(uint32_t(mExtras.size()))];
+                const uint32_t what = mRng.Pick(12);
+                switch (what)
+                {
+                    case 0:
+                    case 1:
+                    case 2:
+                    {
+                        r.geometry.position += glm::vec2(mRng.Uniform(-9.0f, 9.0f), mRng.Uniform(-9.0f, 9.0f));
+                        note(events, "x-move");
+                        break;
+                    }
+                    case 3:
+                    {
+                        r.geometry.width = std::min(std::max(r.geometry.width + mRng.Uniform(-14.0f, 14.0f), 24.0f),
+                                                    float(viewport.x));
+                        note(events, "x-size");
+                        break;
+                    }
+                    case 4:
+                    {
+                        if (r.arcs.empty())
+                        {
+                            r.arcs = {Arc{}};
+                        }
+                        Arc &a = r.arcs[0];
+                        a.length = std::min(std::max(a.length + mRng.Uniform(-0.05f, 0.05f), 0.0f), 1.0f);
+                        note(events, "x-arc");
+                        break;
+                    }
+                    case 5:
+                    {
+                        const float before = r.intensity;
+                        r.intensity = std::min(std::max(before + mRng.Uniform(-0.2f, 0.2f), 0.2f), 3.0f);
+                        intensityMoved = intensityMoved || r.intensity != before;
+                        note(events, "x-intensity");
+                        break;
+                    }
+                    case 6:
+                    {
+                        r.hueRotationRate = r.hueRotationRate != 0.0f ? 0.0f : 0.5f;
+                        note(events, "x-hue");
+                        break;
+                    }
+                    case 7:
+                    {
+                        r.enable = !r.enable;
+                        note(events, r.enable ? "x-enable" : "x-disable");
+                        break;
+                    }
+                    case 8:
+                    {
+                        // ALL on any rect: honoured only on the backmost
+                        // enabled one (D8), so toggling it moves the demotion.
+                        r.opaqueMode = r.opaqueMode == OpaqueMode::ALL ? OpaqueMode::NONE : OpaqueMode::ALL;
+                        r.opaqueColor = glm::vec4(0.05f, 0.06f, 0.1f, 1.0f);
+                        note(events, "x-all");
+                        break;
+                    }
+                    case 9:
+                    {
+                        r.glowSide = GlowSide(mRng.Pick(3));
+                        r.outsideCutoff = Cutoff{mRng.Chance(0.5f), mRng.Uniform(2.0f, 40.0f), mRng.Uniform(0.0f, 8.0f)};
+                        note(events, "x-side");
+                        break;
+                    }
+                    case 10:
+                    {
+                        if (r.segmentBoosts.empty())
+                        {
+                            SegmentBoost sb;
+                            sb.position = mRng.Uniform(0.0f, 1.0f);
+                            sb.length = mRng.Uniform(0.03f, 0.2f);
+                            sb.boost = mRng.Uniform(0.5f, 2.0f);
+                            r.segmentBoosts = {sb};
+                        }
+                        else
+                        {
+                            r.segmentBoosts[0].position =
+                                wrapUnit(r.segmentBoosts[0].position + mRng.Uniform(0.0f, 0.05f));
+                        }
+                        note(events, "x-segment");
+                        break;
+                    }
+                    default:
+                    {
+                        r.glowRadius = mRng.Uniform(1.0f, 30.0f);
+                        r.bloomStrength = mRng.Uniform(0.0f, 1.2f);
+                        note(events, "x-glow");
+                        break;
+                    }
+                }
+            }
+
+            static float wrapUnit(float x) { return x - std::floor(x); }
+
+            Random mRng;
+            int mMax;
+            int mHold = 0;
+            std::vector<NeonRectConfig> mExtras;
+        };
+#else
+        /// A library from before the per-rect group has one rect only.
+        const int MAX_NEON_RECTS = 1;
+
+        class ExtraRects
+        {
+        public:
+            ExtraRects(uint32_t, int, int) {}
+        };
+#endif
+
         /// The random config sequence. Every frame either holds (a stretch of
         /// 1-6 unchanged frames, where the renderer's skips take over), or
         /// steps the animations running and maybe starts one, plus at most a
@@ -94,17 +320,18 @@ namespace NeonScaleCheck
         class SequenceGenerator
         {
         public:
-            explicit SequenceGenerator(uint32_t seed)
+            SequenceGenerator(uint32_t seed, int maxExtras, int initialExtras)
                 : mRng(seed)
+                , mExtras(seed, maxExtras, initialExtras)
             {
                 mConfig = BaseConfig();
                 const int sceneCount = int(sizeof(SCENES) / sizeof(SCENES[0]));
                 SCENES[mRng.Pick(uint32_t(sceneCount))].apply(mConfig);
                 pickViewport();
                 mConfig.neon.resolutionScale = SCALES[mRng.Pick(SCALE_COUNT)];
-                mConfig.neon.hueRotationRate = mRng.Chance(0.5f) ? 0.5f : 0.0f;
+                mConfig.neon.rects[0].hueRotationRate = mRng.Chance(0.5f) ? 0.5f : 0.0f;
                 // Keep the scene's bloom inside what INTENSITY_TOLERANCE covers.
-                mConfig.neon.bloomStrength = std::min(mConfig.neon.bloomStrength, 1.5f);
+                mConfig.neon.rects[0].bloomStrength = std::min(mConfig.neon.rects[0].bloomStrength, 1.5f);
                 randomRect();
                 if (mRng.Chance(0.5f))
                 {
@@ -119,7 +346,7 @@ namespace NeonScaleCheck
             Step Next()
             {
                 Step step;
-                const float intensityBefore = mConfig.neon.intensity;
+                const float intensityBefore = mConfig.neon.rects[0].intensity;
                 if (mHold > 0)
                 {
                     --mHold;
@@ -135,7 +362,12 @@ namespace NeonScaleCheck
                 }
                 step.config = mConfig;
                 step.viewport = mViewport;
-                step.intensityMoved = mConfig.neon.intensity != intensityBefore;
+                step.intensityMoved = mConfig.neon.rects[0].intensity != intensityBefore;
+                // The extras, from their own process: appended to the events so a
+                // failure names what moved.
+#ifdef NEON_SCALE_CHECK_INSTANCES
+                mExtras.Advance(mViewport, step.config.neon.rects, step.events, step.intensityMoved);
+#endif
                 return step;
             }
 
@@ -161,7 +393,7 @@ namespace NeonScaleCheck
             /// its centre in the frame - so its glow is often cut by the edge.
             void randomRect()
             {
-                RectGeometry &g = mConfig.geometry;
+                RectGeometry &g = mConfig.neon.rects[0].geometry;
                 g.width = std::floor(mRng.Uniform(0.1f, 0.85f) * float(mViewport.x));
                 g.height = std::floor(mRng.Uniform(0.1f, 0.85f) * float(mViewport.y));
                 g.position.x = std::floor(mRng.Uniform(0.0f, float(mViewport.x)) - g.width * 0.5f);
@@ -191,7 +423,7 @@ namespace NeonScaleCheck
 
             void randomArcs()
             {
-                mConfig.neon.arcs.clear();
+                mConfig.neon.rects[0].arcs.clear();
                 const int count = 1 + int(mRng.Pick(4));
                 for (int i = 0; i < count; ++i)
                 {
@@ -203,13 +435,13 @@ namespace NeonScaleCheck
                     {
                         arc.colorStops = randomStops();
                     }
-                    mConfig.neon.arcs.push_back(arc);
+                    mConfig.neon.rects[0].arcs.push_back(arc);
                 }
             }
 
             void addSegment()
             {
-                if (mConfig.neon.segmentBoosts.size() >= 4)
+                if (mConfig.neon.rects[0].segmentBoosts.size() >= 4)
                 {
                     return;
                 }
@@ -221,12 +453,12 @@ namespace NeonScaleCheck
                 {
                     s.colorStops = randomStops();
                 }
-                mConfig.neon.segmentBoosts.push_back(s);
+                mConfig.neon.rects[0].segmentBoosts.push_back(s);
             }
 
             void startAnims(std::string &events)
             {
-                NeonConfig &n = mConfig.neon;
+                NeonRectConfig &n = mConfig.neon.rects[0];
                 auto start = [&](Anim &a, float rateLo, float rateHi)
                 {
                     a.frames = 3 + int(mRng.Pick(28));
@@ -280,8 +512,8 @@ namespace NeonScaleCheck
 
             void stepAnims()
             {
-                NeonConfig &n = mConfig.neon;
-                RectGeometry &g = mConfig.geometry;
+                NeonRectConfig &n = mConfig.neon.rects[0];
+                RectGeometry &g = mConfig.neon.rects[0].geometry;
                 if (mArc.frames > 0 && mArc.index < int(n.arcs.size()))
                 {
                     Arc &a = n.arcs[size_t(mArc.index)];
@@ -333,8 +565,8 @@ namespace NeonScaleCheck
             /// The discrete changes: each at its own small chance.
             void discrete(std::string &events)
             {
-                NeonConfig &n = mConfig.neon;
-                RectGeometry &g = mConfig.geometry;
+                NeonRectConfig &n = mConfig.neon.rects[0];
+                RectGeometry &g = mConfig.neon.rects[0].geometry;
                 if (mRng.Chance(0.05f))
                 {
                     n.hueRotationRate = n.hueRotationRate != 0.0f ? 0.0f : (mRng.Chance(0.5f) ? 0.5f : -0.3f);
@@ -342,7 +574,7 @@ namespace NeonScaleCheck
                 }
                 if (mRng.Chance(0.04f))
                 {
-                    n.resolutionScale = SCALES[mRng.Pick(SCALE_COUNT)];
+                    mConfig.neon.resolutionScale = SCALES[mRng.Pick(SCALE_COUNT)];
                     note(events, "scale");
                 }
                 if (mRng.Chance(0.03f))
@@ -623,6 +855,7 @@ namespace NeonScaleCheck
         private:
             Random mRng;
             Config mConfig;
+            ExtraRects mExtras;
             glm::ivec2 mViewport{0};
             int mHold = 0;
             uint32_t mNextPreservedId = 0;
@@ -821,20 +1054,159 @@ namespace NeonScaleCheck
             }
         }
 
+        int ExtraCount(const Config &config)
+        {
+#ifdef NEON_SCALE_CHECK_INSTANCES
+            return int(config.neon.rects.size()) - 1;
+#else
+            (void)config;
+            return 0;
+#endif
+        }
+
+#ifdef NEON_SCALE_CHECK_INSTANCES
+        /// The offscreen passes of one frame, by name: the passes a rect
+        /// that moved nothing must not draw.
+        int OffscreenDraws(const std::vector<NeonTools::DrawRecord> &draws)
+        {
+            int n = 0;
+            for (const NeonTools::DrawRecord &d : draws)
+            {
+                switch (d.kind)
+                {
+                    case NeonTools::PassKind::P0:
+                    case NeonTools::PassKind::P0B:
+                    case NeonTools::PassKind::P0S:
+                    case NeonTools::PassKind::P0F:
+                    case NeonTools::PassKind::P1A:
+                    case NeonTools::PassKind::P1B:
+                    case NeonTools::PassKind::P1F:
+                    case NeonTools::PassKind::P1C:
+                    {
+                        ++n;
+                        break;
+                    }
+                    default:
+                    {
+                        break;
+                    }
+                }
+            }
+            return n;
+        }
+
+        /// One frame of @p effect with every draw recorded; the count of its offscreen draws.
+        int RecordedOffscreenDraws(EdgeLightingEffect &effect)
+        {
+            OffscreenCapture capture;
+            capture.Begin(FRAME_WIDTH, FRAME_HEIGHT);
+            glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            NeonTools::PassRecorder::Begin();
+            effect.Render(FRAME_WIDTH, FRAME_HEIGHT);
+            NeonTools::PassRecorder::End();
+            capture.End();
+            return OffscreenDraws(NeonTools::PassRecorder::GetDraws());
+        }
+
+        /// Per-rect isolation, asserted from the draws themselves: a still rect
+        /// 0 under a moving rect 1 draws NONE of the offscreen passes (emission,
+        /// coverage tables, gather, shading, field bakes) that a renderer holding
+        /// rect 1 alone does not - the two effects' counts per frame must be
+        /// equal. A control frame, where rect 0 moves too, must draw more, or the
+        /// count could not see what it is there to see. Returns the failures.
+        int RectIsolationCheck()
+        {
+            NeonTools::PassRecorder::Install();
+            NeonTools::PassRecorder::SetReadback(false);
+            auto rect = [](int scene, float x, float y, float w, float h)
+            {
+                Config c = BaseConfig();
+                SCENES[scene].apply(c);
+                c.neon.rects[0].geometry.position = glm::vec2(x, y);
+                c.neon.rects[0].geometry.width = w;
+                c.neon.rects[0].geometry.height = h;
+                c.neon.resolutionScale = 0.5f;
+                return c;
+            };
+            Config still = rect(9, 120.0f, 100.0f, 560.0f, 320.0f); // the arcs scene: tables, gather, all of it
+            Config mover = rect(10, 420.0f, 260.0f, 520.0f, 300.0f); // the segments scene
+            EdgeLightingEffect both;
+            CreateEffect(both);
+            EdgeLightingEffect alone;
+            CreateEffect(alone);
+            int failures = 0;
+            int compared = 0;
+            int control = 0;
+            const int FRAMES = 20;
+            const int FIRST_COMPARED = 8;
+            const int CONTROL_FRAME = 16;
+            for (int f = 0; f < FRAMES; ++f)
+            {
+                mover.neon.rects[0].geometry.position += glm::vec2(3.7f, 1.3f);
+                SegmentBoost &seg = mover.neon.rects[0].segmentBoosts[0];
+                seg.position = seg.position + 0.013f - std::floor(seg.position + 0.013f);
+                Config first = still;
+                if (f >= CONTROL_FRAME)
+                {
+                    first.neon.rects[0].arcs[0].length = 0.2f + 0.01f * float(f);
+                }
+                Config multi = first;
+                multi.neon.rects.push_back(mover.neon.rects[0]);
+                both.SetConfig(multi);
+                both.Update(DT);
+                alone.SetConfig(mover);
+                alone.Update(DT);
+                const int a = RecordedOffscreenDraws(both);
+                const int b = RecordedOffscreenDraws(alone);
+                if (f < FIRST_COMPARED)
+                {
+                    continue;
+                }
+                if (f < CONTROL_FRAME)
+                {
+                    ++compared;
+                    if (a != b || b == 0)
+                    {
+                        ++failures;
+                        std::printf("  isolation frame %d: %d offscreen draws with a still rect 0, %d for rect 1 alone%s\n",
+                                    f, a, b, b == 0 ? " (rect 1 drew nothing: the check sees nothing)" : "");
+                    }
+                }
+                else
+                {
+                    ++control;
+                    if (a <= b)
+                    {
+                        ++failures;
+                        std::printf("  isolation control frame %d: rect 0 moved but drew %d offscreen passes against %d - the count cannot see it\n",
+                                    f, a, b);
+                    }
+                }
+            }
+            NeonTools::PassRecorder::Release();
+            std::printf("rect isolation: %d frame(s) with only rect 1 moving compared with rect 1 alone, "
+                        "%d control frame(s) with rect 0 moving too; %d failure(s)\n",
+                        compared, control, failures);
+            return failures;
+        }
+#endif
+
         /// The config's state in one line, for a failure report.
         std::string Describe(const Step &s)
         {
-            const NeonConfig &n = s.config.neon;
-            const RectGeometry &g = s.config.geometry;
+            const NeonRectConfig &n = s.config.neon.rects[0];
+            const RectGeometry &g = s.config.neon.rects[0].geometry;
             char line[512];
             std::snprintf(line, sizeof(line),
                           "%dx%d rect %.1fx%.1f@(%.1f,%.1f) r%.1f scale %.3f hue %.2f int %.3f bloom %.3f glow %.2f "
-                          "line %.2f side %d cut %d/%d opaque %d arcs %zu segs %zu+%zu%s%s",
+                          "line %.2f side %d cut %d/%d opaque %d arcs %zu segs %zu+%zu%s%s extras %d",
                           s.viewport.x, s.viewport.y, g.width, g.height, g.position.x, g.position.y, g.cornerRadius,
-                          n.resolutionScale, n.hueRotationRate, n.intensity, n.bloomStrength, n.glowRadius,
+                          s.config.neon.resolutionScale, n.hueRotationRate, n.intensity, n.bloomStrength, n.glowRadius,
                           n.lineWidth, int(n.glowSide), int(n.insideCutoff.enable), int(n.outsideCutoff.enable),
                           int(n.opaqueMode), n.arcs.size(), n.segmentBoosts.size(), n.preservedSegmentBoosts.size(),
-                          n.enable ? "" : " DISABLED", s.config.debug.opaqueOnly ? " opaqueOnly" : "");
+                          n.enable ? "" : " DISABLED", s.config.debug.opaqueOnly ? " opaqueOnly" : "",
+                          ExtraCount(s.config));
             return line;
         }
     }
@@ -845,6 +1217,7 @@ namespace NeonScaleCheck
         int frames = 90;
         uint32_t seed = 1;
         int only = -1;
+        int extras = MAX_NEON_RECTS - 1;
         bool isolate = false;
         std::string dumpDir;
         for (int i = 2; i < argc; ++i)
@@ -864,6 +1237,10 @@ namespace NeonScaleCheck
             else if (std::strcmp(argv[i], "--only") == 0 && i + 1 < argc)
             {
                 only = std::atoi(argv[++i]);
+            }
+            else if (std::strcmp(argv[i], "--extras") == 0 && i + 1 < argc)
+            {
+                extras = std::min(std::max(std::atoi(argv[++i]), 0), MAX_NEON_RECTS - 1);
             }
             else if (std::strcmp(argv[i], "--isolate") == 0)
             {
@@ -911,6 +1288,10 @@ namespace NeonScaleCheck
         }
 
         std::printf("%d sequence(s) of %d frames, seed %u; runs:", only >= 0 ? 1 : sequences, frames, seed);
+        if (extras > 0)
+        {
+            std::printf(" [up to %d extra rect(s)]", extras);
+        }
         for (const Run &run : runs)
         {
             std::printf(" %s (bypass 0x%02x)", run.name.c_str(), run.bypass);
@@ -919,6 +1300,8 @@ namespace NeonScaleCheck
 
         long framesDrawn = 0;
         long intensityFrames = 0;
+        long extraFrames = 0;
+        int mostRects = 1;
         for (int k = 0; k < sequences; ++k)
         {
             if (only >= 0 && k != only)
@@ -931,12 +1314,14 @@ namespace NeonScaleCheck
             {
                 CreateRun(run);
             }
-            SequenceGenerator generator(seed + uint32_t(k));
+            SequenceGenerator generator(seed + uint32_t(k), extras, k % (extras + 1));
             for (int f = 0; f < frames; ++f)
             {
                 const Step step = generator.Next();
                 ++framesDrawn;
                 intensityFrames += step.intensityMoved;
+                extraFrames += ExtraCount(step.config) > 0;
+                mostRects = std::max(mostRects, ExtraCount(step.config) + 1);
                 for (Run &run : runs)
                 {
                     run.effect->SetConfig(step.config);
@@ -1022,7 +1407,8 @@ namespace NeonScaleCheck
             std::fflush(stdout);
         }
 
-        std::printf("\n%ld frames, %ld with the intensity moving\n", framesDrawn, intensityFrames);
+        std::printf("\n%ld frames, %ld with the intensity moving, %ld with extra rects (most rects at once: %d)\n", framesDrawn,
+                    intensityFrames, extraFrames, mostRects);
         std::printf("%-20s %8s %10s %10s %8s %s\n", "run", "bound", "frame max", "(int held)", "buffer", "failures");
         int failures = 0;
         for (size_t r = 1; r < runs.size(); ++r)
@@ -1038,6 +1424,14 @@ namespace NeonScaleCheck
                 failures += run.failures;
             }
         }
+        int isolationFailures = 0;
+#ifdef NEON_SCALE_CHECK_INSTANCES
+        if (only < 0)
+        {
+            isolationFailures = RectIsolationCheck();
+            failures += isolationFailures;
+        }
+#endif
         if (failures)
         {
             std::printf("FAIL: %d frame(s) out of bounds. Replay one with --only K (add --isolate to name the skip). "

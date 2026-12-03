@@ -76,6 +76,19 @@ if(_el_has_bypass)
     target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_SEQUENCE=1)
 endif()
 
+# `instances` needs NeonRectConfig (the per-rect group), which a checkout from before the
+# several-rects neon does not have.
+if(EL_ROOT)
+    set(_el_config_header "${EL_ROOT}/lib/include/core/config.h")
+else()
+    set(_el_config_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/core/config.h")
+endif()
+file(STRINGS "${_el_config_header}" _el_has_extra_neons REGEX "NeonRectConfig")
+if(_el_has_extra_neons)
+    target_sources(neon-scale-check PRIVATE src/instances.cpp)
+    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_INSTANCES=1)
+endif()
+
 # `flare-reuse` needs LensFlareRenderer::SetBypass, likewise.
 if(EL_ROOT)
     set(_el_flare_header "${EL_ROOT}/lib/include/renderer/lens-flare-renderer.h")

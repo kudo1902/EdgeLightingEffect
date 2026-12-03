@@ -47,6 +47,12 @@
 //       (NeonRenderer::SetBypass) and by renderers with some or all of them
 //       active, compared frame by frame. See sequence.h and README.md.
 //
+//   neon-scale-check instances [--variants V] [--frames F] [--dump DIR]
+//       The several-rects neon against N separate single-rect effects drawn
+//       in turn onto one target: 2-4 overlapping rects at scales 1.0 and 0.5,
+//       still, hue and intensity, with rects switched off and on; every frame
+//       must be byte-identical. See instances.h.
+//
 //   neon-scale-check clock [--frames K] [--dump DIR]
 //       The effect's clock and the shader phases it feeds at a ~10-day start
 //       time: the clock advances by its frame deltas, and K frames of every
@@ -69,6 +75,9 @@
 #include "partition.h"
 #ifdef NEON_SCALE_CHECK_SEQUENCE
 #include "sequence.h"
+#endif
+#ifdef NEON_SCALE_CHECK_INSTANCES
+#include "instances.h"
 #endif
 #include "shared-buffer.h"
 #include "scenes.h"
@@ -283,10 +292,10 @@ namespace
         for (int k = 0; k < SWEEP_STEPS; ++k)
         {
             Config c = SceneConfig(scene, scale);
-            c.geometry.position.y += float(k * SWEEP_STEP_PX);
+            c.neon.rects[0].geometry.position.y += float(k * SWEEP_STEP_PX);
             const RGB frame = Render(effect, c);
-            const int column = int(c.geometry.position.x + c.geometry.width * 0.5f);
-            steps.push_back(MeasureSweep(frame, column, c.geometry.position.y));
+            const int column = int(c.neon.rects[0].geometry.position.x + c.neon.rects[0].geometry.width * 0.5f);
+            steps.push_back(MeasureSweep(frame, column, c.neon.rects[0].geometry.position.y));
             if (sprite && k < SPRITE_FRAMES)
             {
                 for (int y = 0; y < SPRITE_H; ++y)
@@ -609,11 +618,11 @@ namespace
                     continue;
                 }
                 Config c = SceneConfig(scene, 1.0f);
-                c.geometry.position.x *= kx;
-                c.geometry.position.y *= ky;
-                c.geometry.width *= kx;
-                c.geometry.height *= ky;
-                c.geometry.cornerRadius *= std::min(kx, ky);
+                c.neon.rects[0].geometry.position.x *= kx;
+                c.neon.rects[0].geometry.position.y *= ky;
+                c.neon.rects[0].geometry.width *= kx;
+                c.neon.rects[0].geometry.height *= ky;
+                c.neon.rects[0].geometry.cornerRadius *= std::min(kx, ky);
                 timed.push_back({scene.id, c, width, height});
             }
         }
@@ -1021,6 +1030,12 @@ int main(int argc, char **argv)
     {
         return ClockCheck(argc, argv);
     }
+#ifdef NEON_SCALE_CHECK_INSTANCES
+    if (argc >= 2 && std::strcmp(argv[1], "instances") == 0)
+    {
+        return InstancesCheck(argc, argv);
+    }
+#endif
 #ifdef NEON_SCALE_CHECK_FLARE_REUSE
     if (argc >= 2 && std::strcmp(argv[1], "flare-reuse") == 0)
     {
@@ -1039,6 +1054,7 @@ int main(int argc, char **argv)
                  "  neon-scale-check shared-buffer [--images DIR] [--verbose]\n"
                  "  neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--isolate]\n"
                  "                            [--dump DIR] [--verbose]\n"
+                 "  neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--dither] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check clock [--frames K] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check flare-reuse [--no-time] [--dump DIR] [--verbose]\n");
     return 2;
