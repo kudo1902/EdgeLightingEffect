@@ -1,4 +1,6 @@
 #include "renderer/neon-renderer.h"
+#include "gl/framebuffer.h"
+#include "util/gl-utils.h"
 #include "util/log-util.h"
 #include <algorithm>
 
@@ -7,6 +9,8 @@ namespace EdgeLighting
     NeonRenderer::NeonRenderer()
     {
         mInstances.push_back(std::make_unique<NeonInstance>(mPrograms, 0));
+        // Creates no GL object: the buffer allocates on the first combine.
+        mCombined = NeonInstance::MakeSharedBuffer("NeonRenderer.Combined");
     }
 
     NeonRenderer::~NeonRenderer()
@@ -16,8 +20,9 @@ namespace EdgeLighting
         // its own destructor, while the context is still current).
         if (mScaledShared && GetSharedBufferRegistry())
         {
-            GetSharedBufferRegistry()->Unregister(SharedBufferId::NEON, mInstances.front()->GetScaledBuffer().get());
+            GetSharedBufferRegistry()->Unregister(SharedBufferId::NEON, mRegistered.get());
         }
+        mCombined->Release();
     }
 
     bool NeonRenderer::Initialize()
@@ -36,14 +41,14 @@ namespace EdgeLighting
         }
         mPrograms.SetupFullscreenQuad();
         mInitialized = true;
-        // Instance 0's reduced buffer is the neon's shared buffer: claimed
-        // once, here, and from then on ready on every frame that draws the
-        // glow. A second neon in one effect is refused and keeps its buffer to
-        // itself.
+        // The slot is claimed once, here, for instance 0's reduced buffer - the
+        // placeholder every layer starts with - and moved by updateSharedBuffer
+        // as the rects that draw change. A second neon in one effect is
+        // refused and keeps its buffers to itself.
         if (GetSharedBufferRegistry() && !mScaledShared)
         {
-            mScaledShared =
-                GetSharedBufferRegistry()->Register(SharedBufferId::NEON, mInstances.front()->GetScaledBuffer());
+            mRegistered = mInstances.front()->GetScaledBuffer();
+            mScaledShared = GetSharedBufferRegistry()->Register(SharedBufferId::NEON, mRegistered);
         }
         return true;
     }
@@ -62,15 +67,164 @@ namespace EdgeLighting
         {
             instance->RenderOffscreen(viewportWidth, viewportHeight, time);
         }
+        updateSharedBuffer(viewportWidth, viewportHeight);
+        mOffscreenDone = true;
+        mOffscreenViewport = glm::ivec2(viewportWidth, viewportHeight);
+        // Every call leaves the blend state a frame of this layer leaves: the
+        // combine sets its own and gives this one back.
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
-    void NeonRenderer::Render(int viewportWidth, int viewportHeight, double time, const Config &)
+    void NeonRenderer::Render(int viewportWidth, int viewportHeight, double time, const Config &config)
     {
+        // The offscreen phase for this frame, if nothing ran it - a host that
+        // drives the renderer without EdgeLightingEffect. Run here, at the
+        // layer, so the shared buffer is combined too; the instances then
+        // find their own phase done.
+        if (!mOffscreenDone || mOffscreenViewport != glm::ivec2(viewportWidth, viewportHeight))
+        {
+            RenderOffscreen(viewportWidth, viewportHeight, time, config);
+        }
+        mOffscreenDone = false;
         // Back to front: instance 0 first, each over what is already there.
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
             instance->Render(viewportWidth, viewportHeight, time);
         }
+    }
+
+    void NeonRenderer::registerShared(const std::shared_ptr<SharedBuffer> &buffer)
+    {
+        if (!mScaledShared || buffer == mRegistered || !GetSharedBufferRegistry())
+        {
+            return;
+        }
+        // Unregister first: the registry refuses a second buffer in a held slot.
+        GetSharedBufferRegistry()->Unregister(SharedBufferId::NEON, mRegistered.get());
+        mRegistered = buffer;
+        mScaledShared = GetSharedBufferRegistry()->Register(SharedBufferId::NEON, mRegistered);
+        LOG_I("NeonRenderer: the shared neon buffer is now %s.",
+              buffer == mCombined ? "the combined buffer of the rects drawing" : "one rect's own reduced buffer");
+    }
+
+    void NeonRenderer::updateSharedBuffer(int viewportWidth, int viewportHeight)
+    {
+        // The rects that drew an image this frame, back to front. "Ready" is
+        // each buffer's own account: a disabled rect releases its buffer, the
+        // layer off, opaqueOnly or a failed pass mark it not ready.
+        std::vector<NeonInstance *> ready;
+        for (const std::unique_ptr<NeonInstance> &instance : mInstances)
+        {
+            if (instance->GetScaledBuffer()->IsReady())
+            {
+                ready.push_back(instance.get());
+            }
+        }
+
+        if (ready.size() >= 2)
+        {
+            registerShared(mCombined);
+            if (!renderCombinePass(ready, glm::ivec2(viewportWidth, viewportHeight)))
+            {
+                mCombined->MarkNotReady();
+                mCombineKeyValid = false;
+            }
+            return;
+        }
+
+        // One rect, or none: no combine. The one rect's own buffer is the
+        // shared buffer, byte for byte what it was before several rects
+        // existed; with none the placeholder (instance 0's, not ready) stays
+        // registered. The combined buffer's memory goes back.
+        if (mCombinedLive)
+        {
+            mCombined->Release();
+            mCombineKeyValid = false;
+            mCombinedLive = false;
+        }
+        registerShared(ready.empty() ? mInstances.front()->GetScaledBuffer() : ready.front()->GetScaledBuffer());
+    }
+
+    bool NeonRenderer::renderCombinePass(const std::vector<NeonInstance *> &ready, const glm::ivec2 &viewport)
+    {
+        // The skip: what the combined buffer holds is a pure function of the
+        // buffers it was drawn from, and each says whether it changed
+        // (SharedBuffer::GetVersion moves on every write and on none else).
+        CombineKey key;
+        key.viewport = viewport;
+        for (NeonInstance *instance : ready)
+        {
+            const SharedBuffer *buffer = instance->GetScaledBuffer().get();
+            key.parts.emplace_back(buffer, buffer->GetVersion());
+        }
+        if (mCombineKeyValid && mCombined->IsReady() && key == mCombineKey &&
+            (mBypass & static_cast<uint32_t>(NeonBypass::COMBINE)) == 0)
+        {
+            return true;
+        }
+        mCombineKeyValid = false;
+        mCombinedLive = true;
+        if (!mPrograms.EnsureCombineProgram())
+        {
+            return false;
+        }
+
+        // Every instance shades on the same viewport grid, so one texel size
+        // fits all; the bounding box of the write windows is the one window
+        // the combined buffer's clear has to cover.
+        const glm::ivec2 texels = ready.front()->GetScaledBuffer()->GetTexels();
+        glm::ivec4 bounds = ready.front()->GetScaledBuffer()->GetWriteWindow();
+        for (NeonInstance *instance : ready)
+        {
+            const glm::ivec4 w = instance->GetScaledBuffer()->GetWriteWindow();
+            bounds = glm::ivec4(std::min(bounds.x, w.x), std::min(bounds.y, w.y), std::max(bounds.z, w.z),
+                                std::max(bounds.w, w.w));
+        }
+
+        // Hand the framebuffer, viewport and scissor back as found; the
+        // host's clip means nothing on a viewport-sized buffer of ours.
+        const RenderTargetState prevTarget = RenderTargetState::Capture();
+        GLUtils::NoScissorScope noScissor(true);
+        if ((mBypass & static_cast<uint32_t>(NeonBypass::CLEAR)) != 0)
+        {
+            mCombined->ForgetContents();
+        }
+        if (!mCombined->BeginWrite(texels, bounds))
+        {
+            prevTarget.Restore();
+            return false;
+        }
+
+        // The frame's own blend: premultiplied over, back to front.
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        mPrograms.combine.Use();
+        mPrograms.combine.SetUniform("uMVP", glm::mat4(1.0f));
+        mPrograms.combine.SetUniform("uCombineSource", 0);
+        for (NeonInstance *instance : ready)
+        {
+            const std::shared_ptr<SharedBuffer> &buffer = instance->GetScaledBuffer();
+            const glm::ivec4 w = buffer->GetWriteWindow();
+            if (w.z <= w.x || w.w <= w.y)
+            {
+                continue;
+            }
+            // The NDC quad fills the viewport, and gl_FragCoord stays in the
+            // buffer's own texel coordinates, so only this window is copied,
+            // each texel from the same texel.
+            buffer->BindTexture(0);
+            glViewport(w.x, w.y, w.z - w.x, w.w - w.y);
+            mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
+        }
+        mPrograms.combine.Unuse();
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        prevTarget.Restore();
+
+        mCombined->MarkReady(viewport);
+        mCombineKey = key;
+        mCombineKeyValid = true;
+        return true;
     }
 
     void NeonRenderer::resizeInstances(const Config &, int count)

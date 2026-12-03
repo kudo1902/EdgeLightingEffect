@@ -2119,12 +2119,17 @@ namespace EdgeLighting
         : mIndex(index),
           mLabel(index == 0 ? "NeonRenderer" : "NeonRenderer#" + std::to_string(index)),
           mPrograms(programs),
-          mScaled(std::make_shared<SharedBuffer>(
-              (index == 0 ? std::string("NeonRenderer.Scaled") : "NeonRenderer.Scaled#" + std::to_string(index)).c_str(),
-              std::vector<SharedBuffer::Format>(std::begin(SCALED_FORMATS), std::end(SCALED_FORMATS)),
-              "The glow's slow gradients are rounded to 8 bits before the blit dithers them."))
+          mScaled(MakeSharedBuffer(index == 0 ? std::string("NeonRenderer.Scaled")
+                                              : "NeonRenderer.Scaled#" + std::to_string(index)))
     {
         nameObjects();
+    }
+
+    std::shared_ptr<SharedBuffer> NeonInstance::MakeSharedBuffer(const std::string &name)
+    {
+        return std::make_shared<SharedBuffer>(
+            name.c_str(), std::vector<SharedBuffer::Format>(std::begin(SCALED_FORMATS), std::end(SCALED_FORMATS)),
+            "The glow's slow gradients are rounded to 8 bits before the blit dithers them.");
     }
 
     void NeonInstance::nameObjects()

@@ -1,11 +1,13 @@
 #ifndef _EDGE_LIGHTING_NEON_RENDERER_H_
 #define _EDGE_LIGHTING_NEON_RENDERER_H_
 
+#include "core/shared-buffer.h"
 #include "renderer/base-renderer.h"
 #include "renderer/neon-instance.h"
 #include "renderer/neon-programs.h"
 #include <cstdint>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace EdgeLighting
@@ -17,7 +19,7 @@ namespace EdgeLighting
     /// and the whole account of how its glow is drawn - lives in
     /// @ref NeonInstance, whose class documentation is the one to read. This
     /// class owns what every rect shares:
-    ///   - @ref NeonPrograms - the eleven programs, the record of which failed
+    ///   - @ref NeonPrograms - the twelve programs, the record of which failed
     ///     to build, and the NDC quad: built once, on first use, and handed to
     ///     each instance by reference;
     ///   - the instances themselves, one per rect of @ref NeonConfig::rects
@@ -25,8 +27,9 @@ namespace EdgeLighting
     ///     disabled while @c rects is empty - D10), created and released here as the count
     ///     changes - rect @c i is instance @c i, its identity being its index
     ///     - and destroyed before the programs they draw with;
-    ///   - the neon's shared buffer registration
-    ///     (@ref SharedBufferId::NEON), which is instance 0's reduced buffer;
+    ///   - the neon's shared buffer (@ref SharedBufferId::NEON): the one
+    ///     enabled rect's own reduced buffer, or - with two or more drawing -
+    ///     the combined buffer this class draws from theirs (see below);
     ///   - the verification bypass mask (@ref SetBypass), forwarded to every
     ///     instance.
     ///
@@ -46,10 +49,24 @@ namespace EdgeLighting
     /// rects past @ref MAX_NEON_RECTS are ignored and the clamp is logged
     /// once per change of the configured count.
     ///
-    /// The shared buffer (@ref SharedBufferId::NEON) is instance 0's reduced
-    /// buffer, so it holds the FIRST rect only - and is not ready while that
-    /// rect is disabled, whatever the others are doing - until the combine
-    /// pass of the plan's step 3.
+    /// The shared buffer (@ref SharedBufferId::NEON) keeps its contract - the
+    /// neon as the frame shows it at the resolution scale, premultiplied,
+    /// tone-mapped, undithered, whole viewport, no fill, no cut and no
+    /// cutoffs - and holds EVERY enabled rect, back to front, premultiplied
+    /// over. The blits cannot read it (the cut and the cutoffs are per rect
+    /// and applied at full resolution), so each instance keeps its own
+    /// reduced buffer and the shared one is built from them:
+    ///   - exactly one rect drawing: that instance's own reduced buffer is
+    ///     registered - whichever index it has - and nothing is drawn or
+    ///     allocated for it;
+    ///   - two or more: @c neon-combine.frag copies each one's write window
+    ///     into a separate combined buffer, in @ref RenderOffscreen after
+    ///     every instance's own and before any @ref Render, and only when an
+    ///     instance's buffer version moved, the set or order of rects
+    ///     drawing changed or the viewport did (@ref NeonBypass::COMBINE
+    ///     redraws it every frame, for verification);
+    ///   - none drawing: not ready.
+    /// Moving between the first two re-registers the slot (and logs it).
     ///
     /// Debug overlays (LUT strip, colour-stop markers) are NOT here - they are
     /// a separate layer, @ref DebugRenderer, driven by @ref DebugConfig.
@@ -87,7 +104,9 @@ namespace EdgeLighting
         virtual void Update(float deltaTime, double time, const Config &config) override;
 
         /// Phase 1 of the neon's frame, for every instance; see
-        /// @ref NeonInstance::RenderOffscreen. Restores the framebuffer and
+        /// @ref NeonInstance::RenderOffscreen. Then the shared buffer: which
+        /// buffer is registered, and with two or more rects drawing, the
+        /// combine pass. Restores the framebuffer and
         /// viewport it was handed, and returns with @c GL_BLEND on and
         /// @c GL_SRC_ALPHA, @c GL_ONE_MINUS_SRC_ALPHA.
         virtual void RenderOffscreen(int viewportWidth, int viewportHeight, double time,
@@ -130,9 +149,53 @@ namespace EdgeLighting
         /// holds the same value.
         uint32_t mBypass = 0;
 
-        /// The effect's registry accepted instance 0's reduced buffer as
-        /// SharedBufferId::NEON, so the destructor gives the slot back.
+        /// The effect's registry accepted a buffer as SharedBufferId::NEON,
+        /// so the destructor gives the slot back (@c mRegistered).
         bool mScaledShared = false;
+
+        // --- The shared buffer -------------------------------------------------
+        /// What one frame's combine drew from: each drawing instance's buffer
+        /// and its version, in z-order, and the viewport. The combine runs
+        /// only when this differs from the last one drawn.
+        typedef struct CombineKey
+        {
+            std::vector<std::pair<const SharedBuffer *, uint32_t>> parts;
+            glm::ivec2 viewport{0};
+            bool operator==(const CombineKey &o) const { return parts == o.parts && viewport == o.viewport; }
+        } CombineKey;
+
+        /// The viewport-wide buffer two or more rects are combined into.
+        /// Allocated by the first combine and released when fewer than two
+        /// rects draw.
+        std::shared_ptr<SharedBuffer> mCombined;
+
+        /// The buffer the slot holds now: instance buffer or @c mCombined.
+        std::shared_ptr<SharedBuffer> mRegistered;
+
+        /// What @c mCombined holds. Empty while it holds nothing.
+        CombineKey mCombineKey;
+        bool mCombineKeyValid = false;
+        /// A combine has been attempted since the buffer was last released.
+        bool mCombinedLive = false;
+
+        /// @ref RenderOffscreen has run for this frame (and its viewport),
+        /// so @ref Render need not: it is what a host that calls Render
+        /// alone relies on.
+        bool mOffscreenDone = false;
+        glm::ivec2 mOffscreenViewport{0};
+
+        /// Choose the shared buffer for this frame and make it hold the
+        /// frame: see the class note. Run after every instance's
+        /// RenderOffscreen.
+        void updateSharedBuffer(int viewportWidth, int viewportHeight);
+
+        /// Point the registry slot at @p buffer, logging a change once.
+        void registerShared(const std::shared_ptr<SharedBuffer> &buffer);
+
+        /// Draw @p ready's buffers into @c mCombined, back to front,
+        /// premultiplied over. Restores the framebuffer, viewport, scissor
+        /// and blend state it was handed. False if it could not draw.
+        bool renderCombinePass(const std::vector<NeonInstance *> &ready, const glm::ivec2 &viewport);
 
         /// @ref Initialize has succeeded: an instance created after it is
         /// initialised on creation.

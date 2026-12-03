@@ -222,8 +222,7 @@ namespace EdgeLighting
         /// The resolution scale every rect draws at (D2): @c NeonConfig::resolutionScale,
         /// the group's own field - one value by type, not "the first rect's".
         /// Every rect's reduced buffer is a window of ONE texel grid anchored to
-        /// the viewport (the shared buffer's, and the combine pass's in the
-        /// plan's step 3).
+        /// the viewport (the shared buffer's, and the combine pass's).
         float resolutionScale = 0.5f;
         /// @c DebugConfig::opaqueOnly: the fill alone, for every rect.
         bool opaqueOnly = false;
@@ -288,9 +287,10 @@ namespace EdgeLighting
         GATHER = 1u << 5,     ///< P1a never reused from a held region (GatherInputs, AnnulusCovers).
         GLOW_FIELD = 1u << 6, ///< P1f / P1c never used: P1b shades.
         RING_FIELD = 1u << 7, ///< P1r / P2r never used: P2c shades.
-        EXACT = 0x1fu,        ///< EMISSION | GLOW_COVER | OFFSCREEN | CLEAR | REBUILD.
+        COMBINE = 1u << 8,    ///< The combined shared buffer redrawn on every frame with two or more rects (NeonRenderer's skip; a bit no instance reads).
+        EXACT = 0x11fu,       ///< EMISSION | GLOW_COVER | OFFSCREEN | CLEAR | REBUILD | COMBINE.
         APPROXIMATE = 0xe0u,  ///< GATHER | GLOW_FIELD | RING_FIELD.
-        ALL = 0xffu,
+        ALL = 0x1ffu,
     } NeonBypass;
 
     /// One neon rect: everything that describes ONE rect's glow - its tables,
@@ -556,6 +556,12 @@ namespace EdgeLighting
         /// (@ref SharedBufferId::NEON). @ref NeonInstance claims it in the
         /// effect's registry; the instance owns the buffer and releases it.
         std::shared_ptr<SharedBuffer> GetScaledBuffer() const { return mScaled; }
+
+        /// A buffer of the reduced buffer's kind - the same format tiers and
+        /// fallback text - named @p name: what @ref NeonRenderer's combined
+        /// shared buffer is made of, so the two can never differ. Creates no
+        /// GL object.
+        static std::shared_ptr<SharedBuffer> MakeSharedBuffer(const std::string &name);
 
         /// Bypass the skips and reuses @p mask names (bits of @ref NeonBypass)
         /// from the next frame on - a verification hook; see @ref NeonBypass.
