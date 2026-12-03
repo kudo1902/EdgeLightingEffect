@@ -23,6 +23,14 @@ extern "C"
      *
      * Setters are idempotent: assigning the same value twice is a cheap
      * no-op and still returns @ref EL_SUCCESS.
+     *
+     * Neon rects: the neon is a group of rects in the C++ config, and this
+     * ABI addresses the FIRST one (rects[0]) - every geometry and neon setter,
+     * getter and read below - except el_effect_set/get_neon_renderer_enabled
+     * and el_effect_set/get_neon_resolution_scale, which are the group's. A
+     * setter on a group with no rect (only reachable through a C++ host
+     * sharing the effect) returns EL_ERROR_INVALID_HANDLE; a getter reads a
+     * default rect.
      * ==================================================================== */
 
     /** @name Geometry
@@ -269,7 +277,7 @@ extern "C"
      *  @{ */
 
     /** @brief Resize the segment-boosts vector.
-     *  @details Cap is @c NeonConfig::MAX_SEGMENT_BOOSTS_CAP; values above
+     *  @details Cap is @c NeonRectConfig::MAX_SEGMENT_BOOSTS_CAP; values above
      *           that return @ref EL_ERROR_INVALID_PARAMETER. */
     EL_API el_result_e el_effect_set_segment_boost_count(el_effect_handle_t effect, int32_t count);
     EL_API el_result_e el_effect_get_segment_boost_count(el_effect_handle_t effect, int32_t *outCount);
@@ -329,7 +337,7 @@ extern "C"
      *  @ref el_effect_release_preserved_segment can free an id for a later
      *  acquire to reuse, so stop using an id the moment you release it. The
      *  renderer composites the preserved and transient pools together (preserved
-     *  take shader-slot priority), capped at @c NeonConfig::MAX_SEGMENT_BOOSTS_CAP
+     *  take shader-slot priority), capped at @c NeonRectConfig::MAX_SEGMENT_BOOSTS_CAP
      *  total.
      *  @{ */
 
@@ -337,7 +345,7 @@ extern "C"
      *         entry's lifetime; may be reused by a later acquire once released).
      *  @param outId Receives the id (always >= 1) on success.
      *  @return @ref EL_ERROR_INVALID_PARAMETER if the preserved pool is already
-     *          at @c NeonConfig::MAX_SEGMENT_BOOSTS_CAP. The new entry starts
+     *          at @c NeonRectConfig::MAX_SEGMENT_BOOSTS_CAP. The new entry starts
      *          with default params (boost 0) - set them via
      *          @ref el_effect_set_preserved_segment. */
     EL_API el_result_e el_effect_acquire_preserved_segment(el_effect_handle_t effect, uint32_t *outId);
@@ -403,7 +411,7 @@ extern "C"
      *  @{ */
 
     /** @brief Resize the arcs vector.
-     *  @details Cap is @c NeonConfig::MAX_ARCS_CAP; values above that
+     *  @details Cap is @c NeonRectConfig::MAX_ARCS_CAP; values above that
      *           return @ref EL_ERROR_INVALID_PARAMETER. */
     EL_API el_result_e el_effect_set_arc_count(el_effect_handle_t effect, int32_t count);
     EL_API el_result_e el_effect_get_arc_count(el_effect_handle_t effect, int32_t *outCount);

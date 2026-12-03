@@ -17,17 +17,18 @@ namespace
     /// whose enumerators are 0 and 1 the value range [0, 1], so a switch on
     /// the enum itself lets an optimiser assume nothing else arrives - and
     /// the rejection below is exactly the path it would be free to drop.
-    EdgeLighting::Cutoff *OpaqueCutoffSlot(el_effect_handle_t effect, el_cutoff_side_e side, const char *who)
+    template <typename Rect>
+    auto OpaqueCutoffSlot(Rect &rect, el_cutoff_side_e side, const char *who) -> decltype(&rect.opaqueInsideCutoff)
     {
         switch (static_cast<int>(side))
         {
         case EL_CUTOFF_SIDE_INSIDE:
         {
-            return &effect->config.neon.opaqueInsideCutoff;
+            return &rect.opaqueInsideCutoff;
         }
         case EL_CUTOFF_SIDE_OUTSIDE:
         {
-            return &effect->config.neon.opaqueOutsideCutoff;
+            return &rect.opaqueOutsideCutoff;
         }
         default:
         {
@@ -141,8 +142,14 @@ el_result_e el_effect_set_geometry(el_effect_handle_t effect,
                                    float width, float height, float posX, float posY, float cornerRadius)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_geometry");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_geometry");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_geometry", EL_ERROR_INVALID_PARAMETER, width, height, posX, posY, cornerRadius);
-    auto &g = effect->config.geometry;
+    auto &g = rect->geometry;
     glm::vec2 pos(posX, posY);
     if (g.width == width && g.height == height && g.position == pos && g.cornerRadius == cornerRadius)
     {
@@ -161,16 +168,17 @@ el_result_e el_effect_get_geometry(el_effect_handle_t effect,
                                    float *outCornerRadius)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_geometry");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outWidth, "el_effect_get_geometry");
     VALIDATE_OUT_PTR(outHeight, "el_effect_get_geometry");
     VALIDATE_OUT_PTR(outPosX, "el_effect_get_geometry");
     VALIDATE_OUT_PTR(outPosY, "el_effect_get_geometry");
     VALIDATE_OUT_PTR(outCornerRadius, "el_effect_get_geometry");
-    *outWidth = effect->config.geometry.width;
-    *outHeight = effect->config.geometry.height;
-    *outPosX = effect->config.geometry.position.x;
-    *outPosY = effect->config.geometry.position.y;
-    *outCornerRadius = effect->config.geometry.cornerRadius;
+    *outWidth = rect->geometry.width;
+    *outHeight = rect->geometry.height;
+    *outPosX = rect->geometry.position.x;
+    *outPosY = rect->geometry.position.y;
+    *outCornerRadius = rect->geometry.cornerRadius;
     LOG_D("effect=%p, width=%f, height=%f, posX=%f, posY=%f, cornerRadius=%f", (void *)effect, *outWidth, *outHeight, *outPosX, *outPosY, *outCornerRadius);
     return EL_SUCCESS;
 }
@@ -178,16 +186,23 @@ el_result_e el_effect_get_geometry(el_effect_handle_t effect,
 el_result_e el_effect_set_winding(el_effect_handle_t effect, el_winding_e winding)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_winding");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_winding");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     VALIDATE_ENUM(el_winding_e, winding, "el_effect_set_winding");
-    SET_AND_LOG(effect->config.geometry.winding, static_cast<EdgeLighting::Winding>(winding),
+    SET_AND_LOG(rect->geometry.winding, static_cast<EdgeLighting::Winding>(winding),
                 "effect=%p, winding=%d", (void *)effect, (int)winding);
 }
 
 el_result_e el_effect_get_winding(el_effect_handle_t effect, el_winding_e *outWinding)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_winding");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outWinding, "el_effect_get_winding");
-    *outWinding = static_cast<el_winding_e>(effect->config.geometry.winding);
+    *outWinding = static_cast<el_winding_e>(rect->geometry.winding);
     LOG_D("effect=%p, winding=%d", (void *)effect, (int)*outWinding);
     return EL_SUCCESS;
 }
@@ -213,8 +228,14 @@ el_result_e el_effect_get_neon_renderer_enabled(el_effect_handle_t effect, el_bo
 el_result_e el_effect_set_opaque_mode(el_effect_handle_t effect, el_opaque_mode_e mode)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_opaque_mode");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_opaque_mode");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     VALIDATE_ENUM(el_opaque_mode_e, mode, "el_effect_set_opaque_mode");
-    SET_AND_LOG(effect->config.neon.opaqueMode,
+    SET_AND_LOG(rect->opaqueMode,
                 static_cast<EdgeLighting::OpaqueMode>(mode),
                 "effect=%p, mode=%d", (void *)effect, static_cast<int>(mode));
 }
@@ -222,8 +243,9 @@ el_result_e el_effect_set_opaque_mode(el_effect_handle_t effect, el_opaque_mode_
 el_result_e el_effect_get_opaque_mode(el_effect_handle_t effect, el_opaque_mode_e *outMode)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_opaque_mode");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outMode, "el_effect_get_opaque_mode");
-    *outMode = static_cast<el_opaque_mode_e>(effect->config.neon.opaqueMode);
+    *outMode = static_cast<el_opaque_mode_e>(rect->opaqueMode);
     LOG_D("effect=%p, mode=%d", (void *)effect, static_cast<int>(*outMode));
     return EL_SUCCESS;
 }
@@ -232,8 +254,14 @@ el_result_e el_effect_set_opaque_color(el_effect_handle_t effect,
                                        float r, float g, float b, float a)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_opaque_color");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_opaque_color");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_opaque_color", EL_ERROR_INVALID_PARAMETER, r, g, b, a);
-    SET_AND_LOG(effect->config.neon.opaqueColor, glm::vec4(r, g, b, a),
+    SET_AND_LOG(rect->opaqueColor, glm::vec4(r, g, b, a),
                 "effect=%p, r=%f, g=%f, b=%f, a=%f", (void *)effect, r, g, b, a);
 }
 
@@ -241,14 +269,15 @@ el_result_e el_effect_get_opaque_color(el_effect_handle_t effect,
                                        float *outR, float *outG, float *outB, float *outA)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_opaque_color");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outR, "el_effect_get_opaque_color");
     VALIDATE_OUT_PTR(outG, "el_effect_get_opaque_color");
     VALIDATE_OUT_PTR(outB, "el_effect_get_opaque_color");
     VALIDATE_OUT_PTR(outA, "el_effect_get_opaque_color");
-    *outR = effect->config.neon.opaqueColor.r;
-    *outG = effect->config.neon.opaqueColor.g;
-    *outB = effect->config.neon.opaqueColor.b;
-    *outA = effect->config.neon.opaqueColor.a;
+    *outR = rect->opaqueColor.r;
+    *outG = rect->opaqueColor.g;
+    *outB = rect->opaqueColor.b;
+    *outA = rect->opaqueColor.a;
     LOG_D("effect=%p, r=%f, g=%f, b=%f, a=%f", (void *)effect, *outR, *outG, *outB, *outA);
     return EL_SUCCESS;
 }
@@ -257,8 +286,14 @@ el_result_e el_effect_set_opaque_cutoff(el_effect_handle_t effect, el_cutoff_sid
                                         el_bool_t enable, float size, float softness)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_opaque_cutoff");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_opaque_cutoff");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_opaque_cutoff", EL_ERROR_INVALID_PARAMETER, size, softness);
-    EdgeLighting::Cutoff *c = OpaqueCutoffSlot(effect, side, "el_effect_set_opaque_cutoff");
+    EdgeLighting::Cutoff *c = OpaqueCutoffSlot(*rect, side, "el_effect_set_opaque_cutoff");
     if (!c)
     {
         return EL_ERROR_INVALID_PARAMETER;
@@ -275,10 +310,11 @@ el_result_e el_effect_get_opaque_cutoff(el_effect_handle_t effect, el_cutoff_sid
                                         el_bool_t *outEnable, float *outSize, float *outSoftness)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_opaque_cutoff");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outEnable, "el_effect_get_opaque_cutoff");
     VALIDATE_OUT_PTR(outSize, "el_effect_get_opaque_cutoff");
     VALIDATE_OUT_PTR(outSoftness, "el_effect_get_opaque_cutoff");
-    const EdgeLighting::Cutoff *c = OpaqueCutoffSlot(effect, side, "el_effect_get_opaque_cutoff");
+    const EdgeLighting::Cutoff *c = OpaqueCutoffSlot(*rect, side, "el_effect_get_opaque_cutoff");
     if (!c)
     {
         return EL_ERROR_INVALID_PARAMETER;
@@ -293,8 +329,14 @@ el_result_e el_effect_set_inside_cutoff(el_effect_handle_t effect,
                                         el_bool_t enable, float size, float softness)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_inside_cutoff");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_inside_cutoff");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_inside_cutoff", EL_ERROR_INVALID_PARAMETER, size, softness);
-    if (AssignCutoff(effect->config.neon.insideCutoff, enable, size, softness))
+    if (AssignCutoff(rect->insideCutoff, enable, size, softness))
     {
         LOG_I("effect=%p, enable=%d, size=%f, softness=%f", (void *)effect, enable, size, softness);
     }
@@ -305,10 +347,11 @@ el_result_e el_effect_get_inside_cutoff(el_effect_handle_t effect,
                                         el_bool_t *outEnable, float *outSize, float *outSoftness)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_inside_cutoff");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outEnable, "el_effect_get_inside_cutoff");
     VALIDATE_OUT_PTR(outSize, "el_effect_get_inside_cutoff");
     VALIDATE_OUT_PTR(outSoftness, "el_effect_get_inside_cutoff");
-    ReadCutoff(effect->config.neon.insideCutoff, outEnable, outSize, outSoftness);
+    ReadCutoff(rect->insideCutoff, outEnable, outSize, outSoftness);
     LOG_D("effect=%p, enable=%d, size=%f, softness=%f", (void *)effect, *outEnable, *outSize, *outSoftness);
     return EL_SUCCESS;
 }
@@ -317,8 +360,14 @@ el_result_e el_effect_set_outside_cutoff(el_effect_handle_t effect,
                                          el_bool_t enable, float size, float softness)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_outside_cutoff");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_outside_cutoff");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_outside_cutoff", EL_ERROR_INVALID_PARAMETER, size, softness);
-    if (AssignCutoff(effect->config.neon.outsideCutoff, enable, size, softness))
+    if (AssignCutoff(rect->outsideCutoff, enable, size, softness))
     {
         LOG_I("effect=%p, enable=%d, size=%f, softness=%f", (void *)effect, enable, size, softness);
     }
@@ -329,10 +378,11 @@ el_result_e el_effect_get_outside_cutoff(el_effect_handle_t effect,
                                          el_bool_t *outEnable, float *outSize, float *outSoftness)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_outside_cutoff");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outEnable, "el_effect_get_outside_cutoff");
     VALIDATE_OUT_PTR(outSize, "el_effect_get_outside_cutoff");
     VALIDATE_OUT_PTR(outSoftness, "el_effect_get_outside_cutoff");
-    ReadCutoff(effect->config.neon.outsideCutoff, outEnable, outSize, outSoftness);
+    ReadCutoff(rect->outsideCutoff, outEnable, outSize, outSoftness);
     LOG_D("effect=%p, enable=%d, size=%f, softness=%f", (void *)effect, *outEnable, *outSize, *outSoftness);
     return EL_SUCCESS;
 }
@@ -340,16 +390,23 @@ el_result_e el_effect_get_outside_cutoff(el_effect_handle_t effect,
 el_result_e el_effect_set_line_width(el_effect_handle_t effect, float width)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_line_width");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_line_width");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_line_width", EL_ERROR_INVALID_PARAMETER, width);
-    SET_AND_LOG(effect->config.neon.lineWidth, width,
+    SET_AND_LOG(rect->lineWidth, width,
                 "effect=%p, width=%f", (void *)effect, width);
 }
 
 el_result_e el_effect_get_line_width(el_effect_handle_t effect, float *outWidth)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_line_width");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outWidth, "el_effect_get_line_width");
-    *outWidth = effect->config.neon.lineWidth;
+    *outWidth = rect->lineWidth;
     LOG_D("effect=%p, width=%f", (void *)effect, *outWidth);
     return EL_SUCCESS;
 }
@@ -357,16 +414,23 @@ el_result_e el_effect_get_line_width(el_effect_handle_t effect, float *outWidth)
 el_result_e el_effect_set_filament_falloff(el_effect_handle_t effect, float falloff)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_filament_falloff");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_filament_falloff");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_filament_falloff", EL_ERROR_INVALID_PARAMETER, falloff);
-    SET_AND_LOG(effect->config.neon.filamentFalloff, falloff,
+    SET_AND_LOG(rect->filamentFalloff, falloff,
                 "effect=%p, falloff=%f", (void *)effect, falloff);
 }
 
 el_result_e el_effect_get_filament_falloff(el_effect_handle_t effect, float *outFalloff)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_filament_falloff");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outFalloff, "el_effect_get_filament_falloff");
-    *outFalloff = effect->config.neon.filamentFalloff;
+    *outFalloff = rect->filamentFalloff;
     LOG_D("effect=%p, falloff=%f", (void *)effect, *outFalloff);
     return EL_SUCCESS;
 }
@@ -374,16 +438,23 @@ el_result_e el_effect_get_filament_falloff(el_effect_handle_t effect, float *out
 el_result_e el_effect_set_intensity(el_effect_handle_t effect, float intensity)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_intensity");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_intensity");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_intensity", EL_ERROR_INVALID_PARAMETER, intensity);
-    SET_AND_LOG(effect->config.neon.intensity, intensity,
+    SET_AND_LOG(rect->intensity, intensity,
                 "effect=%p, intensity=%f", (void *)effect, intensity);
 }
 
 el_result_e el_effect_get_intensity(el_effect_handle_t effect, float *outIntensity)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_intensity");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outIntensity, "el_effect_get_intensity");
-    *outIntensity = effect->config.neon.intensity;
+    *outIntensity = rect->intensity;
     LOG_D("effect=%p, intensity=%f", (void *)effect, *outIntensity);
     return EL_SUCCESS;
 }
@@ -391,16 +462,23 @@ el_result_e el_effect_get_intensity(el_effect_handle_t effect, float *outIntensi
 el_result_e el_effect_set_glow_radius(el_effect_handle_t effect, float radius)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_glow_radius");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_glow_radius");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_glow_radius", EL_ERROR_INVALID_PARAMETER, radius);
-    SET_AND_LOG(effect->config.neon.glowRadius, radius,
+    SET_AND_LOG(rect->glowRadius, radius,
                 "effect=%p, radius=%f", (void *)effect, radius);
 }
 
 el_result_e el_effect_get_glow_radius(el_effect_handle_t effect, float *outRadius)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_glow_radius");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outRadius, "el_effect_get_glow_radius");
-    *outRadius = effect->config.neon.glowRadius;
+    *outRadius = rect->glowRadius;
     LOG_D("effect=%p, radius=%f", (void *)effect, *outRadius);
     return EL_SUCCESS;
 }
@@ -408,16 +486,23 @@ el_result_e el_effect_get_glow_radius(el_effect_handle_t effect, float *outRadiu
 el_result_e el_effect_set_bloom_strength(el_effect_handle_t effect, float strength)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_bloom_strength");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_bloom_strength");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_bloom_strength", EL_ERROR_INVALID_PARAMETER, strength);
-    SET_AND_LOG(effect->config.neon.bloomStrength, strength,
+    SET_AND_LOG(rect->bloomStrength, strength,
                 "effect=%p, strength=%f", (void *)effect, strength);
 }
 
 el_result_e el_effect_get_bloom_strength(el_effect_handle_t effect, float *outStrength)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_bloom_strength");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outStrength, "el_effect_get_bloom_strength");
-    *outStrength = effect->config.neon.bloomStrength;
+    *outStrength = rect->bloomStrength;
     LOG_D("effect=%p, strength=%f", (void *)effect, *outStrength);
     return EL_SUCCESS;
 }
@@ -425,16 +510,23 @@ el_result_e el_effect_get_bloom_strength(el_effect_handle_t effect, float *outSt
 el_result_e el_effect_set_glow_side(el_effect_handle_t effect, el_glow_side_e side)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_glow_side");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_glow_side");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     VALIDATE_ENUM(el_glow_side_e, side, "el_effect_set_glow_side");
-    SET_AND_LOG(effect->config.neon.glowSide, static_cast<EdgeLighting::GlowSide>(side),
+    SET_AND_LOG(rect->glowSide, static_cast<EdgeLighting::GlowSide>(side),
                 "effect=%p, side=%d", (void *)effect, (int)side);
 }
 
 el_result_e el_effect_get_glow_side(el_effect_handle_t effect, el_glow_side_e *outSide)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_glow_side");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outSide, "el_effect_get_glow_side");
-    *outSide = static_cast<el_glow_side_e>(effect->config.neon.glowSide);
+    *outSide = static_cast<el_glow_side_e>(rect->glowSide);
     LOG_D("effect=%p, side=%d", (void *)effect, (int)*outSide);
     return EL_SUCCESS;
 }
@@ -442,16 +534,23 @@ el_result_e el_effect_get_glow_side(el_effect_handle_t effect, el_glow_side_e *o
 el_result_e el_effect_set_glow_side_softness(el_effect_handle_t effect, float softness)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_glow_side_softness");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_glow_side_softness");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_glow_side_softness", EL_ERROR_INVALID_PARAMETER, softness);
-    SET_AND_LOG(effect->config.neon.glowSideSoftness, softness,
+    SET_AND_LOG(rect->glowSideSoftness, softness,
                 "effect=%p, softness=%f", (void *)effect, softness);
 }
 
 el_result_e el_effect_get_glow_side_softness(el_effect_handle_t effect, float *outSoftness)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_glow_side_softness");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outSoftness, "el_effect_get_glow_side_softness");
-    *outSoftness = effect->config.neon.glowSideSoftness;
+    *outSoftness = rect->glowSideSoftness;
     LOG_D("effect=%p, softness=%f", (void *)effect, *outSoftness);
     return EL_SUCCESS;
 }
@@ -459,16 +558,23 @@ el_result_e el_effect_get_glow_side_softness(el_effect_handle_t effect, float *o
 el_result_e el_effect_set_blend_space(el_effect_handle_t effect, el_blend_space_e space)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_blend_space");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_blend_space");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     VALIDATE_ENUM(el_blend_space_e, space, "el_effect_set_blend_space");
-    SET_AND_LOG(effect->config.neon.blendSpace, static_cast<EdgeLighting::BlendSpace>(space),
+    SET_AND_LOG(rect->blendSpace, static_cast<EdgeLighting::BlendSpace>(space),
                 "effect=%p, space=%d", (void *)effect, (int)space);
 }
 
 el_result_e el_effect_get_blend_space(el_effect_handle_t effect, el_blend_space_e *outSpace)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_blend_space");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outSpace, "el_effect_get_blend_space");
-    *outSpace = static_cast<el_blend_space_e>(effect->config.neon.blendSpace);
+    *outSpace = static_cast<el_blend_space_e>(rect->blendSpace);
     LOG_D("effect=%p, space=%d", (void *)effect, (int)*outSpace);
     return EL_SUCCESS;
 }
@@ -476,16 +582,23 @@ el_result_e el_effect_get_blend_space(el_effect_handle_t effect, el_blend_space_
 el_result_e el_effect_set_hue_rotation_rate(el_effect_handle_t effect, float rate)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_hue_rotation_rate");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_hue_rotation_rate");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_hue_rotation_rate", EL_ERROR_INVALID_PARAMETER, rate);
-    SET_AND_LOG(effect->config.neon.hueRotationRate, rate,
+    SET_AND_LOG(rect->hueRotationRate, rate,
                 "effect=%p, rate=%f", (void *)effect, rate);
 }
 
 el_result_e el_effect_get_hue_rotation_rate(el_effect_handle_t effect, float *outRate)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_hue_rotation_rate");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outRate, "el_effect_get_hue_rotation_rate");
-    *outRate = effect->config.neon.hueRotationRate;
+    *outRate = rect->hueRotationRate;
     LOG_D("effect=%p, rate=%f", (void *)effect, *outRate);
     return EL_SUCCESS;
 }
@@ -493,16 +606,23 @@ el_result_e el_effect_get_hue_rotation_rate(el_effect_handle_t effect, float *ou
 el_result_e el_effect_set_color_transition_duration(el_effect_handle_t effect, float seconds)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_color_transition_duration");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_color_transition_duration");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_color_transition_duration", EL_ERROR_INVALID_PARAMETER, seconds);
-    SET_AND_LOG(effect->config.neon.colorTransitionDuration, seconds,
+    SET_AND_LOG(rect->colorTransitionDuration, seconds,
                 "effect=%p, seconds=%f", (void *)effect, seconds);
 }
 
 el_result_e el_effect_get_color_transition_duration(el_effect_handle_t effect, float *outSeconds)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_color_transition_duration");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outSeconds, "el_effect_get_color_transition_duration");
-    *outSeconds = effect->config.neon.colorTransitionDuration;
+    *outSeconds = rect->colorTransitionDuration;
     LOG_D("effect=%p, seconds=%f", (void *)effect, *outSeconds);
     return EL_SUCCESS;
 }
@@ -512,26 +632,33 @@ el_result_e el_effect_get_color_transition_duration(el_effect_handle_t effect, f
 el_result_e el_effect_set_color_stop_count(el_effect_handle_t effect, int32_t count)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_color_stop_count");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_color_stop_count");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     if (count < 0)
     {
         LOG_E("el_effect_set_color_stop_count: negative count");
         return EL_ERROR_INVALID_PARAMETER;
     }
     size_t newSize = static_cast<size_t>(count);
-    if (effect->config.neon.colorStops.size() == newSize)
+    if (rect->colorStops.size() == newSize)
     {
         return EL_SUCCESS;
     }
     LOG_I("effect=%p, count=%d", (void *)effect, count);
-    effect->config.neon.colorStops.resize(newSize, DEFAULT_COLOR_STOP);
+    rect->colorStops.resize(newSize, DEFAULT_COLOR_STOP);
     return EL_SUCCESS;
 }
 
 el_result_e el_effect_get_color_stop_count(el_effect_handle_t effect, int32_t *outCount)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_color_stop_count");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outCount, "el_effect_get_color_stop_count");
-    *outCount = static_cast<int32_t>(effect->config.neon.colorStops.size());
+    *outCount = static_cast<int32_t>(rect->colorStops.size());
     LOG_D("effect=%p, count=%d", (void *)effect, *outCount);
     return EL_SUCCESS;
 }
@@ -540,13 +667,19 @@ el_result_e el_effect_set_color_stop(el_effect_handle_t effect, int32_t index,
                                      float position, float r, float g, float b, float a)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_color_stop");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_color_stop");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_color_stop", EL_ERROR_INVALID_PARAMETER, position, r, g, b, a);
     if (index < 0)
     {
         LOG_E("el_effect_set_color_stop: negative index");
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &stops = effect->config.neon.colorStops;
+    auto &stops = rect->colorStops;
     size_t idx = static_cast<size_t>(index);
     EdgeLighting::ColorStop newStop{position, glm::vec4(r, g, b, a)};
     if (idx < stops.size() && stops[idx] == newStop)
@@ -567,17 +700,18 @@ el_result_e el_effect_get_color_stop(el_effect_handle_t effect, int32_t index,
                                      float *outPosition, float *outR, float *outG, float *outB, float *outA)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_color_stop");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outPosition, "el_effect_get_color_stop");
     VALIDATE_OUT_PTR(outR, "el_effect_get_color_stop");
     VALIDATE_OUT_PTR(outG, "el_effect_get_color_stop");
     VALIDATE_OUT_PTR(outB, "el_effect_get_color_stop");
     VALIDATE_OUT_PTR(outA, "el_effect_get_color_stop");
-    if (index < 0 || static_cast<size_t>(index) >= effect->config.neon.colorStops.size())
+    if (index < 0 || static_cast<size_t>(index) >= rect->colorStops.size())
     {
-        LOG_E("el_effect_get_color_stop: index %d out of range (size=%zu)", index, effect->config.neon.colorStops.size());
+        LOG_E("el_effect_get_color_stop: index %d out of range (size=%zu)", index, rect->colorStops.size());
         return EL_ERROR_INVALID_PARAMETER;
     }
-    const auto &s = effect->config.neon.colorStops[static_cast<size_t>(index)];
+    const auto &s = rect->colorStops[static_cast<size_t>(index)];
     *outPosition = s.position;
     *outR = s.color.r;
     *outG = s.color.g;
@@ -590,12 +724,18 @@ el_result_e el_effect_get_color_stop(el_effect_handle_t effect, int32_t index,
 el_result_e el_effect_clear_color_stops(el_effect_handle_t effect)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_clear_color_stops");
-    if (effect->config.neon.colorStops.empty())
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_clear_color_stops");
+        return EL_ERROR_INVALID_HANDLE;
+    }
+    if (rect->colorStops.empty())
     {
         return EL_SUCCESS;
     }
     LOG_I("effect=%p", (void *)effect);
-    effect->config.neon.colorStops.clear();
+    rect->colorStops.clear();
     return EL_SUCCESS;
 }
 
@@ -604,26 +744,33 @@ el_result_e el_effect_clear_color_stops(el_effect_handle_t effect)
 el_result_e el_effect_set_segment_boost_count(el_effect_handle_t effect, int32_t count)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_segment_boost_count");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_segment_boost_count");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     if (count < 0)
     {
         LOG_E("el_effect_set_segment_boost_count: negative count");
         return EL_ERROR_INVALID_PARAMETER;
     }
     size_t newSize = static_cast<size_t>(count);
-    if (effect->config.neon.segmentBoosts.size() == newSize)
+    if (rect->segmentBoosts.size() == newSize)
     {
         return EL_SUCCESS;
     }
     LOG_I("effect=%p, count=%d", (void *)effect, count);
-    effect->config.neon.segmentBoosts.resize(newSize);
+    rect->segmentBoosts.resize(newSize);
     return EL_SUCCESS;
 }
 
 el_result_e el_effect_get_segment_boost_count(el_effect_handle_t effect, int32_t *outCount)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_segment_boost_count");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outCount, "el_effect_get_segment_boost_count");
-    *outCount = static_cast<int32_t>(effect->config.neon.segmentBoosts.size());
+    *outCount = static_cast<int32_t>(rect->segmentBoosts.size());
     LOG_D("effect=%p, count=%d", (void *)effect, *outCount);
     return EL_SUCCESS;
 }
@@ -632,13 +779,19 @@ el_result_e el_effect_set_segment_boost(el_effect_handle_t effect, int32_t index
                                         float position, float length, float boost)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_segment_boost");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_segment_boost");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_segment_boost", EL_ERROR_INVALID_PARAMETER, position, length, boost);
     if (index < 0)
     {
         LOG_E("el_effect_set_segment_boost: negative index");
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &boosts = effect->config.neon.segmentBoosts;
+    auto &boosts = rect->segmentBoosts;
     size_t idx = static_cast<size_t>(index);
     if (idx < boosts.size())
     {
@@ -664,15 +817,16 @@ el_result_e el_effect_get_segment_boost(el_effect_handle_t effect, int32_t index
                                         float *outPosition, float *outLength, float *outBoost)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_segment_boost");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outPosition, "el_effect_get_segment_boost");
     VALIDATE_OUT_PTR(outLength, "el_effect_get_segment_boost");
     VALIDATE_OUT_PTR(outBoost, "el_effect_get_segment_boost");
-    if (index < 0 || static_cast<size_t>(index) >= effect->config.neon.segmentBoosts.size())
+    if (index < 0 || static_cast<size_t>(index) >= rect->segmentBoosts.size())
     {
-        LOG_E("el_effect_get_segment_boost: index %d out of range (size=%zu)", index, effect->config.neon.segmentBoosts.size());
+        LOG_E("el_effect_get_segment_boost: index %d out of range (size=%zu)", index, rect->segmentBoosts.size());
         return EL_ERROR_INVALID_PARAMETER;
     }
-    const auto &b = effect->config.neon.segmentBoosts[static_cast<size_t>(index)];
+    const auto &b = rect->segmentBoosts[static_cast<size_t>(index)];
     *outPosition = b.position;
     *outLength = b.length;
     *outBoost = b.boost;
@@ -683,12 +837,18 @@ el_result_e el_effect_get_segment_boost(el_effect_handle_t effect, int32_t index
 el_result_e el_effect_clear_segment_boosts(el_effect_handle_t effect)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_clear_segment_boosts");
-    if (effect->config.neon.segmentBoosts.empty())
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_clear_segment_boosts");
+        return EL_ERROR_INVALID_HANDLE;
+    }
+    if (rect->segmentBoosts.empty())
     {
         return EL_SUCCESS;
     }
     LOG_I("effect=%p", (void *)effect);
-    effect->config.neon.segmentBoosts.clear();
+    rect->segmentBoosts.clear();
     return EL_SUCCESS;
 }
 
@@ -698,11 +858,17 @@ el_result_e el_effect_acquire_preserved_segment(el_effect_handle_t effect, uint3
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_acquire_preserved_segment");
     VALIDATE_OUT_PTR(outId, "el_effect_acquire_preserved_segment");
-    uint32_t id = EdgeLighting::SegmentUtils::AcquireSegment(effect->config.neon);
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_acquire_preserved_segment");
+        return EL_ERROR_INVALID_HANDLE;
+    }
+    uint32_t id = EdgeLighting::SegmentUtils::AcquireSegment(*rect);
     if (id == 0)
     {
         LOG_E("el_effect_acquire_preserved_segment: pool full (cap=%d)",
-              EdgeLighting::NeonConfig::MAX_SEGMENT_BOOSTS_CAP);
+              EdgeLighting::NeonRectConfig::MAX_SEGMENT_BOOSTS_CAP);
         return EL_ERROR_INVALID_PARAMETER;
     }
     *outId = id;
@@ -714,14 +880,20 @@ el_result_e el_effect_set_preserved_segment(el_effect_handle_t effect, uint32_t 
                                             float position, float length, float boost)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_preserved_segment");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_preserved_segment");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_preserved_segment", EL_ERROR_INVALID_PARAMETER, position, length, boost);
-    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(effect->config.neon, id);
+    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(*rect, id);
     if (idx < 0)
     {
         LOG_E("el_effect_set_preserved_segment: no preserved entry with id %u", id);
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &b = effect->config.neon.preservedSegmentBoosts[static_cast<size_t>(idx)].segment;
+    auto &b = rect->preservedSegmentBoosts[static_cast<size_t>(idx)].segment;
     if (b.position == position && b.length == length && b.boost == boost)
     {
         return EL_SUCCESS;
@@ -737,16 +909,17 @@ el_result_e el_effect_get_preserved_segment(el_effect_handle_t effect, uint32_t 
                                             float *outPosition, float *outLength, float *outBoost)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_preserved_segment");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outPosition, "el_effect_get_preserved_segment");
     VALIDATE_OUT_PTR(outLength, "el_effect_get_preserved_segment");
     VALIDATE_OUT_PTR(outBoost, "el_effect_get_preserved_segment");
-    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(effect->config.neon, id);
+    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(*rect, id);
     if (idx < 0)
     {
         LOG_E("el_effect_get_preserved_segment: no preserved entry with id %u", id);
         return EL_ERROR_INVALID_PARAMETER;
     }
-    const auto &b = effect->config.neon.preservedSegmentBoosts[static_cast<size_t>(idx)].segment;
+    const auto &b = rect->preservedSegmentBoosts[static_cast<size_t>(idx)].segment;
     *outPosition = b.position;
     *outLength = b.length;
     *outBoost = b.boost;
@@ -757,7 +930,13 @@ el_result_e el_effect_get_preserved_segment(el_effect_handle_t effect, uint32_t 
 el_result_e el_effect_release_preserved_segment(el_effect_handle_t effect, uint32_t id)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_release_preserved_segment");
-    if (!EdgeLighting::SegmentUtils::ReleaseSegment(effect->config.neon, id))
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_release_preserved_segment");
+        return EL_ERROR_INVALID_HANDLE;
+    }
+    if (!EdgeLighting::SegmentUtils::ReleaseSegment(*rect, id))
     {
         LOG_E("el_effect_release_preserved_segment: no preserved entry with id %u", id);
         return EL_ERROR_INVALID_PARAMETER;
@@ -769,8 +948,9 @@ el_result_e el_effect_release_preserved_segment(el_effect_handle_t effect, uint3
 el_result_e el_effect_get_preserved_segment_count(el_effect_handle_t effect, int32_t *outCount)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_preserved_segment_count");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outCount, "el_effect_get_preserved_segment_count");
-    *outCount = static_cast<int32_t>(effect->config.neon.preservedSegmentBoosts.size());
+    *outCount = static_cast<int32_t>(rect->preservedSegmentBoosts.size());
     LOG_D("effect=%p, count=%d", (void *)effect, *outCount);
     return EL_SUCCESS;
 }
@@ -778,12 +958,18 @@ el_result_e el_effect_get_preserved_segment_count(el_effect_handle_t effect, int
 el_result_e el_effect_clear_preserved_segments(el_effect_handle_t effect)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_clear_preserved_segments");
-    if (effect->config.neon.preservedSegmentBoosts.empty())
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_clear_preserved_segments");
+        return EL_ERROR_INVALID_HANDLE;
+    }
+    if (rect->preservedSegmentBoosts.empty())
     {
         return EL_SUCCESS;
     }
     LOG_I("effect=%p", (void *)effect);
-    effect->config.neon.preservedSegmentBoosts.clear();
+    rect->preservedSegmentBoosts.clear();
     return EL_SUCCESS;
 }
 
@@ -793,14 +979,20 @@ el_result_e el_effect_set_preserved_segment_blend_space(el_effect_handle_t effec
                                                         uint32_t id, el_blend_space_e blendSpace)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_preserved_segment_blend_space");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_preserved_segment_blend_space");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     VALIDATE_ENUM(el_blend_space_e, blendSpace, "el_effect_set_preserved_segment_blend_space");
-    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(effect->config.neon, id);
+    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(*rect, id);
     if (idx < 0)
     {
         LOG_E("el_effect_set_preserved_segment_blend_space: no preserved entry with id %u", id);
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &seg = effect->config.neon.preservedSegmentBoosts[static_cast<size_t>(idx)].segment;
+    auto &seg = rect->preservedSegmentBoosts[static_cast<size_t>(idx)].segment;
     auto newVal = static_cast<EdgeLighting::BlendSpace>(blendSpace);
     if (seg.blendSpace == newVal)
     {
@@ -815,15 +1007,16 @@ el_result_e el_effect_get_preserved_segment_blend_space(el_effect_handle_t effec
                                                         uint32_t id, el_blend_space_e *outBlendSpace)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_preserved_segment_blend_space");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outBlendSpace, "el_effect_get_preserved_segment_blend_space");
-    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(effect->config.neon, id);
+    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(*rect, id);
     if (idx < 0)
     {
         LOG_E("el_effect_get_preserved_segment_blend_space: no preserved entry with id %u", id);
         return EL_ERROR_INVALID_PARAMETER;
     }
     *outBlendSpace = static_cast<el_blend_space_e>(
-        effect->config.neon.preservedSegmentBoosts[static_cast<size_t>(idx)].segment.blendSpace);
+        rect->preservedSegmentBoosts[static_cast<size_t>(idx)].segment.blendSpace);
     LOG_D("effect=%p, id=%u, blendSpace=%d", (void *)effect, id, (int)*outBlendSpace);
     return EL_SUCCESS;
 }
@@ -832,18 +1025,24 @@ el_result_e el_effect_set_preserved_segment_color_stop_count(el_effect_handle_t 
                                                              uint32_t id, int32_t count)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_preserved_segment_color_stop_count");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_preserved_segment_color_stop_count");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     if (count < 0)
     {
         LOG_E("el_effect_set_preserved_segment_color_stop_count: negative count");
         return EL_ERROR_INVALID_PARAMETER;
     }
-    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(effect->config.neon, id);
+    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(*rect, id);
     if (idx < 0)
     {
         LOG_E("el_effect_set_preserved_segment_color_stop_count: no preserved entry with id %u", id);
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &stops = effect->config.neon.preservedSegmentBoosts[static_cast<size_t>(idx)].segment.colorStops;
+    auto &stops = rect->preservedSegmentBoosts[static_cast<size_t>(idx)].segment.colorStops;
     size_t newSize = static_cast<size_t>(count);
     if (stops.size() == newSize)
     {
@@ -858,15 +1057,16 @@ el_result_e el_effect_get_preserved_segment_color_stop_count(el_effect_handle_t 
                                                              uint32_t id, int32_t *outCount)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_preserved_segment_color_stop_count");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outCount, "el_effect_get_preserved_segment_color_stop_count");
-    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(effect->config.neon, id);
+    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(*rect, id);
     if (idx < 0)
     {
         LOG_E("el_effect_get_preserved_segment_color_stop_count: no preserved entry with id %u", id);
         return EL_ERROR_INVALID_PARAMETER;
     }
     *outCount = static_cast<int32_t>(
-        effect->config.neon.preservedSegmentBoosts[static_cast<size_t>(idx)].segment.colorStops.size());
+        rect->preservedSegmentBoosts[static_cast<size_t>(idx)].segment.colorStops.size());
     LOG_D("effect=%p, id=%u, count=%d", (void *)effect, id, *outCount);
     return EL_SUCCESS;
 }
@@ -876,19 +1076,25 @@ el_result_e el_effect_set_preserved_segment_color_stop(el_effect_handle_t effect
                                                        float position, float r, float g, float b, float a)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_preserved_segment_color_stop");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_preserved_segment_color_stop");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_preserved_segment_color_stop", EL_ERROR_INVALID_PARAMETER, position, r, g, b, a);
     if (stopIndex < 0)
     {
         LOG_E("el_effect_set_preserved_segment_color_stop: negative stopIndex");
         return EL_ERROR_INVALID_PARAMETER;
     }
-    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(effect->config.neon, id);
+    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(*rect, id);
     if (idx < 0)
     {
         LOG_E("el_effect_set_preserved_segment_color_stop: no preserved entry with id %u", id);
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &stops = effect->config.neon.preservedSegmentBoosts[static_cast<size_t>(idx)].segment.colorStops;
+    auto &stops = rect->preservedSegmentBoosts[static_cast<size_t>(idx)].segment.colorStops;
     size_t stopIdx = static_cast<size_t>(stopIndex);
     if (stopIdx >= stops.size())
     {
@@ -911,18 +1117,19 @@ el_result_e el_effect_get_preserved_segment_color_stop(el_effect_handle_t effect
                                                        float *outPosition, float *outR, float *outG, float *outB, float *outA)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_preserved_segment_color_stop");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outPosition, "el_effect_get_preserved_segment_color_stop");
     VALIDATE_OUT_PTR(outR, "el_effect_get_preserved_segment_color_stop");
     VALIDATE_OUT_PTR(outG, "el_effect_get_preserved_segment_color_stop");
     VALIDATE_OUT_PTR(outB, "el_effect_get_preserved_segment_color_stop");
     VALIDATE_OUT_PTR(outA, "el_effect_get_preserved_segment_color_stop");
-    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(effect->config.neon, id);
+    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(*rect, id);
     if (idx < 0)
     {
         LOG_E("el_effect_get_preserved_segment_color_stop: no preserved entry with id %u", id);
         return EL_ERROR_INVALID_PARAMETER;
     }
-    const auto &seg = effect->config.neon.preservedSegmentBoosts[static_cast<size_t>(idx)].segment;
+    const auto &seg = rect->preservedSegmentBoosts[static_cast<size_t>(idx)].segment;
     if (stopIndex < 0 || static_cast<size_t>(stopIndex) >= seg.colorStops.size())
     {
         LOG_E("el_effect_get_preserved_segment_color_stop: stopIndex %d out of range (size=%zu)", stopIndex, seg.colorStops.size());
@@ -942,13 +1149,19 @@ el_result_e el_effect_get_preserved_segment_color_stop(el_effect_handle_t effect
 el_result_e el_effect_clear_preserved_segment_color_stops(el_effect_handle_t effect, uint32_t id)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_clear_preserved_segment_color_stops");
-    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(effect->config.neon, id);
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_clear_preserved_segment_color_stops");
+        return EL_ERROR_INVALID_HANDLE;
+    }
+    int idx = EdgeLighting::SegmentUtils::FindPreservedSegment(*rect, id);
     if (idx < 0)
     {
         LOG_E("el_effect_clear_preserved_segment_color_stops: no preserved entry with id %u", id);
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &stops = effect->config.neon.preservedSegmentBoosts[static_cast<size_t>(idx)].segment.colorStops;
+    auto &stops = rect->preservedSegmentBoosts[static_cast<size_t>(idx)].segment.colorStops;
     if (stops.empty())
     {
         return EL_SUCCESS;
@@ -964,13 +1177,19 @@ el_result_e el_effect_set_segment_blend_space(el_effect_handle_t effect,
                                               int32_t segmentIndex, el_blend_space_e blendSpace)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_segment_blend_space");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_segment_blend_space");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     VALIDATE_ENUM(el_blend_space_e, blendSpace, "el_effect_set_segment_blend_space");
     if (segmentIndex < 0)
     {
         LOG_E("el_effect_set_segment_blend_space: negative segmentIndex");
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &boosts = effect->config.neon.segmentBoosts;
+    auto &boosts = rect->segmentBoosts;
     size_t segIdx = static_cast<size_t>(segmentIndex);
     auto newVal = static_cast<EdgeLighting::BlendSpace>(blendSpace);
     if (segIdx < boosts.size() && boosts[segIdx].blendSpace == newVal)
@@ -991,14 +1210,15 @@ el_result_e el_effect_get_segment_blend_space(el_effect_handle_t effect,
                                               int32_t segmentIndex, el_blend_space_e *outBlendSpace)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_segment_blend_space");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outBlendSpace, "el_effect_get_segment_blend_space");
-    if (segmentIndex < 0 || static_cast<size_t>(segmentIndex) >= effect->config.neon.segmentBoosts.size())
+    if (segmentIndex < 0 || static_cast<size_t>(segmentIndex) >= rect->segmentBoosts.size())
     {
-        LOG_E("el_effect_get_segment_blend_space: segmentIndex %d out of range (size=%zu)", segmentIndex, effect->config.neon.segmentBoosts.size());
+        LOG_E("el_effect_get_segment_blend_space: segmentIndex %d out of range (size=%zu)", segmentIndex, rect->segmentBoosts.size());
         return EL_ERROR_INVALID_PARAMETER;
     }
     *outBlendSpace = static_cast<el_blend_space_e>(
-        effect->config.neon.segmentBoosts[static_cast<size_t>(segmentIndex)].blendSpace);
+        rect->segmentBoosts[static_cast<size_t>(segmentIndex)].blendSpace);
     LOG_D("effect=%p, segmentIndex=%d, blendSpace=%d", (void *)effect, segmentIndex, (int)*outBlendSpace);
     return EL_SUCCESS;
 }
@@ -1007,6 +1227,12 @@ el_result_e el_effect_set_segment_color_stop_count(el_effect_handle_t effect,
                                                    int32_t segmentIndex, int32_t count)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_segment_color_stop_count");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_segment_color_stop_count");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     if (segmentIndex < 0)
     {
         LOG_E("el_effect_set_segment_color_stop_count: negative segmentIndex");
@@ -1017,7 +1243,7 @@ el_result_e el_effect_set_segment_color_stop_count(el_effect_handle_t effect,
         LOG_E("el_effect_set_segment_color_stop_count: negative count");
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &boosts = effect->config.neon.segmentBoosts;
+    auto &boosts = rect->segmentBoosts;
     size_t segIdx = static_cast<size_t>(segmentIndex);
     size_t newSize = static_cast<size_t>(count);
     if (segIdx < boosts.size() && boosts[segIdx].colorStops.size() == newSize)
@@ -1038,14 +1264,15 @@ el_result_e el_effect_get_segment_color_stop_count(el_effect_handle_t effect,
                                                    int32_t segmentIndex, int32_t *outCount)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_segment_color_stop_count");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outCount, "el_effect_get_segment_color_stop_count");
-    if (segmentIndex < 0 || static_cast<size_t>(segmentIndex) >= effect->config.neon.segmentBoosts.size())
+    if (segmentIndex < 0 || static_cast<size_t>(segmentIndex) >= rect->segmentBoosts.size())
     {
-        LOG_E("el_effect_get_segment_color_stop_count: segmentIndex %d out of range (size=%zu)", segmentIndex, effect->config.neon.segmentBoosts.size());
+        LOG_E("el_effect_get_segment_color_stop_count: segmentIndex %d out of range (size=%zu)", segmentIndex, rect->segmentBoosts.size());
         return EL_ERROR_INVALID_PARAMETER;
     }
     *outCount = static_cast<int32_t>(
-        effect->config.neon.segmentBoosts[static_cast<size_t>(segmentIndex)].colorStops.size());
+        rect->segmentBoosts[static_cast<size_t>(segmentIndex)].colorStops.size());
     LOG_D("effect=%p, segmentIndex=%d, count=%d", (void *)effect, segmentIndex, *outCount);
     return EL_SUCCESS;
 }
@@ -1055,13 +1282,19 @@ el_result_e el_effect_set_segment_color_stop(el_effect_handle_t effect,
                                              float position, float r, float g, float b, float a)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_segment_color_stop");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_segment_color_stop");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_segment_color_stop", EL_ERROR_INVALID_PARAMETER, position, r, g, b, a);
     if (segmentIndex < 0 || stopIndex < 0)
     {
         LOG_E("el_effect_set_segment_color_stop: negative index");
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &boosts = effect->config.neon.segmentBoosts;
+    auto &boosts = rect->segmentBoosts;
     size_t segIdx = static_cast<size_t>(segmentIndex);
     size_t stopIdx = static_cast<size_t>(stopIndex);
     EdgeLighting::ColorStop newStop{position, glm::vec4(r, g, b, a)};
@@ -1092,17 +1325,18 @@ el_result_e el_effect_get_segment_color_stop(el_effect_handle_t effect,
                                              float *outPosition, float *outR, float *outG, float *outB, float *outA)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_segment_color_stop");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outPosition, "el_effect_get_segment_color_stop");
     VALIDATE_OUT_PTR(outR, "el_effect_get_segment_color_stop");
     VALIDATE_OUT_PTR(outG, "el_effect_get_segment_color_stop");
     VALIDATE_OUT_PTR(outB, "el_effect_get_segment_color_stop");
     VALIDATE_OUT_PTR(outA, "el_effect_get_segment_color_stop");
-    if (segmentIndex < 0 || static_cast<size_t>(segmentIndex) >= effect->config.neon.segmentBoosts.size())
+    if (segmentIndex < 0 || static_cast<size_t>(segmentIndex) >= rect->segmentBoosts.size())
     {
-        LOG_E("el_effect_get_segment_color_stop: segmentIndex %d out of range (size=%zu)", segmentIndex, effect->config.neon.segmentBoosts.size());
+        LOG_E("el_effect_get_segment_color_stop: segmentIndex %d out of range (size=%zu)", segmentIndex, rect->segmentBoosts.size());
         return EL_ERROR_INVALID_PARAMETER;
     }
-    const auto &seg = effect->config.neon.segmentBoosts[static_cast<size_t>(segmentIndex)];
+    const auto &seg = rect->segmentBoosts[static_cast<size_t>(segmentIndex)];
     if (stopIndex < 0 || static_cast<size_t>(stopIndex) >= seg.colorStops.size())
     {
         LOG_E("el_effect_get_segment_color_stop: stopIndex %d out of range (size=%zu)", stopIndex, seg.colorStops.size());
@@ -1122,12 +1356,18 @@ el_result_e el_effect_get_segment_color_stop(el_effect_handle_t effect,
 el_result_e el_effect_clear_segment_color_stops(el_effect_handle_t effect, int32_t segmentIndex)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_clear_segment_color_stops");
-    if (segmentIndex < 0 || static_cast<size_t>(segmentIndex) >= effect->config.neon.segmentBoosts.size())
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
     {
-        LOG_E("el_effect_clear_segment_color_stops: segmentIndex %d out of range (size=%zu)", segmentIndex, effect->config.neon.segmentBoosts.size());
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_clear_segment_color_stops");
+        return EL_ERROR_INVALID_HANDLE;
+    }
+    if (segmentIndex < 0 || static_cast<size_t>(segmentIndex) >= rect->segmentBoosts.size())
+    {
+        LOG_E("el_effect_clear_segment_color_stops: segmentIndex %d out of range (size=%zu)", segmentIndex, rect->segmentBoosts.size());
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &stops = effect->config.neon.segmentBoosts[static_cast<size_t>(segmentIndex)].colorStops;
+    auto &stops = rect->segmentBoosts[static_cast<size_t>(segmentIndex)].colorStops;
     if (stops.empty())
     {
         return EL_SUCCESS;
@@ -1142,26 +1382,33 @@ el_result_e el_effect_clear_segment_color_stops(el_effect_handle_t effect, int32
 el_result_e el_effect_set_arc_count(el_effect_handle_t effect, int32_t count)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_arc_count");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_arc_count");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     if (count < 0)
     {
         LOG_E("el_effect_set_arc_count: negative count");
         return EL_ERROR_INVALID_PARAMETER;
     }
     size_t newSize = static_cast<size_t>(count);
-    if (effect->config.neon.arcs.size() == newSize)
+    if (rect->arcs.size() == newSize)
     {
         return EL_SUCCESS;
     }
     LOG_I("effect=%p, count=%d", (void *)effect, count);
-    effect->config.neon.arcs.resize(newSize);
+    rect->arcs.resize(newSize);
     return EL_SUCCESS;
 }
 
 el_result_e el_effect_get_arc_count(el_effect_handle_t effect, int32_t *outCount)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_arc_count");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outCount, "el_effect_get_arc_count");
-    *outCount = static_cast<int32_t>(effect->config.neon.arcs.size());
+    *outCount = static_cast<int32_t>(rect->arcs.size());
     LOG_D("effect=%p, count=%d", (void *)effect, *outCount);
     return EL_SUCCESS;
 }
@@ -1170,6 +1417,12 @@ el_result_e el_effect_set_arc(el_effect_handle_t effect, int32_t index,
                               float start, float length, float intensity, el_blend_space_e blendSpace)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_arc");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_arc");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     VALIDATE_ENUM(el_blend_space_e, blendSpace, "el_effect_set_arc");
     REQUIRE_FINITE("el_effect_set_arc", EL_ERROR_INVALID_PARAMETER, start, length, intensity);
     if (index < 0)
@@ -1177,7 +1430,7 @@ el_result_e el_effect_set_arc(el_effect_handle_t effect, int32_t index,
         LOG_E("el_effect_set_arc: negative index");
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &arcs = effect->config.neon.arcs;
+    auto &arcs = rect->arcs;
     size_t idx = static_cast<size_t>(index);
     auto newBlend = static_cast<EdgeLighting::BlendSpace>(blendSpace);
     if (idx < arcs.size())
@@ -1206,16 +1459,17 @@ el_result_e el_effect_get_arc(el_effect_handle_t effect, int32_t index,
                               el_blend_space_e *outBlendSpace)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_arc");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outStart, "el_effect_get_arc");
     VALIDATE_OUT_PTR(outLength, "el_effect_get_arc");
     VALIDATE_OUT_PTR(outIntensity, "el_effect_get_arc");
     VALIDATE_OUT_PTR(outBlendSpace, "el_effect_get_arc");
-    if (index < 0 || static_cast<size_t>(index) >= effect->config.neon.arcs.size())
+    if (index < 0 || static_cast<size_t>(index) >= rect->arcs.size())
     {
-        LOG_E("el_effect_get_arc: index %d out of range (size=%zu)", index, effect->config.neon.arcs.size());
+        LOG_E("el_effect_get_arc: index %d out of range (size=%zu)", index, rect->arcs.size());
         return EL_ERROR_INVALID_PARAMETER;
     }
-    const auto &a = effect->config.neon.arcs[static_cast<size_t>(index)];
+    const auto &a = rect->arcs[static_cast<size_t>(index)];
     *outStart = a.start;
     *outLength = a.length;
     *outIntensity = a.intensity;
@@ -1227,12 +1481,18 @@ el_result_e el_effect_get_arc(el_effect_handle_t effect, int32_t index,
 el_result_e el_effect_clear_arcs(el_effect_handle_t effect)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_clear_arcs");
-    if (effect->config.neon.arcs.empty())
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_clear_arcs");
+        return EL_ERROR_INVALID_HANDLE;
+    }
+    if (rect->arcs.empty())
     {
         return EL_SUCCESS;
     }
     LOG_I("effect=%p", (void *)effect);
-    effect->config.neon.arcs.clear();
+    rect->arcs.clear();
     return EL_SUCCESS;
 }
 
@@ -1684,6 +1944,12 @@ el_result_e el_effect_set_arc_color_stop_count(el_effect_handle_t effect,
                                                int32_t arcIndex, int32_t count)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_arc_color_stop_count");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_arc_color_stop_count");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     if (arcIndex < 0)
     {
         LOG_E("el_effect_set_arc_color_stop_count: negative arcIndex");
@@ -1694,7 +1960,7 @@ el_result_e el_effect_set_arc_color_stop_count(el_effect_handle_t effect,
         LOG_E("el_effect_set_arc_color_stop_count: negative count");
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &arcs = effect->config.neon.arcs;
+    auto &arcs = rect->arcs;
     size_t arcIdx = static_cast<size_t>(arcIndex);
     size_t newSize = static_cast<size_t>(count);
     if (arcIdx < arcs.size() && arcs[arcIdx].colorStops.size() == newSize)
@@ -1715,14 +1981,15 @@ el_result_e el_effect_get_arc_color_stop_count(el_effect_handle_t effect,
                                                int32_t arcIndex, int32_t *outCount)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_arc_color_stop_count");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outCount, "el_effect_get_arc_color_stop_count");
-    if (arcIndex < 0 || static_cast<size_t>(arcIndex) >= effect->config.neon.arcs.size())
+    if (arcIndex < 0 || static_cast<size_t>(arcIndex) >= rect->arcs.size())
     {
-        LOG_E("el_effect_get_arc_color_stop_count: arcIndex %d out of range (size=%zu)", arcIndex, effect->config.neon.arcs.size());
+        LOG_E("el_effect_get_arc_color_stop_count: arcIndex %d out of range (size=%zu)", arcIndex, rect->arcs.size());
         return EL_ERROR_INVALID_PARAMETER;
     }
     *outCount = static_cast<int32_t>(
-        effect->config.neon.arcs[static_cast<size_t>(arcIndex)].colorStops.size());
+        rect->arcs[static_cast<size_t>(arcIndex)].colorStops.size());
     LOG_D("effect=%p, arcIndex=%d, count=%d", (void *)effect, arcIndex, *outCount);
     return EL_SUCCESS;
 }
@@ -1732,13 +1999,19 @@ el_result_e el_effect_set_arc_color_stop(el_effect_handle_t effect,
                                          float position, float r, float g, float b, float a)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_arc_color_stop");
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_arc_color_stop");
+        return EL_ERROR_INVALID_HANDLE;
+    }
     REQUIRE_FINITE("el_effect_set_arc_color_stop", EL_ERROR_INVALID_PARAMETER, position, r, g, b, a);
     if (arcIndex < 0 || stopIndex < 0)
     {
         LOG_E("el_effect_set_arc_color_stop: negative index");
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &arcs = effect->config.neon.arcs;
+    auto &arcs = rect->arcs;
     size_t arcIdx = static_cast<size_t>(arcIndex);
     size_t stopIdx = static_cast<size_t>(stopIndex);
     EdgeLighting::ColorStop newStop{position, glm::vec4(r, g, b, a)};
@@ -1768,17 +2041,18 @@ el_result_e el_effect_get_arc_color_stop(el_effect_handle_t effect,
                                          float *outPosition, float *outR, float *outG, float *outB, float *outA)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_arc_color_stop");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outPosition, "el_effect_get_arc_color_stop");
     VALIDATE_OUT_PTR(outR, "el_effect_get_arc_color_stop");
     VALIDATE_OUT_PTR(outG, "el_effect_get_arc_color_stop");
     VALIDATE_OUT_PTR(outB, "el_effect_get_arc_color_stop");
     VALIDATE_OUT_PTR(outA, "el_effect_get_arc_color_stop");
-    if (arcIndex < 0 || static_cast<size_t>(arcIndex) >= effect->config.neon.arcs.size())
+    if (arcIndex < 0 || static_cast<size_t>(arcIndex) >= rect->arcs.size())
     {
-        LOG_E("el_effect_get_arc_color_stop: arcIndex %d out of range (size=%zu)", arcIndex, effect->config.neon.arcs.size());
+        LOG_E("el_effect_get_arc_color_stop: arcIndex %d out of range (size=%zu)", arcIndex, rect->arcs.size());
         return EL_ERROR_INVALID_PARAMETER;
     }
-    const auto &arc = effect->config.neon.arcs[static_cast<size_t>(arcIndex)];
+    const auto &arc = rect->arcs[static_cast<size_t>(arcIndex)];
     if (stopIndex < 0 || static_cast<size_t>(stopIndex) >= arc.colorStops.size())
     {
         LOG_E("el_effect_get_arc_color_stop: stopIndex %d out of range (size=%zu)", stopIndex, arc.colorStops.size());
@@ -1797,12 +2071,18 @@ el_result_e el_effect_get_arc_color_stop(el_effect_handle_t effect,
 el_result_e el_effect_clear_arc_color_stops(el_effect_handle_t effect, int32_t arcIndex)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_clear_arc_color_stops");
-    if (arcIndex < 0 || static_cast<size_t>(arcIndex) >= effect->config.neon.arcs.size())
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
     {
-        LOG_E("el_effect_clear_arc_color_stops: arcIndex %d out of range (size=%zu)", arcIndex, effect->config.neon.arcs.size());
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_clear_arc_color_stops");
+        return EL_ERROR_INVALID_HANDLE;
+    }
+    if (arcIndex < 0 || static_cast<size_t>(arcIndex) >= rect->arcs.size())
+    {
+        LOG_E("el_effect_clear_arc_color_stops: arcIndex %d out of range (size=%zu)", arcIndex, rect->arcs.size());
         return EL_ERROR_INVALID_PARAMETER;
     }
-    auto &stops = effect->config.neon.arcs[static_cast<size_t>(arcIndex)].colorStops;
+    auto &stops = rect->arcs[static_cast<size_t>(arcIndex)].colorStops;
     if (stops.empty())
     {
         return EL_SUCCESS;
@@ -1833,15 +2113,22 @@ el_result_e el_effect_get_neon_resolution_scale(el_effect_handle_t effect, float
 el_result_e el_effect_set_neon_num_samples(el_effect_handle_t effect, int32_t samples)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_neon_num_samples");
-    SET_AND_LOG(effect->config.neon.numSamples, samples,
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_neon_num_samples");
+        return EL_ERROR_INVALID_HANDLE;
+    }
+    SET_AND_LOG(rect->numSamples, samples,
                 "effect=%p, samples=%d", (void *)effect, samples);
 }
 
 el_result_e el_effect_get_neon_num_samples(el_effect_handle_t effect, int32_t *outSamples)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_neon_num_samples");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outSamples, "el_effect_get_neon_num_samples");
-    *outSamples = effect->config.neon.numSamples;
+    *outSamples = rect->numSamples;
     LOG_D("effect=%p, samples=%d", (void *)effect, *outSamples);
     return EL_SUCCESS;
 }
@@ -1849,15 +2136,22 @@ el_result_e el_effect_get_neon_num_samples(el_effect_handle_t effect, int32_t *o
 el_result_e el_effect_set_neon_gradient_lut_size(el_effect_handle_t effect, int32_t size)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_set_neon_gradient_lut_size");
-    SET_AND_LOG(effect->config.neon.gradientLutSize, size,
+    EdgeLighting::NeonRectConfig *rect = effect->config.GetPrimaryRect();
+    if (!rect)
+    {
+        LOG_E("%s: the neon group has no rect (rects is empty)", "el_effect_set_neon_gradient_lut_size");
+        return EL_ERROR_INVALID_HANDLE;
+    }
+    SET_AND_LOG(rect->gradientLutSize, size,
                 "effect=%p, size=%d", (void *)effect, size);
 }
 
 el_result_e el_effect_get_neon_gradient_lut_size(el_effect_handle_t effect, int32_t *outSize)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_neon_gradient_lut_size");
+    const EdgeLighting::NeonRectConfig *rect = &effect->config.GetPrimaryRectOrDefault();
     VALIDATE_OUT_PTR(outSize, "el_effect_get_neon_gradient_lut_size");
-    *outSize = effect->config.neon.gradientLutSize;
+    *outSize = rect->gradientLutSize;
     LOG_D("effect=%p, size=%d", (void *)effect, *outSize);
     return EL_SUCCESS;
 }

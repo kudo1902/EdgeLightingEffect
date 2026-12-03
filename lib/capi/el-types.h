@@ -113,7 +113,7 @@ extern "C"
      *           @ref el_effect_set_opaque_cutoff /
      *           @ref el_effect_get_opaque_cutoff. Unlike the enums around it
      *           this has no C++ enum to mirror - on that side the two cutoffs
-     *           are separate fields (@c NeonConfig::opaqueInsideCutoff /
+     *           are separate fields (@c NeonRectConfig::opaqueInsideCutoff /
      *           @c opaqueOutsideCutoff) - so there is no parity assert to keep
      *           in step. Any other value is rejected with
      *           @ref EL_ERROR_INVALID_PARAMETER. */
@@ -226,13 +226,13 @@ extern "C"
      *           @c el_animation_add_*_field function. */
     typedef enum el_config_field_e
     {
-        EL_FIELD_NEON_INTENSITY = 0,          /**< @c NeonConfig::intensity */
-        EL_FIELD_NEON_LINE_WIDTH = 1,         /**< @c NeonConfig::lineWidth */
-        EL_FIELD_NEON_GLOW_RADIUS = 2,        /**< @c NeonConfig::glowRadius */
-        EL_FIELD_NEON_BLOOM_STRENGTH = 3,     /**< @c NeonConfig::bloomStrength */
-        EL_FIELD_NEON_FILAMENT_FALLOFF = 4,   /**< @c NeonConfig::filamentFalloff */
-        EL_FIELD_NEON_GLOW_SIDE_SOFTNESS = 5, /**< @c NeonConfig::glowSideSoftness */
-        EL_FIELD_NEON_HUE_ROTATION_RATE = 6,  /**< @c NeonConfig::hueRotationRate */
+        EL_FIELD_NEON_INTENSITY = 0,          /**< @c NeonRectConfig::intensity */
+        EL_FIELD_NEON_LINE_WIDTH = 1,         /**< @c NeonRectConfig::lineWidth */
+        EL_FIELD_NEON_GLOW_RADIUS = 2,        /**< @c NeonRectConfig::glowRadius */
+        EL_FIELD_NEON_BLOOM_STRENGTH = 3,     /**< @c NeonRectConfig::bloomStrength */
+        EL_FIELD_NEON_FILAMENT_FALLOFF = 4,   /**< @c NeonRectConfig::filamentFalloff */
+        EL_FIELD_NEON_GLOW_SIDE_SOFTNESS = 5, /**< @c NeonRectConfig::glowSideSoftness */
+        EL_FIELD_NEON_HUE_ROTATION_RATE = 6,  /**< @c NeonRectConfig::hueRotationRate */
 
         /* Lens flare scalar leaves (LensFlareConfig). Drive whichever lens
          * flare renderer is enabled (full-res or half-res optimized). Numbered
@@ -251,7 +251,7 @@ extern "C"
         EL_FIELD_LENS_FLARE_ROTATION_RATE = 110       /**< @c LensFlareConfig::rotationRate */
     } el_config_field_e;
 
-    /** @brief Scalar inside a @c NeonConfig::segmentBoosts entry.
+    /** @brief Scalar inside a @c NeonRectConfig::segmentBoosts entry.
      *  @details Mirrors @c EdgeLighting::SegmentField. Paired with an index
      *           at bind time via @ref el_animation_add_segment_field. */
     typedef enum el_segment_field_e
@@ -261,7 +261,7 @@ extern "C"
         EL_SEGMENT_FIELD_BOOST = 2     /**< Peak brightness (absolute, added to base arc). */
     } el_segment_field_e;
 
-    /** @brief Scalar inside a @c NeonConfig::arcs entry.
+    /** @brief Scalar inside a @c NeonRectConfig::arcs entry.
      *  @details Mirrors @c EdgeLighting::ArcField. Paired with an index at
      *           bind time via @ref el_animation_add_arc_field. */
     typedef enum el_arc_field_e
