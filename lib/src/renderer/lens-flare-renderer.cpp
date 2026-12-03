@@ -666,7 +666,7 @@ namespace EdgeLighting
     glm::vec2 LensFlareRenderer::getSunPosition(float scale, int viewportWidth, int viewportHeight,
                                                 const Config &config)
     {
-        return GeometryUtils::GetSunFragPosition(config.lensFlare, config.geometry, viewportWidth, viewportHeight) *
+        return GeometryUtils::GetSunFragPosition(config.lensFlare, config.GetPrimaryGeometry(), viewportWidth, viewportHeight) *
                scale;
     }
 

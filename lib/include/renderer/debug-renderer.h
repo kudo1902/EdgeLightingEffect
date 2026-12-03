@@ -149,7 +149,7 @@ namespace EdgeLighting
         /// RESUMES a paused cross-fade rather than snapping it.
         bool mStripVisible = false;
 
-        /// The strip's hue phase: NeonConfig::hueRotationRate integrated over
+        /// The strip's hue phase: NeonRectConfig::hueRotationRate integrated over
         /// the clock's time, exactly as NeonRenderer's own (PhaseAccumulator).
         /// Fed the same times and rates - advanced in @ref Update every frame,
         /// shown or not - so the strip scrolls with the ring it previews.

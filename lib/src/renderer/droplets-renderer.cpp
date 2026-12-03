@@ -54,12 +54,12 @@ namespace EdgeLighting
             const float lo = -guard;       ///< Lowest `across` the shader keeps.
             const float hi = 1.0f + guard; ///< Highest.
 
-            if (config.neon.glowSide == GlowSide::INSIDE)
+            if (config.GetPrimaryRectOrDefault().glowSide == GlowSide::INSIDE)
             {
                 // Negating flips the ends, so hi gives the inner bound here.
                 return {-(offset + hi * bw), -(offset + lo * bw)};
             }
-            if (config.neon.glowSide == GlowSide::OUTSIDE)
+            if (config.GetPrimaryRectOrDefault().glowSide == GlowSide::OUTSIDE)
             {
                 return {offset + lo * bw, offset + hi * bw};
             }
@@ -120,12 +120,12 @@ namespace EdgeLighting
             return;
         }
 
-        float halfRectW = config.geometry.width * 0.5f;
-        float halfRectH = config.geometry.height * 0.5f;
+        float halfRectW = config.GetPrimaryGeometry().width * 0.5f;
+        float halfRectH = config.GetPrimaryGeometry().height * 0.5f;
         // Rect centre in framebuffer pixel space (origin at bottom-left, matching
         // gl_FragCoord). Config::geometry uses a top-left origin, hence the flip.
-        glm::vec2 rectCenter(config.geometry.position.x + halfRectW,
-                             static_cast<float>(viewportHeight) - config.geometry.position.y - halfRectH);
+        glm::vec2 rectCenter(config.GetPrimaryGeometry().position.x + halfRectW,
+                             static_cast<float>(viewportHeight) - config.GetPrimaryGeometry().position.y - halfRectH);
 
         // The quad is built in rect-local px around the origin (@ref
         // setupGeometry), so the transform is just "put the origin at the rect
@@ -147,9 +147,9 @@ namespace EdgeLighting
 
         mShaderProgram.Use();
         mShaderProgram.SetUniform("uMVP", mvp);
-        mShaderProgram.SetUniform("uRectSize", glm::vec2(config.geometry.width, config.geometry.height));
+        mShaderProgram.SetUniform("uRectSize", glm::vec2(config.GetPrimaryGeometry().width, config.GetPrimaryGeometry().height));
         mShaderProgram.SetUniform("uRectCenter", rectCenter);
-        mShaderProgram.SetUniform("uCornerRadius", GeometryUtils::GetEffectiveCornerRadius(config.geometry));
+        mShaderProgram.SetUniform("uCornerRadius", GeometryUtils::GetEffectiveCornerRadius(config.GetPrimaryGeometry()));
         // The field's own time, wrapped in double before it becomes a float:
         // see DROPLET_HASH_ROWS for why the wrap leaves no seam. The speed is
         // integrated rather than multiplied by the time (mDropTime): a changed
@@ -164,8 +164,8 @@ namespace EdgeLighting
         // The band's side-mask tracks the neon's live glow-side directly -
         // there is no droplet-side duplicate. Change the neon's side (or
         // softness) and the wet region re-masks automatically.
-        mShaderProgram.SetUniform("uGlowSide", static_cast<int>(config.neon.glowSide));
-        mShaderProgram.SetUniform("uGlowSideSoftness", config.neon.glowSideSoftness);
+        mShaderProgram.SetUniform("uGlowSide", static_cast<int>(config.GetPrimaryRectOrDefault().glowSide));
+        mShaderProgram.SetUniform("uGlowSideSoftness", config.GetPrimaryRectOrDefault().glowSideSoftness);
 
         mVertexArray.DrawArrays(GL_TRIANGLES, mVertexCount);
 
@@ -184,7 +184,7 @@ namespace EdgeLighting
         //
         // The band is compared as the extent setupGeometry builds from
         // (GetBandExtent), not as a list of the fields behind it, so the gate
-        // cannot miss one. It did: the extent follows NeonConfig::glowSide as
+        // cannot miss one. It did: the extent follows NeonRectConfig::glowSide as
         // well as the band's width and offset, and a gate on those two alone
         // kept the ring built for the old side - switching OUTSIDE to INSIDE
         // drew 8409 of a fresh renderer's 12891 lit px, the inner third of the
@@ -195,7 +195,7 @@ namespace EdgeLighting
         // position instead): one redundant rebuild on a move is cheaper than a
         // gate that silently stops matching if the ring ever grows a
         // dependency on it.
-        const bool geometryDirty = config.geometry != mCurrentConfig.geometry ||
+        const bool geometryDirty = config.GetPrimaryGeometry() != mCurrentConfig.GetPrimaryGeometry() ||
                                    GetBandExtent(config) != GetBandExtent(mCurrentConfig);
 
         mCurrentConfig = config;
@@ -230,8 +230,8 @@ namespace EdgeLighting
         // everything removed was discarded by the shader anyway.
         const BandExtent band = GetBandExtent(config);
 
-        const float halfW = config.geometry.width * 0.5f;
-        const float halfH = config.geometry.height * 0.5f;
+        const float halfW = config.GetPrimaryGeometry().width * 0.5f;
+        const float halfH = config.GetPrimaryGeometry().height * 0.5f;
 
         // Outer bound. Offsetting the rounded rect outward by the furthest
         // distance written gives a shape contained in the axis-aligned box of
@@ -249,7 +249,7 @@ namespace EdgeLighting
         // agree on the shape being offset. It never exceeds min(halfW, halfH),
         // and the offset moves radius and half-extents together, so holeR
         // cannot outgrow the box it rounds.
-        const float radius = GeometryUtils::GetEffectiveCornerRadius(config.geometry);
+        const float radius = GeometryUtils::GetEffectiveCornerRadius(config.GetPrimaryGeometry());
         const float holeR = std::max(radius + band.inner, 0.0f);
         const float ix = halfW + band.inner - holeR * CORNER_INSET - SAFETY_PX;
         const float iy = halfH + band.inner - holeR * CORNER_INSET - SAFETY_PX;

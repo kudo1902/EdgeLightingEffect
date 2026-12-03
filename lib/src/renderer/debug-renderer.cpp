@@ -54,7 +54,7 @@ namespace EdgeLighting
         inline bool IsStripVisible(const Config &config)
         {
             return config.debug.enable && config.debug.showGradientLUT &&
-                   config.neon.enable && !config.debug.opaqueOnly;
+                   config.IsAnyNeonEnabled() && !config.debug.opaqueOnly;
         }
     }
 
@@ -73,9 +73,9 @@ namespace EdgeLighting
         // shader, so this is the only bake the strip would ever have. Seeding
         // it here costs one ring at startup and makes "the strip is visible"
         // imply "the ring is uploaded" for the life of the renderer.
-        mGradientLUT.Bake(mCurrentConfig.neon.colorStops, mCurrentConfig.neon.blendSpace,
-                          mCurrentConfig.neon.gradientLutSize,
-                          mCurrentConfig.neon.colorTransitionDuration);
+        mGradientLUT.Bake(mCurrentConfig.GetPrimaryRectOrDefault().colorStops, mCurrentConfig.GetPrimaryRectOrDefault().blendSpace,
+                          mCurrentConfig.GetPrimaryRectOrDefault().gradientLutSize,
+                          mCurrentConfig.GetPrimaryRectOrDefault().colorTransitionDuration);
         // What that bake was for, so a later reveal is judged against it
         // rather than against the flag's initial value.
         mStripVisible = IsStripVisible(mCurrentConfig);
@@ -87,7 +87,7 @@ namespace EdgeLighting
         // The strip's hue phase, every frame whether or not it is shown: the
         // neon advances its own the same way, so a rate that moves while the
         // strip is hidden still leaves the two agreeing when it comes back.
-        mHuePhase.AdvanceCyclePhase(time, config.neon.hueRotationRate);
+        mHuePhase.AdvanceCyclePhase(time, config.GetPrimaryRectOrDefault().hueRotationRate);
 
         // Advances this renderer's own copy of the ring cross-fade. It is
         // handed the same deltaTime as the neon renderer's copy and was baked
@@ -137,7 +137,7 @@ namespace EdgeLighting
         //
         // (`enable` above covers all three but NOT opaqueOnly, which is a mode
         // of the neon renderer that happens to live in the same struct.)
-        const bool glowVisible = config.neon.enable && !config.debug.opaqueOnly;
+        const bool glowVisible = config.IsAnyNeonEnabled() && !config.debug.opaqueOnly;
         // The same predicate the ring's bake and tick gate on, so the strip can
         // never be drawn from a ring those two decided not to maintain.
         // (Re-tests debug.enable, which the early return above already
@@ -145,7 +145,7 @@ namespace EdgeLighting
         // callers have no such early return.)
         const bool wantStrip = IsStripVisible(config);
         const bool wantMarkers = config.debug.showColorStops && glowVisible &&
-                                 !config.neon.colorStops.empty();
+                                 !config.GetPrimaryRectOrDefault().colorStops.empty();
         const bool wantBox = config.debug.showWireframe;
         // The shared buffer as the effect hands it to any reader: this frame's,
         // since the effect runs every layer's offscreen phase before any layer
@@ -171,12 +171,12 @@ namespace EdgeLighting
         // markers - so deriving it once here is what keeps the three overlays
         // aligned with each other and with the glow they annotate. Viewport y runs down in
         // Config but up in the projection, hence the mirror.
-        const float halfRectW = config.geometry.width * 0.5f;
-        const float halfRectH = config.geometry.height * 0.5f;
+        const float halfRectW = config.GetPrimaryGeometry().width * 0.5f;
+        const float halfRectH = config.GetPrimaryGeometry().height * 0.5f;
         const glm::mat4 proj = glm::ortho(0.0f, static_cast<float>(viewportWidth),
                                           0.0f, static_cast<float>(viewportHeight), -1.0f, 1.0f);
-        const glm::vec2 center(config.geometry.position.x + halfRectW,
-                               static_cast<float>(viewportHeight) - config.geometry.position.y - halfRectH);
+        const glm::vec2 center(config.GetPrimaryGeometry().position.x + halfRectW,
+                               static_cast<float>(viewportHeight) - config.GetPrimaryGeometry().position.y - halfRectH);
         const glm::mat4 mvp = proj * glm::translate(glm::mat4(1.0f), glm::vec3(center, 0.0f));
 
         // Box first, so the strip and the markers land on top of it rather
@@ -220,7 +220,7 @@ namespace EdgeLighting
         // Only the geometry sizes the strip; the markers read the config at
         // draw time and need no rebuild at all. Snapshot the dirtiness before
         // mCurrentConfig is overwritten.
-        const bool geometryDirty = config.geometry != mCurrentConfig.geometry;
+        const bool geometryDirty = config.GetPrimaryGeometry() != mCurrentConfig.GetPrimaryGeometry();
 
         mCurrentConfig = config;
         if (!mLUTDebugShader.IsValid())
@@ -260,9 +260,9 @@ namespace EdgeLighting
             // returns early when the gradient inputs have not moved, so a
             // hide/show over an unchanged ring never reaches the duration at
             // all and a fade paused by the hide resumes as before.
-            const float fadeDuration = mStripVisible ? config.neon.colorTransitionDuration : 0.0f;
-            mGradientLUT.Bake(config.neon.colorStops, config.neon.blendSpace,
-                              config.neon.gradientLutSize, fadeDuration);
+            const float fadeDuration = mStripVisible ? config.GetPrimaryRectOrDefault().colorTransitionDuration : 0.0f;
+            mGradientLUT.Bake(config.GetPrimaryRectOrDefault().colorStops, config.GetPrimaryRectOrDefault().blendSpace,
+                              config.GetPrimaryRectOrDefault().gradientLutSize, fadeDuration);
         }
         mStripVisible = stripVisible;
     }
@@ -319,8 +319,8 @@ namespace EdgeLighting
         // Centred on the geometry origin so it sits inside the rounded box.
         // Full-res: the strip annotates the composited frame, so unlike the
         // neon quad it is never built in the scaled space.
-        float halfW = config.geometry.width * 0.5f;
-        float halfH = config.geometry.height * 0.5f;
+        float halfW = config.GetPrimaryGeometry().width * 0.5f;
+        float halfH = config.GetPrimaryGeometry().height * 0.5f;
         float stripHalfW = halfW * STRIP_HALF_WIDTH_FRAC;
         float stripHalfH = std::min(halfH / STRIP_HALF_HEIGHT_DIV, STRIP_HALF_HEIGHT_MAX);
         mLUTStripHalfSize = glm::vec2(stripHalfW, stripHalfH);
@@ -357,7 +357,7 @@ namespace EdgeLighting
         mLUTDebugShader.SetUniform("uStripHalfSize", mLUTStripHalfSize);
         // The same phase the neon integrates the hue rate to (uHuePhase), so
         // the strip scrolls with the ring it previews.
-        mLUTDebugShader.SetUniform("uHuePhase", mHuePhase.AdvanceCyclePhase(time, config.neon.hueRotationRate));
+        mLUTDebugShader.SetUniform("uHuePhase", mHuePhase.AdvanceCyclePhase(time, config.GetPrimaryRectOrDefault().hueRotationRate));
         mGradientLUT.Bind(0);
         mLUTDebugShader.SetUniform("uGradientLUT", 0);
         mLUTStripVertexArray.DrawArrays(GL_TRIANGLES, 6);
@@ -375,9 +375,9 @@ namespace EdgeLighting
         float markerRadius = std::min(std::min(halfWidth, halfHeight) * MARKER_RADIUS_FRAC,
                                       MARKER_RADIUS_MAX);
         mStopMarkerShader.Use();
-        for (const auto &stop : config.neon.colorStops)
+        for (const auto &stop : config.GetPrimaryRectOrDefault().colorStops)
         {
-            glm::vec2 localPt = GeometryUtils::GetPointOnRectangle(stop.position, config.geometry);
+            glm::vec2 localPt = GeometryUtils::GetPointOnRectangle(stop.position, config.GetPrimaryGeometry());
             glm::mat4 markerModel =
                 glm::translate(glm::mat4(1.0f), glm::vec3(center + localPt, 0.0f)) *
                 glm::scale(glm::mat4(1.0f), glm::vec3(markerRadius, markerRadius, 1.0f));
