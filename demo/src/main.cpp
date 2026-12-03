@@ -118,10 +118,10 @@ int main()
     gEffect->AddRenderer(debugRenderer);
 
     EdgeLighting::Config config;
-    config.geometry.width = displayW / 2;
-    config.geometry.height = displayH / 2;
-    config.geometry.position = glm::vec2(displayW / 4, displayH / 4);
-    config.geometry.cornerRadius = 0.0f;
+    config.neon.rects[0].geometry.width = displayW / 2;
+    config.neon.rects[0].geometry.height = displayH / 2;
+    config.neon.rects[0].geometry.position = glm::vec2(displayW / 4, displayH / 4);
+    config.neon.rects[0].geometry.cornerRadius = 0.0f;
     config.neon.enable = true;
     config.debug.showWireframe = true;
     config.debug.wireframeColor = glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
@@ -204,7 +204,7 @@ int main()
                 // composites on top so the glow appears to trace the image edge.
                 if (debugUI.IsImageBackdropEnabled())
                 {
-                    const auto &g = gEffect->GetConfig().geometry;
+                    const auto &g = gEffect->GetConfig().neon.rects[0].geometry;
                     imageQuad.Draw(w, h, g.position.x, g.position.y,
                                    g.width, g.height,
                                    debugUI.GetImageBackdropTextureId());
@@ -270,8 +270,8 @@ void OnResize(GLFWwindow *window, int width, int height)
     if (gEffect)
     {
         EdgeLighting::Config config = gEffect->GetConfig();
-        config.geometry.width = static_cast<float>(width) / 2;
-        config.geometry.height = static_cast<float>(height) / 2;
+        config.neon.rects[0].geometry.width = static_cast<float>(width) / 2;
+        config.neon.rects[0].geometry.height = static_cast<float>(height) / 2;
 
         gEffect->SetConfig(config);
         EdgeLightingDemo::PrintCurrentConfig(config, gEffect->GetClock().IsPlaying());
@@ -301,37 +301,37 @@ void OnKey(GLFWwindow *window, int key, int scancode, int action, int mods)
     {
     case GLFW_KEY_R:
     {
-        config.neon.lineWidth = std::min(20.0f, config.neon.lineWidth + 1.0f);
+        config.neon.rects[0].lineWidth = std::min(20.0f, config.neon.rects[0].lineWidth + 1.0f);
         break;
     }
     case GLFW_KEY_F:
     {
-        config.neon.lineWidth = std::max(1.0f, config.neon.lineWidth - 1.0f);
+        config.neon.rects[0].lineWidth = std::max(1.0f, config.neon.rects[0].lineWidth - 1.0f);
         break;
     }
     case GLFW_KEY_I:
     {
-        config.neon.intensity = std::min(3.0f, config.neon.intensity + 0.1f);
+        config.neon.rects[0].intensity = std::min(3.0f, config.neon.rects[0].intensity + 0.1f);
         break;
     }
     case GLFW_KEY_LEFT_BRACKET:
     {
-        config.neon.glowRadius = std::max(1.0f, config.neon.glowRadius - 1.0f);
+        config.neon.rects[0].glowRadius = std::max(1.0f, config.neon.rects[0].glowRadius - 1.0f);
         break;
     }
     case GLFW_KEY_RIGHT_BRACKET:
     {
-        config.neon.glowRadius = std::min(80.0f, config.neon.glowRadius + 1.0f);
+        config.neon.rects[0].glowRadius = std::min(80.0f, config.neon.rects[0].glowRadius + 1.0f);
         break;
     }
     case GLFW_KEY_P:
     {
-        config.neon.hueRotationRate = std::min(5.0f, config.neon.hueRotationRate + 0.1f);
+        config.neon.rects[0].hueRotationRate = std::min(5.0f, config.neon.rects[0].hueRotationRate + 0.1f);
         break;
     }
     case GLFW_KEY_L:
     {
-        config.neon.hueRotationRate = std::max(0.0f, config.neon.hueRotationRate - 0.1f);
+        config.neon.rects[0].hueRotationRate = std::max(0.0f, config.neon.rects[0].hueRotationRate - 0.1f);
         break;
     }
     case GLFW_KEY_SPACE:
@@ -372,15 +372,15 @@ void OnKey(GLFWwindow *window, int key, int scancode, int action, int mods)
         }
         else
         {
-            config.neon.intensity = std::max(0.0f, config.neon.intensity - 0.1f);
+            config.neon.rects[0].intensity = std::max(0.0f, config.neon.rects[0].intensity - 0.1f);
         }
         break;
     }
     case GLFW_KEY_W:
     {
-        int w = static_cast<int>(config.geometry.winding);
+        int w = static_cast<int>(config.neon.rects[0].geometry.winding);
         w = (w + 1) % 2;
-        config.geometry.winding = static_cast<EdgeLighting::Winding>(w);
+        config.neon.rects[0].geometry.winding = static_cast<EdgeLighting::Winding>(w);
         break;
     }
     default:

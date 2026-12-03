@@ -38,16 +38,16 @@ namespace EdgeLightingDemo
     inline void PrintCurrentConfig(const EdgeLighting::Config &config, bool isPlaying)
     {
         std::string neonStr = config.neon.enable ? "ON " : "OFF";
-        std::string windingStr = (config.geometry.winding == EdgeLighting::Winding::CLOCKWISE) ? "CW" : "CCW";
+        std::string windingStr = (config.neon.rects[0].geometry.winding == EdgeLighting::Winding::CLOCKWISE) ? "CW" : "CCW";
         const char *blendItems[] = {"RGB", "HSV", "HSL"};
-        std::string blendStr = blendItems[static_cast<int>(config.neon.blendSpace)];
+        std::string blendStr = blendItems[static_cast<int>(config.neon.rects[0].blendSpace)];
 
-        std::cout << "\r[Neon] LineW: " << std::setw(3) << config.neon.lineWidth
+        std::cout << "\r[Neon] LineW: " << std::setw(3) << config.neon.rects[0].lineWidth
                   << " | En: " << neonStr
-                  << " | Int: " << std::fixed << std::setprecision(2) << std::setw(4) << config.neon.intensity
-                  << " | GlowR: " << std::setprecision(0) << std::setw(3) << config.neon.glowRadius
-                  << " | Bloom: " << std::setprecision(2) << std::setw(4) << config.neon.bloomStrength
-                  << " | HueRate: " << std::setprecision(2) << std::setw(4) << config.neon.hueRotationRate
+                  << " | Int: " << std::fixed << std::setprecision(2) << std::setw(4) << config.neon.rects[0].intensity
+                  << " | GlowR: " << std::setprecision(0) << std::setw(3) << config.neon.rects[0].glowRadius
+                  << " | Bloom: " << std::setprecision(2) << std::setw(4) << config.neon.rects[0].bloomStrength
+                  << " | HueRate: " << std::setprecision(2) << std::setw(4) << config.neon.rects[0].hueRotationRate
                   << " | " << windingStr
                   << " | " << blendStr
                   << " | Anim: " << (isPlaying ? "PLAY" : "PAUS")
@@ -95,12 +95,12 @@ namespace EdgeLightingDemo
             const float bw = std::max(config.droplets.bandWidth, 1.0f);
             const float offset = config.droplets.bandOffset;
 
-            if (config.neon.glowSide == EdgeLighting::GlowSide::INSIDE)
+            if (config.neon.rects[0].glowSide == EdgeLighting::GlowSide::INSIDE)
             {
                 lo = -(offset + bw);
                 hi = -offset;
             }
-            else if (config.neon.glowSide == EdgeLighting::GlowSide::OUTSIDE)
+            else if (config.neon.rects[0].glowSide == EdgeLighting::GlowSide::OUTSIDE)
             {
                 lo = offset;
                 hi = offset + bw;
@@ -134,7 +134,7 @@ namespace EdgeLightingDemo
     ///
     /// Three cross-layer reads are spelled out rather than left implicit,
     /// because none of them is visible in the sub-config a reader would go
-    /// looking in: the droplet band takes its SIDE from NeonConfig::glowSide,
+    /// looking in: the droplet band takes its SIDE from NeonRectConfig::glowSide,
     /// the flare's perimeter fraction runs along the OFFSET rect rather than
     /// the perimeter printed at the top, and an enabled clipped lamp holds
     /// SpotlightConfig::resolutionScale at 1.0 whatever the field says.
@@ -149,8 +149,8 @@ namespace EdgeLightingDemo
         const char *opaqueItems[] = {"NONE", "OUTSIDE", "INSIDE", "BOTH", "ALL"};
         char buf[96];
 
-        const auto &g = config.geometry;
-        const auto &n = config.neon;
+        const auto &g = config.neon.rects[0].geometry;
+        const auto &n = config.neon.rects[0];
 
         // Perimeter and the smaller half-extent: the two numbers that turn a
         // fraction into pixels and that bound how far an inner glow can reach
@@ -235,11 +235,11 @@ namespace EdgeLightingDemo
                       << ", " << s.color.b << ", " << s.color.a << ")\n";
         }
 
-        std::cout << "\n  arcs (" << config.neon.arcs.size() << ")"
+        std::cout << "\n  arcs (" << config.neon.rects[0].arcs.size() << ")"
                   << "   start/length are PERIMETER FRACTIONS\n";
-        for (size_t i = 0; i < config.neon.arcs.size(); ++i)
+        for (size_t i = 0; i < config.neon.rects[0].arcs.size(); ++i)
         {
-            const auto &a = config.neon.arcs[i];
+            const auto &a = config.neon.rects[0].arcs[i];
             std::cout << "    [" << i << "] start " << std::setprecision(4) << a.start
                       << "  length " << a.length
                       << " (= " << std::setprecision(1) << a.length * peri << " px)"
@@ -263,14 +263,14 @@ namespace EdgeLightingDemo
             std::cout << "    + " << n.preservedSegmentBoosts.size() << " preserved\n";
         }
 
-        std::cout << "\nResolution " << std::setprecision(2) << n.resolutionScale
-                  << (n.resolutionScale < 1.0f ? " (scaled buffer + blit)" : " (full res, direct)")
+        std::cout << "\nResolution " << std::setprecision(2) << config.neon.resolutionScale
+                  << (config.neon.resolutionScale < 1.0f ? " (scaled buffer + blit)" : " (full res, direct)")
                   << "   numSamples " << n.numSamples
                   << ", gradientLutSize " << n.gradientLutSize << "\n";
 
         // -------------------------------------------------------------------
         // Droplets. The band's SIDE is not in this sub-config at all - it is
-        // read from NeonConfig::glowSide - so the span is spelled out in
+        // read from NeonRectConfig::glowSide - so the span is spelled out in
         // signed distance from the rect edge (+ outward). That is the one form
         // that says where the band is without the reader having to carry the
         // cross-config read in their head.

@@ -46,9 +46,9 @@ namespace EdgeLightingDemo
                 p = mCurve(p);
             }
 
-            const float w = cfg.geometry.width;
-            const float h = cfg.geometry.height;
-            const float r = std::min(std::max(cfg.geometry.cornerRadius, 0.0f), 0.5f * std::min(w, h));
+            const float w = cfg.neon.rects[0].geometry.width;
+            const float h = cfg.neon.rects[0].geometry.height;
+            const float r = std::min(std::max(cfg.neon.rects[0].geometry.cornerRadius, 0.0f), 0.5f * std::min(w, h));
             const float arcPx = 1.5707963f * r;
             const float perimeter = std::max(2.0f * (w + h - 4.0f * r) + 4.0f * arcPx, 1e-3f);
             const float ws = std::max(w - 2.0f * r, 0.0f) / perimeter;
@@ -62,30 +62,30 @@ namespace EdgeLightingDemo
                 ws + hs + 2.0f * arcLen + 0.5f * ws,
                 2.0f * ws + hs + 3.0f * arcLen + 0.5f * hs};
             const float lengths[4] = {ws + arcLen, hs + arcLen, ws + arcLen, hs + arcLen};
-            const bool ccw = cfg.geometry.winding == EdgeLighting::Winding::COUNTER_CLOCKWISE;
+            const bool ccw = cfg.neon.rects[0].geometry.winding == EdgeLighting::Winding::COUNTER_CLOCKWISE;
 
-            if (cfg.neon.arcs.empty())
+            if (cfg.neon.rects[0].arcs.empty())
             {
-                cfg.neon.arcs.push_back(EdgeLighting::Arc{});
+                cfg.neon.rects[0].arcs.push_back(EdgeLighting::Arc{});
             }
-            const EdgeLighting::Arc proto = cfg.neon.arcs[0];
-            cfg.neon.arcs.resize(4, proto);
+            const EdgeLighting::Arc proto = cfg.neon.rects[0].arcs[0];
+            cfg.neon.rects[0].arcs.resize(4, proto);
             for (int i = 0; i < 4; ++i)
             {
                 const float c = ccw ? 1.0f - centres[i] : centres[i];
                 const float len = p * lengths[i];
                 float start = c - 0.5f * len;
                 start -= std::floor(start);
-                EdgeLighting::Arc &a = cfg.neon.arcs[i];
+                EdgeLighting::Arc &a = cfg.neon.rects[0].arcs[i];
                 a.start = start;
                 a.length = len;
             }
         }
 
-        void CaptureBaseline(const EdgeLighting::Config &cfg) override { mSavedArcs = cfg.neon.arcs; }
+        void CaptureBaseline(const EdgeLighting::Config &cfg) override { mSavedArcs = cfg.neon.rects[0].arcs; }
 
     protected:
-        void RestoreBaseline(EdgeLighting::Config &cfg) const override { cfg.neon.arcs = mSavedArcs; }
+        void RestoreBaseline(EdgeLighting::Config &cfg) const override { cfg.neon.rects[0].arcs = mSavedArcs; }
 
     private:
         EdgeLighting::EasingFunction::Curve mCurve;

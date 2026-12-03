@@ -301,7 +301,7 @@ namespace
 
     /// "Opaque Only" debug toggle, drawn in the Debug section alongside the
     /// other @c DebugConfig fields. It only does anything while
-    /// @c NeonConfig::opaqueMode is set - there is no fill to keep otherwise -
+    /// @c NeonRectConfig::opaqueMode is set - there is no fill to keep otherwise -
     /// so the caller passes @p opaqueModeSet to grey it out and say why rather
     /// than hiding it, which would leave the Debug section's contents shifting
     /// as an unrelated combo changes. The @p id keeps the ImGui widget state
@@ -799,17 +799,17 @@ void DebugUI::buildGeometrySection(EdgeLighting::Config &cfg)
         return;
     }
 
-    SliderWithInput("Width", cfg.geometry.width, 100.0f, 1920.0f * 2, "%.0f");
-    SliderWithInput("Height", cfg.geometry.height, 100.0f, 1080.0f * 2, "%.0f");
-    SliderWithInput("Pos X", cfg.geometry.position.x, 0.0f, 1600.0f, "%.0f");
-    SliderWithInput("Pos Y", cfg.geometry.position.y, 0.0f, 1200.0f, "%.0f");
-    SliderWithInput("Corner Radius", cfg.geometry.cornerRadius, 0.0f, 1080.0f, "%.0f");
+    SliderWithInput("Width", cfg.neon.rects[0].geometry.width, 100.0f, 1920.0f * 2, "%.0f");
+    SliderWithInput("Height", cfg.neon.rects[0].geometry.height, 100.0f, 1080.0f * 2, "%.0f");
+    SliderWithInput("Pos X", cfg.neon.rects[0].geometry.position.x, 0.0f, 1600.0f, "%.0f");
+    SliderWithInput("Pos Y", cfg.neon.rects[0].geometry.position.y, 0.0f, 1200.0f, "%.0f");
+    SliderWithInput("Corner Radius", cfg.neon.rects[0].geometry.cornerRadius, 0.0f, 1080.0f, "%.0f");
 
     const char *windingItems[] = {"CW", "CCW"};
-    int windingIdx = static_cast<int>(cfg.geometry.winding);
+    int windingIdx = static_cast<int>(cfg.neon.rects[0].geometry.winding);
     if (ImGui::Combo("Winding", &windingIdx, windingItems, IM_ARRAYSIZE(windingItems)))
     {
-        cfg.geometry.winding = static_cast<EdgeLighting::Winding>(windingIdx);
+        cfg.neon.rects[0].geometry.winding = static_cast<EdgeLighting::Winding>(windingIdx);
     }
 }
 
@@ -925,150 +925,150 @@ void DebugUI::buildNeonSection(EdgeLighting::Config &cfg,
                               "re-shaded at full resolution - the line stays sharp.\n"
                               "Pays mostly on frames whose config animates.");
         }
-        SliderIntWithInput("Samples##Neon", cfg.neon.numSamples, 8, NEON_MAX_LOOP_SAMPLES);
-        SliderIntWithInput("LUT Size##Neon", cfg.neon.gradientLutSize, 32, MAX_GRADIENT_LUT_SIZE);
+        SliderIntWithInput("Samples##Neon", cfg.neon.rects[0].numSamples, 8, NEON_MAX_LOOP_SAMPLES);
+        SliderIntWithInput("LUT Size##Neon", cfg.neon.rects[0].gradientLutSize, 32, MAX_GRADIENT_LUT_SIZE);
         ImGui::TreePop();
     }
 
     const char *opaqueItems[] = {"None", "Outside", "Inside", "Both", "All"};
-    int opaqueIdx = static_cast<int>(cfg.neon.opaqueMode);
+    int opaqueIdx = static_cast<int>(cfg.neon.rects[0].opaqueMode);
     if (ImGui::Combo("Opaque##Neon", &opaqueIdx, opaqueItems, IM_ARRAYSIZE(opaqueItems)))
     {
-        cfg.neon.opaqueMode = static_cast<EdgeLighting::OpaqueMode>(opaqueIdx);
+        cfg.neon.rects[0].opaqueMode = static_cast<EdgeLighting::OpaqueMode>(opaqueIdx);
     }
-    if (cfg.neon.opaqueMode != EdgeLighting::OpaqueMode::NONE)
+    if (cfg.neon.rects[0].opaqueMode != EdgeLighting::OpaqueMode::NONE)
     {
         ImGui::SameLine();
-        ImGui::ColorEdit4("Opaque Color##Neon", &cfg.neon.opaqueColor.x,
+        ImGui::ColorEdit4("Opaque Color##Neon", &cfg.neon.rects[0].opaqueColor.x,
                           ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaPreview);
         // The fill's OWN cutoffs, independent of the glow's below. Only the
         // sides the current mode fills are shown - ALL has neither.
-        const EdgeLighting::OpaqueMode om = cfg.neon.opaqueMode;
+        const EdgeLighting::OpaqueMode om = cfg.neon.rects[0].opaqueMode;
         if (om == EdgeLighting::OpaqueMode::INSIDE || om == EdgeLighting::OpaqueMode::BOTH)
         {
-            CutoffRow("Fill Inside Cutoff", "FillInside", cfg.neon.opaqueInsideCutoff,
-                      active.neon.opaqueInsideCutoff, false);
+            CutoffRow("Fill Inside Cutoff", "FillInside", cfg.neon.rects[0].opaqueInsideCutoff,
+                      active.neon.rects[0].opaqueInsideCutoff, false);
         }
         if (om == EdgeLighting::OpaqueMode::OUTSIDE || om == EdgeLighting::OpaqueMode::BOTH)
         {
-            CutoffRow("Fill Outside Cutoff", "FillOutside", cfg.neon.opaqueOutsideCutoff,
-                      active.neon.opaqueOutsideCutoff, false);
+            CutoffRow("Fill Outside Cutoff", "FillOutside", cfg.neon.rects[0].opaqueOutsideCutoff,
+                      active.neon.rects[0].opaqueOutsideCutoff, false);
         }
     }
-    AnimatedSlider("Line Width##Neon", cfg.neon.lineWidth, active.neon.lineWidth, 0.0f, 20.0f, "%.0f");
-    AnimatedSlider("Filament Falloff##Neon", cfg.neon.filamentFalloff, active.neon.filamentFalloff, 0.0f, 5.0f);
-    AnimatedSlider("Intensity##Neon", cfg.neon.intensity, active.neon.intensity, 0.0f, 3.0f);
-    AnimatedSlider("Glow Radius##Neon", cfg.neon.glowRadius, active.neon.glowRadius, 0.0f, 80.0f, "%.0f");
-    AnimatedSlider("Bloom Strength##Neon", cfg.neon.bloomStrength, active.neon.bloomStrength, 0.0f, 2.0f);
-    AnimatedSlider("Hue Rotation Rate##Neon", cfg.neon.hueRotationRate, active.neon.hueRotationRate, 0.0f, 2.0f);
+    AnimatedSlider("Line Width##Neon", cfg.neon.rects[0].lineWidth, active.neon.rects[0].lineWidth, 0.0f, 20.0f, "%.0f");
+    AnimatedSlider("Filament Falloff##Neon", cfg.neon.rects[0].filamentFalloff, active.neon.rects[0].filamentFalloff, 0.0f, 5.0f);
+    AnimatedSlider("Intensity##Neon", cfg.neon.rects[0].intensity, active.neon.rects[0].intensity, 0.0f, 3.0f);
+    AnimatedSlider("Glow Radius##Neon", cfg.neon.rects[0].glowRadius, active.neon.rects[0].glowRadius, 0.0f, 80.0f, "%.0f");
+    AnimatedSlider("Bloom Strength##Neon", cfg.neon.rects[0].bloomStrength, active.neon.rects[0].bloomStrength, 0.0f, 2.0f);
+    AnimatedSlider("Hue Rotation Rate##Neon", cfg.neon.rects[0].hueRotationRate, active.neon.rects[0].hueRotationRate, 0.0f, 2.0f);
 
     const char *sideItems[] = {"Both", "Inside", "Outside"};
-    int sideIdx = static_cast<int>(cfg.neon.glowSide);
+    int sideIdx = static_cast<int>(cfg.neon.rects[0].glowSide);
     if (ImGui::Combo("Glow Side##Neon", &sideIdx, sideItems, IM_ARRAYSIZE(sideItems)))
     {
-        cfg.neon.glowSide = static_cast<EdgeLighting::GlowSide>(sideIdx);
+        cfg.neon.rects[0].glowSide = static_cast<EdgeLighting::GlowSide>(sideIdx);
     }
-    if (cfg.neon.glowSide != EdgeLighting::GlowSide::BOTH)
+    if (cfg.neon.rects[0].glowSide != EdgeLighting::GlowSide::BOTH)
     {
-        SliderWithInput("Side Softness##Neon", cfg.neon.glowSideSoftness, 0.0f, 20.0f, "%.1f");
+        SliderWithInput("Side Softness##Neon", cfg.neon.rects[0].glowSideSoftness, 0.0f, 20.0f, "%.1f");
     }
 
     // The GLOW's cutoffs. One on the side glowSide culls is ignored; neither
     // reaches the opaque fill, which has its own pair above.
-    CutoffRow("Inside Cutoff", "NeonInside", cfg.neon.insideCutoff, active.neon.insideCutoff,
-              cfg.neon.glowSide == EdgeLighting::GlowSide::OUTSIDE);
-    CutoffRow("Outside Cutoff", "NeonOutside", cfg.neon.outsideCutoff, active.neon.outsideCutoff,
-              cfg.neon.glowSide == EdgeLighting::GlowSide::INSIDE);
+    CutoffRow("Inside Cutoff", "NeonInside", cfg.neon.rects[0].insideCutoff, active.neon.rects[0].insideCutoff,
+              cfg.neon.rects[0].glowSide == EdgeLighting::GlowSide::OUTSIDE);
+    CutoffRow("Outside Cutoff", "NeonOutside", cfg.neon.rects[0].outsideCutoff, active.neon.rects[0].outsideCutoff,
+              cfg.neon.rects[0].glowSide == EdgeLighting::GlowSide::INSIDE);
 
     // --- Travelling segments (independent additive lights on the perimeter) ---
     ImGui::TextDisabled("Segment Lights (%zu / %d) - additive, independent of intensity",
-                        cfg.neon.segmentBoosts.size(),
-                        EdgeLighting::NeonConfig::MAX_SEGMENT_BOOSTS_CAP);
-    for (size_t i = 0; i < cfg.neon.segmentBoosts.size(); ++i)
+                        cfg.neon.rects[0].segmentBoosts.size(),
+                        EdgeLighting::NeonRectConfig::MAX_SEGMENT_BOOSTS_CAP);
+    for (size_t i = 0; i < cfg.neon.rects[0].segmentBoosts.size(); ++i)
     {
         ImGui::PushID(static_cast<int>(300 + i));
-        bool remove = DrawSegmentRow(cfg.neon.segmentBoosts[i], i);
+        bool remove = DrawSegmentRow(cfg.neon.rects[0].segmentBoosts[i], i);
         ImGui::PopID();
         if (remove)
         {
-            cfg.neon.segmentBoosts.erase(cfg.neon.segmentBoosts.begin() +
+            cfg.neon.rects[0].segmentBoosts.erase(cfg.neon.rects[0].segmentBoosts.begin() +
                                          static_cast<ptrdiff_t>(i));
             break;
         }
     }
-    if (static_cast<int>(cfg.neon.segmentBoosts.size()) <
-        EdgeLighting::NeonConfig::MAX_SEGMENT_BOOSTS_CAP)
+    if (static_cast<int>(cfg.neon.rects[0].segmentBoosts.size()) <
+        EdgeLighting::NeonRectConfig::MAX_SEGMENT_BOOSTS_CAP)
     {
         if (ImGui::Button("+ Add Segment##Neon"))
         {
-            cfg.neon.segmentBoosts.push_back({0.0f, 0.15f, 4.0f});
+            cfg.neon.rects[0].segmentBoosts.push_back({0.0f, 0.15f, 4.0f});
         }
     }
 
     // --- Arcs (multiple lit slices; winner-take-all in overlap regions) ---
     ImGui::TextDisabled("Arcs (%zu / %d) - overlap resolves winner-take-all",
-                        cfg.neon.arcs.size(),
-                        EdgeLighting::NeonConfig::MAX_ARCS_CAP);
-    for (size_t i = 0; i < cfg.neon.arcs.size(); ++i)
+                        cfg.neon.rects[0].arcs.size(),
+                        EdgeLighting::NeonRectConfig::MAX_ARCS_CAP);
+    for (size_t i = 0; i < cfg.neon.rects[0].arcs.size(); ++i)
     {
         ImGui::PushID(static_cast<int>(500 + i));
-        bool remove = DrawArcRow(cfg.neon.arcs[i], i);
+        bool remove = DrawArcRow(cfg.neon.rects[0].arcs[i], i);
         ImGui::PopID();
         if (remove)
         {
-            cfg.neon.arcs.erase(cfg.neon.arcs.begin() +
+            cfg.neon.rects[0].arcs.erase(cfg.neon.rects[0].arcs.begin() +
                                 static_cast<ptrdiff_t>(i));
             break;
         }
     }
-    if (static_cast<int>(cfg.neon.arcs.size()) <
-        EdgeLighting::NeonConfig::MAX_ARCS_CAP)
+    if (static_cast<int>(cfg.neon.rects[0].arcs.size()) <
+        EdgeLighting::NeonRectConfig::MAX_ARCS_CAP)
     {
         if (ImGui::Button("+ Add Arc##Neon"))
         {
-            cfg.neon.arcs.push_back(EdgeLighting::Arc{});
+            cfg.neon.rects[0].arcs.push_back(EdgeLighting::Arc{});
         }
     }
 
     const char *blendItems[] = {"RGB", "HSV", "HSL"};
-    int blendIdx = static_cast<int>(cfg.neon.blendSpace);
+    int blendIdx = static_cast<int>(cfg.neon.rects[0].blendSpace);
     if (ImGui::Combo("Blend Space##Neon", &blendIdx, blendItems, IM_ARRAYSIZE(blendItems)))
     {
-        cfg.neon.blendSpace = static_cast<EdgeLighting::BlendSpace>(blendIdx);
+        cfg.neon.rects[0].blendSpace = static_cast<EdgeLighting::BlendSpace>(blendIdx);
     }
 
     // Cross-fade time when the stop set / blend space changes (0 = instant).
-    SliderWithInput("Color Transition (s)##Neon", cfg.neon.colorTransitionDuration,
+    SliderWithInput("Color Transition (s)##Neon", cfg.neon.rects[0].colorTransitionDuration,
                     0.0f, 2.0f, "%.2f");
 
-    for (size_t i = 0; i < cfg.neon.colorStops.size(); ++i)
+    for (size_t i = 0; i < cfg.neon.rects[0].colorStops.size(); ++i)
     {
         ImGui::PushID(static_cast<int>(i));
-        float p = cfg.neon.colorStops[i].position;
+        float p = cfg.neon.rects[0].colorStops[i].position;
         if (SliderWithInput("Pos##Neon", p, 0.0f, 1.0f, "%.2f"))
         {
-            cfg.neon.colorStops[i].position = p;
+            cfg.neon.rects[0].colorStops[i].position = p;
         }
         ImGui::SameLine();
-        glm::vec4 c = cfg.neon.colorStops[i].color;
+        glm::vec4 c = cfg.neon.rects[0].colorStops[i].color;
         if (ImGui::ColorEdit4("Col##Neon", &c.x, ImGuiColorEditFlags_NoInputs))
         {
-            cfg.neon.colorStops[i].color = c;
+            cfg.neon.rects[0].colorStops[i].color = c;
         }
         ImGui::SameLine();
-        if (cfg.neon.colorStops.size() > 1 && ImGui::SmallButton("X"))
+        if (cfg.neon.rects[0].colorStops.size() > 1 && ImGui::SmallButton("X"))
         {
-            cfg.neon.colorStops.erase(cfg.neon.colorStops.begin() + static_cast<ptrdiff_t>(i));
+            cfg.neon.rects[0].colorStops.erase(cfg.neon.rects[0].colorStops.begin() + static_cast<ptrdiff_t>(i));
         }
         ImGui::PopID();
     }
 
-    if (cfg.neon.colorStops.size() < MAX_COLOR_STOPS)
+    if (cfg.neon.rects[0].colorStops.size() < MAX_COLOR_STOPS)
     {
         if (ImGui::Button("+ Add Stop##Neon"))
         {
-            float lastPos = cfg.neon.colorStops.empty() ? 0.0f : cfg.neon.colorStops.back().position;
-            cfg.neon.colorStops.push_back(
+            float lastPos = cfg.neon.rects[0].colorStops.empty() ? 0.0f : cfg.neon.rects[0].colorStops.back().position;
+            cfg.neon.rects[0].colorStops.push_back(
                 {std::min(1.0f, lastPos + 0.1f), glm::vec4(1.0f, 1.0f, 1.0f, 1.0f)});
         }
     }
@@ -1163,7 +1163,7 @@ void DebugUI::buildDebugSection(EdgeLighting::Config &cfg)
     // NeonRenderer, not by the overlay layer, so the overlay mute has no
     // business hiding it or turning it off.
     OpaqueOnlyCheckbox("##DebugOpaqueOnly", cfg.debug.opaqueOnly,
-                       cfg.neon.opaqueMode != EdgeLighting::OpaqueMode::NONE);
+                       cfg.neon.rects[0].opaqueMode != EdgeLighting::OpaqueMode::NONE);
 }
 
 void DebugUI::buildDropletsSection(EdgeLighting::Config &cfg)
@@ -1311,10 +1311,10 @@ void DebugUI::buildSpotlightSection(EdgeLighting::Config &cfg)
         // it copies the four numbers across once, on demand.
         if (ImGui::SmallButton("Match Rect##SpotClip"))
         {
-            clipArea.position = cfg.geometry.position;
-            clipArea.width = cfg.geometry.width;
-            clipArea.height = cfg.geometry.height;
-            clipArea.cornerRadius = cfg.geometry.cornerRadius;
+            clipArea.position = cfg.neon.rects[0].geometry.position;
+            clipArea.width = cfg.neon.rects[0].geometry.width;
+            clipArea.height = cfg.neon.rects[0].geometry.height;
+            clipArea.cornerRadius = cfg.neon.rects[0].geometry.cornerRadius;
         }
         ImGui::SameLine();
         ImGui::TextDisabled("copy once - it does not follow the rect");
@@ -1354,8 +1354,8 @@ void DebugUI::buildSpotlightSection(EdgeLighting::Config &cfg)
         // showcase rig starts, rather than at the origin where they would be
         // half off screen.
         EdgeLighting::SpotLight l;
-        l.position = glm::vec2(cfg.geometry.position.x + cfg.geometry.width * 0.5f,
-                               cfg.geometry.position.y - 60.0f);
+        l.position = glm::vec2(cfg.neon.rects[0].geometry.position.x + cfg.neon.rects[0].geometry.width * 0.5f,
+                               cfg.neon.rects[0].geometry.position.y - 60.0f);
         l.angle = 90.0f;
         lamps.push_back(l);
         mSpotlightSelected = static_cast<int>(lamps.size()) - 1;
@@ -1767,9 +1767,9 @@ void DebugUI::buildColorPickerSection(EdgeLighting::Config &cfg)
     // Preview the sampled stops as a horizontal color strip so the user sees
     // what will be applied before clicking Apply.
     auto stops = mColorPicker.SampleBorder(mColorPickerStopCount,
-                                           cfg.geometry.winding,
-                                           static_cast<int>(cfg.geometry.width),
-                                           static_cast<int>(cfg.geometry.height));
+                                           cfg.neon.rects[0].geometry.winding,
+                                           static_cast<int>(cfg.neon.rects[0].geometry.width),
+                                           static_cast<int>(cfg.neon.rects[0].geometry.height));
 
     // Contrast gamma: pow(c, gamma) - dark stops shrink toward 0 while bright
     // stops stay near 1 (0.9^2 = 0.81, 0.06^2 = 0.0036). Applied before Apply
@@ -1839,6 +1839,6 @@ void DebugUI::buildColorPickerSection(EdgeLighting::Config &cfg)
 
     if (ImGui::Button("Apply to Neon##CP"))
     {
-        applyStops(cfg.neon.colorStops, cfg.neon.hueRotationRate, cfg.neon.intensity);
+        applyStops(cfg.neon.rects[0].colorStops, cfg.neon.rects[0].hueRotationRate, cfg.neon.rects[0].intensity);
     }
 }
