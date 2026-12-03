@@ -11,7 +11,7 @@ namespace EdgeLighting
 {
     /// @defgroup neon_animations Neon Animations
     /// @brief Ready-made @ref Animation subclasses that drive specific
-    ///        @ref NeonConfig fields.
+    ///        @ref NeonRectConfig fields.
     ///
     /// Each class wraps one particular use of the @ref Modulator primitives.
     /// Constructors take only the parameters that matter for the effect,
@@ -47,13 +47,18 @@ namespace EdgeLighting
         }
         void ApplyAt(Config &cfg, double elapsed) const override
         {
-            cfg.neon.intensity = mOsc.Evaluate(elapsed);
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
+            rect->intensity = mOsc.Evaluate(elapsed);
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedIntensity = cfg.neon.intensity; }
+        void CaptureBaseline(const Config &cfg) override { mSavedIntensity = cfg.GetPrimaryRectOrDefault().intensity; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.intensity = mSavedIntensity; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->intensity = mSavedIntensity; } }
         void OnDurationChanged(float d) override
         {
             mOsc = Oscillator(1.0f / d, mMin, mMax);
@@ -83,13 +88,18 @@ namespace EdgeLighting
         }
         void ApplyAt(Config &cfg, double elapsed) const override
         {
-            cfg.neon.intensity = mOsc.Evaluate(elapsed);
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
+            rect->intensity = mOsc.Evaluate(elapsed);
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedIntensity = cfg.neon.intensity; }
+        void CaptureBaseline(const Config &cfg) override { mSavedIntensity = cfg.GetPrimaryRectOrDefault().intensity; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.intensity = mSavedIntensity; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->intensity = mSavedIntensity; } }
         void OnDurationChanged(float d) override
         {
             mOsc = Oscillator(1.0f / d, mOff, mOn, 0.0f, Waveform::SQUARE);
@@ -121,13 +131,18 @@ namespace EdgeLighting
 
         void ApplyAt(Config &cfg, double elapsed) const override
         {
-            cfg.neon.intensity = mEase.Evaluate(elapsed);
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
+            rect->intensity = mEase.Evaluate(elapsed);
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedIntensity = cfg.neon.intensity; }
+        void CaptureBaseline(const Config &cfg) override { mSavedIntensity = cfg.GetPrimaryRectOrDefault().intensity; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.intensity = mSavedIntensity; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->intensity = mSavedIntensity; } }
         void OnDurationChanged(float d) override
         {
             mEase = Ease(0.0f, mTarget, d, mCurve, false);
@@ -157,13 +172,18 @@ namespace EdgeLighting
 
         void ApplyAt(Config &cfg, double elapsed) const override
         {
-            cfg.neon.intensity = mEase.Evaluate(elapsed);
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
+            rect->intensity = mEase.Evaluate(elapsed);
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedIntensity = cfg.neon.intensity; }
+        void CaptureBaseline(const Config &cfg) override { mSavedIntensity = cfg.GetPrimaryRectOrDefault().intensity; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.intensity = mSavedIntensity; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->intensity = mSavedIntensity; } }
         void OnDurationChanged(float d) override
         {
             mEase = Ease(mStart, 0.0f, d, mCurve, false);
@@ -198,13 +218,18 @@ namespace EdgeLighting
         }
         void ApplyAt(Config &cfg, double elapsed) const override
         {
-            cfg.neon.glowRadius = mOsc.Evaluate(elapsed);
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
+            rect->glowRadius = mOsc.Evaluate(elapsed);
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedGlowRadius = cfg.neon.glowRadius; }
+        void CaptureBaseline(const Config &cfg) override { mSavedGlowRadius = cfg.GetPrimaryRectOrDefault().glowRadius; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.glowRadius = mSavedGlowRadius; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->glowRadius = mSavedGlowRadius; } }
         void OnDurationChanged(float d) override
         {
             mOsc = Oscillator(1.0f / d, mMin, mMax);
@@ -238,13 +263,18 @@ namespace EdgeLighting
         }
         void ApplyAt(Config &cfg, double elapsed) const override
         {
-            cfg.neon.bloomStrength = mOsc.Evaluate(elapsed);
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
+            rect->bloomStrength = mOsc.Evaluate(elapsed);
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedBloom = cfg.neon.bloomStrength; }
+        void CaptureBaseline(const Config &cfg) override { mSavedBloom = cfg.GetPrimaryRectOrDefault().bloomStrength; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.bloomStrength = mSavedBloom; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->bloomStrength = mSavedBloom; } }
         void OnDurationChanged(float d) override
         {
             mOsc = Oscillator(1.0f / d, mMin, mMax);
@@ -276,14 +306,19 @@ namespace EdgeLighting
         }
         void ApplyAt(Config &cfg, double elapsed) const override
         {
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
             int n = static_cast<int>(std::floor(elapsed / mHalfPeriod));
-            cfg.neon.hueRotationRate = (n & 1) ? -mBaseRate : mBaseRate;
+            rect->hueRotationRate = (n & 1) ? -mBaseRate : mBaseRate;
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedHueRate = cfg.neon.hueRotationRate; }
+        void CaptureBaseline(const Config &cfg) override { mSavedHueRate = cfg.GetPrimaryRectOrDefault().hueRotationRate; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.hueRotationRate = mSavedHueRate; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->hueRotationRate = mSavedHueRate; } }
         void OnDurationChanged(float d) override
         {
             mHalfPeriod = d * 0.5f;
@@ -311,13 +346,18 @@ namespace EdgeLighting
         }
         void ApplyAt(Config &cfg, double elapsed) const override
         {
-            cfg.neon.hueRotationRate = mOsc.Evaluate(elapsed);
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
+            rect->hueRotationRate = mOsc.Evaluate(elapsed);
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedHueRate = cfg.neon.hueRotationRate; }
+        void CaptureBaseline(const Config &cfg) override { mSavedHueRate = cfg.GetPrimaryRectOrDefault().hueRotationRate; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.hueRotationRate = mSavedHueRate; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->hueRotationRate = mSavedHueRate; } }
         void OnDurationChanged(float d) override
         {
             mOsc = Oscillator(1.0f / d, -mMaxRate, mMaxRate, 0.0f, Waveform::TRIANGLE);
@@ -335,19 +375,19 @@ namespace EdgeLighting
 
     namespace
     {
-        /// Grow @c cfg.neon.segmentBoosts up to @p index inclusive so a
+        /// Grow the first rect's @c segmentBoosts up to @p index inclusive so a
         /// travelling-segment animation can safely write to
         /// @c segmentBoosts[index] regardless of the current size.
         /// New entries are initialised with the animation's own length/boost
         /// so a freshly added animation immediately produces a visible bump.
-        inline SegmentBoost &EnsureSegmentSlot(Config &cfg, size_t index,
+        inline SegmentBoost &EnsureSegmentSlot(NeonRectConfig &rect, size_t index,
                                                float defaultLength, float defaultBoost)
         {
-            if (cfg.neon.segmentBoosts.size() <= index)
+            if (rect.segmentBoosts.size() <= index)
             {
-                cfg.neon.segmentBoosts.resize(index + 1, SegmentBoost{0.0f, defaultLength, defaultBoost, {}, BlendSpace::RGB});
+                rect.segmentBoosts.resize(index + 1, SegmentBoost{0.0f, defaultLength, defaultBoost, {}, BlendSpace::RGB});
             }
-            return cfg.neon.segmentBoosts[index];
+            return rect.segmentBoosts[index];
         }
     }
 
@@ -375,7 +415,12 @@ namespace EdgeLighting
 
         void ApplyAt(Config &cfg, double elapsed) const override
         {
-            auto &s = EnsureSegmentSlot(cfg, mIndex, mLength, mBoost);
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
+            auto &s = EnsureSegmentSlot(*rect, mIndex, mLength, mBoost);
             s.position = mPosOsc.Evaluate(elapsed);
             s.length = mLength;
             s.boost = mBoost;
@@ -385,10 +430,10 @@ namespace EdgeLighting
         // slot in-place. Snapshotting the whole vector is the simplest way
         // to restore the pre-play state - including "vector was empty" or
         // "other segments had different values at snapshot time".
-        void CaptureBaseline(const Config &cfg) override { mSavedBoosts = cfg.neon.segmentBoosts; }
+        void CaptureBaseline(const Config &cfg) override { mSavedBoosts = cfg.GetPrimaryRectOrDefault().segmentBoosts; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.segmentBoosts = mSavedBoosts; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->segmentBoosts = mSavedBoosts; } }
         void OnDurationChanged(float d) override
         {
             mPosOsc = Oscillator(1.0f / d, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH);
@@ -424,16 +469,21 @@ namespace EdgeLighting
 
         void ApplyAt(Config &cfg, double elapsed) const override
         {
-            auto &s = EnsureSegmentSlot(cfg, mIndex, mLength, mBoost);
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
+            auto &s = EnsureSegmentSlot(*rect, mIndex, mLength, mBoost);
             s.position = mPosOsc.Evaluate(elapsed);
             s.length = mLength;
             s.boost = mBoost;
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedBoosts = cfg.neon.segmentBoosts; }
+        void CaptureBaseline(const Config &cfg) override { mSavedBoosts = cfg.GetPrimaryRectOrDefault().segmentBoosts; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.segmentBoosts = mSavedBoosts; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->segmentBoosts = mSavedBoosts; } }
         void OnDurationChanged(float d) override
         {
             mPosOsc = Oscillator(1.0f / d, 0.0f, 1.0f, 0.0f, Waveform::TRIANGLE);
@@ -490,17 +540,22 @@ namespace EdgeLighting
 
         void ApplyAt(Config &cfg, double elapsed) const override
         {
-            if (cfg.neon.arcs.empty())
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
             {
-                cfg.neon.arcs.push_back(Arc{});
+                return; // D10: no rect, nothing to drive
             }
-            cfg.neon.arcs[0].length = mEase.Evaluate(elapsed);
+            if (rect->arcs.empty())
+            {
+                rect->arcs.push_back(Arc{});
+            }
+            rect->arcs[0].length = mEase.Evaluate(elapsed);
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedArcs = cfg.neon.arcs; }
+        void CaptureBaseline(const Config &cfg) override { mSavedArcs = cfg.GetPrimaryRectOrDefault().arcs; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.arcs = mSavedArcs; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->arcs = mSavedArcs; } }
         void OnDurationChanged(float d) override
         {
             mEase = Ease(0.0f, mMaxLength, d, mCurve, false);
@@ -542,17 +597,22 @@ namespace EdgeLighting
 
         void ApplyAt(Config &cfg, double elapsed) const override
         {
-            if (cfg.neon.arcs.empty())
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
             {
-                cfg.neon.arcs.push_back(Arc{});
+                return; // D10: no rect, nothing to drive
             }
-            cfg.neon.arcs[0].length = mEase.Evaluate(elapsed);
+            if (rect->arcs.empty())
+            {
+                rect->arcs.push_back(Arc{});
+            }
+            rect->arcs[0].length = mEase.Evaluate(elapsed);
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedArcs = cfg.neon.arcs; }
+        void CaptureBaseline(const Config &cfg) override { mSavedArcs = cfg.GetPrimaryRectOrDefault().arcs; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.arcs = mSavedArcs; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->arcs = mSavedArcs; } }
         void OnDurationChanged(float d) override
         {
             mEase = Ease(1.0f, 0.0f, d, mCurve, false);
@@ -634,6 +694,11 @@ namespace EdgeLighting
 
         void ApplyAt(Config &cfg, double elapsed) const override
         {
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
             float arcStart = mStartPos;
             float arcLength = 0.0f;
 
@@ -680,18 +745,18 @@ namespace EdgeLighting
             // live in [0, 1).
             arcStart = arcStart - std::floor(arcStart);
 
-            if (cfg.neon.arcs.empty())
+            if (rect->arcs.empty())
             {
-                cfg.neon.arcs.push_back(Arc{});
+                rect->arcs.push_back(Arc{});
             }
-            cfg.neon.arcs[0].start = arcStart;
-            cfg.neon.arcs[0].length = arcLength;
+            rect->arcs[0].start = arcStart;
+            rect->arcs[0].length = arcLength;
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedArcs = cfg.neon.arcs; }
+        void CaptureBaseline(const Config &cfg) override { mSavedArcs = cfg.GetPrimaryRectOrDefault().arcs; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.arcs = mSavedArcs; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->arcs = mSavedArcs; } }
         void OnDurationChanged(float d) override { computePhases(d); }
 
     private:
@@ -770,16 +835,21 @@ namespace EdgeLighting
         IntensityCurve(ModulatorPtr mod, float duration) : Animation(duration), mMod(std::move(mod)) {}
         void ApplyAt(Config &cfg, double elapsed) const override
         {
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
             if (mMod)
             {
-                cfg.neon.intensity = mMod->Evaluate(elapsed);
+                rect->intensity = mMod->Evaluate(elapsed);
             }
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedIntensity = cfg.neon.intensity; }
+        void CaptureBaseline(const Config &cfg) override { mSavedIntensity = cfg.GetPrimaryRectOrDefault().intensity; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.intensity = mSavedIntensity; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->intensity = mSavedIntensity; } }
 
     private:
         ModulatorPtr mMod;
@@ -794,16 +864,21 @@ namespace EdgeLighting
         GlowRadiusCurve(ModulatorPtr mod, float duration) : Animation(duration), mMod(std::move(mod)) {}
         void ApplyAt(Config &cfg, double elapsed) const override
         {
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
             if (mMod)
             {
-                cfg.neon.glowRadius = mMod->Evaluate(elapsed);
+                rect->glowRadius = mMod->Evaluate(elapsed);
             }
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedGlowRadius = cfg.neon.glowRadius; }
+        void CaptureBaseline(const Config &cfg) override { mSavedGlowRadius = cfg.GetPrimaryRectOrDefault().glowRadius; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.glowRadius = mSavedGlowRadius; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->glowRadius = mSavedGlowRadius; } }
 
     private:
         ModulatorPtr mMod;
@@ -818,16 +893,21 @@ namespace EdgeLighting
         BloomStrengthCurve(ModulatorPtr mod, float duration) : Animation(duration), mMod(std::move(mod)) {}
         void ApplyAt(Config &cfg, double elapsed) const override
         {
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
             if (mMod)
             {
-                cfg.neon.bloomStrength = mMod->Evaluate(elapsed);
+                rect->bloomStrength = mMod->Evaluate(elapsed);
             }
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedBloom = cfg.neon.bloomStrength; }
+        void CaptureBaseline(const Config &cfg) override { mSavedBloom = cfg.GetPrimaryRectOrDefault().bloomStrength; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.bloomStrength = mSavedBloom; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->bloomStrength = mSavedBloom; } }
 
     private:
         ModulatorPtr mMod;
@@ -842,16 +922,21 @@ namespace EdgeLighting
         HueRotationRateCurve(ModulatorPtr mod, float duration) : Animation(duration), mMod(std::move(mod)) {}
         void ApplyAt(Config &cfg, double elapsed) const override
         {
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return; // D10: no rect, nothing to drive
+            }
             if (mMod)
             {
-                cfg.neon.hueRotationRate = mMod->Evaluate(elapsed);
+                rect->hueRotationRate = mMod->Evaluate(elapsed);
             }
         }
 
-        void CaptureBaseline(const Config &cfg) override { mSavedHueRate = cfg.neon.hueRotationRate; }
+        void CaptureBaseline(const Config &cfg) override { mSavedHueRate = cfg.GetPrimaryRectOrDefault().hueRotationRate; }
 
     protected:
-        void RestoreBaseline(Config &cfg) const override { cfg.neon.hueRotationRate = mSavedHueRate; }
+        void RestoreBaseline(Config &cfg) const override { if (NeonRectConfig *rect = cfg.GetPrimaryRect()) { rect->hueRotationRate = mSavedHueRate; } }
 
     private:
         ModulatorPtr mMod;

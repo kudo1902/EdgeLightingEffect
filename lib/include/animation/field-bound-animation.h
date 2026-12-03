@@ -18,7 +18,7 @@ namespace EdgeLighting
     /// and C++ callers stay forward-compatible.
     ///
     /// Segment struct fields (position / length / boost inside
-    /// @c NeonConfig::segmentBoosts[i]) live in @ref SegmentField because
+    /// @c NeonRectConfig::segmentBoosts[i]) live in @ref SegmentField because
     /// they need an index; use @ref FieldBoundAnimation::AddSegmentField for
     /// those.
     typedef enum class AnimatableField
@@ -50,7 +50,7 @@ namespace EdgeLighting
         LENS_FLARE_ROTATION_RATE = 110,
     } AnimatableField;
 
-    /// @brief Which scalar to drive inside a @c NeonConfig::segmentBoosts entry.
+    /// @brief Which scalar to drive inside a @c NeonRectConfig::segmentBoosts entry.
     ///
     /// Paired with an index at bind time via
     /// @ref FieldBoundAnimation::AddSegmentField. Numerically mirrored by
@@ -62,7 +62,7 @@ namespace EdgeLighting
         BOOST = 2,
     } SegmentField;
 
-    /// @brief Which scalar to drive inside a @c NeonConfig::arcs entry.
+    /// @brief Which scalar to drive inside a @c NeonRectConfig::arcs entry.
     ///
     /// Paired with an index at bind time via
     /// @ref FieldBoundAnimation::AddArcField. Numerically mirrored by
@@ -103,7 +103,7 @@ namespace EdgeLighting
     } SpotlightField;
 
     /// @brief Which scalar to drive inside a single stop of
-    ///        @c NeonConfig::segmentBoosts[segIdx].colorStops[stopIdx].
+    ///        @c NeonRectConfig::segmentBoosts[segIdx].colorStops[stopIdx].
     ///
     /// Paired with @c (segIdx, stopIdx) at bind time via
     /// @ref FieldBoundAnimation::AddStopField (or @ref FieldBoundAnimation::AddArcStopField
@@ -127,11 +127,11 @@ namespace EdgeLighting
     ///
     /// - @ref AddField(AnimatableField, ModulatorPtr) - drive a scalar leaf.
     /// - @ref AddSegmentField(size_t, SegmentField, ModulatorPtr) - drive one
-    ///   scalar inside @c NeonConfig::segmentBoosts[index]. The slot must
+    ///   scalar inside @c NeonRectConfig::segmentBoosts[index]. The slot must
     ///   already exist; an out-of-range index is a logged no-op.
     /// - @ref AddStopField(size_t, size_t, ColorStopField, ModulatorPtr) -
     ///   drive one scalar inside
-    ///   @c NeonConfig::segmentBoosts[segIdx].colorStops[stopIdx]. Both the
+    ///   @c NeonRectConfig::segmentBoosts[segIdx].colorStops[stopIdx]. Both the
     ///   segment and the stop must already exist; out-of-range is a logged
     ///   no-op.
     ///

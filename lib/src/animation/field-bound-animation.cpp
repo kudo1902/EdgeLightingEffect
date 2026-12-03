@@ -14,37 +14,58 @@ namespace EdgeLighting
             {
             case AnimatableField::NEON_INTENSITY:
             {
-                cfg.neon.intensity = value;
+                if (NeonRectConfig *rect = cfg.GetPrimaryRect())
+                {
+                    rect->intensity = value;
+                }
                 break;
             }
             case AnimatableField::NEON_LINE_WIDTH:
             {
-                cfg.neon.lineWidth = value;
+                if (NeonRectConfig *rect = cfg.GetPrimaryRect())
+                {
+                    rect->lineWidth = value;
+                }
                 break;
             }
             case AnimatableField::NEON_GLOW_RADIUS:
             {
-                cfg.neon.glowRadius = value;
+                if (NeonRectConfig *rect = cfg.GetPrimaryRect())
+                {
+                    rect->glowRadius = value;
+                }
                 break;
             }
             case AnimatableField::NEON_BLOOM_STRENGTH:
             {
-                cfg.neon.bloomStrength = value;
+                if (NeonRectConfig *rect = cfg.GetPrimaryRect())
+                {
+                    rect->bloomStrength = value;
+                }
                 break;
             }
             case AnimatableField::NEON_FILAMENT_FALLOFF:
             {
-                cfg.neon.filamentFalloff = value;
+                if (NeonRectConfig *rect = cfg.GetPrimaryRect())
+                {
+                    rect->filamentFalloff = value;
+                }
                 break;
             }
             case AnimatableField::NEON_GLOW_SIDE_SOFTNESS:
             {
-                cfg.neon.glowSideSoftness = value;
+                if (NeonRectConfig *rect = cfg.GetPrimaryRect())
+                {
+                    rect->glowSideSoftness = value;
+                }
                 break;
             }
             case AnimatableField::NEON_HUE_ROTATION_RATE:
             {
-                cfg.neon.hueRotationRate = value;
+                if (NeonRectConfig *rect = cfg.GetPrimaryRect())
+                {
+                    rect->hueRotationRate = value;
+                }
                 break;
             }
             case AnimatableField::LENS_FLARE_PERIMETER_POSITION:
@@ -111,31 +132,31 @@ namespace EdgeLighting
             {
             case AnimatableField::NEON_INTENSITY:
             {
-                return cfg.neon.intensity;
+                return cfg.GetPrimaryRectOrDefault().intensity;
             }
             case AnimatableField::NEON_LINE_WIDTH:
             {
-                return cfg.neon.lineWidth;
+                return cfg.GetPrimaryRectOrDefault().lineWidth;
             }
             case AnimatableField::NEON_GLOW_RADIUS:
             {
-                return cfg.neon.glowRadius;
+                return cfg.GetPrimaryRectOrDefault().glowRadius;
             }
             case AnimatableField::NEON_BLOOM_STRENGTH:
             {
-                return cfg.neon.bloomStrength;
+                return cfg.GetPrimaryRectOrDefault().bloomStrength;
             }
             case AnimatableField::NEON_FILAMENT_FALLOFF:
             {
-                return cfg.neon.filamentFalloff;
+                return cfg.GetPrimaryRectOrDefault().filamentFalloff;
             }
             case AnimatableField::NEON_GLOW_SIDE_SOFTNESS:
             {
-                return cfg.neon.glowSideSoftness;
+                return cfg.GetPrimaryRectOrDefault().glowSideSoftness;
             }
             case AnimatableField::NEON_HUE_ROTATION_RATE:
             {
-                return cfg.neon.hueRotationRate;
+                return cfg.GetPrimaryRectOrDefault().hueRotationRate;
             }
             case AnimatableField::LENS_FLARE_PERIMETER_POSITION:
             {
@@ -190,11 +211,12 @@ namespace EdgeLighting
         // helpers log and skip in that case.
         SegmentBoost *segmentSlot(Config &cfg, size_t index)
         {
-            if (index >= cfg.neon.segmentBoosts.size())
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect || index >= rect->segmentBoosts.size())
             {
                 return nullptr;
             }
-            return &cfg.neon.segmentBoosts[index];
+            return &rect->segmentBoosts[index];
         }
 
         void writeSegmentScalar(SegmentBoost &s, SegmentField field, float value)
@@ -228,7 +250,7 @@ namespace EdgeLighting
                 {
                     logged = true;
                     LOG_E("writeSegment: index %zu out of range (size=%zu); skipping",
-                          index, cfg.neon.segmentBoosts.size());
+                          index, cfg.GetPrimaryRectOrDefault().segmentBoosts.size());
                 }
                 return;
             }
@@ -240,12 +262,17 @@ namespace EdgeLighting
         {
             // No auto-grow: the entry must have been acquired already. A binding
             // to an id that no longer exists (released elsewhere) is a no-op.
-            int idx = SegmentUtils::FindPreservedSegment(cfg.neon, id);
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return;
+            }
+            int idx = SegmentUtils::FindPreservedSegment(*rect, id);
             if (idx < 0)
             {
                 return;
             }
-            writeSegmentScalar(cfg.neon.preservedSegmentBoosts[static_cast<size_t>(idx)].segment, field, value);
+            writeSegmentScalar(rect->preservedSegmentBoosts[static_cast<size_t>(idx)].segment, field, value);
         }
 
         // No auto-grow: the stop must already exist within its segment/arc.
@@ -301,7 +328,7 @@ namespace EdgeLighting
                 {
                     logged = true;
                     LOG_E("writeStop: segment index %zu out of range (size=%zu); skipping",
-                          segIdx, cfg.neon.segmentBoosts.size());
+                          segIdx, cfg.GetPrimaryRectOrDefault().segmentBoosts.size());
                 }
                 return;
             }
@@ -327,12 +354,17 @@ namespace EdgeLighting
             // its stops sized already (via el_effect_set_preserved_segment_color_stop_count).
             // A binding to a released id, or to a stop past the current count, is
             // a skipped no-op - out-of-range just logs and moves on.
-            int idx = SegmentUtils::FindPreservedSegment(cfg.neon, id);
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect)
+            {
+                return;
+            }
+            int idx = SegmentUtils::FindPreservedSegment(*rect, id);
             if (idx < 0)
             {
                 return;
             }
-            SegmentBoost &s = cfg.neon.preservedSegmentBoosts[static_cast<size_t>(idx)].segment;
+            SegmentBoost &s = rect->preservedSegmentBoosts[static_cast<size_t>(idx)].segment;
             ColorStop *c = colorStopSlot(s.colorStops, stopIdx);
             if (!c)
             {
@@ -352,11 +384,12 @@ namespace EdgeLighting
         // range, and the write helpers log and skip.
         Arc *arcSlot(Config &cfg, size_t index)
         {
-            if (index >= cfg.neon.arcs.size())
+            NeonRectConfig *rect = cfg.GetPrimaryRect();
+            if (!rect || index >= rect->arcs.size())
             {
                 return nullptr;
             }
-            return &cfg.neon.arcs[index];
+            return &rect->arcs[index];
         }
 
         void writeArc(Config &cfg, size_t index, ArcField field, float value, bool &logged)
@@ -368,7 +401,7 @@ namespace EdgeLighting
                 {
                     logged = true;
                     LOG_E("writeArc: index %zu out of range (size=%zu); skipping",
-                          index, cfg.neon.arcs.size());
+                          index, cfg.GetPrimaryRectOrDefault().arcs.size());
                 }
                 return;
             }
@@ -511,7 +544,7 @@ namespace EdgeLighting
                 {
                     logged = true;
                     LOG_E("writeArcStop: arc index %zu out of range (size=%zu); skipping",
-                          arcIdx, cfg.neon.arcs.size());
+                          arcIdx, cfg.GetPrimaryRectOrDefault().arcs.size());
                 }
                 return;
             }
@@ -606,7 +639,7 @@ namespace EdgeLighting
 
         if (!mSegmentBindings.empty() || !mSegmentStopBindings.empty())
         {
-            mSavedSegmentBoosts = cfg.neon.segmentBoosts;
+            mSavedSegmentBoosts = cfg.GetPrimaryRectOrDefault().segmentBoosts;
             mSegmentBoostsCaptured = true;
         }
         else
@@ -617,7 +650,7 @@ namespace EdgeLighting
 
         if (!mPreservedSegmentBindings.empty() || !mPreservedSegmentStopBindings.empty())
         {
-            mSavedPreservedSegmentBoosts = cfg.neon.preservedSegmentBoosts;
+            mSavedPreservedSegmentBoosts = cfg.GetPrimaryRectOrDefault().preservedSegmentBoosts;
             mPreservedSegmentBoostsCaptured = true;
         }
         else
@@ -628,7 +661,7 @@ namespace EdgeLighting
 
         if (!mArcBindings.empty() || !mArcStopBindings.empty())
         {
-            mSavedArcs = cfg.neon.arcs;
+            mSavedArcs = cfg.GetPrimaryRectOrDefault().arcs;
             mArcsCaptured = true;
         }
         else
@@ -658,15 +691,24 @@ namespace EdgeLighting
         }
         if (mSegmentBoostsCaptured)
         {
-            cfg.neon.segmentBoosts = mSavedSegmentBoosts;
+            if (NeonRectConfig *rect = cfg.GetPrimaryRect())
+            {
+                rect->segmentBoosts = mSavedSegmentBoosts;
+            }
         }
         if (mPreservedSegmentBoostsCaptured)
         {
-            cfg.neon.preservedSegmentBoosts = mSavedPreservedSegmentBoosts;
+            if (NeonRectConfig *rect = cfg.GetPrimaryRect())
+            {
+                rect->preservedSegmentBoosts = mSavedPreservedSegmentBoosts;
+            }
         }
         if (mArcsCaptured)
         {
-            cfg.neon.arcs = mSavedArcs;
+            if (NeonRectConfig *rect = cfg.GetPrimaryRect())
+            {
+                rect->arcs = mSavedArcs;
+            }
         }
         if (mSpotlightsCaptured)
         {
