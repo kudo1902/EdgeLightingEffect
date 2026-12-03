@@ -1035,6 +1035,10 @@ namespace NeonScaleCheck
                 {
                     return "rebuild";
                 }
+                case NeonBypass::COMBINE:
+                {
+                    return "combine";
+                }
                 case NeonBypass::GATHER:
                 {
                     return "gather";
@@ -1281,8 +1285,12 @@ namespace NeonScaleCheck
             {
                 addRun("normal-no-" + BypassName(bit), bit, Bound::NORMAL);
             }
-            for (uint32_t bit = 1; bit <= uint32_t(NeonBypass::EXACT); bit <<= 1)
+            for (uint32_t bit = 1; bit <= uint32_t(NeonBypass::ALL); bit <<= 1)
             {
+                if ((bit & uint32_t(NeonBypass::EXACT)) == 0)
+                {
+                    continue;
+                }
                 addRun("exact-no-" + BypassName(bit), uint32_t(NeonBypass::APPROXIMATE) | bit, Bound::EXACT);
             }
         }
@@ -1294,7 +1302,7 @@ namespace NeonScaleCheck
         }
         for (const Run &run : runs)
         {
-            std::printf(" %s (bypass 0x%02x)", run.name.c_str(), run.bypass);
+            std::printf(" %s (bypass 0x%03x)", run.name.c_str(), run.bypass);
         }
         std::printf("\n");
 
