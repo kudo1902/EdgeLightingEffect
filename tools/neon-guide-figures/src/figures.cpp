@@ -56,13 +56,13 @@ namespace NeonGuideFigures
         Config Scene(int frameW, int frameH, float rectW, float rectH, float radius)
         {
             Config c;
-            c.geometry.width = rectW;
-            c.geometry.height = rectH;
-            c.geometry.cornerRadius = radius;
-            c.geometry.position = glm::vec2((frameW - rectW) * 0.5f, (frameH - rectH) * 0.5f);
+            c.neon.rects[0].geometry.width = rectW;
+            c.neon.rects[0].geometry.height = rectH;
+            c.neon.rects[0].geometry.cornerRadius = radius;
+            c.neon.rects[0].geometry.position = glm::vec2((frameW - rectW) * 0.5f, (frameH - rectH) * 0.5f);
             c.neon.enable = true;
-            c.neon.hueRotationRate = 0.0f;
-            c.neon.colorTransitionDuration = 0.0f;
+            c.neon.rects[0].hueRotationRate = 0.0f;
+            c.neon.rects[0].colorTransitionDuration = 0.0f;
             c.debug.showWireframe = false;
             return c;
         }
@@ -384,8 +384,8 @@ namespace NeonGuideFigures
         /// line included, which in the real frame the ring redraws.
         Canvas NaiveUpscale(const Attachment &reduced, const DrawRecord &blit, const Config &config, int w, int h)
         {
-            const float cx = config.geometry.position.x + config.geometry.width * 0.5f;
-            const float cy = float(h) - config.geometry.position.y - config.geometry.height * 0.5f;
+            const float cx = config.neon.rects[0].geometry.position.x + config.neon.rects[0].geometry.width * 0.5f;
+            const float cy = float(h) - config.neon.rects[0].geometry.position.y - config.neon.rects[0].geometry.height * 0.5f;
             Canvas out(w, h);
             for (int py = 0; py < h; ++py)
             {
@@ -604,18 +604,18 @@ namespace NeonGuideFigures
         // 3.1 / 3.5 - the three layers, one at a time, and their cross-section.
         {
             Config c = WideScene();
-            c.neon.colorStops = {Stop(0.0f, CYAN)};
-            c.neon.lineWidth = 4.0f;
-            c.neon.glowRadius = 8.0f;
-            c.neon.bloomStrength = 0.35f;
+            c.neon.rects[0].colorStops = {Stop(0.0f, CYAN)};
+            c.neon.rects[0].lineWidth = 4.0f;
+            c.neon.rects[0].glowRadius = 8.0f;
+            c.neon.rects[0].bloomStrength = 0.35f;
 
             Config filament = c;
-            filament.neon.glowRadius = 0.0f;
+            filament.neon.rects[0].glowRadius = 0.0f;
             Config halo = c;
-            halo.neon.lineWidth = 0.0f;
-            halo.neon.bloomStrength = 0.0f;
+            halo.neon.rects[0].lineWidth = 0.0f;
+            halo.neon.rects[0].bloomStrength = 0.0f;
             Config glow = c;
-            glow.neon.lineWidth = 0.0f;
+            glow.neon.rects[0].lineWidth = 0.0f;
 
             const Canvas imgFilament = Render(effect, filament, WIDE_W, WIDE_H);
             const Canvas imgHalo = Render(effect, halo, WIDE_W, WIDE_H);
@@ -685,12 +685,12 @@ namespace NeonGuideFigures
             arc.start = 0.0f;
             arc.length = 0.25f;
             arc.colorStops = {Stop(0.0f, glm::vec3(1.0f, 0.12f, 0.08f)), Stop(1.0f, glm::vec3(1.0f, 0.9f, 0.2f))};
-            c.neon.arcs = {arc};
-            c.neon.glowRadius = 6.0f;
-            c.neon.bloomStrength = 0.4f;
-            c.geometry.winding = Winding::COUNTER_CLOCKWISE;
+            c.neon.rects[0].arcs = {arc};
+            c.neon.rects[0].glowRadius = 6.0f;
+            c.neon.rects[0].bloomStrength = 0.4f;
+            c.neon.rects[0].geometry.winding = Winding::COUNTER_CLOCKWISE;
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "winding-ccw.png"));
-            c.geometry.winding = Winding::CLOCKWISE;
+            c.neon.rects[0].geometry.winding = Winding::CLOCKWISE;
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "winding-cw.png"));
         }
 
@@ -698,13 +698,13 @@ namespace NeonGuideFigures
         // brightness coloured by each pixel's OWN t.
         {
             Config c = PassScene();
-            c.neon.colorStops = ShowcaseStops();
-            c.neon.lineWidth = 4.0f;
-            c.neon.glowRadius = 24.0f;
-            c.neon.bloomStrength = 1.0f;
+            c.neon.rects[0].colorStops = ShowcaseStops();
+            c.neon.rects[0].lineWidth = 4.0f;
+            c.neon.rects[0].glowRadius = 24.0f;
+            c.neon.rects[0].bloomStrength = 1.0f;
             const Canvas real = Render(effect, c, PASS_W, PASS_H);
-            const float cx = c.geometry.position.x + c.geometry.width * 0.5f;
-            const float cy = c.geometry.position.y + c.geometry.height * 0.5f;
+            const float cx = c.neon.rects[0].geometry.position.x + c.neon.rects[0].geometry.width * 0.5f;
+            const float cy = c.neon.rects[0].geometry.position.y + c.neon.rects[0].geometry.height * 0.5f;
             Canvas naive(PASS_W, PASS_H);
             for (int y = 0; y < PASS_H; ++y)
             {
@@ -713,9 +713,9 @@ namespace NeonGuideFigures
                     const glm::vec3 &px = real.At(x, y);
                     const float peak = std::max(px.r, std::max(px.g, px.b));
                     const glm::vec2 p(x + 0.5f - cx, cy - (y + 0.5f));
-                    const float t = PerimeterPosition(p, c.geometry.width, c.geometry.height,
-                                                      c.geometry.cornerRadius, false);
-                    const glm::vec3 hue = GradientAt(c.neon.colorStops, t);
+                    const float t = PerimeterPosition(p, c.neon.rects[0].geometry.width, c.neon.rects[0].geometry.height,
+                                                      c.neon.rects[0].geometry.cornerRadius, false);
+                    const glm::vec3 hue = GradientAt(c.neon.rects[0].colorStops, t);
                     naive.At(x, y) = hue / std::max(std::max(hue.r, std::max(hue.g, hue.b)), 1e-4f) * peak;
                 }
             }
@@ -776,14 +776,14 @@ namespace NeonGuideFigures
         // 3.4 - one arc with free ends; two arcs that tile, each with its own stops.
         {
             Config c = PanelScene();
-            c.neon.colorStops = ShowcaseStops();
-            c.neon.glowRadius = 8.0f;
-            c.neon.bloomStrength = 0.5f;
+            c.neon.rects[0].colorStops = ShowcaseStops();
+            c.neon.rects[0].glowRadius = 8.0f;
+            c.neon.rects[0].bloomStrength = 0.5f;
 
             Arc single;
             single.start = 0.1f;
             single.length = 0.35f;
-            c.neon.arcs = {single};
+            c.neon.rects[0].arcs = {single};
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "arc-single.png"));
 
             Arc a;
@@ -795,28 +795,28 @@ namespace NeonGuideFigures
             b.length = 0.5f;
             b.intensity = 0.6f;
             b.colorStops = {Stop(0.0f, glm::vec3(1.0f, 0.75f, 0.1f)), Stop(1.0f, glm::vec3(1.0f, 0.15f, 0.2f))};
-            c.neon.arcs = {a, b};
+            c.neon.rects[0].arcs = {a, b};
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "arc-tiled.png"));
         }
 
         // 3.4 - a segment on a dark stretch, below and above the 0.5 gate.
         {
             Config c = PanelScene();
-            c.neon.colorStops = {Stop(0.0f, CYAN)};
-            c.neon.glowRadius = 8.0f;
-            c.neon.bloomStrength = 0.5f;
+            c.neon.rects[0].colorStops = {Stop(0.0f, CYAN)};
+            c.neon.rects[0].glowRadius = 8.0f;
+            c.neon.rects[0].bloomStrength = 0.5f;
             Arc half;
             half.start = 0.0f;
             half.length = 0.5f;
-            c.neon.arcs = {half};
+            c.neon.rects[0].arcs = {half};
             SegmentBoost seg;
             seg.position = 0.75f;
             seg.length = 0.12f;
             seg.colorStops = {Stop(0.0f, ORANGE)};
             seg.boost = 0.4f;
-            c.neon.segmentBoosts = {seg};
+            c.neon.rects[0].segmentBoosts = {seg};
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "segment-boost-0.4.png"));
-            c.neon.segmentBoosts[0].boost = 2.0f;
+            c.neon.rects[0].segmentBoosts[0].boost = 2.0f;
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "segment-boost-2.png"));
         }
 
@@ -824,15 +824,15 @@ namespace NeonGuideFigures
         // that stops in the middle of the bottom edge.
         {
             Config c = WideScene();
-            c.neon.colorStops = {Stop(0.0f, CYAN)};
-            c.neon.glowRadius = 10.0f;
-            c.neon.bloomStrength = 0.6f;
-            const float tMid = PerimeterPosition(glm::vec2(0.0f, -c.geometry.height * 0.5f), c.geometry.width,
-                                                 c.geometry.height, c.geometry.cornerRadius, false);
+            c.neon.rects[0].colorStops = {Stop(0.0f, CYAN)};
+            c.neon.rects[0].glowRadius = 10.0f;
+            c.neon.rects[0].bloomStrength = 0.6f;
+            const float tMid = PerimeterPosition(glm::vec2(0.0f, -c.neon.rects[0].geometry.height * 0.5f), c.neon.rects[0].geometry.width,
+                                                 c.neon.rects[0].geometry.height, c.neon.rects[0].geometry.cornerRadius, false);
             Arc half;
             half.start = tMid + 0.5f - std::floor(tMid + 0.5f);
             half.length = 0.5f;
-            c.neon.arcs = {half};
+            c.neon.rects[0].arcs = {half};
             const Canvas img = Render(effect, c, WIDE_W, WIDE_H);
             SavePNG(Magnify(Crop(img, 300, 300, 200, 110), 2), Path(dir, "arc-end-closeup.png"));
 
@@ -867,7 +867,7 @@ namespace NeonGuideFigures
         // 4.3 - the line and the glow, one field at a time.
         {
             Config base = WideScene();
-            base.neon.colorStops = {Stop(0.0f, CYAN)};
+            base.neon.rects[0].colorStops = {Stop(0.0f, CYAN)};
 
             // Around the top-left corner, magnified 3x: the corner arc spans
             // x 120-168, y 85-133.
@@ -879,45 +879,45 @@ namespace NeonGuideFigures
             };
 
             Config c = base;
-            c.neon.glowRadius = 4.0f;
-            c.neon.bloomStrength = 0.2f;
+            c.neon.rects[0].glowRadius = 4.0f;
+            c.neon.rects[0].bloomStrength = 0.2f;
             const float widths[3] = {1.0f, 4.0f, 12.0f};
             const char *widthNames[3] = {"line-width-1.png", "line-width-4.png", "line-width-12.png"};
             for (int i = 0; i < 3; ++i)
             {
-                c.neon.lineWidth = widths[i];
+                c.neon.rects[0].lineWidth = widths[i];
                 lineCrop(c, widthNames[i]);
             }
 
             c = base;
-            c.neon.lineWidth = 12.0f;
-            c.neon.glowRadius = 0.0f;
-            c.neon.bloomStrength = 0.0f;
+            c.neon.rects[0].lineWidth = 12.0f;
+            c.neon.rects[0].glowRadius = 0.0f;
+            c.neon.rects[0].bloomStrength = 0.0f;
             const float falloffs[3] = {0.5f, 1.0f, 4.0f};
             const char *falloffNames[3] = {"falloff-0.5.png", "falloff-1.png", "falloff-4.png"};
             for (int i = 0; i < 3; ++i)
             {
-                c.neon.filamentFalloff = falloffs[i];
+                c.neon.rects[0].filamentFalloff = falloffs[i];
                 lineCrop(c, falloffNames[i]);
             }
 
             c = base;
-            c.neon.bloomStrength = 0.4f;
+            c.neon.rects[0].bloomStrength = 0.4f;
             const float radii[3] = {3.0f, 10.0f, 30.0f};
             const char *radiusNames[3] = {"glow-radius-3.png", "glow-radius-10.png", "glow-radius-30.png"};
             for (int i = 0; i < 3; ++i)
             {
-                c.neon.glowRadius = radii[i];
+                c.neon.rects[0].glowRadius = radii[i];
                 cornerCrop(c, radiusNames[i]);
             }
 
             c = base;
-            c.neon.glowRadius = 10.0f;
+            c.neon.rects[0].glowRadius = 10.0f;
             const float blooms[3] = {0.0f, 0.6f, 1.5f};
             const char *bloomNames[3] = {"bloom-0.png", "bloom-0.6.png", "bloom-1.5.png"};
             for (int i = 0; i < 3; ++i)
             {
-                c.neon.bloomStrength = blooms[i];
+                c.neon.rects[0].bloomStrength = blooms[i];
                 cornerCrop(c, bloomNames[i]);
             }
         }
@@ -925,44 +925,44 @@ namespace NeonGuideFigures
         // 4.4 - which side glows, and the cutoffs.
         {
             Config c = PanelScene();
-            c.neon.colorStops = ShowcaseStops();
-            c.neon.glowRadius = 10.0f;
-            c.neon.bloomStrength = 0.6f;
-            c.neon.glowSide = GlowSide::BOTH;
+            c.neon.rects[0].colorStops = ShowcaseStops();
+            c.neon.rects[0].glowRadius = 10.0f;
+            c.neon.rects[0].bloomStrength = 0.6f;
+            c.neon.rects[0].glowSide = GlowSide::BOTH;
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "glow-side-both.png"));
-            c.neon.glowSide = GlowSide::INSIDE;
+            c.neon.rects[0].glowSide = GlowSide::INSIDE;
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "glow-side-inside.png"));
-            c.neon.glowSide = GlowSide::OUTSIDE;
+            c.neon.rects[0].glowSide = GlowSide::OUTSIDE;
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "glow-side-outside.png"));
 
-            c.neon.glowSide = GlowSide::BOTH;
-            c.neon.glowRadius = 16.0f;
-            c.neon.bloomStrength = 1.0f;
-            c.neon.insideCutoff = Cutoff{true, 20.0f, 12.0f};
+            c.neon.rects[0].glowSide = GlowSide::BOTH;
+            c.neon.rects[0].glowRadius = 16.0f;
+            c.neon.rects[0].bloomStrength = 1.0f;
+            c.neon.rects[0].insideCutoff = Cutoff{true, 20.0f, 12.0f};
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "cutoff-inside.png"));
-            c.neon.insideCutoff = Cutoff{false, 0.0f, 0.0f};
-            c.neon.outsideCutoff = Cutoff{true, 24.0f, 16.0f};
+            c.neon.rects[0].insideCutoff = Cutoff{false, 0.0f, 0.0f};
+            c.neon.rects[0].outsideCutoff = Cutoff{true, 24.0f, 16.0f};
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "cutoff-outside.png"));
-            c.neon.insideCutoff = Cutoff{true, 20.0f, 12.0f};
+            c.neon.rects[0].insideCutoff = Cutoff{true, 20.0f, 12.0f};
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "cutoff-band.png"));
         }
 
         // 4.5 - the opaque fill, over a checkerboard so its extent shows.
         {
             Config c = PanelScene();
-            c.neon.colorStops = ShowcaseStops();
-            c.neon.glowRadius = 8.0f;
-            c.neon.bloomStrength = 0.5f;
+            c.neon.rects[0].colorStops = ShowcaseStops();
+            c.neon.rects[0].glowRadius = 8.0f;
+            c.neon.rects[0].bloomStrength = 0.5f;
             const OpaqueMode modes[4] = {OpaqueMode::NONE, OpaqueMode::OUTSIDE, OpaqueMode::INSIDE,
                                          OpaqueMode::BOTH};
             const char *names[4] = {"opaque-none.png", "opaque-outside.png", "opaque-inside.png",
                                     "opaque-both.png"};
             for (int i = 0; i < 4; ++i)
             {
-                c.neon.opaqueMode = modes[i];
+                c.neon.rects[0].opaqueMode = modes[i];
                 const bool band = modes[i] == OpaqueMode::BOTH;
-                c.neon.opaqueInsideCutoff = Cutoff{band, 24.0f, 0.0f};
-                c.neon.opaqueOutsideCutoff = Cutoff{band, 24.0f, 0.0f};
+                c.neon.rects[0].opaqueInsideCutoff = Cutoff{band, 24.0f, 0.0f};
+                c.neon.rects[0].opaqueOutsideCutoff = Cutoff{band, 24.0f, 0.0f};
                 SavePNG(Render(effect, c, PANEL_W, PANEL_H, true), Path(dir, names[i]));
             }
         }
@@ -970,16 +970,16 @@ namespace NeonGuideFigures
         // 4.6 - blend spaces, with the debug layer's ring strip and stop markers.
         {
             Config c = PanelScene();
-            c.neon.colorStops = {Stop(0.0f, glm::vec3(1.0f, 0.1f, 0.1f)), Stop(0.5f, glm::vec3(0.1f, 1.0f, 0.1f))};
-            c.neon.glowRadius = 8.0f;
-            c.neon.bloomStrength = 0.5f;
+            c.neon.rects[0].colorStops = {Stop(0.0f, glm::vec3(1.0f, 0.1f, 0.1f)), Stop(0.5f, glm::vec3(0.1f, 1.0f, 0.1f))};
+            c.neon.rects[0].glowRadius = 8.0f;
+            c.neon.rects[0].bloomStrength = 0.5f;
             c.debug.showGradientLUT = true;
             c.debug.showColorStops = true;
             const BlendSpace spaces[3] = {BlendSpace::RGB, BlendSpace::HSV, BlendSpace::HSL};
             const char *names[3] = {"blend-rgb.png", "blend-hsv.png", "blend-hsl.png"};
             for (int i = 0; i < 3; ++i)
             {
-                c.neon.blendSpace = spaces[i];
+                c.neon.rects[0].blendSpace = spaces[i];
                 SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, names[i]));
             }
         }
@@ -987,10 +987,10 @@ namespace NeonGuideFigures
         // 3.6 / 4.6 - colour-stop alpha reaches the filament and not the glow.
         {
             Config c = PanelScene();
-            c.neon.colorStops = {Stop(0.0f, CYAN, 1.0f), Stop(0.3f, CYAN, 1.0f), Stop(0.4f, CYAN, 0.0f),
+            c.neon.rects[0].colorStops = {Stop(0.0f, CYAN, 1.0f), Stop(0.3f, CYAN, 1.0f), Stop(0.4f, CYAN, 0.0f),
                                  Stop(0.6f, CYAN, 0.0f), Stop(0.7f, CYAN, 1.0f)};
-            c.neon.glowRadius = 6.0f;
-            c.neon.bloomStrength = 0.3f;
+            c.neon.rects[0].glowRadius = 6.0f;
+            c.neon.rects[0].bloomStrength = 0.3f;
             const Canvas img = Render(effect, c, PANEL_W, PANEL_H);
             SavePNG(img, Path(dir, "stop-alpha.png"));
             // Where the bottom edge passes from alpha 1 to alpha 0 (t 0.3 to 0.4).
@@ -1000,9 +1000,9 @@ namespace NeonGuideFigures
         // 9.2 - the debug layer's three overlays.
         {
             Config c = WideScene();
-            c.neon.colorStops = ShowcaseStops();
-            c.neon.glowRadius = 8.0f;
-            c.neon.bloomStrength = 0.5f;
+            c.neon.rects[0].colorStops = ShowcaseStops();
+            c.neon.rects[0].glowRadius = 8.0f;
+            c.neon.rects[0].bloomStrength = 0.5f;
             c.debug.showGradientLUT = true;
             c.debug.showColorStops = true;
             c.debug.showWireframe = true;
@@ -1021,10 +1021,10 @@ namespace NeonGuideFigures
         // One scene with something in every row of every buffer: a lit arc,
         // a dimmer arc with its own stops, a gap between them, and a segment.
         Config c = PassScene();
-        c.neon.colorStops = ShowcaseStops();
-        c.neon.lineWidth = 3.0f;
-        c.neon.glowRadius = 10.0f;
-        c.neon.bloomStrength = 0.6f;
+        c.neon.rects[0].colorStops = ShowcaseStops();
+        c.neon.rects[0].lineWidth = 3.0f;
+        c.neon.rects[0].glowRadius = 10.0f;
+        c.neon.rects[0].bloomStrength = 0.6f;
         Arc a;
         a.start = 0.0f;
         a.length = 0.6f;
@@ -1033,12 +1033,12 @@ namespace NeonGuideFigures
         b.length = 0.3f;
         b.intensity = 0.6f;
         b.colorStops = {Stop(0.0f, glm::vec3(1.0f, 0.75f, 0.1f)), Stop(1.0f, glm::vec3(1.0f, 0.15f, 0.2f))};
-        c.neon.arcs = {a, b};
+        c.neon.rects[0].arcs = {a, b};
         SegmentBoost seg;
         seg.position = 0.3f;
         seg.length = 0.08f;
         seg.boost = 1.5f;
-        c.neon.segmentBoosts = {seg};
+        c.neon.rects[0].segmentBoosts = {seg};
         c.neon.resolutionScale = 0.5f;
 
         {
@@ -1216,8 +1216,8 @@ namespace NeonGuideFigures
         // rather than the frame reusing the buffer.
         {
             Config field = c;
-            field.neon.segmentBoosts.clear();
-            field.neon.hueRotationRate = 0.5f;
+            field.neon.rects[0].segmentBoosts.clear();
+            field.neon.rects[0].hueRotationRate = 0.5f;
             std::unique_ptr<EdgeLightingEffect> effect = FreshEffect();
             Render(*effect, field, PASS_W, PASS_H, false, true);
             const DrawRecord *p1f = nullptr;
@@ -1265,7 +1265,7 @@ namespace NeonGuideFigures
         // ring's place, which the recorder files as P2C (by uRingHole).
         {
             Config ring = c;
-            ring.neon.segmentBoosts.clear();
+            ring.neon.rects[0].segmentBoosts.clear();
             std::unique_ptr<EdgeLightingEffect> effect = FreshEffect();
             Render(*effect, ring, PASS_W, PASS_H, false, true);
             if (const DrawRecord *p1r = PassRecorder::Find(PassKind::P1F))
@@ -1296,7 +1296,7 @@ namespace NeonGuideFigures
         // blit alone would draw it, as the frame draws it, and at 1.0.
         {
             Config thin = c;
-            thin.neon.lineWidth = 2.0f;
+            thin.neon.rects[0].lineWidth = 2.0f;
             thin.neon.resolutionScale = 0.25f;
             std::unique_ptr<EdgeLightingEffect> effect = FreshEffect();
             const Canvas scaled = Render(*effect, thin, PASS_W, PASS_H, false, true);
@@ -1317,12 +1317,12 @@ namespace NeonGuideFigures
         // draw, with both cutoffs on so every boundary lands inside the frame.
         {
             Config g = PassScene();
-            g.neon.colorStops = ShowcaseStops();
-            g.neon.lineWidth = 3.0f;
-            g.neon.glowRadius = 10.0f;
-            g.neon.bloomStrength = 0.6f;
-            g.neon.insideCutoff = Cutoff{true, 40.0f, 16.0f};
-            g.neon.outsideCutoff = Cutoff{true, 36.0f, 16.0f};
+            g.neon.rects[0].colorStops = ShowcaseStops();
+            g.neon.rects[0].lineWidth = 3.0f;
+            g.neon.rects[0].glowRadius = 10.0f;
+            g.neon.rects[0].bloomStrength = 0.6f;
+            g.neon.rects[0].insideCutoff = Cutoff{true, 40.0f, 16.0f};
+            g.neon.rects[0].outsideCutoff = Cutoff{true, 36.0f, 16.0f};
 
             {
                 g.neon.resolutionScale = 0.5f;
