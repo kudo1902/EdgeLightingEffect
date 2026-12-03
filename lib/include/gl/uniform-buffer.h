@@ -96,6 +96,10 @@ namespace EdgeLighting
             glBindBufferBase(GL_UNIFORM_BUFFER, bindingPoint, mUbo);
         }
 
+        /// Relabel the buffer in log messages - for an owner that makes several
+        /// of one kind and has to tell them apart.
+        void SetName(const char *name) { mName = name ? name : "unnamed"; }
+
     private:
         GLuint mUbo = 0; ///< Uniform Buffer Object handle.
         std::string mName = "unnamed";

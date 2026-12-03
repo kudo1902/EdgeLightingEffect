@@ -125,6 +125,10 @@ namespace EdgeLighting
             glDrawArrays(mode, first, count);
         }
 
+    /// Relabel the array in log messages - for an owner that makes several
+        /// of one kind and has to tell them apart.
+        void SetName(const char *name) { mName = name ? name : "unnamed"; }
+
     private:
         GLuint mVao = 0; ///< Vertex Array Object handle.
         GLuint mVbo = 0; ///< Vertex Buffer Object handle.
