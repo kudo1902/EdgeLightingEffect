@@ -20,7 +20,7 @@ namespace EdgeLighting
     }
 
     /// The GL objects every neon rect draws with, which depend on no rect:
-    /// the eleven programs, the record of which of them failed to build, and
+    /// the twelve programs, the record of which of them failed to build, and
     /// the NDC quad two of the passes draw. Owned by @ref NeonRenderer and
     /// handed by reference to each @ref NeonInstance, so several rects share
     /// one set of programs - each program is a 70-125 ms first-draw stall on
@@ -88,6 +88,14 @@ namespace EdgeLighting
         /// built. The bake it reads is @ref EnsureFieldPrograms's.
         bool EnsureRingFieldCompositeProgram();
 
+        /// Make sure the shared buffer's combine program (neon-combine.frag) is
+        /// built. Called only on a frame that combines two or more rects'
+        /// buffers, so a host with one rect never compiles it. False on a
+        /// failure, which the layer answers by leaving the combined buffer
+        /// not ready (a reader then sees no neon image) - the rects' own
+        /// frames are unaffected.
+        bool EnsureCombineProgram();
+
         /// Make sure the opaque fill (black-rect.frag) is built, building it if
         /// not. Called only when a fill draws through the shader, so a host
         /// with no fill, or one a clear stands in for, never compiles it.
@@ -107,6 +115,7 @@ namespace EdgeLighting
         ShaderProgram shade;              ///< P1b, neon.frag, into the reduced buffer. Built on the first frame.
         ShaderProgram fieldBake;          ///< P1f and P1r, neon-field-bake.frag. Built on the first field-eligible frame.
         ShaderProgram fieldComposite;     ///< P1c, neon-field.frag. Built with it.
+        ShaderProgram combine;            ///< neon-combine.frag, into the combined shared buffer. Built on the first frame with two or more rects drawing.
         ShaderProgram fill;               ///< P2a, black-rect.frag. Built the first time a fill draws through it.
         ShaderProgram blit;               ///< P2b, neon-blit.frag. Built on the first frame.
         ShaderProgram ring;               ///< P2c, neon.frag again, its own object - see EnsureGlowPrograms. Built on the first frame.
@@ -129,6 +138,7 @@ namespace EdgeLighting
         static constexpr unsigned int PROGRAM_FILL = 1u << 8;                 ///< @c fill, P2a.
         static constexpr unsigned int PROGRAM_EMISSION = 1u << 9;             ///< @c emission, P0 - built in Initialize, whose failure fails it.
         static constexpr unsigned int PROGRAM_GLOW_COVER_FILL = 1u << 10;     ///< @c glowCoverFill, P0f.
+        static constexpr unsigned int PROGRAM_COMBINE = 1u << 11;             ///< @c combine.
 
         /// Uniform blocks a program declares, for @ref ensureProgram.
         static constexpr unsigned int BLOCK_SEGMENT = 1u << 0; ///< SegmentBlock

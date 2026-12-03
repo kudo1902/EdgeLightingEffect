@@ -90,6 +90,10 @@ namespace EdgeLighting
 @NEON_BLIT_FRAG_CONTENT@
 )shadersrc";
 
+                static const char *const NEON_COMBINE_FRAG_SRC = R"shadersrc(@GLSL_VERSION@
+@NEON_COMBINE_FRAG_CONTENT@
+)shadersrc";
+
                 static const char *const NEON_FIELD_FRAG_SRC = R"shadersrc(@GLSL_VERSION@
 @NEON_TUNING@
 @NEON_GRADE@

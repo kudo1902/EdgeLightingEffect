@@ -144,6 +144,14 @@ namespace EdgeLighting
                              "the ring is shaded directly");
     }
 
+    bool NeonPrograms::EnsureCombineProgram()
+    {
+        // Only a frame with two or more rects drawing combines their buffers;
+        // one rect's buffer IS the shared buffer and needs no program.
+        return ensureProgram(combine, ShaderSource::NEON_COMBINE_FRAG_SRC, "NeonRenderer.Combine",
+                             PROGRAM_COMBINE, 0, "the shared neon buffer is not drawn for two or more rects");
+    }
+
     bool NeonPrograms::EnsureFillProgram()
     {
         // Built on first use rather than in Initialize: a host that never sets
