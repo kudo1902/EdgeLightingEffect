@@ -40,6 +40,7 @@ namespace NeonTools
         P1C,      ///< Field composite (neon-field.frag, into the reduced buffer in P1B's place).
         P2A,      ///< Opaque fill (black-rect.frag).
         P2B,      ///< Blit (neon-blit.frag).
+        PCOMBINE, ///< The combined shared buffer's copy of one rect's reduced buffer (neon-combine.frag).
         P2C       ///< Edge ring (neon.frag, onto the target), or its field's composite (P2r).
     } PassKind;
 

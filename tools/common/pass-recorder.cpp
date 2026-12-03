@@ -44,6 +44,10 @@ void main() { fragColor = uColor; }
             {
                 return PassKind::P2B;
             }
+            if (HasUniform(program, "uCombineSource"))
+            {
+                return PassKind::PCOMBINE;
+            }
             if (HasUniform(program, "uOpaqueMode"))
             {
                 return PassKind::P2A;
@@ -266,6 +270,10 @@ void main() { fragColor = uColor; }
         case PassKind::P2C:
         {
             return "P2c";
+        }
+        case PassKind::PCOMBINE:
+        {
+            return "Pcombine";
         }
         case PassKind::OTHER:
         {
