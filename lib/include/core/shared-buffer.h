@@ -82,6 +82,12 @@ namespace EdgeLighting
         /// Writes so far. Compared only for equality.
         uint32_t GetVersion() const { return mVersion; }
 
+        /// The window of the last write, x0, y0, x1, y1 texels: every texel
+        /// outside it is 0. Meaningful while @ref IsReady - a producer that
+        /// combines several buffers (the neon's combine pass) draws only this
+        /// part of each.
+        glm::ivec4 GetWriteWindow() const { return mDirty; }
+
         // --- Write: the producer alone ---------------------------------------
 
         /// Size the buffer to @p texels in the best format left, bind it, and
