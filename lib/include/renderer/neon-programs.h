@@ -1,0 +1,154 @@
+#ifndef _EDGE_LIGHTING_NEON_PROGRAMS_H_
+#define _EDGE_LIGHTING_NEON_PROGRAMS_H_
+
+#include "gl/shader-program.h"
+#include "gl/vertex-array.h"
+
+namespace EdgeLighting
+{
+    namespace NeonDetail
+    {
+        /// The uniform-block binding points, one per block and the same in
+        /// every program that declares it: @ref NeonPrograms binds each
+        /// program's blocks to these by name, and the passes bind the buffers
+        /// to them (UniformBuffer::BindBase) before they draw. "The bakes"
+        /// below are the emission table's and the glow coverage table's;
+        /// "neon.frag" is every program built from it.
+        constexpr GLuint SEGMENT_BLOCK_BINDING = 0;      ///< SegmentBlock: the gather, neon.frag and both bakes.
+        constexpr GLuint LOOP_SAMPLES_BLOCK_BINDING = 1; ///< LoopSamplesBlock: the gather only.
+        constexpr GLuint ARC_BLOCK_BINDING = 2;          ///< ArcBlock: neon.frag and both bakes.
+    }
+
+    /// The GL objects every neon rect draws with, which depend on no rect:
+    /// the eleven programs, the record of which of them failed to build, and
+    /// the NDC quad two of the passes draw. Owned by @ref NeonRenderer and
+    /// handed by reference to each @ref NeonInstance, so several rects share
+    /// one set of programs - each program is a 70-125 ms first-draw stall on
+    /// the drivers measured, and it is built once, not once per rect.
+    ///
+    /// @par Built on first use
+    /// Only the emission pre-pass's program is built at
+    /// @ref NeonRenderer::Initialize; every other is built by the first frame
+    /// that needs it, through the @c Ensure* method that names it, exactly as
+    /// before the split. A program that fails to compile is logged once,
+    /// recorded here and never retried: a broken driver costs one compile and
+    /// one log line, not one per frame. The methods return false in that case
+    /// and the caller degrades (the glow is skipped, the frame draws the fill
+    /// alone). What a failure means for a rect's own state - a field that is
+    /// never used, segments baked straight into the coverage table - is the
+    /// rect's to record: see the wrappers in @ref NeonInstance.
+    ///
+    /// @par One object per target
+    /// The shading is compiled twice from one source (@c shade for pass 1b and
+    /// @c ring for the edge ring) and the ring field's composite is its own
+    /// object, so each program draws ONE render target in one blend state per
+    /// frame (docs/design/neon-resolution-scale-plan.md section 7, build AB:
+    /// measured 93-624x slower on the AMD macOS driver otherwise). N rects
+    /// drawing one program into N targets in the same state is the case the
+    /// multi-rect plan expects to be fine and times first.
+    class NeonPrograms
+    {
+    public:
+        /// Build the emission pre-pass's program, the one every frame uses.
+        /// Called from @ref NeonRenderer::Initialize, whose failure it fails.
+        bool EnsureEmissionProgram();
+
+        /// Make sure every program the glow draws with is built, building any
+        /// that are not: neon-gather.frag, neon.frag twice (pass 1b and the
+        /// ring - one program object per target) and the blit. Lazy rather
+        /// than at Initialize, so a host that never enables the glow never
+        /// compiles them. False if any of them failed, in which case the
+        /// glow is skipped and the frame degrades to the fill.
+        bool EnsureGlowPrograms();
+
+        /// Make sure the glow coverage bake (neon-glow-cover.frag) is built,
+        /// building it if not. Called only on a frame that will bake the
+        /// table, so a host whose ring is lit uniformly never compiles it. A
+        /// failed build is recorded and never retried, and the frame draws
+        /// the fill alone, as for a path program.
+        bool EnsureGlowCoverProgram();
+
+        /// The segment table's fill program (neon-glow-cover-fill.frag, pass
+        /// 0f), built on the first frame whose segments get a table of their
+        /// own. False on a failure, which the rect answers by baking its
+        /// segments into the main table for good
+        /// (@c NeonInstance::GlowCoverTable::fillUnavailable).
+        bool EnsureGlowCoverFillProgram();
+
+        /// Make sure the field's two programs - neon-field-bake.frag and
+        /// neon-field.frag - are built, building them if not. Called on
+        /// every frame whose config the field can serve, so they are built on
+        /// the first such frame - which shades directly, and is compiling its
+        /// path's programs too - rather than stalling the bake frame after it.
+        /// False on a failure; the rect then never uses its field and the
+        /// shading draws as before.
+        bool EnsureFieldPrograms();
+
+        /// Make sure the ring field's composite (neon-ring-field.frag) is
+        /// built. The bake it reads is @ref EnsureFieldPrograms's.
+        bool EnsureRingFieldCompositeProgram();
+
+        /// Make sure the opaque fill (black-rect.frag) is built, building it if
+        /// not. Called only when a fill draws through the shader, so a host
+        /// with no fill, or one a clear stands in for, never compiles it.
+        bool EnsureFillProgram();
+
+        /// Upload the static NDC quad the fullscreen passes draw. Called once
+        /// from @ref NeonRenderer::Initialize: the quad is in clip space, so
+        /// it is independent of every rect's geometry, the viewport and the
+        /// resolution scale, and never needs rebuilding.
+        void SetupFullscreenQuad();
+
+        // --- Programs: every one built through ensureProgram -----------------
+        ShaderProgram emission;           ///< P0, neon-emission.frag. Built in Initialize.
+        ShaderProgram glowCover;          ///< P0b and P0s, neon-glow-cover.frag. Built on the first frame that bakes the table.
+        ShaderProgram glowCoverFill;      ///< P0f, neon-glow-cover-fill.frag. Built on the first frame with a segment table.
+        ShaderProgram gather;             ///< P1a, neon-gather.frag. Built on the first frame.
+        ShaderProgram shade;              ///< P1b, neon.frag, into the reduced buffer. Built on the first frame.
+        ShaderProgram fieldBake;          ///< P1f and P1r, neon-field-bake.frag. Built on the first field-eligible frame.
+        ShaderProgram fieldComposite;     ///< P1c, neon-field.frag. Built with it.
+        ShaderProgram fill;               ///< P2a, black-rect.frag. Built the first time a fill draws through it.
+        ShaderProgram blit;               ///< P2b, neon-blit.frag. Built on the first frame.
+        ShaderProgram ring;               ///< P2c, neon.frag again, its own object - see EnsureGlowPrograms. Built on the first frame.
+        ShaderProgram ringFieldComposite; ///< P2r, neon-ring-field.frag. Its own object - it draws the caller's framebuffer, blended, in the frame pass 1c draws the reduced buffer unblended. Built on the first ring-field-eligible frame.
+
+        VertexArray fullscreenVertexArray{"NeonRenderer.Fullscreen"}; ///< NDC quad: emission bake, and the ALL-mode opaque fill when a clear cannot stand in.
+
+    private:
+        /// Bits of @c mFailedPrograms, one per program, each passed to
+        /// @ref ensureProgram with its program. The values only have to be
+        /// distinct; nothing stores or orders them.
+        static constexpr unsigned int PROGRAM_GATHER = 1u << 0;               ///< @c gather, P1a.
+        static constexpr unsigned int PROGRAM_SHADE = 1u << 1;                ///< @c shade, P1b.
+        static constexpr unsigned int PROGRAM_BLIT = 1u << 2;                 ///< @c blit, P2b.
+        static constexpr unsigned int PROGRAM_RING = 1u << 3;                 ///< @c ring, P2c.
+        static constexpr unsigned int PROGRAM_GLOW_COVER = 1u << 4;           ///< @c glowCover, P0b.
+        static constexpr unsigned int PROGRAM_FIELD_BAKE = 1u << 5;           ///< @c fieldBake, P1f and P1r.
+        static constexpr unsigned int PROGRAM_FIELD_COMPOSITE = 1u << 6;      ///< @c fieldComposite, P1c.
+        static constexpr unsigned int PROGRAM_RING_FIELD_COMPOSITE = 1u << 7; ///< @c ringFieldComposite, P2r.
+        static constexpr unsigned int PROGRAM_FILL = 1u << 8;                 ///< @c fill, P2a.
+        static constexpr unsigned int PROGRAM_EMISSION = 1u << 9;             ///< @c emission, P0 - built in Initialize, whose failure fails it.
+        static constexpr unsigned int PROGRAM_GLOW_COVER_FILL = 1u << 10;     ///< @c glowCoverFill, P0f.
+
+        /// Uniform blocks a program declares, for @ref ensureProgram.
+        static constexpr unsigned int BLOCK_SEGMENT = 1u << 0; ///< SegmentBlock
+        static constexpr unsigned int BLOCK_ARC = 1u << 1;     ///< ArcBlock
+        static constexpr unsigned int BLOCK_SAMPLES = 1u << 2; ///< LoopSamplesBlock
+
+        /// Build @p program from @p fragSrc over neon.vert, once - every
+        /// program goes through here. Returns true if it is ready. A failed
+        /// build is recorded in @c mFailedPrograms under @p programBit, logged
+        /// once with @p consequence, and never retried, so a broken driver
+        /// costs one compile and one log line, not one per frame. @p blocks
+        /// (@c BLOCK_*) names the uniform blocks the source declares, each
+        /// bound to its binding point.
+        bool ensureProgram(ShaderProgram &program, const char *fragSrc, const char *name, unsigned int programBit,
+                           unsigned int blocks, const char *consequence);
+
+        /// @c PROGRAM_* bits of the programs that failed to build - see
+        /// @ref ensureProgram.
+        unsigned int mFailedPrograms = 0;
+    };
+}
+
+#endif

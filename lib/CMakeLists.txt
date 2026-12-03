@@ -176,6 +176,8 @@ add_library(edge-lighting STATIC
     src/core/shared-buffer-registry.cpp
     src/core/shared-buffer.cpp
     src/renderer/neon-renderer.cpp
+    src/renderer/neon-instance.cpp
+    src/renderer/neon-programs.cpp
     src/renderer/debug-renderer.cpp
     src/renderer/droplets-renderer.cpp
     src/renderer/lens-flare-renderer.cpp
