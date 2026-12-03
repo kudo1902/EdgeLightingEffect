@@ -3,8 +3,8 @@
 The record of [`neon-multi-rect-plan.md`](neon-multi-rect-plan.md) as it is
 built, one section per step: what was done, the structural choices and why,
 and what each step's gate measured. The plan says what is intended; this says
-what is true. Steps 0, 1, 2 and 2b are built (2026-12-03, on
-`feature/neon-multi-rect` at `1a0d804`); steps 3-6 are not started.
+what is true. Steps 0, 1, 2, 2b and 3 are built (2026-12-03, on
+`feature/neon-multi-rect`; step 3 on top of `01b0761`); steps 4-6 are not started.
 
 ## Step 0 - the baseline
 
@@ -578,3 +578,200 @@ and `GetPrimaryRectOrDefault` / `GetPrimaryGeometry` return references.
   right code for an index, `INVALID_HANDLE` for an empty group).
 - `NeonConfig`'s default has one rect with `enable = true`: a host that
   resizes `rects` to add one gets a rect that is drawn the moment the layer is.
+
+## Step 3 - the combined shared buffer
+
+`SharedBufferId::NEON` keeps its contract word for word and now holds every
+rect that draws, back to front, premultiplied over. Built on `01b0761`; the
+gate was run in a Release tree on an Apple M2 Pro against a worktree of that
+commit.
+
+### What went where
+
+| piece | where |
+| ----- | ----- |
+| the combine shader: one `texelFetch`, nothing else | `lib/shaders/neon-combine.frag`, listed in `lib/CMakeLists.txt` (both lists) and `shaders.h.in` |
+| its program, built lazily | `NeonPrograms::combine`, `EnsureCombineProgram` (the twelfth program; `PROGRAM_COMBINE`) |
+| which buffer the slot holds, the combine pass, its skip | `NeonRenderer::updateSharedBuffer`, `registerShared`, `renderCombinePass`; members `mCombined`, `mRegistered`, `mCombineKey` |
+| the combined buffer's format tiers | `NeonInstance::MakeSharedBuffer`, so it and `mScaled` cannot differ (`SCALED_FORMATS` stays private to the instance .cpp) |
+| each instance's write window | `SharedBuffer::GetWriteWindow()` (the last `BeginWrite` window, `mDirty`) - the only addition to `SharedBuffer` |
+| the verification bit | `NeonBypass::COMBINE` (`1u << 8`), in `EXACT` and `ALL` (`0x11f`, `0x1ff`) |
+
+### The shape of a frame
+
+`NeonRenderer::RenderOffscreen` runs every instance's own `RenderOffscreen`
+as before, then `updateSharedBuffer`:
+
+1. The instances that drew are the ones whose `mScaled` `IsReady()`. That is
+   the buffer's own account (a disabled rect releases it, the layer off,
+   `opaqueOnly` or a failed pass mark it not ready), so the renderer keeps no
+   second notion of "enabled" that could drift from it. This is also what fixes
+   the step-2 defect: a disabled rect 0 no longer hides a drawing rect 1, and
+   the empty group (instance 0 a disabled placeholder) is simply "none drew".
+2. Two or more: the slot is pointed at `mCombined` and `renderCombinePass`
+   draws it. One: that instance's own `mScaled` is registered - whichever
+   index it has - and nothing is drawn or allocated, so a one-rect frame is
+   byte-identical to `01b0761` (gate below). None: the placeholder (instance
+   0's, not ready) is registered.
+3. `Render` stays the instances' blits, each from its own `mScaled`. They
+   cannot read the combined buffer: the cut and the cutoffs are per rect and
+   applied at full resolution in the blit (plan section 4).
+
+The combine pass restores the framebuffer, viewport and scissor it was handed
+(`RenderTargetState`, `NoScissorScope`) and hands back the blend state a frame
+of this layer leaves (`GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA`): the layer's
+`RenderOffscreen` ends with that on every path, not only the combine's.
+
+### Choices the plan did not fix
+
+- **The window is the draw's viewport.** Each rect's write window is drawn by
+  setting `glViewport` to it and drawing the NDC quad, so only those texels are
+  rasterised and `gl_FragCoord` stays in the buffer's own texel coordinates -
+  `texelFetch(ivec2(gl_FragCoord.xy))` reads the same texel it writes. No
+  scissor (which would need the host's state handled twice), no vertex data per
+  rect, and the same program, vertex array and identity `uMVP` as the emission
+  pass. The window is `mDirty`, the window of the LAST write, so for a rect that
+  did not redraw this frame it is still the window its image occupies.
+- **The skip key is the buffers' versions, not a list of inputs.**
+  `CombineKey` is each drawing instance's buffer pointer and `GetVersion()`, in
+  z-order, and the viewport. Pointer plus version covers "an instance's version
+  moved", "the set or order changed" (a rect added, removed, reordered, toggled)
+  and a reallocation; the viewport is in it for completeness (a resize moves
+  every version anyway). A key that omits the versions was planted as a defect
+  (see the gate): `sequence` `exact` failed 305 frames, `instances` failed from
+  frame 1 and `shared-buffer` failed - the three see it.
+- **`NeonBypass::COMBINE` is a bit no instance reads.** It lives in
+  `NeonBypass` so `sequence`'s existing machinery (`forced` = ALL, the
+  `exact-no-*` / `normal-no-*` isolating runs, `--isolate` names) picks it up;
+  `BypassName` got its name and the `exact-no-*` loop now tests membership in
+  `EXACT` instead of counting up to it (the old bound `<= EXACT` would have
+  walked the approximate bits once `EXACT` stopped being a contiguous 0x1f).
+  `CLEAR` also applies to the combined buffer (`ForgetContents` before its
+  `BeginWrite`): the combined buffer is a shared buffer written through the
+  same windowed clear, and its stale-texel failure would look exactly like a
+  `CLEAR` one.
+- **Release on the way back.** Fewer than two drawing releases `mCombined`
+  (`mCombinedLive` says one was attempted, so the idle frame costs a bool).
+  Memory for a single rect is therefore exactly what it was; the combined
+  buffer's RGBA16F viewport-wide cost (4.1 MB at 1080p and 0.5) appears only
+  while two or more draw and is the cost the plan's step 4 weighs against the
+  instances' own buffers.
+- **Failure.** A combine that cannot draw (the program does not build, no
+  format allocates) marks the combined buffer not ready and leaves every rect's
+  own frame as it was: a reader sees no neon image, the blits are unaffected.
+  The key is invalidated so the next frame tries again; a program that failed
+  to build is, as everywhere in `NeonPrograms`, never retried.
+- **`Render` without `RenderOffscreen`.** A host that calls only `Render` got
+  each instance's own offscreen phase run from the instance. The combine is the
+  layer's, so `NeonRenderer::Render` now runs the layer's `RenderOffscreen`
+  itself (and not twice: `mOffscreenDone` and the viewport it ran for) - the
+  instances then find their phase done.
+- **Registration.** `mRegistered` is the buffer the slot holds, `registerShared`
+  does `Unregister` then `Register` (the registry refuses a second buffer in a
+  held slot) and logs the change once, at INFO. If the registry refused the
+  first claim (a second neon in one effect) the layer never touches the slot.
+  `Initialize` still claims it for instance 0's buffer, so a reader that looks
+  before the first frame finds the placeholder, as before.
+- **Dither: unchanged.** The shared buffer is undithered by contract, so this
+  step does not decide the dither question; each rect's blit and ring still add
+  their own noise to the frame, and two overlapping tails still carry the
+  correlated grain measured in step 2 (3-3.8x the noise of one tail, against 2x
+  for independent noise). The proposal stands as written there: a per-instance
+  offset in `neonDither` (a `uDitherOffset` in the three dithering programs,
+  instance 0's 0). The combine does NOT make it moot after all: the frame is
+  composited from the blits, not from the combined buffer, and dithering the
+  combined buffer would be option 2 of plan section 3.
+
+### Gate
+
+Release, Apple M2 Pro, baseline the worktree of `01b0761`. Logs are compared
+with wall-clock lines removed.
+
+| check | result |
+| ----- | ------ |
+| build, tools on | clean (the `stb_image_write` `sprintf` warning as in the baseline); `edge-lighting-demo` and `edge-lighting-capi-demo` build |
+| one rect: `check`, `partition`, `clock` | pass; logs identical to the baseline's |
+| one rect: `shared-buffer` | the first 32 lines of the log (every single-rect cell) identical; the 144 buffer images md5-identical; the multi-rect half is new |
+| one rect: `generate --set cover` (306 frames) | md5-identical; `diff --max 0`: 0 pixels differ |
+| one rect: page images (`--images`, 210 files with `head.json`) | md5-identical |
+| one rect: `sequence --extras 0` | pass; log identical but for the bypass masks printed as three hex digits now |
+| `PassRecorder` on one rect | no `Pcombine` draw on any recorded frame of the switching steps with fewer than two rects drawing (one rect, rect 0 off, one rect at index 1, none); the single-rect scenes are not recorded, but the one-rect frames and buffers are byte-identical to the baseline's, which has no combine |
+| `instances` (108 cases) | 1728 frames byte-identical to N single-rect effects; the shared buffer against the N single-rect buffers combined on the CPU (back to front, premultiplied over, in double): 1728 frames, worst error 0.685 of the half-float tolerance (4e-3 relative + 1e-5), none outside it |
+| `shared-buffer`, several rects | 0+3, 9+10 and 1+4+3 (two and three rects) at 1.0 / 0.5 / 0.25, still and hue: ready, line light of the lowest rect 0.960-0.999 of the frame's (bound 0.9), no still frame moves the version or draws a combine, the hue cells redraw (9 of 9) |
+| `shared-buffer`, switching | one, two, one, rect 0 off + rect 1 on, two, both off, empty group, rect 1 alone, two: ready as the rects say, 0 combine draws on every held frame, 2 on every change to two rects and 0 on every change to fewer, 0 differing texels against a fresh effect (against the lone rect at index 0 for the single-rect states) |
+| `sequence` default (16 x 90, up to 3 extra rects) | pass: `exact` 0 levels, buffer 0; `normal` 2 (buffer 1); rect isolation 0 failures |
+| `sequence --sequences 64 --frames 120 --seed 500 --isolate` | pass: 7680 frames, 5943 with extra rects; `exact` and every `exact-no-*` (now including `exact-no-combine`) 0; `normal` and every `normal-no-*` 4 (intensity moving, bound 6) / 2 held |
+| planted defect: the combine key without versions | `sequence` fails (`exact` 305 frames), `instances` fails from frame 1, `shared-buffer` fails; reverted |
+
+The `normal` run's buffer column reads 4 where the frame reads 4: the same
+frames, the intensity moving (bound 6), as in step 2.
+
+### Cost
+
+`time --mode still|hue|intensity`, one rect, scales 1.0 and 0.5, 9 interleaved
+rounds against the baseline, sum of per-scene minima (ms):
+
+| mode | scale 1.0, base -> new | scale 0.5 |
+| ---- | ---------------------- | --------- |
+| still | 0.492 -> 0.495 (1.006) | 0.527 -> 0.492 (0.934) |
+| hue | 1.997 -> 2.052 (1.027) | 1.736 -> 1.774 (1.022) |
+| intensity | 1.128 -> 1.120 (0.993) | 0.900 -> 0.892 (0.992) |
+
+Within noise on every mode but hue, where 2% is what a per-frame pass over the
+instances (a vector of the drawing ones, a pointer compare) could cost; a still
+frame is unchanged at about 0.07 ms a scene.
+
+`instances --time`, min of 5 runs of 300 frames, frame time of one effect
+holding N rects (ms), this tree against the baseline's (no combine):
+
+| rects | still 0.5 | hue 0.5 | intensity 0.5 | hue 1.0 | intensity 1.0 |
+| ----- | --------- | ------- | ------------- | ------- | ------------- |
+| 1 | 0.018 / 0.017 | 0.122 / 0.124 | 0.066 / 0.066 | 0.126 / 0.126 | 0.066 / 0.065 |
+| 2 | 0.042 / 0.040 | 0.241 / 0.217 | 0.124 / 0.098 | 0.247 / 0.212 | 0.133 / 0.104 |
+| 3 | 0.054 / 0.045 | 0.325 / 0.303 | 0.159 / 0.130 | 0.374 / 0.332 | 0.237 / 0.183 |
+| 4 | 0.077 / 0.076 | 0.424 / 0.388 | 0.192 / 0.167 | 0.597 / 0.501 | 0.366 / 0.262 |
+
+The combine costs about 0.02-0.04 ms a frame at 0.5 while rects change (one
+draw per rect, in effect the driver's per-draw cost and a reduced-resolution
+copy over the glow windows), up to 0.1 ms with four 1.0-scale rects whose
+windows are big; it costs nothing on a still frame, which is the point of the
+skip (0.077 vs 0.076 at four rects). One rect pays nothing. The runs are noisy
+at this scale (the `in turn` column, which is the same in both trees, moves by
+up to 0.1 ms between them at 4 rects 1.0 hue), so read these as the order of
+magnitude: a hundredth to a few hundredths of a millisecond on an M2 Pro,
+against 0.1 ms a rect for the glow itself. Not measured on the AMD Radeon Pro
+5300M, where the plan's section 8 risk (one program drawing several targets)
+was meant to be timed.
+
+### Surprising
+
+- The first run of the new `shared-buffer` multi-rect half passed with no
+  change needed, so it was given teeth before it was believed: the key-without-
+  versions defect above fails all three tools.
+- `EXACT = 0x1f` had been read as a count by `sequence` (`bit <= EXACT`), not
+  as a mask. Adding a ninth bit (`COMBINE`, `0x100`) made `EXACT` 0x11f and the
+  loop would have named the approximate bits as exact skips.
+- The worst error of the combined buffer against the CPU's combination is 0.685
+  of the tolerance, i.e. 2.7e-3 relative: more than one half-float rounding
+  (4.9e-4), consistent with the three or four roundings of a blend into a
+  half-float target. The tolerance was set before the run and not touched.
+
+### For step 4
+
+- **The combine reads each instance's `mScaled` through its write window.**
+  Step 4 shrinks those buffers to the instances' regions: the combine then has
+  to map a window in the viewport's texel grid to the region's (a buffer
+  offset in the `texelFetch`, still 1:1), and `GetWriteWindow` stays in
+  viewport coordinates or gains the region origin - decide there. The single
+  rect keeps the viewport-wide buffer it shares, so the registration of the
+  drawing instance's own buffer is untouched.
+- **`CombineKey` already includes each buffer's identity**, so a region
+  reallocation (a new texture, a version bump) redraws the combine without a
+  new rule.
+- **Memory**: with two or more drawing there are N viewport-wide `mScaled` plus
+  the combined buffer (N + 1 buffers). The plan's step 4 takes it down to
+  regions plus one; measure the combined buffer's 4.1 MB at 1080p / 0.5 against
+  the saving.
+- **Dither**: still open, as above.
+- **AMD**: time the combine and the N-targets-per-program case on the 5300M.
+

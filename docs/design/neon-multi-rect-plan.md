@@ -1,6 +1,6 @@
 # Several neon rects in one effect: implementation plan
 
-Status: **proposed 2026-12-03; steps 0, 1, 2 and 2b built, on `feature/neon-multi-rect`.** What was
+Status: **proposed 2026-12-03; steps 0-3 built (0, 1, 2, 2b, 3), on `feature/neon-multi-rect`.** What was
 built, and why, is in [`neon-multi-rect-implementation.md`](neon-multi-rect-implementation.md).
 Written on top of `dce6d45` (`main`). The numbers in section 3 are computed from the tone map's
 formula, not rendered; every other figure is quoted from the documents and
