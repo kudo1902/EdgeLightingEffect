@@ -303,6 +303,10 @@ Concrete presets live in `animation/neon-animations.h` (`IntensityPulse`,
 instead binds modulators to `AnimatableField` / `SegmentField` / `ArcField` /
 `ColorStopField` targets at runtime, phase-locked on one shared clock.
 
+Each animation writes ONE neon rect, `Animation::GetNeonTarget()` (default 0),
+reached through `Config::GetNeonRect(index)`; an animation whose rect does not
+exist writes nothing.
+
 Because the effect embeds the manager, hosts do not hand-composite: call
 `effect.Attach(anim)` then `anim->Play()`, and each `Update` rebuilds the active
 config. There is no "revert to base" end action - `Detach` gives that.
@@ -323,6 +327,13 @@ surface. `edge-lighting-capi.h` is the single public include, aggregating
   `el_effect_render` renders the previous frame's config. `el_effect_capture`
   re-syncs staging from the effect's base.
 - No C++ exception crosses the boundary; everything maps to `el_result_e`.
+- **Neon rects** are addressed by ONE parameter, not a parallel `_at` family:
+  `el_effect_set_neon_count` sizes the group (0 to `EL_MAX_NEON_RECTS`) and
+  `el_effect_set_neon_target` (a field of the effect handle, default 0) names the
+  rect every neon and geometry setter, getter and read addresses; the layer-wide
+  calls ignore it. A setter on a target past the count returns
+  `EL_ERROR_INVALID_HANDLE`, a getter reads a default rect. `el_animation_set_neon_target`
+  names the rect an animation writes.
 - Enum ABI parity is enforced by a wall of `static_assert`s at the top of
   `capi-internal.h`. **Reordering or renumbering a mirrored C++ enum means
   adjusting those asserts** - append new values at the end.

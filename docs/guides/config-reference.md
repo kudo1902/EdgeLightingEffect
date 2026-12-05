@@ -631,7 +631,9 @@ typedef struct Config {
 
 `Config::geometry`, `Config::extraNeons` and `NeonRect` of the first several-rects
 build are gone (step 2b): the geometry is a field of each `NeonRectConfig`.
-Accessors: `GetPrimaryRect()` (the first rect or `nullptr`),
+Accessors: `GetNeonRect(i)` (rect `i`, or `nullptr` for an index that is negative or
+past the group - the ONE place the animations and the C ABI turn a target index
+into a rect), `GetNeonRectOrDefault(i)`, `GetPrimaryRect()` (`GetNeonRect(0)`),
 `GetPrimaryRectOrDefault()`, `GetPrimaryGeometry()` (rect 0's geometry or a
 default `RectGeometry` - what the droplets, lens flare, spotlight and debug
 layers read), `GetDrawnNeonRectCount()` (`rects.size()` clamped to
@@ -660,6 +662,14 @@ Rules for several rects:
   (`neon-combine.frag`, only on frames where one of them changed). It is not
   ready while no rect draws: the layer off, `debug.opaqueOnly`, every rect
   disabled or `rects` empty.
-- The C ABI has no rect index yet: every neon and geometry setter, getter and
-  read addresses `rects[0]`; `el_effect_set/get_neon_renderer_enabled` and
-  `..._neon_resolution_scale` address the group. See `upgrade-notes.md`.
+- The C ABI addresses a rect through the effect's NEON TARGET (default 0,
+  `el_effect_set_neon_target`): every neon and geometry setter, getter and read
+  addresses the targeted rect of the staging config; `el_effect_set/get_neon_renderer_enabled`
+  and `..._neon_resolution_scale` address the group and ignore it. The count is
+  `el_effect_set/get_neon_count` (0 to `EL_MAX_NEON_RECTS`, the C name of
+  `MAX_NEON_RECTS`); a rect's own switch is `el_effect_set/get_neon_rect_enabled`.
+  A setter on a target past the count returns `EL_ERROR_INVALID_HANDLE`, a getter
+  reads a default rect. See `upgrade-notes.md` section 10.
+- An animation writes the rect `Animation::GetNeonTarget()` names (default 0);
+  one whose rect does not exist writes nothing. `AnimationGroup::SetNeonTarget`
+  forwards to the children it holds.
