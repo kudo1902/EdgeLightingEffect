@@ -1303,19 +1303,39 @@ namespace EdgeLighting
         LensFlareConfig lensFlare; ///< Sun + lens flare (rays, chromatic ghosts)
         SpotlightConfig spotlight; ///< Freely placed and aimed cones of light
 
-        /// The first neon rect, or nullptr when @c neon.rects is empty (D10).
-        /// What the layers that follow "the rect", the animations and the C ABI
-        /// address until they get a target index.
-        NeonRectConfig *GetPrimaryRect() { return neon.rects.empty() ? nullptr : &neon.rects.front(); }
-        const NeonRectConfig *GetPrimaryRect() const { return neon.rects.empty() ? nullptr : &neon.rects.front(); }
+        /// The neon rect at @p index, or nullptr when @p index is negative or
+        /// past @c neon.rects (D10: an empty group has none). THE ONE place the
+        /// animations and the C ABI turn a target index into a rect (step 5):
+        /// a writer that gets nullptr does nothing, a setter reports it.
+        NeonRectConfig *GetNeonRect(int index)
+        {
+            return (index < 0 || static_cast<size_t>(index) >= neon.rects.size())
+                       ? nullptr
+                       : &neon.rects[static_cast<size_t>(index)];
+        }
+        const NeonRectConfig *GetNeonRect(int index) const
+        {
+            return (index < 0 || static_cast<size_t>(index) >= neon.rects.size())
+                       ? nullptr
+                       : &neon.rects[static_cast<size_t>(index)];
+        }
 
-        /// The first neon rect, or a default-constructed one when there is none:
-        /// for a reader that has nothing to do without a rect but must not crash.
-        const NeonRectConfig &GetPrimaryRectOrDefault() const
+        /// The rect at @p index, or a default-constructed one when there is
+        /// none: for a reader that must not crash on a missing rect.
+        const NeonRectConfig &GetNeonRectOrDefault(int index) const
         {
             static const NeonRectConfig DEFAULT_RECT;
-            return neon.rects.empty() ? DEFAULT_RECT : neon.rects.front();
+            const NeonRectConfig *rect = GetNeonRect(index);
+            return rect ? *rect : DEFAULT_RECT;
         }
+
+        /// The first neon rect, or nullptr when @c neon.rects is empty (D10):
+        /// @c GetNeonRect(0). What the layers that follow "the rect" address.
+        NeonRectConfig *GetPrimaryRect() { return GetNeonRect(0); }
+        const NeonRectConfig *GetPrimaryRect() const { return GetNeonRect(0); }
+
+        /// The first neon rect, or a default-constructed one when there is none.
+        const NeonRectConfig &GetPrimaryRectOrDefault() const { return GetNeonRectOrDefault(0); }
 
         /// The first rect's geometry, or a default-constructed @ref RectGeometry
         /// when there is none (D10): what droplets, the lens flare, the spotlight
