@@ -5,6 +5,17 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-05 - Several neon rects: the step 5 C ABI taken out
+
+On `feature/neon-multi-rect` (uncommitted when written), on top of `7834a3d`;
+recorded in [`neon-multi-rect-implementation.md`](../design/neon-multi-rect-implementation.md)
+("the C ABI half of step 5 taken out"). The owner chose to finish the C++
+feature before fixing a C surface: the count, target, per-rect enable and
+animation-target calls, `EL_MAX_NEON_RECTS`, `demo-capi`'s rect picker and the
+`capi-check` tool are reverted (`06ac150`, `e49617e`, `384c6a5`), and the C ABI
+addresses `rects[0]` again as after step 2b. C++ side of step 5 unchanged. D3
+stands for when the C calls return.
+
 ## 2026-12-05 - Several neon rects: the combine key named buffers by address
 
 On `feature/neon-multi-rect` (uncommitted when written), on top of `d0e3ccc`;
