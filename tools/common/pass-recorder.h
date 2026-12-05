@@ -68,6 +68,8 @@ namespace NeonTools
         glm::mat4 mvp{1.0f};
         glm::vec2 uvScale{0.0f};          ///< The blit's uUVScale, when kind is P2B.
         glm::vec2 uvOffset{0.0f};         ///< The blit's uUVOffset, when kind is P2B.
+        glm::ivec4 viewport{0};           ///< The viewport the draw ran under (x, y, width, height).
+        glm::vec2 rectSize{0.0f};         ///< The program's uRectSize, when it has one: which rect drew.
         std::vector<Attachment> written;  ///< Every colour attachment of the target, after the draw (empty with readback off).
         GLuint timerQuery = 0;            ///< The draw's GL_TIME_ELAPSED query, with timing on, until ResolveTimes.
         double gpuMs = -1.0;              ///< The draw's GPU time, ms, once ResolveTimes has run; -1 without timing.
@@ -90,6 +92,11 @@ namespace NeonTools
         /// geometry matters - a float readback of a full frame per draw is
         /// most of what recording costs.
         static void SetReadback(bool enabled);
+
+        /// Read back only draws of these kinds (an empty list: every kind, the
+        /// default). Narrows what @ref SetReadback turns on - a tool that
+        /// checks one pass's buffer need not pay a readback of every other.
+        static void SetReadbackKinds(const std::vector<PassKind> &kinds);
 
         /// Whether a recorded draw is wrapped in a GL_TIME_ELAPSED query, for
         /// a per-pass GPU time (@ref DrawRecord::gpuMs, filled by

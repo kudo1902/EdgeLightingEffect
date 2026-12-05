@@ -4,6 +4,7 @@
 #include "shaders.h"
 
 #include <glm/gtc/type_ptr.hpp>
+#include <cstdint>
 #include <memory>
 
 namespace NeonTools
@@ -13,6 +14,8 @@ namespace NeonTools
         PFNGLDRAWARRAYSPROC gRealDrawArrays = nullptr;
         bool gRecording = false;
         bool gReadback = true;
+        /// One bit per PassKind that is read back; all set reads back every kind.
+        uint32_t gReadbackKinds = ~0u;
         bool gTiming = false;
         GLint gCallerFramebuffer = 0;
         std::vector<DrawRecord> gDraws;
@@ -208,6 +211,12 @@ void main() { fragColor = uColor; }
             {
                 glGetUniformfv(GLuint(program), mvp, glm::value_ptr(record.mvp));
             }
+            glGetIntegerv(GL_VIEWPORT, glm::value_ptr(record.viewport));
+            const GLint rectSize = glGetUniformLocation(GLuint(program), "uRectSize");
+            if (rectSize >= 0)
+            {
+                glGetUniformfv(GLuint(program), rectSize, glm::value_ptr(record.rectSize));
+            }
             if (record.kind == PassKind::P2B)
             {
                 glGetUniformfv(GLuint(program), glGetUniformLocation(GLuint(program), "uUVScale"),
@@ -215,7 +224,7 @@ void main() { fragColor = uColor; }
                 glGetUniformfv(GLuint(program), glGetUniformLocation(GLuint(program), "uUVOffset"),
                                glm::value_ptr(record.uvOffset));
             }
-            if (gReadback)
+            if (gReadback && (gReadbackKinds & (1u << uint32_t(record.kind))) != 0)
             {
                 record.written = ReadAttachments(drawFramebuffer);
             }
@@ -302,6 +311,15 @@ void main() { fragColor = uColor; }
     void PassRecorder::SetReadback(bool enabled)
     {
         gReadback = enabled;
+    }
+
+    void PassRecorder::SetReadbackKinds(const std::vector<PassKind> &kinds)
+    {
+        gReadbackKinds = kinds.empty() ? ~0u : 0u;
+        for (PassKind kind : kinds)
+        {
+            gReadbackKinds |= 1u << uint32_t(kind);
+        }
     }
 
     void PassRecorder::SetTiming(bool enabled)
