@@ -307,6 +307,18 @@ namespace EdgeLighting
     /// active the frame is byte-identical to @c ALL. The second are reuses
     /// documented within a level or two (the held gather region, I55; the
     /// fields' composites, I46 / I52, and their intensity gain, I56).
+    ///
+    /// The third group, @c SHORTCUTS, are not skips of work done before but
+    /// SHORTCUTS: CPU mirrors of shader terms (GetGlowInnerReach,
+    /// GetCornerSkip, IsPerimeterUnread, IsGlowCoverUnread) that let the
+    /// renderer leave out work it has proved invisible. Each bit turns one
+    /// off. They are in NEITHER @c EXACT, @c APPROXIMATE nor @c ALL: with one
+    /// set a frame may move by up to a level (the hole, the corner skip) or
+    /// by the coverage table's own error (the uniform cover), which
+    /// `sequence` would count as a failure. Only `neon-scale-check mirrors`
+    /// sets them, and compares a frame drawn with a bit against one without.
+    /// Unlike the others they act where the geometry is built and the
+    /// uniforms uploaded, so set them BEFORE the first config.
     typedef enum class NeonBypass : uint32_t
     {
         NONE = 0,
@@ -319,6 +331,11 @@ namespace EdgeLighting
         GLOW_FIELD = 1u << 6, ///< P1f / P1c never used: P1b shades.
         RING_FIELD = 1u << 7, ///< P1r / P2r never used: P2c shades.
         COMBINE = 1u << 8,    ///< The combined shared buffer redrawn on every frame with two or more rects (NeonRenderer's skip; a bit no instance reads).
+        GLOW_HOLE = 1u << 9,           ///< The glow quad has no interior hole (GetGlowInnerReach).
+        CORNER_SKIP = 1u << 10,        ///< No corner arc is skipped whole (GetCornerSkip, uCornerSkip).
+        PERIMETER_UNREAD = 1u << 11,   ///< uPerimeterUnread always 0 (IsPerimeterUnread).
+        GLOW_COVER_UNREAD = 1u << 12,  ///< The coverage table always baked and read (IsGlowCoverUnread).
+        SHORTCUTS = 0x1e00u,           ///< GLOW_HOLE | CORNER_SKIP | PERIMETER_UNREAD | GLOW_COVER_UNREAD; not in ALL.
         EXACT = 0x11fu,       ///< EMISSION | GLOW_COVER | OFFSCREEN | CLEAR | REBUILD | COMBINE.
         APPROXIMATE = 0xe0u,  ///< GATHER | GLOW_FIELD | RING_FIELD.
         ALL = 0x1ffu,
@@ -609,6 +626,10 @@ namespace EdgeLighting
     private:
         /// Whether @ref SetBypass named @p bit.
         bool bypasses(NeonBypass bit) const { return (mBypass & static_cast<uint32_t>(bit)) != 0; }
+
+        /// IsGlowCoverUnread, unless NeonBypass::GLOW_COVER_UNREAD makes every
+        /// ring a table-reading one. The one place the renderer asks.
+        bool glowCoverUnread(const InstanceConfig &config) const;
 
         // --- Types -----------------------------------------------------------
         typedef NeonDetail::Annulus Annulus;

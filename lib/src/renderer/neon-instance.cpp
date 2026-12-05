@@ -476,7 +476,7 @@ namespace EdgeLighting
         {
             mGlowCover.unreadSeconds = 0.0f;
         }
-        else if (!config.neon.enable || IsGlowCoverUnread(mEffectiveSegments, config))
+        else if (!config.neon.enable || glowCoverUnread(config))
         {
             mGlowCover.unreadSeconds += std::max(deltaTime, 0.0f);
             if (mGlowCover.unreadSeconds >= GLOW_COVER_RELEASE_SECONDS)
@@ -580,7 +580,7 @@ namespace EdgeLighting
         // coverage table's program and buffer likewise, but only on a ring
         // that reads the table. The gather is its own pass at every scale.
         bool glowReady = mPrograms.EnsureGlowPrograms() &&
-                         (IsGlowCoverUnread(mEffectiveSegments, config) ||
+                         (glowCoverUnread(config) ||
                           (mPrograms.EnsureGlowCoverProgram() && ensureGlowCoverFillProgram() &&
                            ensureGlowCoverBuffer(!mEffectiveSegments.empty())));
 
@@ -640,7 +640,7 @@ namespace EdgeLighting
         // breaks the uniformity bakes it.
         const bool glowCoverStale =
             glowReady && (mGlowCover.dirtyArcPieces | mGlowCover.dirtySegmentPieces) != 0 &&
-            !IsGlowCoverUnread(mEffectiveSegments, config);
+            !glowCoverUnread(config);
         // Passes 1a and 1b not at all when what their buffers already hold is
         // what they would draw - see mOffscreen.reusable. Then the frame never
         // leaves the caller's framebuffer, so there is no target to capture
@@ -1746,11 +1746,19 @@ namespace EdgeLighting
         // smaller than twice it at the default glow, so both still draw the
         // plain quad.
         mGlowEmission = GetGlowEmissionBound(config, mEffectiveSegments);
-        mGlowInnerReach = GetGlowInnerReach(config, scale, mGlowEmission);
+        // NeonBypass::GLOW_HOLE: the sentinel GetGlowInnerReach itself returns
+        // when the glow never falls under the level - no hole, the plain quad.
+        mGlowInnerReach =
+            bypasses(NeonBypass::GLOW_HOLE) ? CUTOFF_DISABLED_SIZE : GetGlowInnerReach(config, scale, mGlowEmission);
         // Where neon.frag may skip a corner arc outright, for pass 1 and for
         // the edge ring - from the same emission bound, so under the same gate.
-        mGlowLimits.cornerSkip = GetCornerSkip(config, scale, mGlowEmission);
-        mRingLimits.cornerSkip = GetCornerSkip(config, 1.0f, mGlowEmission);
+        // NeonBypass::CORNER_SKIP: the sentinel GetCornerSkip returns when no
+        // distance qualifies, so addCornerPiece never returns early.
+        const bool skipCorners = !bypasses(NeonBypass::CORNER_SKIP);
+        mGlowLimits.cornerSkip =
+            skipCorners ? GetCornerSkip(config, scale, mGlowEmission) : CUTOFF_DISABLED_SIZE * scale;
+        mRingLimits.cornerSkip =
+            skipCorners ? GetCornerSkip(config, 1.0f, mGlowEmission) : CUTOFF_DISABLED_SIZE;
         float innerReach = CUTOFF_DISABLED_SIZE;
         if (config.neon.glowSide == GlowSide::OUTSIDE)
         {
@@ -2261,9 +2269,16 @@ namespace EdgeLighting
         UploadEdgeMaskUniforms(shader, scale, config, &shader == &mPrograms.fieldBake ? CutReads::NONE : CutReads::ALL);
 
         shader.SetUniform("uWinding", static_cast<int>(config.geometry.winding));
+        // NeonBypass::PERIMETER_UNREAD / GLOW_COVER_UNREAD: the shader walks the
+        // pieces / reads the table as it would for any partly lit ring. The
+        // table is baked and bound for the second one (see IsGlowCoverUnread's
+        // callers, which take the same bit).
         shader.SetUniform("uPerimeterUnread",
-                          IsPerimeterUnread(mEffectiveSegments, config, mGradientLUT.IsOpaque()) ? 1 : 0);
-        shader.SetUniform("uUniformCover", IsGlowCoverUnread(mEffectiveSegments, config) ? 1 : 0);
+                          (!bypasses(NeonBypass::PERIMETER_UNREAD) &&
+                           IsPerimeterUnread(mEffectiveSegments, config, mGradientLUT.IsOpaque()))
+                              ? 1
+                              : 0);
+        shader.SetUniform("uUniformCover", glowCoverUnread(config) ? 1 : 0);
 
         // The three LUT atlases are no longer read by the gather (the emission
         // pre-pass consumes them instead), but the pointwise path still samples
@@ -2301,6 +2316,11 @@ namespace EdgeLighting
         shader.SetUniform("uGlowCoverSplit", mGlowCover.split);
         shader.SetUniform("uQuadMargin", limits.quadMargin);
         shader.SetUniform("uCornerSkip", limits.cornerSkip);
+    }
+
+    bool NeonInstance::glowCoverUnread(const InstanceConfig &config) const
+    {
+        return !bypasses(NeonBypass::GLOW_COVER_UNREAD) && IsGlowCoverUnread(mEffectiveSegments, config);
     }
 
     void NeonInstance::bindGatherInputs(ShaderProgram &shader, const InstanceConfig &config)

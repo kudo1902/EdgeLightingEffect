@@ -135,7 +135,12 @@ namespace EdgeLighting
         /// Bypass the skips and reuses @p mask names (bits of @ref NeonBypass)
         /// from the next frame on, in every instance - a verification hook;
         /// see @ref NeonBypass. @ref NeonBypass::REBUILD acts in
-        /// @ref OnConfigChanged, so on the next config change.
+        /// @ref OnConfigChanged, so on the next config change. The
+        /// @ref NeonBypass::SHORTCUTS bits (GLOW_HOLE, CORNER_SKIP,
+        /// PERIMETER_UNREAD, GLOW_COVER_UNREAD) turn off a CPU mirror's
+        /// shortcut instead of a skip; they are not in @c ALL, may move
+        /// pixels by up to a level, and act where the geometry is built, so
+        /// set them before the first config (`neon-scale-check mirrors`).
         void SetBypass(uint32_t mask);
         /// @return The mask @ref SetBypass last set; 0 by default.
         uint32_t GetBypass() const { return mBypass; }
