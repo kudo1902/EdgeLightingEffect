@@ -31,6 +31,7 @@ One file per unit, `*-test.cpp`:
 - `config-test.cpp` - neon rect accessors, rect cap, `IsAnyNeonEnabled`, `operator==`
 - `neon-geometry-test.cpp` - the neon's region / window / UV helpers, annulus covers, ring and lit extents, gather scale, clamps, field / unread predicates
 - `neon-glow-cover-layout-test.cpp` - glow coverage table width, split, piece spans, and the arc / segment dirty-piece masks
+- `neon-ring-field-layout-test.cpp` - the edge ring field's four-strip packing: one hand-computed layout, and invariants over a sweep (box, hole, strip texel count, atlas, the conservative-hole contract)
 (`neon-test-helpers.h` holds the config builders both neon files share.)
 
 `lib/src` is on the test target's private include path, which is how the two

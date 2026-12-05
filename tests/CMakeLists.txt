@@ -10,6 +10,7 @@ add_executable(edge-lighting-tests
     config-test.cpp
     neon-geometry-test.cpp
     neon-glow-cover-layout-test.cpp
+    neon-ring-field-layout-test.cpp
 )
 
 target_link_libraries(edge-lighting-tests PRIVATE edge-lighting GTest::gtest_main)
