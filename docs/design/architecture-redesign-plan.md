@@ -1,0 +1,394 @@
+# Architecture redesign: plan
+
+Status: **proposed 2026-12-05; nothing built.** Written on top of `132af58`
+(`feature/neon-multi-rect`, multi-rect steps 0-5 built, the step 5 C ABI taken
+out again). It comes from a read-only audit of the whole library; no figure in
+it was measured for this plan - line counts are `wc -l` on that commit, and
+every other number is quoted from the document or header it names. Each step
+in section 5 says what it has to show before it counts as done.
+
+The owner's brief for this plan: **backward compatibility is not a
+constraint.** The C++ API, the C ABI, `Config`'s shape and the demos may all
+change. What may NOT change without a decision is what the neon looks like:
+every step is a refactor gated byte for byte unless it says otherwise, and
+the few that move pixels say which and why.
+
+## 1. Why
+
+Nothing in the library is broken. What has run out is room: each new field
+or optimisation now costs edits in four to six places and a GPU harness run
+to prove nothing moved. Three shapes cause most of that:
+
+- **One struct, mirrored by hand.** `Config` is restated field by field in
+  its `operator==` chains, 185 C entry points, five animatable-field enums
+  and two demo UIs that are forks of each other.
+- **One renderer carrying its own build system.** The neon decides what to
+  redraw through seven hand-keyed skip mechanisms, and bounds its geometry
+  with CPU copies of shader maths that no test ties to the shader.
+- **Several things solved more than once.** The reduced-resolution target
+  three times, time twice (the clock and the renderers' own `deltaTime`
+  cross-fades), segments twice (two pools), the frame's inputs twice
+  (`OnConfigChanged` and every frame call).
+
+The plan removes those shapes in an order where each step is small, gated,
+and leaves the tree shippable.
+
+## 2. What stays
+
+These are sound and the plan builds on them rather than replacing them:
+
+| piece | why it stays |
+| ----- | ------------ |
+| two-phase frame (`RenderOffscreen` for every layer, then `Render`) | keeps a tiler's run on the caller's target unbroken |
+| `PhaseAccumulator`, `double` clock time | a phase that never loses precision and never races a moving rate |
+| `SharedBuffer` / `SharedBufferRegistry` | read-only to readers, safe past its producer, a process-unique id since `fd4f7d1` |
+| the C ABI's staging config | a setter can never change a frame mid-render |
+| tuning headers shared by C++ and GLSL | one source for every constant both sides read |
+| the emission pre-pass keyed on what it BINDS (`getEmissionInputs`) | already the model section 5, phase D generalises |
+| `neon-scale-check` and its gates | the reason a redesign of this size is safe at all |
+
+## 3. Findings
+
+Ranked by what they cost per change. "Evidence" is where to look; "cost" is
+what a contributor pays today.
+
+| # | finding | evidence | cost today |
+| - | ------- | -------- | ---------- |
+| F1 | `Config` is mirrored by hand | `config.h` 1384 lines, 15 `operator==`; `el-effect.cpp` 2921 lines, 185 `el_effect_*`; `AnimatableField`, `SegmentField`, `ArcField`, `SpotlightField`, `ColorStopField` in `field-bound-animation.h`; `demo/src/debug-ui.cpp` 1876 and `demo-capi/src/debug-ui.cpp` 1835 lines | a field is 5-7 edits; a field missed in `operator==` silently stops rebuilds (CLAUDE.md, Conventions) |
+| F2 | the neon's skip logic is hand-keyed | `NeonInstance::RenderOffscreen` (`neon-instance.cpp:2317`, ~400 lines) combines `isEmissionTableStale`, the coverage dirty masks, `mOffscreen.reusable`, `GatherInputs` + `AnnulusCovers`, two `LazyBake`s, `CombineKey`, `NeonBypass`; `applyConfig` (~390 lines) derives dirtiness from field lists | "add an input and it belongs in `getGatherInputs`" is a rule only `sequence` enforces |
+| F3 | CPU mirrors of shader maths with no test | ~2100 lines in an anonymous namespace (`neon-instance.cpp:19-2148`): `GetGlowInnerReach`, `GetCornerArcBound`, `GetGlowBoundTerms`, `GetGlowCoverPieceSpans`, `IsPerimeterUnread`, ... | a drifted mirror clips a faint tail silently; nothing CPU-side is unit-testable; there is no test target |
+| F4 | the reduced-resolution target exists three times | `SCALED_FORMATS` + walk in `lens-flare-renderer.cpp:69/548`, `spotlight-renderer.cpp`, the neon via `SharedBuffer`; `FrameState` in all three | a fix to one (V27's dither) is made three times or not at all |
+| F5 | renderers keep time of their own | `mGradientLUT.Tick(deltaTime)` (`neon-instance.cpp:2284`), `DebugRenderer`'s own ring; `mGlowCover.unreadSeconds += deltaTime` | the cross-fade runs while the clock is paused; a frame is not a function of (config, clock time), so a seek or a capture differs |
+| F6 | animations are bespoke and overwrite | 17 subclasses in `neon-animations.h` (950 lines) each hard-code a field; `FieldBoundAnimation` already does it generically; `Apply` writes into the config, last writer wins by attach order | `segmentBoosts` + `preservedSegmentBoosts`: a second pool exists only because index-addressed writers clobbered each other |
+| F7 | the renderer contract delivers config twice and the target never | `base-renderer.h`: `Update`, `RenderOffscreen`, `Render` each take `const Config &`, and `OnConfigChanged` does too; the neon ignores the frame copy; target FBO implicit; sub-viewport unsupported (documented there); `edge-lighting.cpp` includes every concrete renderer for `CreateRenderer` | a new layer edits the core; a host cannot draw into a sub-viewport |
+| F8 | geometry belongs to the neon | since step 2b `RectGeometry` lives in `NeonRectConfig`; droplets, flare, debug and spotlight follow `GetPrimaryRect()`; droplets read the neon's `glowSide` (`droplets-renderer.cpp:57`) | with several rects, "the rect" is an arbitrary choice of rect 0 |
+| F9 | multi-rect is N copies of a single-rect pipeline | one `NeonInstance` per rect, each with its own tables, gather, field buffers, blit and ring, plus `neon-combine.frag` | memory and draws scale with N; step 6 (D1, screen between rects) needs yet another intermediate |
+| F10 | GL state is managed ad hoc | passes call `glDisable(GL_BLEND)` / `glBlendFunc` themselves, phases force blend on at the end; host must supply cull, depth, mask, equation; no context-loss path anywhere in `lib/`; uniforms set by string name | a host's state leaks in (measured: alpha write mask zeroes the emission pass); a lost context on Tizen is unrecoverable |
+| F11 | the public include tree is the whole library | `target_include_directories(edge-lighting PUBLIC include)` and `target_link_libraries(... PUBLIC glad)`; `neon-instance.h` is 1989 lines of public header | GL header collisions (the workaround comment in `shared-buffer-registry.h`); every internal change is an API change |
+| F12 | logging cannot be filtered or routed | `log-util.h`: every call formats into a `std::string` and writes `std::cout`, no level threshold, no host sink; 76 `LOG_D` in `el-effect.cpp`; errors are a `bool` plus a log line; `Initialize` silently drops a failed renderer the host still holds | a UI polling getters floods stdout and allocates per frame |
+| F13 | shader assembly is configure-time substitution | `@NAME@` chunks via `configure_file`, 3 edits per new shader, any shader edit re-configures, a placeholder in a `shaders.h.in` comment breaks the build | friction on every shader change |
+
+## 4. The target
+
+Layers, lowest first. An arrow means "may include"; nothing points up.
+
+```
+  host  ->  public API: edge-lighting.h, scene.h (was config.h), animation.h, el-*.h
+               |
+            core: Effect, Clock, AnimationManager, SharedBufferRegistry,
+                  RendererRegistry, FrameContext, field table (scene-fields.h)
+               |
+            renderers: neon/, droplets/, flare/, spotlight/, debug/
+               |            each a self-registering BaseRenderer
+            render kit (private): ScaledTarget, versioned Resource, PassKey,
+                  PipelineState, ShaderProgram (pre-resolved uniforms), Mesh
+               |
+            gl (private): RAII wrappers, glad
+```
+
+Five ideas carry it:
+
+1. **One field table.** Every leaf field of the scene has a descriptor: id,
+   path, type, range, default, and the dirty domain it belongs to. Equality,
+   validation, the C get / set, animation bindings, the demo UI and the
+   config reference's table are generated from or driven by it.
+2. **Versioned resources, keyed passes.** Every GPU-side input (uniform block,
+   texture, mesh, uniform set) carries a version that moves only when its
+   bytes change. A pass declares what it reads; its skip key is the tuple of
+   those versions. `applyConfig` stops deciding what is dirty; the uploads do.
+3. **Time has one owner.** Renderers draw from (scene, clock time) only. The
+   colour cross-fade becomes an animation overlay; idle-release timers read
+   clock or wall time explicitly through `FrameContext`.
+4. **The frame is a value.** `OnConfigChanged(scene)` is the only way
+   settings arrive; `Update(const FrameContext &)`, `RenderOffscreen` and
+   `Render` take `FrameContext { targetFbo, viewportOrigin, viewportSize,
+   deltaTime, clockTime }`.
+5. **Shapes own geometry.** The scene is a list of shapes; the neon, the
+   droplets and the fill are decorations of a shape; the flare and the
+   spotlight name the shape they follow.
+
+## 5. Steps
+
+Six phases. Inside a phase the steps are ordered; phases B and C can run in
+parallel once A is in. Every step ends with the gates of section 6 and its
+own "done when".
+
+### Phase A - a test foundation (F3)
+
+**A1. A CPU test target.** Add GoogleTest through CMake (`FetchContent`,
+pinned) behind `EDGE_LIGHTING_BUILD_TESTS`, a `tests/` tree and `ctest`.
+First tests: `Clock`, `PhaseAccumulator`, `SegmentUtils`, `ColorUtils`,
+`GeometryUtils`, `Config::GetNeonRect`. Done when `ctest` runs headless on
+macOS with no GL context.
+
+**A2. Lift the neon's pure helpers out of `neon-instance.cpp`.** The
+anonymous namespace (lines 19-2148) becomes `lib/src/renderer/neon/neon-geometry.{h,cpp}`
+(bounds, extents, layouts, regions, eligibility) and `neon-glow-cover-layout.{h,cpp}`
+(the coverage table's layout, spans and dirty pieces). No logic changes;
+functions keep their names. Done when the tree is byte-identical on `cover`
+and `check`, and `neon-instance.cpp` is under ~2900 lines.
+
+**A3. Test the mirrors against the shader.** For each CPU mirror of a shader
+term (`GetGlowInnerReach`, `GetCornerArcBound`, `GetCornerSkip`,
+`GetGlowCoverPieceSpans`, `IsPerimeterUnread`), a test that evaluates the
+same quantity both ways on a grid of configs: the CPU function, and the
+shader term read back from a one-pass offscreen render (a GL test, so it
+lives in `neon-scale-check` as a new `mirrors` mode rather than in `ctest`).
+Done when each mirror has a test that fails with a planted 1% drift.
+
+**A4. Unit-test the layouts.** `GetRegionLayout`, `GetSubWindow`,
+`GetBufferRegion`, `computeRingFieldLayout`, `GetGlowCoverSplit` and the
+dirty-piece masks get CPU tests of their invariants (windows inside the grid,
+snaps on `REGION_ORIGIN_SNAP`, strips tiling the ring, a moved arc dirtying a
+subset of the full mask). Done when each has a test that fails on a planted
+off-by-one.
+
+### Phase B - one field table (F1, F6)
+
+**B1. The descriptor table.** `scene-fields.h` declares one descriptor per
+leaf field (id, dotted path such as `neon.rects[].glowRadius`, type, min,
+max, default, dirty domain) and an accessor pair. Hand-written first. C++17
+cannot enumerate a struct's members, so no `static_assert` can prove the
+table covers them; coverage is a test instead: one that sets every field
+through the table and checks `operator==` sees the change, and one that
+round-trips every field through the C ABI (B3). A member with no descriptor
+is still caught by review only - the cost R2 accepts. Done when every field of
+`Config` has a descriptor and both tests pass.
+
+**B2. Generate equality.** `operator==` for each sub-struct is written over
+the table (a fold over its descriptors), so a field with a descriptor cannot
+be missing from equality. Done when the field-coverage test passes and
+`sequence` is byte-identical.
+
+**B3. A generic C ABI.** Replace the per-field functions with
+`el_effect_set_f32 / get_f32`, `_i32`, `_bool`, `_vec4` taking an
+`el_field_e` and, for indexed paths, the indices (`rect`, `arc`, `segment`,
+`stop`). Collections get `el_effect_resize(effect, EL_COLLECTION_ARCS, rect,
+n)`. Validation (range, finiteness, enum range) comes from the descriptor,
+in one place. The rect target the step 5 build put on the handle becomes the
+`rect` index argument here - the parameterised form the multi-rect plan's D3
+chose, applied to every collection. Keep `el_effect_create / init / update /
+render / capture`, the animation and modulator handles, and the layer order
+calls. Done when `demo-capi` runs on the new surface and a regenerated
+`capi-check` (removed with the step 5 C ABI in `747b004`; brought back here,
+headless, linking only `libedge-lighting-c`) round-trips every
+field. Expect ~185 entry points to become ~15.
+
+**B4. One demo UI.** Both demos draw their widgets by walking the table
+(sliders from type and range, collections as lists); hand-written panels
+remain only for compound tools (the stop editor, presets). `demo-capi`
+reaches the table through `el_field_info(field, &info)` so it still cannot
+see `lib/include`. Done when both demos show every field and the two
+`debug-ui.cpp` files lose their duplicated panels.
+
+**B5. Animations over the table.** `FieldBoundAnimation` binds by
+descriptor id; the 17 preset subclasses become recipes (a function returning
+a configured `FieldBoundAnimation` or group). `Animation::Apply` writes
+channel values, and `AnimationManager` composes per channel with a declared
+mode (`OVERRIDE`, `ADD`, `MULTIPLY`), in attach order only for `OVERRIDE`.
+Done when every preset renders byte-identically to the subclass it replaces
+(a new `neon-scale-check presets` mode: each preset, 120 frames, against the
+old build through the standalone-against-another-checkout path) and
+`animation-target` passes.
+
+**B6. One pool of lights.** Arcs and segments get a stable `id` each;
+`segmentBoosts` and `preservedSegmentBoosts` merge into one id-addressed
+collection, and so do the arcs. Animations address a light by id, not slot.
+`SegmentUtils::FillEffectiveSegments` and the preserved pool go. Done when
+`sequence` and `cover` are byte-identical on configs with no preserved
+segments, and a test shows two animations on two segment ids never clobber.
+
+### Phase C - the frame contract (F5, F7, F12)
+
+**C1. `FrameContext`.** `BaseRenderer::Update`, `RenderOffscreen` and
+`Render` take `const FrameContext &` and no `Config`; `OnConfigChanged` is the
+only place a renderer receives settings, and each keeps what it needs. The
+target FBO and viewport origin are in the context and restored from it, not
+queried. Done when every gate is byte-identical and a new
+`neon-scale-check host` mode (added in this step: the effect drawn under a
+host's conditions) draws it into a sub-viewport of an FBO at a non-zero
+origin - which needs every `gl_FragCoord` reader to subtract `uViewportOrigin`; list
+them in the step's notes.
+
+**C2. A renderer registry.** Renderers register a factory with
+`RendererRegistry` (a static registrar per renderer translation unit, pulled
+in by the library target), so `edge-lighting.cpp` includes no concrete
+renderer. `RendererLayer` stays an enum for the C ABI's bit flags; a custom
+renderer gets a registry id instead of `CUSTOM`. Done when adding a layer
+touches no core file.
+
+**C3. Time has one owner.** The gradient cross-fade becomes an overlay the
+neon's config owns as data (`colorTransition { from, to, startTime,
+duration }`, set by the effect when the stops change and advanced by clock
+time), and `DebugRenderer` reads the same overlay rather than baking its own.
+Idle release (`GLOW_COVER_RELEASE_SECONDS`, the field idle release) reads
+`FrameContext::clockTime` or an explicit wall-time member, named as such.
+Pixel change: a cross-fade now pauses with the clock. Done when `clock` gains
+a case (pause mid-fade, resume, compare with an unpaused run offset by the
+pause) and every other gate is byte-identical.
+
+**C4. Logging and errors.** `log-util.h` gets a compile-time threshold
+(`EDGE_LIGHTING_LOG_LEVEL`, default `INFO` in Release) so `LOG_D` compiles to
+nothing, a runtime threshold, and a host sink (`SetLogSink(fn)`, and
+`el_set_log_callback` in C). `Initialize` reports which layers failed
+(`GetFailedLayers()`), and the C ABI gains `el_get_last_error`. Done when a
+Release build has no `LOG_D` call sites left in the binary (`nm` / strings
+check) and the C demo routes logs through the callback.
+
+### Phase D - the render kit (F2, F4, F10)
+
+Phase D is where pixels are most at risk; every step is byte-identical
+unless stated, gated by `sequence` (with and without bypasses), `instances`,
+`shared-buffer`, `partition` and the `cover` diff at `--max 0`.
+
+**D1. Versioned resources.** `UniformBuffer` and `BaseLUT` already count
+uploads that changed their bytes; extend the same `GetVersion()` to
+`Texture2D`, `Framebuffer` attachments, `Mesh` and a new `UniformSet` (a
+value struct of a pass's plain uniforms, hashed). No behaviour change yet.
+
+**D2. `PassKey`.** A pass declares its inputs as a list of versioned
+resources plus its `UniformSet`; `PassKey` is their versions and the hash.
+Move the neon's passes onto it one at a time, in this order, removing the
+hand-written key each one replaces: emission (`EmissionInputs`), gather
+(`GatherInputs` - `AnnulusCovers` stays as the region-reuse rule on top),
+coverage table (the dirty masks stay as the PARTIAL-rebake rule; only the
+"anything to do?" decision moves), pass 1b (`mOffscreen.reusable`), combine
+(`CombineKey`). Each move is its own commit with `sequence --isolate` run.
+`NeonBypass` bits map to "ignore this pass's key". Done when `applyConfig`
+no longer clears any reuse flag and the gates are byte-identical.
+
+**D3. `ScaledTarget`.** One component owns: a format tier list, the buffer
+(over `SharedBuffer`, which already has tiers and windowed clears), the
+region and its uv map, the blit with its dither, and a `PassKey` for reuse.
+The flare and the spotlight move onto it first (their reuse already matches
+the model - `FlareInputs`), then the neon's `mScaled`. Done when
+`SCALED_FORMATS` exists once and `flare-reuse` plus the neon gates are
+byte-identical.
+
+**D4. `PipelineState`.** A value (blend enable / func / equation, colour
+mask, cull, depth, scissor) applied whole before each draw through a small
+cache of the current state. Replaces every `glDisable(GL_BLEND)` /
+`glBlendFunc` pair in the renderers and the "phases leave blend on" rule.
+The host's state is captured once per `Render` and restored at the end,
+which also retires the "caller must supply cull, mask, equation" contract.
+Done when `neon-scale-check host` passes with a hostile host state (alpha mask off,
+`GL_MAX`, culling on, depth on) - today it would not.
+
+**D5. Uniform handles.** `ShaderProgram` resolves each uniform a pass uses
+once, after link, into a typed handle; `SetUniform("uName", ...)` by string
+goes. A uniform the compiler removed resolves to a null handle that ignores
+writes, which retires the `CutReads` exception list (I63). Done when no
+string uniform lookup remains in a frame path and Tizen's
+`uniform '...' not found` log cannot occur by construction.
+
+**D6. Context loss.** `BaseRenderer::ReleaseGL()` and the effect's
+`OnContextLost()` / `OnContextRestored()`: every GL object is dropped
+without GL calls, programs and buffers rebuild on the next frame through the
+existing lazy `Ensure*` paths, versions reset so every `PassKey` misses. Done
+when `neon-scale-check host` destroys and recreates the context mid-run and the next
+frames match a fresh effect.
+
+### Phase E - shape of the scene and the package (F8, F11, F13)
+
+**E1. Shapes own geometry.** `Scene { shapes[], neon, droplets, flare,
+spotlight, debug }`; a `Shape` is `{ id, geometry, enable }`; the neon's rect
+configs reference a shape id; droplets, flare and spotlight clip name the
+shape they follow (default: the first). `glowSide` moves to a shared shape
+property the droplets may read. Done when no renderer outside the neon
+includes the neon's config and the gates are byte-identical on single-shape
+scenes.
+
+**E2. Public and private headers.** `lib/include/edge-lighting/` holds the
+public API only (effect, scene, fields, animation, modulator, renderer base
+for custom layers, shared-buffer reader interface); everything else moves to
+`lib/src/` or a `lib/internal/` include dir marked `PRIVATE`. glad becomes
+`PRIVATE`; a custom renderer gets GL through its own loader. Done when a
+host test that includes the public headers alongside `<OpenGL/gl3.h>`
+compiles, and `nm` shows no glad symbols exported from either library (the
+open glad leak from the 2026-11-08 review).
+
+**E3. A shader preprocessor.** A build-time custom command (a small Python or
+CMake script) resolves `#include "x.glsl"` and the tuning headers in each
+`.vert` / `.frag`, emits one generated header, and tracks per-file
+dependencies, replacing `configure_file` and the `@NAME@` chunks. Done when
+adding a shader is one file plus one line in a list, editing a shader does
+not re-configure, and the generated sources are byte-identical to today's.
+
+### Phase F - only if more rects are needed (F9)
+
+**F1. Batched neon.** Not scheduled. If `MAX_NEON_RECTS` must exceed 4, or
+the multi-rect plan's D1 (screen between rects) shows the notch on the
+target device: per-rect data in uniform blocks, one gather over every rect's
+perimeter, one shading pass over the union of the rects' glow quads, the
+combine and the per-rect buffers gone. A plan of its own when it is wanted;
+it depends on D2 and D3.
+
+## 6. Verification
+
+Every step runs, before and after, on the same build type:
+
+| gate | what it holds |
+| ---- | ------------- |
+| `ctest` (from A1) | the CPU logic, headless |
+| `neon-scale-check check`, `partition`, `clock`, `shared-buffer`, `instances`, `animation-target`, `flare-reuse` | as documented in `tools/neon-scale-check/README.md` |
+| `neon-scale-check sequence` (and `--isolate` on a failure) | every skip key against a renderer with all of them bypassed - the gate for phase D |
+| `generate --set cover` + `diff --max 0` against the step's parent | byte-identical frames; a step that may move pixels says so and uses the plan's 2-level criterion instead |
+| `capi-check` (brought back in B3) | the C ABI, linking only the shared library |
+| `neon-scale-check host` (new in C1, extended in D4 and D6) | sub-viewport, hostile host state, context loss |
+| `python3 tools/check-doc-links.py` | after any doc move |
+
+New gates this plan adds: `mirrors` (A3), `presets` (B5), the field-coverage
+and C round-trip tests (B1, B3), the pause case in `clock` (C3), the
+`host` mode with its sub-viewport, hostile-state and context-loss cases.
+
+Not covered by any gate: the AMD 5300M and Tizen devices. Phase D steps
+should be run there before they merge, as steps 3-5 of the multi-rect plan
+were not.
+
+## 7. Risks
+
+- **Phase D moves skip keys, the code most likely to hide a stale frame.**
+  The combine key bug (`4423f78`) was a key that looked complete and was not.
+  Mitigation: one pass per commit, `sequence --isolate` per commit, and the
+  remove-and-re-add style of case the shared-buffer gate gained, written for
+  each pass before its key moves.
+- **Generic C getters lose type safety at the boundary.** A field id with the
+  wrong type call returns `EL_ERROR_INVALID_PARAMETER`; `el_field_info`
+  exposes the type so a binding generator can make it typed again on the
+  host side.
+- **Channel composition changes what stacked animations do.** Today two
+  animations on one field: last wins by attach order. With B5, `OVERRIDE`
+  keeps that, but a preset that relied on reading another animation's output
+  (none known) would change. The `presets` gate compares each preset alone;
+  stacked presets need a case of their own.
+- **Cost of the table.** Accessors through a table are indirect; the hot
+  paths (`refreshActiveConfig`, the renderers' `OnConfigChanged`) must keep
+  comparing structs directly, with the table used only at the edges
+  (C ABI, UI, animation binding). Measure `refreshActiveConfig` under an
+  animation before and after B2.
+- **A long branch.** Land each phase on `main` as it completes rather than
+  holding a redesign branch; phase A is mergeable on its own.
+
+## 8. Open decisions
+
+| # | decision | proposal |
+| - | -------- | -------- |
+| R1 | test framework | GoogleTest via `FetchContent`, pinned; the rules in this repo already assume it |
+| R2 | field table source | hand-written C++ table first; a code generator only if the table and the structs drift in practice |
+| R3 | C ABI shape | generic typed get / set by field id with index arguments (B3), not regenerated per-field functions |
+| R4 | animation composition | per-channel `OVERRIDE` / `ADD` / `MULTIPLY`, declared by the animation |
+| R5 | where the cross-fade lives | in the scene as data advanced by the clock (C3), not in the renderer |
+| R6 | merge order with `feature/neon-multi-rect` | merge multi-rect steps 0-5 to `main` first; this plan starts from there |
+| R7 | phase F | not scheduled; revisit when D1 of the multi-rect plan is measured on the device |
+
+## 9. What this does to features that exist
+
+None is removed. Visible changes, all intended:
+
+- the colour cross-fade pauses with the clock (C3);
+- every C ABI entry point except the lifecycle, animation, modulator and
+  layer-order calls is replaced (B3);
+- `Config` becomes `Scene`, geometry moves to shapes, segments and arcs
+  become id-addressed lights (B6, E1);
+- the library restores the host's GL state instead of requiring it (D4);
+- a host can draw into a sub-viewport (C1) and survive a lost context (D6).
