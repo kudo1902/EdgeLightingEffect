@@ -419,6 +419,28 @@ output dither: the noise variance of the glow's dark tail for one rect, two
 coincident rects, and one rect at twice the intensity. `--dump DIR` writes a failing frame from each
 side.
 
+## `animation-target`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check animation-target [--verbose]
+```
+
+The animations' neon target (`Animation::SetNeonTarget`, step 5 of the
+multi-rect plan). CPU only: no GL context, no renderer. A `Config` of three
+rects with different intensities, glow radii, one segment and one arc each is
+driven through `Animation::Apply` and the check says which rects changed: an
+`IntensityPulse` and a `FieldBoundAnimation` (scalar, segment and arc
+bindings) targeted at 0, 1 and 2 each write that rect and no other; a target
+past the count, a negative one and an empty group write nothing; a RESTORE end
+action writes its baseline back into the targeted rect only; an
+`AnimationGroup` forwards `SetNeonTarget` to the children it holds and a child
+added later keeps its own; `Config::GetNeonRect` returns `nullptr` past the
+group. Exit code is non-zero on any failed assertion. Planted defect: make
+`IntensityPulse::ApplyAt` read `GetNeonRect(0)` and 6 assertions fail.
+
+The C ABI's half is its own tool, `build/tools/capi-check/capi-check`, which
+links only the shared library (see `tools/capi-check/CMakeLists.txt`).
+
 ## `flare-reuse`
 
 ```bash
