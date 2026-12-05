@@ -142,8 +142,9 @@ namespace EdgeLighting
     /// the same times and rates hold the same phase, which is how the debug
     /// strip keeps the neon's hue.
     ///
-    /// A non-finite rate counts as 0 and a non-finite time moves nothing, so
-    /// neither can leave a NaN in the anchor for good.
+    /// A non-finite rate counts as 0. A non-finite time returns the last phase
+    /// this accumulator handed out (0 before any finite call) and changes no
+    /// state, so neither can leave a NaN in the anchor for good.
     class PhaseAccumulator
     {
     public:
@@ -154,7 +155,7 @@ namespace EdgeLighting
             rate = std::isfinite(rate) ? rate : 0.0;
             if (!std::isfinite(time))
             {
-                return mAnchorPhase;
+                return mLastPhase;
             }
             if (!mStarted)
             {
@@ -173,8 +174,10 @@ namespace EdgeLighting
                 // An overflowing product: start again from this time.
                 mAnchorPhase = 0.0;
                 mAnchorTime = time;
+                mLastPhase = 0.0;
                 return 0.0;
             }
+            mLastPhase = phase;
             return phase;
         }
 
@@ -192,6 +195,7 @@ namespace EdgeLighting
         double mRate = 0.0;        ///< The rate the phase is advancing at since mAnchorTime.
         double mAnchorTime = 0.0;  ///< The clock time of the anchor.
         double mAnchorPhase = 0.0; ///< The phase at mAnchorTime, in [0, period).
+        double mLastPhase = 0.0;   ///< The phase the last finite-time Advance returned; what a non-finite time returns.
     };
 
 } // namespace EdgeLighting
