@@ -183,6 +183,14 @@ always had. The fresh-effect compare is the windowed clear and the
 re-registration across a switch: a texel left from the state before shows.
 `--images DIR` also writes the multi-rect buffers as `DIR/multi_*.png`.
 
+With two or more rects each instance's own reduced buffer is only a window
+of the viewport grid (step 4), so a third part moves rect 1 across the
+viewport (a big rect with a thin ring, 900 x 480) in steps of 100 px - on, past and off both ends - and compares the
+shared buffer after every step with a fresh effect's: each step moves the
+window's origin and, past an edge, its size, so the instance's buffer is
+re-laid out and reallocated and its clear has to forget the old window. Each
+step must be ready, draw the combine on the change and not on the held frame.
+
 The last single-rect check above is the windowed clear (`SharedBuffer::BeginWrite`: this write's
 window and the last write's). The scenes never reach it - every cell changes
 the scale, which reallocates the buffer and clears it whole - and no frame
@@ -347,16 +355,39 @@ every run, since all of them see the same sequence.
 The several-rects neon (rects 1.. of `NeonConfig::rects`) against N separate renderers.
 For 2, 3 and 4 overlapping rects of varied sizes, colours, arcs, segments,
 one-sided glows, cutoffs and fills (the opaque `ALL` on the back rect; `ALL`
-on a rect that is not the back one, which must draw as `NONE`), at scales 1.0
-and 0.5, still, with every hue rotating and with every intensity pulsing
+on a rect that is not the back one, which must draw as `NONE`), at scales 1.0,
+0.5 and 0.35, still, with every hue rotating and with every intensity pulsing
 (so each rect's fields bake and settle), and with rect 1 switched off for four
 frames (and, in a third of the variants, rect 0 for two, so the rect behind
 it inherits `ALL`), it draws F frames (16) of ONE effect holding all the
 rects, and of N effects holding one rect each, drawn in turn onto the same
-target, and fails on any difference at all: byte-identical or the exit code
-is 1. 108 cases and 1728 frames at the default 6 variants (about 40 s on an
-Apple M2 Pro). The single-rect effects see the layer's scale (the first
-rect's) and the `ALL` rule as the several-rect renderer applies them.
+target, and compares them: byte-identical while one rect draws, at most 1
+level while two or more do, or the exit code is 1. 216 cases and 3456 frames
+at the default 6 variants (about 100 s on an Apple M2 Pro). The single-rect
+effects see the layer's scale (the first rect's) and the `ALL` rule as the
+several-rect renderer applies them.
+
+Why 1 level with two or more rects: each instance then keeps only a window of
+the reduced grid (step 4 of the multi-rect plan), and the blit reads that
+smaller texture through another uv map. The GPU's bilinear fetch rounds the
+two maps' texture coordinates differently in the last bits, which flips one
+8-bit level where a sample sits on a filter boundary - 691 of 3120 such frames,
+15738 pixels, nearly all at 0.35 (4 frames and 7 pixels at 1.0 and 0.5). It
+cannot be computed away in the shader: deriving the uv from the grid's map and
+shifting by the whole-texel origin, with or without power-of-two buffer sizes,
+left as many frames. So the frame is the wrong place to look for an exact
+answer, and the check looks one pass earlier: every case also records, through
+`PassRecorder` (reading back pass 1b and 1c only), each rect's reduced buffer
+as its last pass 1b or 1c left it, on both sides, and compares them texel for
+texel through the window's origin - with every texel of the single-rect
+buffer outside the window 0, or the window clipped the glow. Those must match
+bit for bit, but for at most two steps of the buffer's format (half-float
+ulps): pass 1c draws through the window's shifted viewport, and the GPU's
+interpolation of `vPos` is not shift invariant in the last bits, which moved 6
+of 9360 buffers (the fourth rect while the intensity moves) by two ulps,
+about 0.1%. Each such buffer is printed; three steps fail. A window one texel
+short (a planted defect) fails it on the first frame by 2047 steps. Rects are
+matched to their draws by `uRectSize`, which differs between a case's rects.
 
 Every case also reads the neon's shared buffer on both sides: the several-rect
 effect's against the N single-rect effects' buffers combined on the CPU (back
@@ -364,8 +395,18 @@ to front, premultiplied over, in double). The combine draws in the buffer's
 half-float format, so this one is compared with a tolerance - 4e-3 relative
 plus 1e-5, a few half-float roundings of the blend, not a loosened byte
 compare - and a readiness mismatch (a rect off on one side only) fails it. The
-largest error is printed as a share of the tolerance. The frames stay
-byte-identical.
+largest error is printed as a share of the tolerance.
+
+The cases move rects too (`move`, beside `still`, `hue` and `intensity`):
+every rect slides across the 1280 x 720 viewport in 110 px steps, partly off
+screen at both ends, so each instance's own buffer - a window of the viewport
+grid once two or more rects draw - is re-placed, resized against the edge and
+reallocated while the frames are compared; the on / off schedule of every case
+moves between one rect and several. `--memory` replaces the comparison with
+the neon's live textures (size and format per texture, `MEMTEX id WxH format
+bytes`, whose ids join the library's `Framebuffer[NAME] sized to` log lines
+for names) and their total for 1-4 rects at 1080p and 4K, scale 0.5, still and
+under a rotating hue.
 
 `--bypass MASK` sets `NeonRenderer::SetBypass` on every effect, to tell a
 difference in the rects from one in the skips (the first build of this mode
