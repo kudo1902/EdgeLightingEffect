@@ -38,11 +38,6 @@ extern "C"
 #define EL_DEPRECATED(msg)
 #endif
 
-    /** @brief The most neon rects one effect draws (the C++ @c MAX_NEON_RECTS;
-     *         parity is a static_assert in capi-internal.h). The upper bound of
-     *         el_effect_set_neon_count and of every neon target index. */
-#define EL_MAX_NEON_RECTS 4
-
     /* ======================================================================
      * Result codes and shared scalar types
      * ==================================================================== */

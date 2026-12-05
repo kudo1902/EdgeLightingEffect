@@ -34,8 +34,6 @@
 // diverges from its el_* mirror. Keep asserts one-per-value; that way a broken
 // build tells you exactly which enumerator moved.
 // ==========================================================================
-static_assert(EdgeLighting::MAX_NEON_RECTS == EL_MAX_NEON_RECTS);
-
 static_assert(static_cast<int>(EdgeLighting::Winding::CLOCKWISE) == EL_WINDING_CLOCKWISE);
 static_assert(static_cast<int>(EdgeLighting::Winding::COUNTER_CLOCKWISE) == EL_WINDING_COUNTER_CLOCKWISE);
 
@@ -130,10 +128,6 @@ static_assert(static_cast<uint32_t>(EdgeLighting::RendererLayer::DEBUG) == EL_RE
 struct el_effect_handle_impl
 {
     EdgeLighting::Config config;
-    /// Which neon rect every per-rect setter / getter addresses (step 5): an
-    /// index into config.neon.rects, default 0. Host-side state on the handle,
-    /// NOT part of the staging Config (it is not rendered, and capture leaves it).
-    int neonTarget = 0;
     std::unique_ptr<EdgeLighting::EdgeLightingEffect> impl;
 };
 
@@ -158,21 +152,6 @@ struct el_modulator_handle_impl
             LOG_E("%s: effect is null", fn); \
             return EL_ERROR_INVALID_HANDLE;  \
         }                                    \
-    } while (0)
-
-/// Point @p rect at the neon rect @p effect's target addresses
-/// (el_effect_set_neon_target), or return EL_ERROR_INVALID_HANDLE from @p fn
-/// when the target is past the group's count - D10's rule for a setter on a
-/// missing rect. Getters read GetNeonRectOrDefault instead.
-#define REQUIRE_TARGET_RECT(rect, effect, fn)                                                    \
-    do                                                                                           \
-    {                                                                                            \
-        (rect) = (effect)->config.GetNeonRect((effect)->neonTarget);                             \
-        if (!(rect))                                                                             \
-        {                                                                                        \
-            LOG_E("%s: the targeted neon rect does not exist (target past the count)", fn);      \
-            return EL_ERROR_INVALID_HANDLE;                                                      \
-        }                                                                                        \
     } while (0)
 
 #define VALIDATE_ANIM_PTR(anim, fn)         \

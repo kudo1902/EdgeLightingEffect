@@ -24,17 +24,13 @@ extern "C"
      * Setters are idempotent: assigning the same value twice is a cheap
      * no-op and still returns @ref EL_SUCCESS.
      *
-     * Neon rects: the neon is a group of rects in the C++ config. This ABI
-     * has ONE addressing parameter instead of a parallel "_at" family: the
-     * effect's neon TARGET (el_effect_set_neon_target, default 0), and every
-     * geometry and neon setter, getter and read below addresses the targeted
-     * rect of the staging config - except el_effect_set/get_neon_renderer_enabled
-     * and el_effect_set/get_neon_resolution_scale, which are the layer's and
-     * ignore the target. A setter whose target is not a rect of the group
-     * (target >= el_effect_get_neon_count) returns EL_ERROR_INVALID_HANDLE
-     * and changes nothing; a getter reads a default rect. A host that never
-     * touches the count or the target gets exactly the one-rect behaviour it
-     * always had.
+     * Neon rects: the neon is a group of rects in the C++ config, and this
+     * ABI addresses the FIRST one (rects[0]) - every geometry and neon setter,
+     * getter and read below - except el_effect_set/get_neon_renderer_enabled
+     * and el_effect_set/get_neon_resolution_scale, which are the group's. A
+     * setter on a group with no rect (only reachable through a C++ host
+     * sharing the effect) returns EL_ERROR_INVALID_HANDLE; a getter reads a
+     * default rect.
      * ==================================================================== */
 
     /** @name Geometry
@@ -69,44 +65,6 @@ extern "C"
 
     EL_API el_result_e el_effect_set_neon_renderer_enabled(el_effect_handle_t effect, el_bool_t enabled);
     EL_API el_result_e el_effect_get_neon_renderer_enabled(el_effect_handle_t effect, el_bool_t *outEnabled);
-
-    /** @} */
-
-    /** @name Neon rects
-     *  How many rects the neon draws, which one the per-rect calls address,
-     *  and each rect's own switch.
-     *  @{ */
-
-    /** @brief Set how many neon rects the staging config holds (0 to
-     *         @ref EL_MAX_NEON_RECTS), back to front: rect 0 is drawn first.
-     *  @details Growing appends default-constructed rects (what a fresh
-     *           effect's rect 0 holds, enabled); shrinking drops the highest
-     *           indices. The target is left alone either way: a target at or
-     *           past the new count simply addresses no rect (setters return
-     *           EL_ERROR_INVALID_HANDLE, getters read a default rect) until
-     *           the count grows again. A count of 0 is legal and draws no neon.
-     *  @return EL_ERROR_INVALID_PARAMETER, and no change, for a count below 0
-     *          or above @ref EL_MAX_NEON_RECTS. */
-    EL_API el_result_e el_effect_set_neon_count(el_effect_handle_t effect, int32_t count);
-    /** @brief Read the number of neon rects in the staging config. */
-    EL_API el_result_e el_effect_get_neon_count(el_effect_handle_t effect, int32_t *outCount);
-
-    /** @brief Choose the rect every per-rect setter and getter addresses.
-     *  @details Pure host-side state: nothing is rendered differently, and
-     *           el_effect_capture leaves it alone. Any index in
-     *           [0, @ref EL_MAX_NEON_RECTS) is accepted, including one past the
-     *           current count (so a host may pick the target before it grows
-     *           the group).
-     *  @return EL_ERROR_INVALID_PARAMETER, and no change, for an index outside
-     *          that range. */
-    EL_API el_result_e el_effect_set_neon_target(el_effect_handle_t effect, int32_t index);
-    EL_API el_result_e el_effect_get_neon_target(el_effect_handle_t effect, int32_t *outIndex);
-
-    /** @brief The TARGETED rect's own switch (default on): a disabled rect is
-     *         not drawn and does not count as "behind" for opaque mode ALL.
-     *         The layer's switch is el_effect_set_neon_renderer_enabled. */
-    EL_API el_result_e el_effect_set_neon_rect_enabled(el_effect_handle_t effect, el_bool_t enabled);
-    EL_API el_result_e el_effect_get_neon_rect_enabled(el_effect_handle_t effect, el_bool_t *outEnabled);
 
     /** @} */
 

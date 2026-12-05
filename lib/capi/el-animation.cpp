@@ -610,37 +610,6 @@ el_result_e el_animation_set_duration(el_animation_handle_t anim, float seconds)
     return EL_SUCCESS;
 }
 
-// --- Neon target ---
-
-el_result_e el_animation_set_neon_target(el_animation_handle_t anim, int32_t index)
-{
-    VALIDATE_ANIM_PTR(anim, "el_animation_set_neon_target");
-    if (!anim->ptr)
-    {
-        return EL_ERROR_INVALID_HANDLE;
-    }
-    if (index < 0 || index >= EL_MAX_NEON_RECTS)
-    {
-        LOG_E("el_animation_set_neon_target: index %d out of range [0, %d)", index, EL_MAX_NEON_RECTS);
-        return EL_ERROR_INVALID_PARAMETER;
-    }
-    if (anim->ptr->GetNeonTarget() == index)
-    {
-        return EL_SUCCESS;
-    }
-    LOG_I("anim=%p, target=%d", (void *)anim, index);
-    anim->ptr->SetNeonTarget(index);
-    return EL_SUCCESS;
-}
-
-el_result_e el_animation_get_neon_target(el_animation_handle_t anim, int32_t *outIndex)
-{
-    VALIDATE_ANIM_PTR(anim, "el_animation_get_neon_target");
-    VALIDATE_OUT_PTR(outIndex, "el_animation_get_neon_target");
-    *outIndex = anim->ptr ? anim->ptr->GetNeonTarget() : 0;
-    return EL_SUCCESS;
-}
-
 // --- Speed ---
 
 el_result_e el_animation_get_speed(el_animation_handle_t anim, float *outSpeed)

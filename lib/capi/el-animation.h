@@ -200,20 +200,6 @@ extern "C"
      *  @details 0 means the internal modulator owns its own periodicity. */
     EL_API el_result_e el_animation_set_duration(el_animation_handle_t anim, float seconds);
 
-    /** @brief Choose the neon rect this animation writes (default 0).
-     *  @details An index into the effect's neon rects; any value in
-     *           [0, @ref EL_MAX_NEON_RECTS) is accepted. An animation whose rect
-     *           does not exist (index >= the effect's neon count) writes
-     *           nothing - not an error - and starts writing when the count
-     *           grows. Change it while STOPPED: a RESTORE end action writes back
-     *           the baseline captured from the rect targeted at capture time.
-     *           On a group (the Shimmer and Aurora presets) it is forwarded to
-     *           the children the group holds. Animations of the flare, spotlight and droplets
-     *           ignore it.
-     *  @return EL_ERROR_INVALID_PARAMETER for an index outside the range. */
-    EL_API el_result_e el_animation_set_neon_target(el_animation_handle_t anim, int32_t index);
-    EL_API el_result_e el_animation_get_neon_target(el_animation_handle_t anim, int32_t *outIndex);
-
     /** @brief Read the playback speed multiplier (1.0 = normal). */
     EL_API el_result_e el_animation_get_speed(el_animation_handle_t anim, float *outSpeed);
     /** @brief Set the playback speed multiplier.
