@@ -539,6 +539,49 @@ namespace NeonScaleCheck
                 switchFailures += bad;
             }
             failures += switchFailures;
+
+            // 3. Two rects, the second slid across the viewport and off both
+            // ends (steps of 100 px, x from -420 to 880, y moving too): with
+            // several rects each instance's own buffer is a window of the
+            // viewport grid, so every step moves its origin and, past an edge,
+            // its size - the buffer is re-laid out, reallocated, and its clear
+            // has to forget the old window. Each step is compared with a fresh
+            // effect (no history), and must draw the combine on the change and
+            // not on the held frame that follows it.
+            std::printf("\nmoving rect 1 across the viewport and off both ends (buffer against a fresh effect's):\n");
+            int moveFailures = 0;
+            int moveSteps = 0;
+            for (int step = 0; step < 14; ++step)
+            {
+                // Large enough that its glow quad has an interior hole: a stale texel of the
+                // window's old place lands in it and nothing redraws it.
+                NeonRectConfig moving = B;
+                moving.geometry.width = 900.0f;
+                moving.geometry.height = 480.0f;
+                moving.glowRadius = 4.0f; // a thin ring round a big hole
+                moving.geometry.position = glm::vec2(-420.0f + 100.0f * float(step), 60.0f + 15.0f * float(step));
+                const Config config = GroupConfig({A, moving}, 0.5f);
+                int first = 0;
+                int second = 0;
+                ChangeAndHold(effect, config, first, second);
+                const Seen seen = reader->Last();
+                EdgeLightingEffect fresh;
+                CreateEffect(fresh);
+                const std::shared_ptr<SharedBufferProbe> freshReader = std::make_shared<SharedBufferProbe>();
+                fresh.AddRenderer(freshReader);
+                int f1 = 0;
+                int f2 = 0;
+                ChangeAndHold(fresh, config, f1, f2);
+                const long differ = seen.ready ? CountDifferingTexels(seen, freshReader->Last()) : -1;
+                const bool bad = !seen.ready || differ != 0 || second != 0 || first < 2;
+                std::printf("  x %5.0f   ready %-3s combine draws %d then %d, differing texels %ld%s\n",
+                            moving.geometry.position.x, seen.ready ? "yes" : "no", first, second, differ,
+                            bad ? "  FAIL" : "");
+                moveFailures += bad;
+                ++moveSteps;
+            }
+            std::printf("%d moves, %d failed\n", moveSteps, moveFailures);
+            failures += moveFailures;
             NeonTools::PassRecorder::Release();
             return failures;
         }

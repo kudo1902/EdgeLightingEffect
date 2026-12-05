@@ -207,10 +207,18 @@ namespace NeonScaleCheck
                 {
                     case 0:
                     case 1:
-                    case 2:
                     {
                         r.geometry.position += glm::vec2(mRng.Uniform(-9.0f, 9.0f), mRng.Uniform(-9.0f, 9.0f));
                         note(events, "x-move");
+                        break;
+                    }
+                    case 2:
+                    {
+                        // A jump of hundreds of px: the rect's region on the viewport grid moves
+                        // (and, past the viewport's edge, changes size), so the instance's own
+                        // reduced buffer is re-laid out and possibly reallocated (step 4).
+                        r.geometry.position += glm::vec2(mRng.Uniform(-500.0f, 500.0f), mRng.Uniform(-300.0f, 300.0f));
+                        note(events, "x-jump");
                         break;
                     }
                     case 3:
