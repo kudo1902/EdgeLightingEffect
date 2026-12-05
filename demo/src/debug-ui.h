@@ -81,6 +81,7 @@ public:
     ///@}
 
 private:
+    void buildNeonRectsSection(EdgeLighting::Config &cfg);
     void buildGeometrySection(EdgeLighting::Config &cfg);
     /// Compositing order of the registered layers. Reorders through
     /// EdgeLightingEffect::SetLayerOrder - no config write, no
@@ -126,6 +127,7 @@ private:
     // composites them each Update.
     /// Preset index selected in the Add combo.
     int mAddPresetIdx = 0;
+    int mNeonTarget = 0; ///< The neon rect every per-rect section edits (and new animations target)
 
     // --- Debug background quad (demo verification aid) ---
     bool mShowBackground = false;
