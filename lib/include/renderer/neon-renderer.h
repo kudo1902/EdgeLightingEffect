@@ -159,10 +159,15 @@ namespace EdgeLighting
         // --- The shared buffer -------------------------------------------------
         /// What one frame's combine drew from: each drawing instance's buffer
         /// and its version, in z-order, and the viewport. The combine runs
-        /// only when this differs from the last one drawn.
+        /// only when this differs from the last one drawn. A buffer is named
+        /// by its id (SharedBuffer::GetId), NOT its address: a rect removed
+        /// and added back between two frames destroys its instance and makes
+        /// a new one, whose buffer could land at the old one's address with
+        /// the same version after one write - and the key matched, so the
+        /// combined buffer kept the removed rect where it was.
         typedef struct CombineKey
         {
-            std::vector<std::pair<const SharedBuffer *, uint32_t>> parts;
+            std::vector<std::pair<uint64_t, uint32_t>> parts;
             glm::ivec2 viewport{0};
             bool operator==(const CombineKey &o) const { return parts == o.parts && viewport == o.viewport; }
         } CombineKey;

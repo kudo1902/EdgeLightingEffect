@@ -160,7 +160,7 @@ namespace EdgeLighting
         for (NeonInstance *instance : ready)
         {
             const SharedBuffer *buffer = instance->GetScaledBuffer().get();
-            key.parts.emplace_back(buffer, buffer->GetVersion());
+            key.parts.emplace_back(buffer->GetId(), buffer->GetVersion());
         }
         if (mCombineKeyValid && mCombined->IsReady() && key == mCombineKey &&
             (mBypass & static_cast<uint32_t>(NeonBypass::COMBINE)) == 0)
