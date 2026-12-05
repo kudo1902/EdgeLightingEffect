@@ -356,6 +356,30 @@ namespace EdgeLighting
             }
         }
 
+        // --- Neon target -------------------------------------------------
+
+        /// @brief Which neon rect this animation writes: an index into
+        ///        @c Config::neon.rects, default 0 (the first rect, which every
+        ///        animation wrote before multi-rect).
+        /// @details The animations reach their rect through ONE accessor,
+        ///          @c Config::GetNeonRect(GetNeonTarget()), which is nullptr for
+        ///          an index past the group - and an animation whose rect is
+        ///          missing writes nothing (D10), so a target past the count is a
+        ///          no-op rather than an error, and it starts working the moment
+        ///          the group grows to include it. Read on every Apply, so it can
+        ///          be changed while playing; the baseline a RESTORE end action
+        ///          writes back was captured from the rect that was targeted at
+        ///          @ref CaptureBaseline time, so change the target while STOPPED.
+        ///          An @ref AnimationGroup forwards a set to the children it holds
+        ///          at that moment (a C host cannot reach the children of a preset
+        ///          group such as Shimmer, so setting the group is the only way to
+        ///          retarget it); a child added later, or set on its own
+        ///          afterwards, keeps its own target, so a group may still drive
+        ///          one rect per child. The layers that are not a neon rect
+        ///          (flare, spotlight, droplets) ignore it.
+        virtual void SetNeonTarget(int index) { mNeonTarget = index; }
+        int GetNeonTarget() const { return mNeonTarget; }
+
         // --- Introspection -----------------------------------------------
 
         AnimationState GetState() const { return mState; }
@@ -550,6 +574,8 @@ namespace EdgeLighting
         }
 
     private:
+        int mNeonTarget = 0; ///< see SetNeonTarget
+
         // Default state is STOPPED - a newly-constructed animation does
         // nothing on Apply (mHasRun is false too) until the caller
         // explicitly Play()s it. Callers that want the modulator's t=0
@@ -599,6 +625,20 @@ namespace EdgeLighting
         // --- Construction ------------------------------------------------
 
         AnimationGroup() = default;
+
+        /// @brief Set this group's target and every current child's (see
+        ///        @ref Animation::SetNeonTarget for why it forwards).
+        void SetNeonTarget(int index) override
+        {
+            Animation::SetNeonTarget(index);
+            for (const AnimationPtr &child : mAnimations)
+            {
+                if (child)
+                {
+                    child->SetNeonTarget(index);
+                }
+            }
+        }
 
         // --- Composition -------------------------------------------------
 
