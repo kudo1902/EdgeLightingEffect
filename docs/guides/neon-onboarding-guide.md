@@ -1375,7 +1375,7 @@ compiles it. A program that fails to compile is logged once, recorded in
 | `mGlowCover.buffer` | `GetGlowCoverWidth` x 128 - 256 to 1024 columns, from the rect and the halo width (448 for a 960 x 540 rect at the default glow, 704 for 1840 x 1000, 1024 for a thin glow on a large rect) - four bands of `GLOW_COVER_ROWS` rows, each a straight and a corner sharing its columns in proportion to their lengths (`uGlowCoverSplit`); its layout is stored with it (`mGlowCover.layout`) | RGBA16F, else RGBA8 (`GLOW_COVER_FORMATS`), linear filter | allocated on the first frame that bakes it (`ensureGlowCoverBuffer`), reallocated when the wanted width rises past it or falls two steps below; never on a ring lit uniformly |
 | `mGlowCover.segBuffer` | the segment table: `GetGlowCoverSegmentWidth` x 128 - from 128 columns, 4 per standard deviation of the narrowest bell | RG16F, else RG8, linear filter | only while the segments have a table of their own (not too short, the fill built); released with the main table and when the segments go direct |
 | `mGather.buffer` | a region around the rect, at the gather scale | RGBA16F, else RGBA8 (`GATHER_FORMATS`); 1 attachment, 2 with segments | every frame it gathers; resized then (no-op if unchanged) |
-| `mScaled` | the neon's shared buffer (`SharedBuffer`, `SharedBufferId::NEON`): the whole viewport at `resolutionScale` (`GetViewportRegion`), what the blit and any other renderer read - with several rects each rect has its own, and the registered shared buffer is the one drawing rect's, or the combine pass's buffer (`neon-combine.frag`) when two or more draw | RGBA16F, else RGBA8 (`SCALED_FORMATS`), 1 attachment | every frame that draws P1b or P1c, through `BeginWrite` - resized then, and cleared only over the glow quad's window and the last write's |
+| `mScaled` | the neon's shared buffer (`SharedBuffer`, `SharedBufferId::NEON`): the whole viewport at `resolutionScale` (`GetViewportRegion`) while ONE rect draws, what the blit and any other renderer read - with several rects each rect has its own, only a window of that grid (the glow quad's, `GetRegionLayout`: snapped to 32 texels), and the registered shared buffer is the combine pass's viewport-wide buffer (`neon-combine.frag`) | RGBA16F, else RGBA8 (`SCALED_FORMATS`), 1 attachment | every frame that draws P1b or P1c, through `BeginWrite` - resized then, and cleared only over the glow quad's window and the last write's |
 | `mGlowField.buffer` | the glow quad's box as a window of whole texels of the reduced buffer's grid (`GetFieldRegion`) | R16F, RG16F with segments (`GetFieldFormat`); no 8-bit fallback | only on configs the field serves (Part 5.5) |
 | `mRingField.buffer` | the edge ring's four strips, packed (`RingFieldLayout`) | R16F, RG16F with segments | only on configs the ring field serves |
 
@@ -2377,7 +2377,11 @@ The two offscreen buffers are sized differently:
 
 - **`mScaled`** (a `SharedBuffer`; RGBA16F, RGBA8 fallback) covers the WHOLE viewport at
   the scale (`GetViewportRegion`), because it is the neon's shared buffer and
-  a reader finds its pixel at `gl_FragCoord.xy / viewport`. It used to cover
+  a reader finds its pixel at `gl_FragCoord.xy / viewport`. (That holds while ONE rect draws. With
+  two or more, each rect's own `mScaled` is only the window of that grid its
+  glow writes, drawn through the same projection with the viewport shifted so
+  every texel centre is where it is in the whole one, and the shared buffer is
+  a separate viewport-wide buffer the combine pass fills from them.) It used to cover
   only the blit area plus its footprint, capped at this size; a full-screen
   rect had this buffer already. A write clears only the glow quad's window and
   the last write's - everything outside both is 0 already - since clearing the
