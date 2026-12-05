@@ -159,11 +159,21 @@ half-float ulp in the buffer) and that a coverage table kept across configs
 differs from a fresh one by 3 levels (width hysteresis).
 
 **A4. Unit-test the layouts.** `GetRegionLayout`, `GetSubWindow`,
-`GetBufferRegion`, `computeRingFieldLayout`, `GetGlowCoverSplit` and the
+`GetBufferRegion`, `ComputeRingFieldLayout`, `GetGlowCoverSplit` and the
 dirty-piece masks get CPU tests of their invariants (windows inside the grid,
 snaps on `REGION_ORIGIN_SNAP`, strips tiling the ring, a moved arc dirtying a
 subset of the full mask). Done when each has a test that fails on a planted
-off-by-one.
+off-by-one. (Built.) 140 tests in `tests/neon-geometry-test.cpp` and
+`tests/neon-glow-cover-layout-test.cpp` caught 14 of 15 planted bugs; the 15th
+(`hi - lo >= 1` for `>`) is equivalent. The last piece lifted
+`ComputeRingFieldLayout` into `neon/neon-geometry.h` (`RingFieldLayout` moved to
+`NeonDetail`) and tests it in `tests/neon-ring-field-layout-test.cpp`: one
+hand-computed 1080p ring plus box / hole / strip-count / atlas /
+conservative-hole invariants over a sweep with half-integer centres, pixel-centre
+hole edges and clipped rings. 10 planted bugs (hole bound off by one on either
+side, `rows` swapped, the box slack dropped on either side, `>1` loosened, atlas
+width without the hole's height, wrong side strip, origin sign) are all caught;
+two survived the first sweep and got their own tests.
 
 ### Phase B - one field table (F1, F6)
 

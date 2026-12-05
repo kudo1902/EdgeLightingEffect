@@ -213,7 +213,7 @@ Five renderers, all under `lib/include/renderer/`, all registered by the demo in
   shading directly every frame). So the bake
   program shades the ring's pixels with the ring's own uniforms
   (`mRingLimits.quadMargin`, `mRingLimits.cornerSkip`) into `mRingField.buffer` - full
-  resolution but PACKED (`RingFieldLayout`, `computeRingFieldLayout`): the ring
+  resolution but PACKED (`RingFieldLayout`, `ComputeRingFieldLayout`): the ring
   is an axis-aligned annulus, so its pixels are four strips, stored bottom, top,
   then the two side strips transposed, every texel on a viewport pixel; one
   draw per strip, each through its atlas rows as the viewport. Each draw is
