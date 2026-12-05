@@ -24,7 +24,7 @@ uniform vec2      uRingRows;    ///< First atlas row of the left strip and of th
 
 void main() {
     // Bottom strip, then the top stacked on it, then the left and the right
-    // transposed - the layout computeRingFieldLayout builds and
+    // transposed - the layout ComputeRingFieldLayout builds and
     // renderRingFieldPass bakes. Keep the three together.
     ivec2 q    = ivec2(floor(vPos - uRingLo));
     ivec4 hole = ivec4(uRingHole);

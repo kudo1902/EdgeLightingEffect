@@ -47,7 +47,7 @@ namespace EdgeLighting
         /// @c centerFull in @ref NeonInstance::Render, viewport px from the
         /// lower-left corner, y up - so the box covers
         /// <tt>centerFull - outer</tt> to <tt>centerFull + outer</tt>, as
-        /// GetBufferRegion and @ref NeonInstance::computeRingFieldLayout do.
+        /// GetBufferRegion and NeonGeometry::ComputeRingFieldLayout do.
         ///
         /// @par Empty parts
         /// A hole of 0 on EITHER axis means there is none - a hole with no
@@ -132,6 +132,78 @@ namespace EdgeLighting
             glm::vec2 size{0.0f};   ///< The extent, full-res px.
             glm::ivec2 texels{0};   ///< The buffer's size in texels.
         } BufferRegion;
+
+        /// How the ring's pixels are packed into @c mRingField.buffer. The ring
+        /// is an axis-aligned annulus (setupRingGeometry's PushAnnulus), so a
+        /// box of pixels minus a hole: its bottom and top strips are stored as
+        /// they are, one above the other, and its left and right strips
+        /// TRANSPOSED above those, so each runs along the atlas's width. Every
+        /// texel sits on one of the viewport's pixels, so the composite reads
+        /// the texel of its own pixel.
+        /// neon-ring-field.frag reads this layout and
+        /// @ref renderRingFieldPass bakes it: change the three together.
+        ///
+        /// @par The box and its strips
+        /// In box px, y up, with @c hole = (x0, y0, x1, y1):
+        /// @verbatim
+        ///   size.y +-------------------------+
+        ///          |          top            |
+        ///       y1 +------+-----------+------+
+        ///          |      |           |      |
+        ///          | left |   hole    | right|
+        ///          |      |           |      |
+        ///       y0 +------+-----------+------+
+        ///          |         bottom          |
+        ///        0 +-------------------------+
+        ///          0      x0          x1     size.x
+        /// @endverbatim
+        ///
+        /// @par The atlas
+        /// The same strips in texels, y up; the side strips transposed, so a
+        /// column of the box becomes a row of the atlas:
+        /// @verbatim
+        ///   atlas.y +----------------+
+        ///           | right, x <-> y |   x1 .. size.x as rows, y0 .. y1 along
+        ///    rows.y +----------------+
+        ///           | left,  x <-> y |   0 .. x0 as rows, y0 .. y1 along
+        ///    rows.x +----------------+--------+
+        ///           |          top            |
+        ///        y0 +-------------------------+
+        ///           |         bottom          |
+        ///         0 +-------------------------+
+        /// @endverbatim
+        /// So <tt>rows.x = y0 + (size.y - y1)</tt>, <tt>rows.y = rows.x +
+        /// x0</tt>, and the atlas is <tt>max(size.x, y1 - y0)</tt> wide by
+        /// <tt>rows.y + (size.x - x1)</tt> tall - with no hole the side strips
+        /// are empty and it is just the box. About 0.27 MB of R16F for a
+        /// 960 x 540 rect at 1080p, against 1.06 MB as the plain box.
+        ///
+        /// @par Finding a pixel's texel
+        /// The composite takes its box pixel <tt>q = floor(vPos - origin)</tt>
+        /// and, by the first strip that holds it:
+        ///   - bottom, <tt>q.y < y0</tt>: texel @c q;
+        ///   - top, <tt>q.y >= y1</tt>: <tt>(q.x, q.y - y1 + y0)</tt>;
+        ///   - left, <tt>q.x < x0</tt>: <tt>(q.y - y0, rows.x + q.x)</tt>;
+        ///   - right: <tt>(q.y - y0, rows.y + q.x - x1)</tt>.
+        ///
+        /// @par Built
+        /// By NeonGeometry::ComputeRingFieldLayout from @c mRingBounds, every frame the
+        /// ring's field can serve; kept in @c mRingField.layout only on a frame
+        /// that bakes, since the composite has to read the layout the field was
+        /// baked with. The box is every pixel whose centre the ring's outer box
+        /// can reach, plus a pixel of slack each side, clipped to the viewport.
+        /// The hole is CONSERVATIVE - only pixels whose centre lies more than a
+        /// pixel inside the ring's hole - so every pixel the ring can draw falls
+        /// in a strip; with no such pixel (a hole of a pixel or less) there is
+        /// no hole, and the bottom strip is the whole box.
+        typedef struct RingFieldLayout
+        {
+            glm::vec2 origin{0.0f}; ///< The box's lower-left pixel corner, rect-local full-res px - a whole viewport pixel minus centerFull.
+            glm::ivec2 size{0};     ///< The box, in px: the ring's outer box, clipped to the viewport.
+            glm::ivec4 hole{0};     ///< Box px the ring never draws, [x0, x1) x [y0, y1) as x0, y0, x1, y1.
+            glm::ivec2 rows{0};     ///< First atlas row of the left strip and of the right strip.
+            glm::ivec2 atlas{0};    ///< The buffer's size, in texels.
+        } RingFieldLayout;
 
         /// Where @c mScaled, the reduced buffer, sits on the viewport's grid
         /// of @c floor(viewport * scale) texels (GetViewportRegion), and what
@@ -634,6 +706,7 @@ namespace EdgeLighting
         // --- Types -----------------------------------------------------------
         typedef NeonDetail::Annulus Annulus;
         typedef NeonDetail::BufferRegion BufferRegion;
+        typedef NeonDetail::RingFieldLayout RingFieldLayout;
         typedef NeonDetail::ReducedLayout ReducedLayout;
         typedef NeonDetail::UVMap UVMap;
         typedef NeonDetail::GlowCoverLayout GlowCoverLayout;
@@ -985,78 +1058,6 @@ namespace EdgeLighting
                 intensity = bakedIntensity;
             }
         } LazyBake;
-
-        /// How the ring's pixels are packed into @c mRingField.buffer. The ring
-        /// is an axis-aligned annulus (setupRingGeometry's PushAnnulus), so a
-        /// box of pixels minus a hole: its bottom and top strips are stored as
-        /// they are, one above the other, and its left and right strips
-        /// TRANSPOSED above those, so each runs along the atlas's width. Every
-        /// texel sits on one of the viewport's pixels, so the composite reads
-        /// the texel of its own pixel.
-        /// neon-ring-field.frag reads this layout and
-        /// @ref renderRingFieldPass bakes it: change the three together.
-        ///
-        /// @par The box and its strips
-        /// In box px, y up, with @c hole = (x0, y0, x1, y1):
-        /// @verbatim
-        ///   size.y +-------------------------+
-        ///          |          top            |
-        ///       y1 +------+-----------+------+
-        ///          |      |           |      |
-        ///          | left |   hole    | right|
-        ///          |      |           |      |
-        ///       y0 +------+-----------+------+
-        ///          |         bottom          |
-        ///        0 +-------------------------+
-        ///          0      x0          x1     size.x
-        /// @endverbatim
-        ///
-        /// @par The atlas
-        /// The same strips in texels, y up; the side strips transposed, so a
-        /// column of the box becomes a row of the atlas:
-        /// @verbatim
-        ///   atlas.y +----------------+
-        ///           | right, x <-> y |   x1 .. size.x as rows, y0 .. y1 along
-        ///    rows.y +----------------+
-        ///           | left,  x <-> y |   0 .. x0 as rows, y0 .. y1 along
-        ///    rows.x +----------------+--------+
-        ///           |          top            |
-        ///        y0 +-------------------------+
-        ///           |         bottom          |
-        ///         0 +-------------------------+
-        /// @endverbatim
-        /// So <tt>rows.x = y0 + (size.y - y1)</tt>, <tt>rows.y = rows.x +
-        /// x0</tt>, and the atlas is <tt>max(size.x, y1 - y0)</tt> wide by
-        /// <tt>rows.y + (size.x - x1)</tt> tall - with no hole the side strips
-        /// are empty and it is just the box. About 0.27 MB of R16F for a
-        /// 960 x 540 rect at 1080p, against 1.06 MB as the plain box.
-        ///
-        /// @par Finding a pixel's texel
-        /// The composite takes its box pixel <tt>q = floor(vPos - origin)</tt>
-        /// and, by the first strip that holds it:
-        ///   - bottom, <tt>q.y < y0</tt>: texel @c q;
-        ///   - top, <tt>q.y >= y1</tt>: <tt>(q.x, q.y - y1 + y0)</tt>;
-        ///   - left, <tt>q.x < x0</tt>: <tt>(q.y - y0, rows.x + q.x)</tt>;
-        ///   - right: <tt>(q.y - y0, rows.y + q.x - x1)</tt>.
-        ///
-        /// @par Built
-        /// By @ref computeRingFieldLayout from @c mRingBounds, every frame the
-        /// ring's field can serve; kept in @c mRingField.layout only on a frame
-        /// that bakes, since the composite has to read the layout the field was
-        /// baked with. The box is every pixel whose centre the ring's outer box
-        /// can reach, plus a pixel of slack each side, clipped to the viewport.
-        /// The hole is CONSERVATIVE - only pixels whose centre lies more than a
-        /// pixel inside the ring's hole - so every pixel the ring can draw falls
-        /// in a strip; with no such pixel (a hole of a pixel or less) there is
-        /// no hole, and the bottom strip is the whole box.
-        typedef struct RingFieldLayout
-        {
-            glm::vec2 origin{0.0f}; ///< The box's lower-left pixel corner, rect-local full-res px - a whole viewport pixel minus centerFull.
-            glm::ivec2 size{0};     ///< The box, in px: the ring's outer box, clipped to the viewport.
-            glm::ivec4 hole{0};     ///< Box px the ring never draws, [x0, x1) x [y0, y1) as x0, y0, x1, y1.
-            glm::ivec2 rows{0};     ///< First atlas row of the left strip and of the right strip.
-            glm::ivec2 atlas{0};    ///< The buffer's size, in texels.
-        } RingFieldLayout;
 
         /// The two limits a neon.frag program shades within, as a pair: the
         /// quad's fade margin and the corner-arc skip, in the px of the pass
@@ -1540,13 +1541,6 @@ namespace EdgeLighting
         /// @c mGatherBounds). Reads
         /// @c mGlowLimits.quadMargin, so it runs after @ref setupGeometry.
         void setupRingGeometry(const InstanceConfig &config);
-
-        /// The packing for the ring @p ring centred at @p centerFull in
-        /// a viewport of @p viewportWidth x @p viewportHeight. The hole is
-        /// CONSERVATIVE - only pixels whose centre lies more than a pixel
-        /// inside it - so every pixel the ring can draw falls in a strip.
-        static RingFieldLayout computeRingFieldLayout(const Annulus &ring, const glm::vec2 &centerFull,
-                                                      int viewportWidth, int viewportHeight);
 
         // --- Skip keys: whether a pass has to run ----------------------------
         /// The pass-0 inputs other than the hue phase, as @ref renderEmissionPass would

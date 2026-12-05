@@ -27,6 +27,7 @@ namespace EdgeLighting
         // below spell them the same way as the member definitions.
         using NeonDetail::Annulus;
         using NeonDetail::BufferRegion;
+        using NeonDetail::RingFieldLayout;
         using NeonDetail::ReducedLayout;
         using NeonDetail::GlowCoverLayout;
         using NeonDetail::UVMap;
@@ -1398,6 +1399,54 @@ namespace EdgeLighting
             const bool innerSolid = inner.hole.x <= 0.0f || inner.hole.y <= 0.0f;
             return glm::all(glm::lessThanEqual(inner.outer, outer.outer)) &&
                    (solid || (!innerSolid && glm::all(glm::greaterThanEqual(inner.hole, outer.hole))));
+        }
+
+        /// The packing (RingFieldLayout) for the ring @p ring centred at
+        /// @p centerFull in a viewport of @p viewportWidth x @p viewportHeight.
+        /// The hole is CONSERVATIVE - only pixels whose centre lies more than a
+        /// pixel inside it - so every pixel the ring can draw falls in a strip.
+        inline RingFieldLayout ComputeRingFieldLayout(const Annulus &ring, const glm::vec2 &centerFull,
+                                                      int viewportWidth, int viewportHeight)
+        {
+            RingFieldLayout layout;
+            // The box, in viewport px: every pixel whose centre the ring's outer
+            // box can reach, with a pixel of slack each side, clipped to the
+            // viewport - the ring is never rasterised past it.
+            const glm::ivec2 lo = glm::max(glm::ivec2(glm::floor(centerFull - ring.outer)) - 1, glm::ivec2(0));
+            const glm::ivec2 hi =
+                glm::min(glm::ivec2(glm::ceil(centerFull + ring.outer)) + 1, glm::ivec2(viewportWidth, viewportHeight));
+            layout.size = glm::max(hi - lo, glm::ivec2(0));
+            layout.origin = glm::vec2(lo) - centerFull;
+
+            // The hole, in box px: the pixels whose centre (lo + q + 0.5) lies
+            // more than a pixel inside the ring's hole, which the ring therefore
+            // never draws. With none, the bottom strip is the whole box.
+            glm::ivec2 h0(0, layout.size.y);
+            glm::ivec2 h1(0, layout.size.y);
+            if (ring.hole.x > 1.0f && ring.hole.y > 1.0f)
+            {
+                const glm::ivec2 a =
+                    glm::clamp(glm::ivec2(glm::ceil(centerFull - ring.hole + 0.5f)) - lo, glm::ivec2(0), layout.size);
+                const glm::ivec2 b =
+                    glm::clamp(glm::ivec2(glm::floor(centerFull + ring.hole - 1.5f)) + 1 - lo, glm::ivec2(0), layout.size);
+                if (b.x > a.x && b.y > a.y)
+                {
+                    h0 = a;
+                    h1 = b;
+                }
+            }
+            layout.hole = glm::ivec4(h0, h1);
+
+            // Bottom rows, then the top's, then the two side strips' - each as
+            // many rows as it is wide, and as long as the hole is tall.
+            const int bottom = h0.y;
+            const int top = layout.size.y - h1.y;
+            const int mid = h1.y - h0.y;
+            const int left = (mid > 0) ? h0.x : 0;
+            const int right = (mid > 0) ? layout.size.x - h1.x : 0;
+            layout.rows = glm::ivec2(bottom + top, bottom + top + left);
+            layout.atlas = glm::ivec2(std::max(layout.size.x, mid), bottom + top + left + right);
+            return layout;
         }
     }
 }
