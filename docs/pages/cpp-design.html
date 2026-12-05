@@ -1394,7 +1394,7 @@ if (neon &amp;&amp; neon-&gt;IsReady())
     <section id="s17">
       <h2 class="sec"><span class="num">17</span> Rules that keep it correct</h2>
 
-      <p>The library has no unit-test target. What stands in for one is a set of rules the code is written to, and an optional tool (<code>-DEDGE_LIGHTING_BUILD_TOOLS=ON</code>) that checks the ones a machine can.</p>
+      <p>CPU unit tests (GoogleTest, vendored) build with <code>-DEDGE_LIGHTING_BUILD_TESTS=ON</code> and run with <code>ctest --test-dir build --output-on-failure</code>; they need no GL context. GL behaviour is still covered only by a set of rules the code is written to and an optional tool (<code>-DEDGE_LIGHTING_BUILD_TOOLS=ON</code>, <code>neon-scale-check</code>) that checks the ones a machine can.</p>
 
       <div class="tbl-wrap">
         <table>

@@ -115,8 +115,8 @@ own "done when".
 
 ### Phase A - a test foundation (F3)
 
-**A1. A CPU test target.** Add GoogleTest through CMake (`FetchContent`,
-pinned) behind `EDGE_LIGHTING_BUILD_TESTS`, a `tests/` tree and `ctest`.
+**A1. A CPU test target.** Add GoogleTest, vendored at `external/googletest/` (see its
+`VENDORED.md`; the owner's choice), behind `EDGE_LIGHTING_BUILD_TESTS`, a `tests/` tree and `ctest`.
 First tests: `Clock`, `PhaseAccumulator`, `SegmentUtils`, `ColorUtils`,
 `GeometryUtils`, `Config::GetNeonRect`. Done when `ctest` runs headless on
 macOS with no GL context.
@@ -378,7 +378,7 @@ were not.
 
 | # | decision | proposal |
 | - | -------- | -------- |
-| R1 | test framework | GoogleTest via `FetchContent`, pinned; the rules in this repo already assume it |
+| R1 | test framework | GoogleTest 1.15.2 vendored in `external/googletest/`, decided 2026-12-05 |
 | R2 | field table source | hand-written C++ table first; a code generator only if the table and the structs drift in practice |
 | R3 | C ABI shape | generic typed get / set by field id with index arguments (B3), not regenerated per-field functions |
 | R4 | animation composition | per-channel `OVERRIDE` / `ADD` / `MULTIPLY`, declared by the animation |

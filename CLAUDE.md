@@ -52,7 +52,9 @@ cmake --build build
 
 **That configure defaults to `Release`.** The root `CMakeLists.txt` sets `CMAKE_BUILD_TYPE` to `Release` when the caller has not chosen one, because an empty build type contributes no `-O` flag at all and the command above used to ship an unoptimised library (11.6 MB of `.a`, and every CPU path in it - LUT bakes, colour conversion, the whole C ABI - built at `-O0`). Pass `-DCMAKE_BUILD_TYPE=Debug` explicitly when you want that; the default only applies when nothing is set, and multi-config generators are left alone. See `neon-perf-review.md` section 3.
 
-There is no test target. The build produces four artifacts:
+**Tests.** CPU unit tests (GoogleTest, vendored per `external/googletest/VENDORED.md`) are off by default: configure with `-DEDGE_LIGHTING_BUILD_TESTS=ON`, build, then `ctest --test-dir build --output-on-failure`. They need no GL context and must never call GL; see [`tests/README.md`](tests/README.md). The neon's GL behaviour is still covered only by the `neon-scale-check` tool below.
+
+The build produces four artifacts:
 
 - `build/lib/libedge-lighting.a` - the C++ static library
 - `build/lib/libedge-lighting-c.dylib` - flat `extern "C"` shared library for FFI / P-Invoke

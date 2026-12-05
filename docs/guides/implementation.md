@@ -447,7 +447,9 @@ the other.
 | Change the demo UI | `demo/src/debug-ui.cpp` **and** its `demo-capi/` counterpart |
 
 Conventions (naming, bracing, the no-em-dash rule) are in
-[`AGENTS.md`](../../AGENTS.md) and enforced by hand. There is no formatter config
-and no test target; the nearest thing is the optional
-[`tools/neon-scale-check`](../../tools/neon-scale-check/README.md), a regression
-check for the neon's resolution scale (`-DEDGE_LIGHTING_BUILD_TOOLS=ON`).
+[`AGENTS.md`](../../AGENTS.md) and enforced by hand. There is no formatter config.
+CPU unit tests build with `-DEDGE_LIGHTING_BUILD_TESTS=ON` and run with
+`ctest --test-dir build --output-on-failure` (no GL context needed; see
+[`tests/README.md`](../../tests/README.md)). GL behaviour is still covered only by
+the optional [`tools/neon-scale-check`](../../tools/neon-scale-check/README.md), a
+regression check for the neon's resolution scale (`-DEDGE_LIGHTING_BUILD_TOOLS=ON`).
