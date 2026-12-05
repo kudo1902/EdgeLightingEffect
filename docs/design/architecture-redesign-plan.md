@@ -121,12 +121,17 @@ First tests: `Clock`, `PhaseAccumulator`, `SegmentUtils`, `ColorUtils`,
 `GeometryUtils`, `Config::GetNeonRect`. Done when `ctest` runs headless on
 macOS with no GL context.
 
-**A2. Lift the neon's pure helpers out of `neon-instance.cpp`.** The
-anonymous namespace (lines 19-2148) becomes `lib/src/renderer/neon/neon-geometry.{h,cpp}`
-(bounds, extents, layouts, regions, eligibility) and `neon-glow-cover-layout.{h,cpp}`
-(the coverage table's layout, spans and dirty pieces). No logic changes;
-functions keep their names. Done when the tree is byte-identical on `cover`
-and `check`, and `neon-instance.cpp` is under ~2900 lines.
+**A2. Lift the neon's pure helpers out of `neon-instance.cpp`.** The pure
+part of the anonymous namespace (lines 19-2148) becomes
+`lib/src/renderer/neon/neon-geometry.h` (bounds, extents, layouts, regions,
+eligibility) and `neon-glow-cover-layout.h` (the coverage table's layout,
+spans and dirty pieces), as `inline` functions in `NeonGeometry` - header-only,
+so every call site can still inline them and the move cannot change codegen.
+What touches GL (format tables, `ResizeInBestFormat`, `UploadEdgeMaskUniforms`,
+...) stays in the .cpp. No logic changes; functions keep their names. Done
+when the tree is byte-identical on `cover` and `check`. (Built: 4976 -> 3157
+lines; the ~1100 left beyond the plan's first estimate of ~2900 are the GL
+formats and the bake code.)
 
 **A3. Test the mirrors against the shader.** For each CPU mirror of a shader
 term (`GetGlowInnerReach`, `GetCornerArcBound`, `GetCornerSkip`,
