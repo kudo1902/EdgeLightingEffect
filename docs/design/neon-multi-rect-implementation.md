@@ -3,8 +3,8 @@
 The record of [`neon-multi-rect-plan.md`](neon-multi-rect-plan.md) as it is
 built, one section per step: what was done, the structural choices and why,
 and what each step's gate measured. The plan says what is intended; this says
-what is true. Steps 0, 1, 2, 2b and 3 are built (2026-12-03, on
-`feature/neon-multi-rect`; step 3 on top of `01b0761`); steps 4-6 are not started.
+what is true. Steps 0, 1, 2, 2b, 3 and 4 are built (2026-12-03, on
+`feature/neon-multi-rect`; step 3 on top of `01b0761`, step 4 on `e232b52`); steps 5 and 6 are not started.
 
 ## Step 0 - the baseline
 
@@ -775,3 +775,275 @@ was meant to be timed.
 - **Dither**: still open, as above.
 - **AMD**: time the combine and the N-targets-per-program case on the 5300M.
 
+## Step 4 - region-sized instance buffers
+
+With two or more rects drawing, each instance's own reduced buffer (`mScaled`)
+is only the window of the viewport's reduced grid its glow writes; the
+combined shared buffer of step 3 stays viewport-wide and keeps its contract.
+With exactly one rect drawing nothing changes: that instance keeps the
+viewport-wide buffer it shares. Built on `e232b52`; the gate was run in a
+Release tree on an Apple M2 Pro against a worktree of that commit.
+
+### What went where
+
+| piece | where |
+| ----- | ----- |
+| "two or more rects will draw", known before any instance draws | `NeonLayerInputs::regionBuffers`, derived in `NeonRenderer::OnConfigChanged` (layer on, not `opaqueOnly`, rect enabled, within `MAX_NEON_RECTS`); kept by the instance as `mRegionBuffers` |
+| where the buffer sits on the grid | `ReducedLayout` (origin, texels, grid) in `NeonDetail`, `GetRegionLayout` (window snapped to `REGION_ORIGIN_SNAP` = 32 texels, clamped to the grid), derived at the top of `NeonInstance::RenderOffscreen` |
+| the layout as part of every reuse | `mOffscreen.layout`, compared in `reuseOffscreen` |
+| drawing into a window with the grid's projection | `SharedBuffer::BeginWrite(texels, window, origin, grid)`: after the bind and the clear it sets `glViewport(-origin, grid)`; `renderShadePass` and `renderFieldCompositePass` take a `ReducedLayout` instead of `texels` |
+| the blit's uv | `GetRegionUVMap` of the layout's window, in `RenderOffscreen` (`mFrame.scaledUV`) |
+| the combine through an origin | `neon-combine.frag`: `texelFetch(src, ivec2(gl_FragCoord.xy) - uSourceOrigin)`; `renderCombinePass` sets `uSourceOrigin` per source and takes the grid from `GetGrid()` |
+| what a buffer says about itself | `SharedBuffer::GetOrigin`, `GetGrid`, `IsGridWide`; `GetWriteWindow` stays in grid texels |
+| coverage | `neon-scale-check`: `instances` gained the `move` motion and `--memory`; `shared-buffer` gained a moving-rect part; `sequence` gained `x-jump` |
+
+### The shape of a frame
+
+Nothing is added to the frame: the layout is derived where the field's window
+already was (`GetSubWindow` was being computed there for the field's region and
+the clear). Pass 1b and pass 1c draw through the same projection as before -
+`GetRegionProjection(scaledRegion, scale)`, the GRID's - and the viewport
+`BeginWrite` leaves bound is the grid's extent shifted by minus the origin, so
+every vertex lands on the same window position less an integer, `vPos` is the
+same varying, and the texel centres sit where they do in a grid-sized buffer.
+The blit samples the buffer through the uv map of its window; the combine copies
+it 1:1 through its origin. `updateSharedBuffer` registers a lone ready buffer
+only if it `IsGridWide()`; one that is a window (its neighbour failed to draw
+this frame) goes through the combine like any other.
+
+### Choices the plan did not fix
+
+- **The decision is an input of the instance.** `NeonRenderer` is the only code
+  that knows the other rects, and the instance must know before its offscreen
+  phase, so the count goes through `NeonLayerInputs` like the layer's other
+  switches. It is not part of `InstanceConfig`: it changes no pass's output, only
+  where the buffer sits, so the layout, not a config comparison, is what the skip
+  keys see - `mOffscreen.layout` is compared in `reuseOffscreen`, and
+  `BeginWrite` clears whole on a new origin or size (`mDirtyKnown` false). A
+  change of layout by any cause (1 <-> N, the window moving, a reallocation) ends
+  every reuse of the old contents through that one comparison. The combine's key
+  needed nothing: a re-laid-out buffer was written, so its version moved.
+- **`GetWriteWindow` stays in grid texels.** The combine bounds the windows of
+  every source and draws each as a viewport on a grid-sized target; if the
+  windows were in each buffer's own texels it would have to subtract every origin
+  to find where on the grid the bounding box is, and a buffer's clear would
+  differ from its `ForgetContents` account. In grid texels the combine sees a
+  window the same way for a window-buffer and a grid-wide one, and `BeginWrite`
+  does the one subtraction (the clear rectangle) where the buffer's own
+  coordinates are the point.
+- **No extra hysteresis.** The plan said "with hysteresis as the gather buffer
+  does". The gather buffer's is the rounding of its size up to
+  `REGION_ALLOC_STEP` (16 texels), and the window already is that
+  (`GetSubWindow`); a region that outlived its window by being kept larger would
+  stick out past the grid, where the viewport-wide buffer clamps a bilinear read
+  to its last texel and a larger one would read a 0 - not byte-identical. So a
+  rect that resizes or crosses the viewport's edge reallocates once per 16
+  texels, as the gather does; a rect that only moves keeps its size and is
+  re-laid out without a reallocation (the clear is whole, over a window-sized
+  buffer).
+- **The corner is snapped to 32 texels, the far edge up to 32 or the grid's.**
+  See "Surprising": the window is not placed on the texel where the glow starts
+  because a shift that is not a multiple of the GPU's tile moves a few texels by
+  one level. The cost is under 32 texels of margin each side.
+- **Region and grid agree at the edges.** A window that reaches the grid's edge
+  ends where the grid does, so a bilinear read at the viewport's edge clamps to
+  the same texel; an interior edge is at least one zero texel clear of the glow
+  quad (`GetSubWindow`'s margin), so clamping there reads a 0 as the zeros past
+  the window do in the grid-sized buffer.
+- **`IsGridWide` instead of a flag.** The registry's contract (a shared buffer
+  covers the viewport) is checked on the buffer's own geometry, so a window that
+  happens to cover the whole grid is a valid shared buffer and a window that does
+  not can never be registered, whatever the count says.
+
+### Gate
+
+Release, Apple M2 Pro, baseline the worktree of `e232b52` (step 3). "Byte-identical"
+is against that tree.
+
+| check | result |
+| ----- | ------ |
+| build, tools on | clean; `edge-lighting-demo` and `edge-lighting-capi-demo` build |
+| one rect: `check`, `partition`, `clock` | pass (`partition`: 1000 configs, 0 px overlapping, 0 px gap; `clock`: 0 levels) |
+| one rect: `generate --set cover` (306 frames), `diff --max 0` | 0 pixels differ |
+| one rect: page images (`--images`, 210 files) | md5-identical |
+| `shared-buffer` images (162: single- and multi-rect cells at three scales, still and hue) | md5-identical to step 3, the multi-rect ones included |
+| `shared-buffer`, switching (one, two, one, rect 0 off, two, both off, empty, rect 1 alone, two) | as in step 3: ready as the rects say, 0 combine draws on every held frame, 2 on a change to two rects, 0 differing texels against a fresh effect |
+| `shared-buffer`, new: rect 1 (900 x 480, thin ring round a big hole) slid across the viewport in 100 px steps, on, past and off both ends | 14 of 14: ready, the combine drawn on the change (2) and not on the held frame (0), 0 differing texels against a fresh effect |
+| `instances`, now with a `move` motion (every rect slides across the viewport, partly off screen at both ends; 144 cases, 2304 frames) | first run: **2300 frames byte-identical, 4 frames not**: 7 pixels in all, each 1 level, at 4 rects, scale 1.0, intensity moving. Combined buffer against the single-rect buffers combined on the CPU: worst error 0.707 of the half-float tolerance (step 3: 0.685), none outside it. With scale 0.35 added and the bound below: PASS, 216 cases, 3456 frames, 691 of 3120 multi-rect frames at 1 level; rect buffers 9360, 6 within two half-float ulps, 0 beyond |
+| `sequence` default (16 x 90, up to 3 extra rects, now with `x-jump`) | pass: `exact` 0 levels, buffer 0; `normal` 2 (buffer 1); rect isolation 0 failures |
+| `sequence --sequences 64 --frames 120 --seed 500 --isolate` (7680 frames, 5943 with extra rects, up to 4 rects) | pass: `exact` and every `exact-no-*` (emission, glow-cover, offscreen, clear, rebuild, combine) 0; `normal` and every `normal-no-*` 4 (intensity moving, bound 6) / 2 held |
+| planted defect: `layout == mOffscreen.layout` removed from `reuseOffscreen` | `instances` fails from frame 8 of the first case (2 rects, a rect switched off then on: 231 levels, 480037 px); reverted. `shared-buffer` does NOT see it, since the combined buffer is built from the stale buffer correctly - the frame is where it shows |
+| planted defect: `BeginWrite` not forgetting its contents on a new origin | nothing fails, and nothing can: the write clears the whole new window, which is everything a reader reads, so the rule is defensive (kept) |
+
+#### Where it is not byte-identical, and the bound that replaced it
+
+The first `instances` run of this step was byte-identical EXCEPT four frames, 7
+pixels, 1 level (of 2304 frames and 2.1 billion pixels). The agent that built the
+step put that down to the viewport shift and snapped the window's origin to 32
+texels to hide it (the table below). Investigated further (2026-12-05), there are
+TWO causes, and only the smaller one is the shift:
+
+1. **The blit's bilinear read of a smaller texture** - every frame the
+   comparison sees. With two or more rects drawing, each instance's buffer is a
+   window of the grid, and the blit reads it through a uv map of the window
+   instead of the grid's. The GPU computes the two maps' texture coordinates
+   differently in the last bits, and where a sample lands on a filter boundary
+   the bilinear weights round one 8-bit level the other way. Each rect's reduced
+   buffer, dumped right after its pass 1b / 1c and compared with the single-rect
+   effect's, matched bit for bit in every frame that differed at 1.0 and at 0.35
+   (60 dumps each) - the difference is born in the blit. It cannot be computed
+   away in the shader: taking the grid's uv and then `(uv * grid - origin) /
+   texels` left 192 frames differing (182 without it, at 0.35), and with
+   power-of-two buffer sizes as well, so that every step is exact in float, still
+   192 - the GPU's own texture-coordinate arithmetic is not the shader's.
+   Byte-identity would need grid-sized textures, which is the memory this step
+   saves. It also depends on the scale: 4 frames and 7 pixels at 1.0 and 0.5, 0
+   at 0.75, 0.25 and 0.125, 182 of 1152 frames and 4204 pixels at 0.35, whose
+   grid is no whole fraction of the viewport.
+2. **The viewport shift, in pass 1c.** Passes 1b and 1c draw through the grid's
+   viewport shifted by the origin, and the GPU's interpolation of `vPos` is not
+   shift invariant in the last float bits. Without the snap 25 of 60 dumped
+   buffers differed; with it, pass 1b matches everywhere, but pass 1c (the field
+   composite) still moved 6 of 9360 rect buffers - always the fourth rect while
+   the intensity moves - by exactly two half-float ulps (16 to 3260 texels, about
+   0.1%, at most 0.001: a quarter of an 8-bit level). The gather and the field
+   bake it reads match bit for bit; with the origin forced to 0 all 9360 match.
+
+How the origin was placed, as the first run measured it (frames differing at
+scales 1.0 and 0.5, both causes together):
+
+| origin of the window | frames differing | pixels |
+| -------------------- | ---------------- | ------ |
+| the window's own first texel | 144 of 1728 | 373 |
+| snapped to 16 texels | 94 | 189 |
+| snapped to 32 texels (built) | 4 of 2304 | 7 |
+| snapped to 64 texels | 7 | 10 |
+| snapped to 128 texels | 1 | 1 |
+| 0 (no shift) | 0 | 0 |
+
+The snap stays: it is what makes pass 1b exact, and 32 costs under 32 texels of
+margin a side. Beyond 32 the count does not fall monotonically.
+
+**The gate, accepted by the owner on 2026-12-05.** `instances` compares two
+things:
+
+- **The frame**: byte-identical while one rect draws; at most 1 level on a frame
+  where two or more do (cause 1). Now at scales 1.0, 0.5 and 0.35 (216 cases,
+  3456 frames): 3120 frames with two or more rects drawing, 691 of them at 1
+  level, 15738 pixels; every other frame byte-identical.
+- **Each rect's reduced buffer** (new, through `PassRecorder`, which now records
+  each draw's viewport and `uRectSize`, and reads back only the kinds asked for):
+  the multi-rect instance's window against the single-rect effect's grid-wide
+  buffer at the same grid position, and every single-rect texel outside the
+  window 0 (else the window clipped the glow). Bit for bit but for at most two
+  steps of the buffer's format (cause 2), each such buffer printed: 9360
+  compared, 6 within two half-float ulps, 0 beyond. Planted, a window one texel
+  short fails it on the first frame by 2047 steps.
+
+So the logic of the step - layout, windows, clears, reuse - is checked to the
+last bit but for the shift's two ulps in pass 1c, and only the GPU's sampling
+rounding is bounded by a level, well inside the project's criterion for a change
+that may move pixels (max 2 levels, 99.9% of lit pixels within 1). The combined
+shared buffer's own check is unchanged: worst 0.707 of its half-float tolerance.
+
+### Memory
+
+The neon's texture memory (every texture the library asked for, width x height x
+bytes per texel, from `neon-scale-check instances --memory`: `glTexImage2D` is
+hooked in the probe; rects laid out as `instances` lays them, scaled with the
+viewport; scale 0.5; 8 frames, still and under a rotating hue), step 3 (the
+baseline, every instance viewport-wide) against this tree. MiB.
+
+| rects | 1080p still | 1080p hue | 4K still | 4K hue |
+| ----- | ----------- | --------- | -------- | ------ |
+| 1 | 4.16 / 4.16 | 4.56 / 4.56 | 16.13 / 16.13 | 17.19 / 17.19 |
+| 2 | 12.25 / 7.14 (-42%) | 12.64 / 7.54 | 48.09 / 24.44 (-49%) | 49.15 / 25.50 |
+| 3 | 16.75 / 9.99 (-40%) | 17.69 / 10.93 | 64.79 / 31.34 (-52%) | 67.24 / 33.79 |
+| 4 | 21.80 / 13.09 (-40%) | 23.68 / 14.97 (-37%) | 82.43 / 38.56 (-53%) | 87.44 / 43.57 (-50%) |
+
+The reduced buffers are the whole of the difference (the other textures are the
+same set of the same sizes in both trees). 4 rects, 1080p, RGBA16F: baseline
+4 x 3.96 + the combined 3.96 = 19.8 MiB; now the combined 3.96 + four windows
+(672 x 448, 640 x 412, 544 x 412, 448 x 320) = 7.11 = 11.1 MiB. At 4K: 79.1 ->
+15.8 + 19.4 = 35.2 MiB (windows 1120 x 704, 1120 x 632, 928 x 632, 800 x 576).
+The combined buffer is 3.96 MiB at 1080p and 15.8 MiB at 4K, 36% and 45% of the
+reduced-buffer memory of four rects, so it is the largest single buffer left
+(plan section 5 estimated "4.1 MB + the four regions"). A rect whose glow fills the
+screen gains nothing from its window and pays the combined buffer on top.
+
+### Cost
+
+`time --mode still|hue|intensity`, one rect, scales 1.0 and 0.5, 7 interleaved
+rounds, sum of per-scene minima (ms), baseline -> new (a one-rect frame is the
+step-3 path; the only addition is a compare per frame):
+
+| mode | scale 1.0 | scale 0.5 |
+| ---- | --------- | --------- |
+| still | 0.505 -> 0.498 (0.987) | 0.541 -> 0.511 (0.943) |
+| hue | 2.033 -> 2.043 (1.005) | 1.772 -> 1.780 (1.004) |
+| intensity | 1.129 -> 1.125 (0.996) | 0.913 -> 0.895 (0.981) |
+
+Within noise. `instances --time-only`, 1-4 rects in one effect, 5 interleaved
+rounds, per-row minima (ms), baseline / new:
+
+| rects | still 0.5 | hue 0.5 | intensity 0.5 | hue 1.0 | intensity 1.0 |
+| ----- | --------- | ------- | ------------- | ------- | ------------- |
+| 1 | 0.016 / 0.016 | 0.123 / 0.123 | 0.066 / 0.066 | 0.126 / 0.127 | 0.066 / 0.067 |
+| 2 | 0.030 / 0.039 | 0.236 / 0.231 | 0.125 / 0.124 | 0.239 / 0.237 | 0.131 / 0.131 |
+| 3 | 0.053 / 0.054 | 0.320 / 0.322 | 0.163 / 0.164 | 0.379 / 0.380 | 0.236 / 0.243 |
+| 4 | 0.076 / 0.074 | 0.406 / 0.410 | 0.194 / 0.195 | 0.602 / 0.605 | 0.362 / 0.368 |
+
+Frame time does not move on this GPU: the windows shrink the clear and the
+write window, which were already windowed, and the rest is unchanged; the saving
+is memory. (The still-frame cell at 2 rects, 0.030 -> 0.039, is one of the
+bimodal still-frame cells the brief warned of: 3 and 4 rects, which do the same
+work per rect, read 1.02 and 0.97.) Not measured on the AMD Radeon Pro 5300M.
+
+### Surprising
+
+- **A smaller texture is not byte-neutral, and neither is a shifted viewport.**
+  The plan expected byte-identity to follow from windows of whole texels. The
+  geometry does, but the GPU's bilinear fetch rounds a window's uv map
+  differently from the grid's (one level, in the blit), and its varying
+  interpolation is not shift invariant (two half-float ulps, in pass 1c). The
+  first explanation blamed only the shift, from a run at 1.0 and 0.5 where the
+  blit's share is a handful of pixels; adding 0.35 made the blit the larger
+  cause by far. See "Where it is not byte-identical".
+- **The origin check in `BeginWrite` buys nothing a reader can see.** Because the
+  write clears the whole of its own window and the combine, the blit and any
+  other reader touch only that window, a stale texel outside it is never read; the
+  planted defect failed no gate and could not. It stays as a defence for a
+  reader that looks outside the window.
+- **`shared-buffer` cannot see a stale-layout reuse; `instances` can.** The
+  combine reads each source through the origin the buffer reports, so a frame
+  that reuses an old viewport-wide buffer builds a correct combined buffer, and
+  it is the blit - the frame - that reads it through the new window's uv. The
+  frame-level comparison is what guards `mOffscreen.layout`.
+- **Moving a rect barely moves its buffer.** Snapped to 32 texels, a shift of
+  the window by 50 texels moves the origin by 32 or 64 and the glow inside the
+  buffer by only the remainder, so the first version of the moving test (130 px
+  steps, 65 texels at scale 0.5: two snaps and a texel) moved the glow inside the
+  buffer by one texel a step. The test now uses 100 px steps and a big rect with a
+  thin ring, to move a ring into a hole; the whole-window clear leaves nothing
+  there, so it is coverage for a re-laid-out buffer, not a catch.
+
+### For step 5
+
+- **Animations and the C ABI** see none of this: `regionBuffers` is derived in
+  `NeonRenderer::OnConfigChanged` from `NeonConfig::rects`, so adding a rect from
+  the C ABI (`el_effect_*` on rect N) re-lays out every instance on the next
+  config change, and `el_effect_set_neon_renderer_enabled` /
+  `..._resolution_scale` (the group's) re-lay them out as before.
+- **A host reader of `SharedBufferId::NEON` keeps its contract**: the registered
+  buffer is grid-wide (`IsGridWide`), whatever the instances hold.
+- **The combined buffer is the largest buffer left**: 36-45% of four rects'
+  reduced-buffer memory. A combine at half the grid would break the contract
+  ("the neon at the resolution scale"), so a smaller shared buffer is a contract
+  change for the owner, not a refactor; RGB10_A2 (I109) halves it and the instances'
+  windows.
+- **Dither** (the correlated output noise of two overlapping tails) is still
+  open as in step 3.
+- **AMD**: time the region buffers' `glViewport` shift and the N-targets case on
+  the 5300M, and run `instances` there: its two bounds (1 level on a frame, two
+  ulps on a rect's buffer) are what an Apple M2 Pro's sampler and interpolator
+  need; another driver may need less or more.

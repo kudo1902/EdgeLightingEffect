@@ -1,6 +1,6 @@
 # Several neon rects in one effect: implementation plan
 
-Status: **proposed 2026-12-03; steps 0-3 built (0, 1, 2, 2b, 3), on `feature/neon-multi-rect`.** What was
+Status: **proposed 2026-12-03; steps 0-4 built (0, 1, 2, 2b, 3, 4), on `feature/neon-multi-rect`.** What was
 built, and why, is in [`neon-multi-rect-implementation.md`](neon-multi-rect-implementation.md).
 Written on top of `dce6d45` (`main`). The numbers in section 3 are computed from the tone map's
 formula, not rendered; every other figure is quoted from the documents and
@@ -171,12 +171,19 @@ this step rather than "within a level".
 
 | 4 rects, 1080p, scale 0.5, RGBA16F | reduced buffers |
 | ---------------------------------- | --------------- |
-| every instance viewport-wide | 4 x 4.1 = 16.6 MB |
-| regions + one combined viewport buffer | 4.1 MB + the four regions |
+| every instance viewport-wide, plus the combined buffer (step 3) | 5 x 3.96 = 19.8 MB |
+| regions + one combined viewport buffer (step 4, measured) | 3.96 MB + 7.11 MB = 11.1 MB |
 
-At 4K multiply by four; the RGB10_A2 work on `reduce_buffer_size` (I109)
-halves both. The per-instance tables (emission, glow cover, gather, the two
-fields) come on top and are measured in step 4.
+(3.96 MiB is the viewport-wide buffer: 960 x 540 x 8 bytes; the plan's 4.1 MB
+is the same in decimal megabytes.) At 4K multiply the viewport-wide one by four:
+5 x 15.8 = 79.1 MB against 15.8 + 19.4 = 35.2 MB. The regions are the glow
+windows of the step-4 gate's rects, snapped to 32 texels, so they are set by how
+much of the screen the rects' glow covers; a rect whose glow fills the screen
+(the production band) gains nothing and pays the combined buffer on top. The
+RGB10_A2 work on `reduce_buffer_size` (I109) halves both. The per-instance
+tables (emission, glow cover, gather, the two fields) come on top, unchanged by
+step 4: the whole neon's texture memory for 1-4 rects is in the step 4 section
+of [`neon-multi-rect-implementation.md`](neon-multi-rect-implementation.md).
 
 ## 6. Steps
 
@@ -269,6 +276,13 @@ viewport-wide buffer it shares.
 Gate: frames and combined buffer byte-identical to step 3; memory measured
 for 1-4 rects at 1080p and 4K; `time` per mode for 1-4 rects against N single
 rects.
+
+As built, the frames could not be byte-identical with two or more rects
+drawing: the blit's bilinear read of a window-sized texture rounds one level
+differently from the grid-sized one's. The owner accepted (2026-12-05) at most 1
+level on those frames, with each rect's own reduced buffer checked texel for
+texel instead (within two half-float ulps: the viewport shift in pass 1c); see
+"Where it is not byte-identical" in the implementation document.
 
 ### Step 5 - animations, the C ABI, the demos, the docs
 
