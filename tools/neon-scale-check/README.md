@@ -191,6 +191,17 @@ window's origin and, past an edge, its size, so the instance's buffer is
 re-laid out and reallocated and its clear has to forget the old window. Each
 step must be ready, draw the combine on the change and not on the held frame.
 
+A fourth part removes a rect and adds it back, moved, with NO frame between
+the two changes (3 -> 2 -> 3, 2 -> 1 -> 2, 3 -> 1 -> 3), each on an effect of
+its own held a frame at the first config, then compares the buffer with a
+fresh effect's. Removing a rect destroys its instance and adding it back makes
+a new one, whose buffer can land at the freed one's address and reach the same
+version after its first draw; the combine's skip key named buffers by address
+then, so it matched, drew nothing, and the shared buffer kept the removed rect
+where it was - for as long as nothing moved (178196-228066 texels on the three
+cases). It names them by `SharedBuffer::GetId` now. No other part reaches this:
+every other change draws a frame between.
+
 The last single-rect check above is the windowed clear (`SharedBuffer::BeginWrite`: this write's
 window and the last write's). The scenes never reach it - every cell changes
 the scale, which reallocates the buffer and clears it whole - and no frame
