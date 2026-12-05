@@ -59,8 +59,11 @@ namespace EdgeLighting
     ///   - exactly one rect drawing: that instance's own reduced buffer is
     ///     registered - whichever index it has - and nothing is drawn or
     ///     allocated for it;
-    ///   - two or more: @c neon-combine.frag copies each one's write window
-    ///     into a separate combined buffer, in @ref RenderOffscreen after
+    ///   - two or more: each instance's own buffer is then only a window of
+    ///     the viewport grid (@ref NeonLayerInputs::regionBuffers, derived in
+    ///     @ref OnConfigChanged from the rects that will draw), and
+    ///     @c neon-combine.frag copies each one's write window, through its
+    ///     origin on the grid, into a separate viewport-wide combined buffer, in @ref RenderOffscreen after
     ///     every instance's own and before any @ref Render, and only when an
     ///     instance's buffer version moved, the set or order of rects
     ///     drawing changed or the viewport did (@ref NeonBypass::COMBINE

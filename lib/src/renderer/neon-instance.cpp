@@ -23,6 +23,7 @@ namespace EdgeLighting
         // below and the member definitions spell them the same way.
         using NeonDetail::Annulus;
         using NeonDetail::BufferRegion;
+        using NeonDetail::ReducedLayout;
         using NeonDetail::GlowCoverLayout;
         using NeonDetail::UVMap;
 
@@ -1897,6 +1898,40 @@ namespace EdgeLighting
         /// reallocates on any size change).
         constexpr int REGION_ALLOC_STEP = 16;
 
+        /// The multiple of texels a region-sized reduced buffer's origin and
+        /// far edge are snapped to - see GetRegionLayout.
+        constexpr int REGION_ORIGIN_SNAP = 32;
+
+        /// A reduced buffer sized to the glow window @p window of a grid of
+        /// @p grid texels (the instances' own buffers once several rects draw,
+        /// plan section 5): the window with its corner snapped DOWN to a
+        /// multiple of REGION_ORIGIN_SNAP and its far side snapped UP to one
+        /// (or the grid's edge, so a window reaching the viewport's edge ends
+        /// where the viewport-wide buffer does and a bilinear read clamps to
+        /// the same texel). Why snap: the buffer is drawn through the grid's
+        /// own projection with the viewport shifted by minus the origin, which
+        /// keeps every vertex and texel centre where it is in a grid-sized
+        /// buffer - but the GPU's varying interpolation is not shift
+        /// invariant in the last float bits, and a shift that is not a multiple
+        /// of its tile size moved a few texels by one 8-bit level (373 pixels
+        /// in 1728 frames at 1 texel granularity, 7 at 32). The cost is under
+        /// REGION_ORIGIN_SNAP texels of margin on each side, clamped to the
+        /// grid.
+        inline ReducedLayout GetRegionLayout(const glm::ivec2 &grid, const glm::ivec4 &window)
+        {
+            ReducedLayout layout;
+            layout.grid = grid;
+            layout.origin = glm::ivec2(window.x / REGION_ORIGIN_SNAP * REGION_ORIGIN_SNAP,
+                                       window.y / REGION_ORIGIN_SNAP * REGION_ORIGIN_SNAP);
+            const glm::ivec2 end = glm::min(glm::ivec2((window.z + REGION_ORIGIN_SNAP - 1) / REGION_ORIGIN_SNAP *
+                                                           REGION_ORIGIN_SNAP,
+                                                       (window.w + REGION_ORIGIN_SNAP - 1) / REGION_ORIGIN_SNAP *
+                                                           REGION_ORIGIN_SNAP),
+                                            grid);
+            layout.texels = end - layout.origin;
+            return layout;
+        }
+
         /// Where the gather buffer at @p scale has to sit for its readers: the
         /// box @p outer (half-extents in full-res px about the rect centre
         /// @p centerFull) clipped to the viewport - grown past the viewport's
@@ -2430,21 +2465,33 @@ namespace EdgeLighting
         // what they would draw - see mOffscreen.reusable. Then the frame never
         // leaves the caller's framebuffer, so there is no target to capture
         // either.
+        //
+        // The reduced buffer's layout is derived first, since a re-laid-out
+        // buffer holds nothing the old layout drew. It is the whole viewport
+        // (it is the shared buffer) with one rect; with several, the window of
+        // that grid the glow quad writes - whole texels of it, so every texel
+        // centre is where the whole one has it. Either way the glow quad
+        // writes only the window, which is both the field's region and what a
+        // write has to clear (SharedBuffer::BeginWrite).
+        scaledRegion = GetViewportRegion(centerFull, viewportWidth, viewportHeight, scale);
+        const glm::ivec4 glowWindow = GetSubWindow(scaledRegion, mGlowBounds.outer);
+        const BufferRegion fieldRegion = GetWindowRegion(scaledRegion, glowWindow);
+        ReducedLayout layout;
+        layout.grid = scaledRegion.texels;
+        layout.texels = scaledRegion.texels;
+        if (mRegionBuffers)
+        {
+            layout = GetRegionLayout(scaledRegion.texels, glowWindow);
+        }
         const bool reuseOffscreen = glowReady && mOffscreen.reusable && !bypasses(NeonBypass::OFFSCREEN) &&
-                                    !emissionStale &&
-                                    !glowCoverStale && mOffscreen.viewport == glm::ivec2(viewportWidth, viewportHeight);
+                                    !emissionStale && !glowCoverStale && layout == mOffscreen.layout &&
+                                    mOffscreen.viewport == glm::ivec2(viewportWidth, viewportHeight);
         // The shading factored into the hue-invariant field (1f) and its
         // composite (1c), in pass 1b's place where the config allows it, on
         // LazyBake's schedule. A frame that reuses its offscreen buffers has
         // no pass 1b for the field to replace.
         const glm::ivec2 viewport(viewportWidth, viewportHeight);
         LazyBake::Decision field;
-        // The reduced buffer is the whole viewport (it is the shared buffer);
-        // the glow quad writes only a window of it, which is both the field's
-        // region and what a write has to clear (SharedBuffer::BeginWrite).
-        scaledRegion = GetViewportRegion(centerFull, viewportWidth, viewportHeight, scale);
-        const glm::ivec4 glowWindow = GetSubWindow(scaledRegion, mGlowBounds.outer);
-        const BufferRegion fieldRegion = GetWindowRegion(scaledRegion, glowWindow);
         // The first-frame bake is THIS rect's: the programs are shared, so
         // whether they exist says only that another rect built them.
         const bool fieldProgramsBuilt = mFieldProgramsEnsured;
@@ -2582,7 +2629,9 @@ namespace EdgeLighting
             // buffer, read wherever a reader's pixel falls.
             if (glowReady)
             {
-                scaledUV = GetRegionUVMap(scaledRegion, 1.0f);
+                // The blit reads the buffer through its own region: the grid,
+                // or the window of it the buffer holds.
+                scaledUV = GetRegionUVMap(mRegionBuffers ? GetWindowRegion(scaledRegion, glm::ivec4(layout.origin, layout.origin + layout.texels)) : scaledRegion, 1.0f);
                 if (!reuseOffscreen)
                 {
                     // Unblended, set HERE: pass 1a, which used to set it
@@ -2597,13 +2646,13 @@ namespace EdgeLighting
                     }
                     if (field.use)
                     {
-                        glowReady = renderFieldCompositePass(scaledProj, scaledRegion.texels, glowWindow, gatherUV,
+                        glowReady = renderFieldCompositePass(scaledProj, layout, glowWindow, gatherUV,
                                                              field.gain, scale, config);
                     }
                     else
                     {
                         glowReady =
-                            renderShadePass(scaledProj, scaledRegion.texels, glowWindow, gatherUV, huePhase, config);
+                            renderShadePass(scaledProj, layout, glowWindow, gatherUV, huePhase, config);
                     }
                 }
             }
@@ -2635,6 +2684,7 @@ namespace EdgeLighting
         // exactly.
         mOffscreen.reusable = glowReady && !field.use;
         mOffscreen.viewport = glm::ivec2(viewportWidth, viewportHeight);
+        mOffscreen.layout = layout;
 
         // The shared buffer holds this frame's image now - drawn, or reused,
         // which keeps its version - unless a pass failed. Every frame that has
@@ -2759,6 +2809,10 @@ namespace EdgeLighting
         mNextConfig.neon.enable = layer.enable && rect.enable;
         mNextConfig.neon.resolutionScale = layer.resolutionScale;
         mNextConfig.debug.opaqueOnly = layer.opaqueOnly;
+        // Read by the offscreen phase, which lays the reduced buffer out from
+        // it and compares that layout to the last one drawn - so a change
+        // needs no rebuild here, and the early return below may stand.
+        mRegionBuffers = layer.regionBuffers;
         const bool demote = rect.opaqueMode == OpaqueMode::ALL && !layer.fillAllAllowed;
         if (demote)
         {
@@ -4406,7 +4460,7 @@ namespace EdgeLighting
         return true;
     }
 
-    bool NeonInstance::renderShadePass(const glm::mat4 &mvp, const glm::ivec2 &texels, const glm::ivec4 &window,
+    bool NeonInstance::renderShadePass(const glm::mat4 &mvp, const ReducedLayout &layout, const glm::ivec4 &window,
                                        const UVMap &gatherUV, float huePhase, const InstanceConfig &config)
     {
         const float scale = GetClampedResolutionScale(config);
@@ -4425,7 +4479,7 @@ namespace EdgeLighting
         {
             mScaled->ForgetContents();
         }
-        if (!mScaled->BeginWrite(texels, window))
+        if (!mScaled->BeginWrite(layout.texels, window, layout.origin, layout.grid))
         {
             return false;
         }
@@ -4444,7 +4498,7 @@ namespace EdgeLighting
         return true;
     }
 
-    bool NeonInstance::renderFieldCompositePass(const glm::mat4 &mvp, const glm::ivec2 &texels,
+    bool NeonInstance::renderFieldCompositePass(const glm::mat4 &mvp, const ReducedLayout &layout,
                                                 const glm::ivec4 &window, const UVMap &gatherUV, float gain,
                                                 float scale, const InstanceConfig &config)
     {
@@ -4456,7 +4510,7 @@ namespace EdgeLighting
         {
             mScaled->ForgetContents();
         }
-        if (!mScaled->BeginWrite(texels, window))
+        if (!mScaled->BeginWrite(layout.texels, window, layout.origin, layout.grid))
         {
             return false;
         }

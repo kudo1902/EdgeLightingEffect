@@ -133,6 +133,27 @@ namespace EdgeLighting
             glm::ivec2 texels{0};   ///< The buffer's size in texels.
         } BufferRegion;
 
+        /// Where @c mScaled, the reduced buffer, sits on the viewport's grid
+        /// of @c floor(viewport * scale) texels (GetViewportRegion), and what
+        /// it holds: the whole grid (@c origin 0, @c texels == @c grid) - the
+        /// buffer the shared buffer is, with one rect - or, with several, the
+        /// window of it the glow quad writes (GetSubWindow), whole texels of
+        /// that grid so every texel centre is where it is in the whole one.
+        /// Passes 1b and 1c draw through the GRID's projection with the
+        /// viewport shifted by minus @c origin (SharedBuffer::BeginWrite), so
+        /// only the target texel moves, by an integer.
+        typedef struct ReducedLayout
+        {
+            glm::ivec2 origin{0};
+            glm::ivec2 texels{0};
+            glm::ivec2 grid{0};
+            bool operator==(const ReducedLayout &o) const
+            {
+                return origin == o.origin && texels == o.texels && grid == o.grid;
+            }
+            bool operator!=(const ReducedLayout &o) const { return !(*this == o); }
+        } ReducedLayout;
+
         /// How a reader finds its texel in a buffer that covers a
         /// @ref BufferRegion: per axis, <tt>uv = px * scale + offset</tt>,
         /// where @c px is the reader's own @c vPos - rect-local px, from the
@@ -231,6 +252,16 @@ namespace EdgeLighting
         /// viewport and on any other rect would wipe every glow and fill drawn
         /// behind it. A rect that may not draws as if its mode were NONE.
         bool fillAllAllowed = true;
+        /// Two or more rects draw this frame (the layer on, not opaque-only,
+        /// rects enabled), so this rect's reduced buffer is sized to its own
+        /// glow window of the viewport grid instead of covering the whole
+        /// viewport (plan section 5, step 4). With one rect it stays
+        /// viewport-wide: it IS the neon's shared buffer then. Derived by
+        /// @ref NeonRenderer, which alone knows the other rects, before any
+        /// instance draws; the instance reads it as an input like the rest, so a
+        /// change of it re-lays the buffer out and ends every reuse of the
+        /// old one (@ref ReducedLayout).
+        bool regionBuffers = false;
     } NeonLayerInputs;
 
     /// The neon half of what an instance's passes read: a rect's config with
@@ -351,7 +382,9 @@ namespace EdgeLighting
     /// while the filament, the cut and the cutoffs near the line come out at
     /// full resolution. The gather buffer covers only the part of the frame
     /// its readers reach (@ref GetBufferRegion); the reduced buffer covers
-    /// the whole viewport, as the shared buffer below. See
+    /// the whole viewport while this is the only rect drawing (it is the shared
+    /// buffer below) and, with two or more, only the window of the viewport's
+    /// grid its glow writes (@ref NeonLayerInputs::regionBuffers). See
     /// docs/design/neon-resolution-scale-plan.md sections 12 and 13.
     ///
     /// With a colour-stop alpha time cannot move, the shading is factored:
@@ -407,7 +440,10 @@ namespace EdgeLighting
     ///     function of the pixel's position and the config alone;
     ///   - the WHOLE viewport at the resolution scale (GetViewportRegion), so
     ///     <tt>uv = gl_FragCoord.xy / viewport</tt> wherever the rect is:
-    ///     @c floor(viewport * scale) texels.
+    ///     @c floor(viewport * scale) texels. (With several rects drawing this
+    ///     instance's buffer is only a window of that grid and is NOT the
+    ///     shared buffer: @ref NeonRenderer's combined buffer is, and has
+    ///     exactly this contract.)
     /// A frame that reuses the offscreen buffers keeps the target's version;
     /// one that shades pass 1b or composites the field into it moves it. Not
     /// ready while there is no glow to share: the layer disabled,
@@ -577,6 +613,7 @@ namespace EdgeLighting
         // --- Types -----------------------------------------------------------
         typedef NeonDetail::Annulus Annulus;
         typedef NeonDetail::BufferRegion BufferRegion;
+        typedef NeonDetail::ReducedLayout ReducedLayout;
         typedef NeonDetail::UVMap UVMap;
         typedef NeonDetail::GlowCoverLayout GlowCoverLayout;
 
@@ -1304,6 +1341,12 @@ namespace EdgeLighting
             /// they cover are placed in it (GetBufferRegion), so @c reusable holds
             /// only on a frame drawn at this same viewport.
             glm::ivec2 viewport{0};
+
+            /// The layout @c mScaled was drawn in. @c reusable holds only on a
+            /// frame whose layout is this one: a buffer re-laid out (the rect
+            /// count crossed one, the window moved or resized) holds the old
+            /// layout's texels, or none.
+            ReducedLayout layout;
         } OffscreenState;
 
         // --- Programs: the rect-side of building them ------------------------
@@ -1669,8 +1712,9 @@ namespace EdgeLighting
 
         /// Pass 1b: the neon on the tight glow quad, shaded from the gather
         /// pass's result, so it must run after it - into @c mScaled,
-        /// @p texels drawn through @p mvp (its region's projection), the quad
-        /// landing in @p window (see SharedBuffer::BeginWrite), with
+        /// laid out as @p layout and drawn through @p mvp (the GRID's
+        /// projection), the quad landing in @p window, in grid texels (see
+        /// SharedBuffer::BeginWrite), with
         /// @c mPrograms.shade, reading @c mGather.buffer through @p gatherUV. Clears that
         /// buffer and leaves it bound; @ref RenderOffscreen restores the target
         /// before phase 2.
@@ -1681,18 +1725,18 @@ namespace EdgeLighting
         ///         which case nothing was drawn and passes 2b and 2c must be
         ///         skipped too - they would otherwise composite a stale or
         ///         undefined buffer.
-        bool renderShadePass(const glm::mat4 &mvp, const glm::ivec2 &texels, const glm::ivec4 &window,
+        bool renderShadePass(const glm::mat4 &mvp, const ReducedLayout &layout, const glm::ivec4 &window,
                              const UVMap &gatherUV, float huePhase, const InstanceConfig &config);
 
         /// Pass 1c: in pass 1b's place, the glow quad drawn with
         /// neon-field.frag - the field times the gathered hue, tone-mapped -
-        /// into pass 1b's target, @c mScaled at @p texels, sized, bound
+        /// into pass 1b's target, @c mScaled as @p layout, sized, bound
         /// and cleared here. The same arguments as @ref renderShadePass; the
         /// field is multiplied by @p gain
         /// (@c LazyBake::Decision::gain).
         /// @pre Blending disabled.
         /// @return false if the reduced buffer could not be allocated.
-        bool renderFieldCompositePass(const glm::mat4 &mvp, const glm::ivec2 &texels, const glm::ivec4 &window,
+        bool renderFieldCompositePass(const glm::mat4 &mvp, const ReducedLayout &layout, const glm::ivec4 &window,
                                       const UVMap &gatherUV, float gain, float scale, const InstanceConfig &config);
 
         // P1r and P2r - the edge ring, factored into a field of its own.
@@ -1911,6 +1955,9 @@ namespace EdgeLighting
         GatherTarget mGather;      ///< P1a - see @ref GatherTarget.
         GlowField mGlowField;      ///< P1f, read by P1c - see @ref GlowField.
         RingField mRingField;      ///< P1r, read by P2r - see @ref RingField.
+        /// The layer's @ref NeonLayerInputs::regionBuffers as last handed.
+        bool mRegionBuffers = false;
+
         OffscreenState mOffscreen; ///< Whether P1a and P1b can be skipped - see @ref OffscreenState.
 
         /// The skips and reuses to bypass - see @ref NeonBypass. 0 outside
@@ -1920,7 +1967,11 @@ namespace EdgeLighting
         /// Pass 1b's target and the neon's shared buffer (@ref SharedBuffer,
         /// claimed as SharedBufferId::NEON): the composited colour, one
         /// attachment at the reduced scale - full size at 1.0 - covering the
-        /// WHOLE viewport (GetViewportRegion): 4.1 MB at 1080p and 0.5.
+        /// WHOLE viewport (GetViewportRegion): 4.1 MB at 1080p and 0.5 - while
+        /// one rect draws. With two or more (@ref NeonLayerInputs::regionBuffers)
+        /// it covers the window of that grid the glow writes, snapped to
+        /// REGION_ORIGIN_SNAP texels (@ref ReducedLayout), and the neon's
+        /// shared buffer is the layer's combined one.
         /// RGBA16F where the driver renders to it, RGBA8 where not
         /// (SCALED_FORMATS). Shared with the effect's registry, so a reader
         /// never outlives it; released when the layer is disabled.

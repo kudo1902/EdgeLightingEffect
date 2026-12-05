@@ -122,7 +122,11 @@ namespace EdgeLighting
             }
         }
 
-        if (ready.size() >= 2)
+        // A rect's buffer that is only a window of the viewport grid (step 4:
+        // the instances' own buffers once several rects draw) is not the
+        // shared buffer's contract, so it goes through the combine even
+        // alone - the case where its neighbour failed to draw this frame.
+        if (ready.size() >= 2 || (ready.size() == 1 && !ready.front()->GetScaledBuffer()->IsGridWide()))
         {
             registerShared(mCombined);
             if (!renderCombinePass(ready, glm::ivec2(viewportWidth, viewportHeight)))
@@ -173,7 +177,7 @@ namespace EdgeLighting
         // Every instance shades on the same viewport grid, so one texel size
         // fits all; the bounding box of the write windows is the one window
         // the combined buffer's clear has to cover.
-        const glm::ivec2 texels = ready.front()->GetScaledBuffer()->GetTexels();
+        const glm::ivec2 texels = ready.front()->GetScaledBuffer()->GetGrid();
         glm::ivec4 bounds = ready.front()->GetScaledBuffer()->GetWriteWindow();
         for (NeonInstance *instance : ready)
         {
@@ -210,10 +214,12 @@ namespace EdgeLighting
             {
                 continue;
             }
-            // The NDC quad fills the viewport, and gl_FragCoord stays in the
-            // buffer's own texel coordinates, so only this window is copied,
-            // each texel from the same texel.
+            // The NDC quad fills the viewport, and gl_FragCoord is in the
+            // combined buffer's texel coordinates, which are the grid's, so
+            // only this window is copied, each texel from the one at its grid
+            // position less the source's origin.
             buffer->BindTexture(0);
+            mPrograms.combine.SetUniform("uSourceOrigin", buffer->GetOrigin());
             glViewport(w.x, w.y, w.z - w.x, w.w - w.y);
             mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
         }
@@ -279,6 +285,17 @@ namespace EdgeLighting
         layer.enable = config.neon.enable;
         layer.resolutionScale = config.neon.resolutionScale;
         layer.opaqueOnly = config.debug.opaqueOnly;
+        // Known before any instance draws: with two or more rects drawing,
+        // each one's reduced buffer is sized to its own glow window instead
+        // of the viewport (plan section 5). One rect keeps the viewport-wide
+        // buffer it shares. The count is the rects that WILL draw, which is
+        // what NeonInstance computes its own switch from.
+        int drawing = 0;
+        for (int i = 0; layer.enable && !layer.opaqueOnly && i < count; ++i)
+        {
+            drawing += config.neon.rects[static_cast<size_t>(i)].enable ? 1 : 0;
+        }
+        layer.regionBuffers = drawing >= 2;
         NeonRectConfig absent;
         absent.enable = false;
         bool enabledBehind = false;
