@@ -633,11 +633,13 @@ of this layer leaves (`GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA`): the layer's
   pass. The window is `mDirty`, the window of the LAST write, so for a rect that
   did not redraw this frame it is still the window its image occupies.
 - **The skip key is the buffers' versions, not a list of inputs.**
-  `CombineKey` is each drawing instance's buffer pointer and `GetVersion()`, in
-  z-order, and the viewport. Pointer plus version covers "an instance's version
-  moved", "the set or order changed" (a rect added, removed, reordered, toggled)
-  and a reallocation; the viewport is in it for completeness (a resize moves
-  every version anyway). A key that omits the versions was planted as a defect
+  `CombineKey` is each drawing instance's buffer id (`SharedBuffer::GetId`)
+  and `GetVersion()`, in z-order, and the viewport. Id plus version covers "an
+  instance's version moved", "the set or order changed" (a rect added, removed,
+  reordered, toggled) and a reallocation; the viewport is in it for
+  completeness (a resize moves every version anyway). It was the buffer's
+  POINTER until the audit after step 5 (below): an address is not an identity
+  once instances are destroyed and made. A key that omits the versions was planted as a defect
   (see the gate): `sequence` `exact` failed 305 frames, `instances` failed from
   frame 1 and `shared-buffer` failed - the three see it.
 - **`NeonBypass::COMBINE` is a bit no instance reads.** It lives in
@@ -1178,3 +1180,35 @@ is against that tree.
   the target at the top of each rect operation rather than rely on the last one.
 - Not run: AMD (as in steps 3 and 4).
 
+## After step 5 - the combine key named buffers by address
+
+Found by the architecture audit of the branch (2026-12-05). `CombineKey` held
+each drawing instance's `const SharedBuffer *` and its version, and every
+`SharedBuffer` counts its versions from 0. Removing a rect destroys its
+instance (`resizeInstances` trims from the end) and frees its buffer; adding
+it back makes a new instance whose buffer the allocator often places at the
+same address - and a still rect writes once, so both read version 1. With no
+frame drawn between the two changes (a C++ host calling `SetConfig` twice, a C
+host calling `el_effect_update` twice before a render) the combine's key never
+saw the 2-rect state, matched the 3-rect key it last drew, and skipped: the
+shared buffer kept the removed rect at its old place - 6418 of alpha summed
+over the old corner and 26 over the new, against 26 and 6541 for a control
+that drew a frame between - until any drawing rect redrew. The frame was
+right throughout, since each rect's blit reads its own buffer; what was wrong
+was what a reader of the shared buffer (the debug inset, any other layer) was
+handed.
+
+The fix names a buffer by `SharedBuffer::GetId`, unique among every
+`SharedBuffer` the process makes (an atomic counter, so two contexts on two
+threads cannot share one), and keys the combine on (id, version). Nothing else
+changed: a skip on an unchanged set still skips, and the single-rect path does
+not read the key. Invalidating the key in `resizeInstances` as well was
+considered and left out - with ids, the key is already right, and two rules
+for one fact drift.
+
+The gate is the fourth part of `neon-scale-check shared-buffer` (3 -> 2 -> 3,
+2 -> 1 -> 2, 3 -> 1 -> 3, each with the re-added rects moved and no frame
+between, against a fresh effect): before the fix all three cases failed with
+no combine drawn and 178196-228066 texels differing; after it each draws one
+combine per rect, none on the held frame, and differs by 0 texels. No earlier
+gate could see it: every one draws a frame between two changes.
