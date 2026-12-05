@@ -449,9 +449,6 @@ added later keeps its own; `Config::GetNeonRect` returns `nullptr` past the
 group. Exit code is non-zero on any failed assertion. Planted defect: make
 `IntensityPulse::ApplyAt` read `GetNeonRect(0)` and 6 assertions fail.
 
-The C ABI's half is its own tool, `build/tools/capi-check/capi-check`, which
-links only the shared library (see `tools/capi-check/CMakeLists.txt`).
-
 ## `flare-reuse`
 
 ```bash
