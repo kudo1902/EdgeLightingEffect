@@ -43,6 +43,7 @@ public:
     GLuint GetImageBackdropTextureId() const { return mColorPickerTex; }
 
 private:
+    void buildNeonRectsSection(el_effect_handle_t effect);
     void buildGeometrySection(el_effect_handle_t effect);
     /// Compositing order of the registered layers, through
     /// el_effect_get_renderer_at / el_effect_set_renderer_order.
