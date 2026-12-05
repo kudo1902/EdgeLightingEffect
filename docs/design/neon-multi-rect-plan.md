@@ -299,6 +299,10 @@ texel instead (within two half-float ulps: the viewport shift in pass 1c); see
   targeted rect, default 0 - and `el_animation_set_neon_target`. One addressing
   parameter instead of a parallel `_at` family of ~38 functions, per the
   ABI's own rule; the cost is a piece of state on the handle (D3).
+  **Built, then taken out on 2026-12-05** at the owner's request, to finish
+  the C++ feature before committing to a C surface: the C ABI addresses
+  `rects[0]` again, as after step 2b, and `demo-capi` and `capi-check` went
+  with it. `git show 06ac150` is the build; D3 stands for when it returns.
 - **Demos**: the C++ demo's `DebugUI` gets an instance picker and count;
   `demo-capi` the same through the ABI.
 - **Docs**: `config-reference.md`, `upgrade-notes.md` (the per-instance
@@ -360,7 +364,7 @@ section 3's option 2, and the combine switched to match.
 | - | -------- | -------- |
 | D1 | blend between overlapping glows | over in z-order now; screen into an intermediate (option 2) only if the device shows the notch |
 | D2 | resolution scale | layer-wide. **Resolved by type in step 2b:** `NeonConfig::resolutionScale`, a field of the group, not of a rect |
-| D3 | C ABI addressing | a target index on the handle (`el_effect_set_neon_target`); the alternative, an index on every call, is a parallel family |
+| D3 | C ABI addressing | a target index on the handle (`el_effect_set_neon_target`); the alternative, an index on every call, is a parallel family. Built in step 5 and removed again on 2026-12-05 (C++ first); the choice stands for when it returns |
 | D4 | the other layers | droplets, flare, debug strip and markers follow instance 0; the wireframe could draw every rect's box (small, optional) |
 | D5 | instance identity | the index - removing instance 1 of 3 re-keys instance 2, which costs it one rebuild frame; stable ids only if that shows up |
 | D6 | maximum | `MAX_NEON_RECTS` = 4 |

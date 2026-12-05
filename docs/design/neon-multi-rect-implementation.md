@@ -1212,3 +1212,25 @@ between, against a fresh effect): before the fix all three cases failed with
 no combine drawn and 178196-228066 texels differing; after it each draws one
 combine per rect, none on the held frame, and differs by 0 texels. No earlier
 gate could see it: every one draws a frame between two changes.
+
+## 2026-12-05 - the C ABI half of step 5 taken out
+
+At the owner's request ("focus the feature first"), every C entry point step 5
+added is gone: `el_effect_set/get_neon_count`, `el_effect_set/get_neon_target`,
+`el_effect_set/get_neon_rect_enabled`, `el_animation_set/get_neon_target`,
+`EL_MAX_NEON_RECTS`, the handle's `neonTarget` and `REQUIRE_TARGET_RECT`. The
+C ABI is back to what step 2b left: every neon and geometry setter, getter and
+read addresses `rects[0]` through `GetPrimaryRect()` / `GetPrimaryRectOrDefault()`,
+a setter on an empty group returns `EL_ERROR_INVALID_HANDLE`, and the layer's
+enable and scale are the group's. The rect picker in `demo-capi` and the
+`capi-check` tool, which existed only to test those calls, went with them.
+Done as reverts of `06ac150`, `e49617e` and `384c6a5`, so `git show` on those
+brings the whole surface back.
+
+Unchanged: the C++ side of step 5 (`Animation::SetNeonTarget`,
+`Config::GetNeonRect`, the C++ demo's picker, `neon-scale-check
+animation-target`) and the combine key fix above. D3 still says how the C
+surface should look when it returns: one target on the handle, not a parallel
+`_at` family, and no change to an existing export's arity. The C ABI's own
+gates are back to what they were before step 5: `demo-capi` builds against
+the flat headers alone.
