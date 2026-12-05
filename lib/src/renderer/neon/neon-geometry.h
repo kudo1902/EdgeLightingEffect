@@ -1009,7 +1009,12 @@ namespace EdgeLighting
         /// So: no segments, every lit arc whole and without stops, and the
         /// ring as uploaded opaque (@p ringOpaque). Then the shader skips the
         /// filament's walk over the outline's pieces (perimeterAt and
-        /// filamentPieceDistance) and the alpha read, byte-identically.
+        /// filamentPieceDistance) and the alpha read. Within 1 level on a
+        /// handful of pixels a frame (the skipped walk drops its float
+        /// arithmetic, so a pixel on a rounding boundary lands the other way)
+        /// and the shared buffer within one half-float ulp - measured by
+        /// `neon-scale-check mirrors` (`NeonBypass::PERIMETER_UNREAD`), not
+        /// byte-identical as I45 first recorded.
         ///
         /// Like IsGlowCoverUnread it must never claim this where the shader
         /// would read: it tests the same arcs the block packs (capped at
