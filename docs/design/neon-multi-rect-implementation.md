@@ -1047,3 +1047,134 @@ work per rect, read 1.02 and 0.97.) Not measured on the AMD Radeon Pro 5300M.
   the 5300M, and run `instances` there: its two bounds (1 level on a frame, two
   ulps on a rect's buffer) are what an Apple M2 Pro's sampler and interpolator
   need; another driver may need less or more.
+
+## Step 5 - animations, the C ABI, the demos, the docs
+
+Built 2026-12-05 on top of `271928c`. Nothing in the renderers changed: this
+step is the addressing - which rect an animation writes and which rect a C call
+reads or writes - plus the two demos and the documents. A host that never
+touches a target gets exactly the one-rect behaviour it had.
+
+### What went where
+
+| file | change |
+| ---- | ------ |
+| `lib/include/core/config.h` | `Config::GetNeonRect(i)` / `GetNeonRectOrDefault(i)` - the ONE place a target index becomes a rect (`nullptr` for a negative index or one past the group). `GetPrimaryRect()` / `GetPrimaryRectOrDefault()` are now `GetNeonRect(0)` / `...OrDefault(0)` |
+| `lib/include/animation/animation.h` | `Animation::SetNeonTarget(int)` (virtual) / `GetNeonTarget()`, default 0; `AnimationGroup::SetNeonTarget` forwards to the children it holds |
+| `lib/include/animation/neon-animations.h`, `lib/src/animation/field-bound-animation.cpp` | every `GetPrimaryRect()` / `...OrDefault()` became `GetNeonRect(GetNeonTarget())` / `...OrDefault(GetNeonTarget())`; the file-local helpers of `field-bound-animation.cpp` (`writeScalar`, `segmentSlot`, `arcSlot`, ...) take the index as a parameter |
+| `lib/capi/capi-internal.h` | `el_effect_handle_impl::neonTarget`; `static_assert(MAX_NEON_RECTS == EL_MAX_NEON_RECTS)` |
+| `lib/capi/el-types.h`, `el-effect.{h,cpp}`, `el-animation.{h,cpp}` | `EL_MAX_NEON_RECTS`; `el_effect_set/get_neon_count`, `..._neon_target`, `..._neon_rect_enabled`; `el_animation_set/get_neon_target`; every existing per-rect call now goes through `config.GetNeonRect(effect->neonTarget)` (a textual replacement of `GetPrimaryRect()`, so the 70-odd functions are otherwise untouched - same checks, same log lines, the "no rect" message reworded). The 44 setters' missing-rect check, first written out in each (six lines, 44 copies), is one macro, `REQUIRE_TARGET_RECT` in `capi-internal.h`, beside `VALIDATE_EFFECT_PTR`: one message and one return code to keep in step, and the one call a new per-rect setter makes |
+| `demo/src/debug-ui.{h,cpp}`, `animation-presets.h` | a "Neon Rects" section (count 1-4, "Edit instance", the rect's switch); every `cfg.neon.rects[0]` became `rects[mNeonTarget]`; the demo's own `EdgeExpand` animation reads its rect from `GetNeonTarget()`; an animation added from the UI targets the picked rect |
+| `demo-capi/src/debug-ui.{h,cpp}` | the same section through the ABI only (count, target, rect switch); an animation added is given the target. Its other sections needed no change: they already call the per-rect functions, which now follow the target |
+| `tools/neon-scale-check/src/animation-target.{h,cpp}` | new mode, CPU only |
+| `tools/capi-check/` | new tool, links only `libedge-lighting-c` |
+
+`el_effect_read_*` does not exist in this ABI (the plan's wording); the getters
+are the reads, and they follow the target too.
+
+### Choices the plan did not fix
+
+- **Where an out-of-range value is refused.** Count outside `[0, 4]`, target
+  outside `[0, 4)` and an animation target outside `[0, 4)` are
+  `EL_ERROR_INVALID_PARAMETER` with no change. The target's bound is the
+  maximum, NOT the current count, so a host may set the target before it grows
+  the group (one fewer ordering rule for a C host to get wrong). The animation
+  target is bounded the same way, though an animation whose rect is missing is
+  harmless: the bound only keeps a nonsense value out of the handle.
+- **What a grown group contains.** Default-constructed `NeonRectConfig`s
+  (enabled, the one-rect neon's defaults), not copies of rect 0: a copy would
+  leave a host that sets a few fields on the new rect with a hidden inheritance
+  from whatever rect 0 had at that moment. Shrinking drops the highest indices
+  and what they held; growing again gives defaults, not the dropped rect (checked).
+- **The target is not part of the staging `Config`.** It is host-side state on
+  the handle: nothing renders differently with it, `Config::operator==` and the
+  renderers' change detection must not see it, and `el_effect_capture` (which
+  assigns the staging config from the effect's base) leaves it alone while it
+  re-syncs the count.
+- **Shrinking below the target leaves the target.** It then addresses no rect:
+  a setter returns `EL_ERROR_INVALID_HANDLE` and changes nothing, a getter reads
+  a default rect - D10's rule for an empty group, unchanged. Clamping the
+  target instead would make a setter that was refused one call earlier land in
+  the wrong rect, which is worse than a refusal.
+- **Existing behaviours kept for a missing rect**: setters `EL_ERROR_INVALID_HANDLE`
+  (the code the empty-group case already used), getters a default rect. The log
+  message now says "the targeted neon rect does not exist (target past the count)".
+- **A group forwards `SetNeonTarget`, and it is virtual.** The first version
+  documented "a group does not forward; set it on each child", which is wrong
+  for a C host: `el_animation_create(EL_ANIM_SHIMMER)` and `..._AURORA` are
+  groups, and the ABI has no child accessor, so those two presets could never
+  be retargeted. Forwarding to the children held at that moment fixes it; a
+  child added later or set afterwards keeps its own (a group can still drive one
+  rect per child). `neon-scale-check animation-target` checks both.
+- **A target past the count is a no-op, not an error, for an animation.**
+  Animations have no error channel (`Apply` is void), and "writes nothing until
+  the group has that rect" is what D10 already says of an empty group. The
+  baseline of a RESTORE end action is captured from the rect targeted at
+  `CaptureBaseline` time, so a host changes the target while STOPPED (documented).
+- **Hotkeys in the C++ demo (`main.cpp`, `ui-controls.h`) still edit rect 0.**
+  They are a one-rect convenience layer written before the group; making them
+  follow the UI's picker would need the picker's state in `main.cpp` for no
+  gain. Everything on the debug window follows it.
+- **The demo keeps at least one rect.** The library allows an empty group, but
+  every per-rect section needs a rect to edit, so the demos' count control
+  starts at 1 (the ABI itself accepts 0, and `capi-check` covers it).
+
+### The new gates
+
+`neon-scale-check animation-target` (CPU only, no GL, 23 assertions):
+a three-rect `Config` with different intensities, glow radii, one segment and
+one arc per rect, driven through `Apply`: an `IntensityPulse` and a
+`FieldBoundAnimation` (scalar, then segment and arc bindings) targeted at 0, 1,
+2 each change that rect and no other; targets 3, 7 and -1 and an empty group
+change nothing; RESTORE writes its baseline into rect 1 only, leaving a host
+edit to rect 0 alone; a group forwards a set to the children it holds and a
+child added later keeps its own; `GetNeonRect` indices. `capi-check` (56
+checks, headless, only `libedge-lighting-c` plus a hidden GLFW context for the
+capture round trip): see `tools/capi-check/README.md`. glad had to be linked and
+loaded by the tool as `demo-capi` does - the dylib's own copy is not initialised
+by the library, and the first version crashed in `el_effect_init` for it.
+
+Planted defects, both reverted:
+
+| plant | result |
+| ----- | ------ |
+| `IntensityPulse::ApplyAt` reads `GetNeonRect(0)` | `animation-target` FAIL, 6 assertions (targets 1 and 2, the three no-rect targets, the group); target 0 still passes, as it must |
+| `el_effect_set_intensity` addresses rect 0 and `el_effect_get_glow_radius` reads rect 0 | `capi-check` FAIL, 5 checks (rect 0 untouched by rect 1's writes, rect 1 holds what was written, the missing-rect setter, the failed setter, the capture round trip) |
+
+### Gate
+
+Release, Apple M2 Pro, baseline the worktree of `271928c` (step 4); "byte-identical"
+is against that tree.
+
+| check | result |
+| ----- | ------ |
+| build, tools on | clean; `edge-lighting-demo` and `edge-lighting-capi-demo` build |
+| one rect: `generate --set cover` (306 frames), `diff --max 0` | 0 pixels differ |
+| one rect: page images (`generate --images`, 210 files) | md5-identical |
+| `check`, `partition`, `clock` | pass (`partition`: 1000 configs, 0 px overlapping, 0 px gap; `clock`: 0 levels) |
+| `shared-buffer` | pass (14 moves, 0 failed; combine draws 2 on a change and 0 on the held frame) |
+| `sequence` default (16 x 90, up to 3 extra rects) | pass: `exact` 0 levels, buffer 0; `normal` 2 (buffer 1); rect isolation 0 failures |
+| `instances` (216 cases, 3456 frames) | pass, the step-4 bounds: shared buffer worst error 0.707 of the half-float tolerance; rect buffers 9360 compared, 6 within 2 steps of their format, 0 beyond; 3120 frames with two or more rects, 691 at 1 level (15738 px), the rest byte-identical - the same figures as step 4 |
+| `animation-target`, `capi-check` | pass (23 assertions; 56 checks) |
+| `tools/check-doc-links.py` | the one known failure (`progress-log.md -> ../design/spotlight-art-plan.md`), none added |
+
+### Surprising
+
+- **Linking the static library into the C ABI check is not an option.** Both
+  carry glad; the first design (`capi-check` inside `neon-scale-check`) would
+  have put two copies in one process, so it is a tool of its own.
+- **Nothing observable through the C getters shows an animation.** Getters read
+  staging, not the animated composite, and there is no C read of the active
+  config, so the ABI's animation target is checked as state (set, get, range,
+  groups); what the target DOES is the C++ gate's job.
+- **The plan's `el_effect_read_*` is a name for the getters.** There are no such
+  functions.
+
+### For step 6 and the owner
+
+- Step 6 (D1, a screen between rects) is untouched and still deferred.
+- The target on the handle is the cost of one parameter instead of ~38 `_at`
+  functions (D3); a P/Invoke host that wraps the handle in a class should set
+  the target at the top of each rect operation rather than rely on the last one.
+- Not run: AMD (as in steps 3 and 4).
+
