@@ -2,6 +2,7 @@
 
 #include "harness.h"
 #include "scenes.h"
+#include "buffer-probe.h"
 
 #include "pass-recorder.h"
 
@@ -868,54 +869,6 @@ namespace NeonScaleCheck
             int mHold = 0;
             uint32_t mNextPreservedId = 0;
             Anim mArc, mSegment, mIntensity, mMove, mSize, mBloom, mGlow;
-        };
-
-        /// The neon's shared buffer as a reader's Render is handed it - as
-        /// `shared-buffer`'s probe takes it - read back as floats.
-        class BufferProbe : public BaseRenderer
-        {
-        public:
-            bool Initialize() override { return true; }
-            void Update(float, double, const Config &) override {}
-            void Render(int, int, double, const Config &) override
-            {
-                const std::shared_ptr<const SharedBuffer> buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
-                mReady = buffer && buffer->IsReady();
-                mTexels = mReady ? buffer->GetTexels() : glm::ivec2(0);
-                mData.clear();
-                if (!mReady)
-                {
-                    return;
-                }
-                mData.assign(size_t(mTexels.x) * size_t(mTexels.y) * 4, 0.0f);
-                GLint previous = 0;
-                glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous);
-                GLuint fbo = 0;
-                glGenFramebuffers(1, &fbo);
-                glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, buffer->GetTextureId(), 0);
-                if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
-                {
-                    glPixelStorei(GL_PACK_ALIGNMENT, 1);
-                    glReadPixels(0, 0, mTexels.x, mTexels.y, GL_RGBA, GL_FLOAT, mData.data());
-                }
-                glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previous));
-                glDeleteFramebuffers(1, &fbo);
-            }
-            void OnConfigChanged(const Config &) override {}
-            RendererLayer GetLayer() const override { return RendererLayer::CUSTOM; }
-
-            /// Whether the last Render was handed a ready buffer.
-            bool IsReady() const { return mReady; }
-            /// Its size, texels; 0 when not ready.
-            glm::ivec2 GetTexels() const { return mTexels; }
-            /// Its texels as RGBA floats, bottom row first; empty when not ready.
-            const std::vector<float> &GetData() const { return mData; }
-
-        private:
-            bool mReady = false;
-            glm::ivec2 mTexels{0};
-            std::vector<float> mData;
         };
 
         /// The buffer as 8-bit RGBA, top row first - for --dump.
