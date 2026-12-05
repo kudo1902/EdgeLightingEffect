@@ -5,6 +5,21 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-05 - Several neon rects: the combine key named buffers by address
+
+On `feature/neon-multi-rect` (uncommitted when written), on top of `d0e3ccc`;
+found by the architecture audit of the branch and recorded in
+[`neon-multi-rect-implementation.md`](../design/neon-multi-rect-implementation.md)
+("After step 5"). The combine's skip key held each rect buffer's address and
+version; a rect removed and added back with no frame between got a new
+instance whose buffer landed at the old address with the same version, so the
+combine skipped and the shared buffer kept the removed rect where it was (the
+frame itself was right). `SharedBuffer::GetId` (unique per buffer, an atomic
+counter) now names a buffer in `CombineKey`. New gate: the fourth part of
+`neon-scale-check shared-buffer` (3 -> 2 -> 3, 2 -> 1 -> 2, 3 -> 1 -> 3, no
+frame between, against a fresh effect) - 178196-228066 texels off before,
+0 after. Single-rect frames do not read the key.
+
 ## 2026-12-05 - Several neon rects, step 5: animation target, C ABI count and target, demos
 
 On `feature/neon-multi-rect` (uncommitted when written), on top of `271928c`;
