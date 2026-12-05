@@ -336,6 +336,13 @@ fallback, the same tier as the main table's), its own layout `layout_s`.
   kept and used as the layout: more interior columns than needed, which is
   correct, costs a little more bake, and stops a resizing rect or a segment
   whose length oscillates from reallocating every frame.
+  The price: two valid tables - each within 2 levels of the reference - can
+  differ by ~3-4 levels between them, so a frame may depend on its table's
+  history by up to 3 levels. Measured with `neon-scale-check mirrors` before it
+  reset the layer between cases: the same case list drawn through two effects,
+  one holding a table baked for earlier configs, differed by 3 levels over 5256
+  px (1100 x 600 circular rect, scale 0.5). `mirrors` resets each case for that
+  reason.
 - **Where the width is decided.** In `OnConfigChanged`, from the inputs it
   already gates on: `glowCoverShapeDirty` for `W_arc`, and `segmentsDirty`
   plus the shape for `W_seg`. The wanted widths are stored there and applied

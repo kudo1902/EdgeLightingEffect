@@ -133,13 +133,30 @@ when the tree is byte-identical on `cover` and `check`. (Built: 4976 -> 3157
 lines; the ~1100 left beyond the plan's first estimate of ~2900 are the GL
 formats and the bake code.)
 
-**A3. Test the mirrors against the shader.** For each CPU mirror of a shader
-term (`GetGlowInnerReach`, `GetCornerArcBound`, `GetCornerSkip`,
-`GetGlowCoverPieceSpans`, `IsPerimeterUnread`), a test that evaluates the
-same quantity both ways on a grid of configs: the CPU function, and the
-shader term read back from a one-pass offscreen render (a GL test, so it
-lives in `neon-scale-check` as a new `mirrors` mode rather than in `ctest`).
-Done when each mirror has a test that fails with a planted 1% drift.
+**A3. Test the mirrors against the shader.** (Built; each shortcut also records
+whether it ENGAGES per case, from the same `NeonGeometry` predicates the renderer
+calls, and fails under a quarter engaged or, for the hole and the corner skip,
+with no engaged case moving a pixel - a predicate broken to always-false or a
+renderer that stopped taking the shortcut both fail.) Each shortcut a CPU
+mirror lets the renderer take - `GetGlowInnerReach`'s hole, `GetCornerSkip`,
+`IsPerimeterUnread`, `IsGlowCoverUnread` - has a `NeonBypass::SHORTCUTS` bit
+that turns it off (in none of `EXACT`, `APPROXIMATE`, `ALL`). `neon-scale-check
+mirrors` renders a grid of configs at scales 1.0, 0.5 and 0.35 with and
+without each bit and compares frame and shared buffer frame against frame
+(1 level for the hole and corner skip, 1 level and a pixel cap for the
+perimeter, 1 for the cover), and holds the dirty-piece masks
+(`GetGlowCoverPieceSpans`) to `NeonBypass::GLOW_COVER` byte for byte over swept
+arcs and segments. This replaced the first idea, the shader term read back from
+a one-pass render: comparing two whole frames tests the thing that matters (did
+the shortcut move a pixel) without a second implementation of the shader term.
+Honest sensitivity: it fails when a mirror's distance is ~10% short for the hole (0.9: 3 levels)
+and ~25% for the corner skip (0.75: 4), and a predicate whose threshold moves
+to 0.99; it does NOT fail on a 1% drift, which the bounds' own rounding
+allows (the documented margin is half a level) - the target "fails with a
+planted 1% drift" was unrealistic. It also found that `IsPerimeterUnread` is
+not strictly byte-identical (up to 11 pixels of one level in a frame on an M2 Pro, one
+half-float ulp in the buffer) and that a coverage table kept across configs
+differs from a fresh one by 3 levels (width hysteresis).
 
 **A4. Unit-test the layouts.** `GetRegionLayout`, `GetSubWindow`,
 `GetBufferRegion`, `computeRingFieldLayout`, `GetGlowCoverSplit` and the
