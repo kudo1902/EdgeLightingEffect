@@ -29,6 +29,14 @@ One file per unit, `*-test.cpp`:
 - `color-utils-test.cpp` - HSV/HSL conversions, stop blending, sorting, ring sampling
 - `geometry-utils-test.cpp` - corner-radius clamp, perimeter positions, app-to-local
 - `config-test.cpp` - neon rect accessors, rect cap, `IsAnyNeonEnabled`, `operator==`
+- `neon-geometry-test.cpp` - the neon's region / window / UV helpers, annulus covers, ring and lit extents, gather scale, clamps, field / unread predicates
+- `neon-glow-cover-layout-test.cpp` - glow coverage table width, split, piece spans, and the arc / segment dirty-piece masks
+(`neon-test-helpers.h` holds the config builders both neon files share.)
 
-`lib/src` is on the test target's private include path so later steps can test
-internal headers such as `renderer/neon/neon-geometry.h`.
+`lib/src` is on the test target's private include path, which is how the two
+neon files reach the internal headers `renderer/neon/neon-geometry.h` and
+`renderer/neon/neon-glow-cover-layout.h`. A test's expected value comes from the
+function's own comment, `CLAUDE.md` or a hand computation written beside it -
+never from the formula re-implemented - and the dirty-piece masks are tested
+exactly on hand-derived cases, not only as a subset of the supports, since a
+mask that drops a piece passes every subset check.
