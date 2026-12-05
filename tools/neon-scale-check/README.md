@@ -355,7 +355,119 @@ or a gate in `OnConfigChanged`, or a `LazyBake` schedule. A new skip belongs in
 self-guards (`GradientRingLUT::Bake` and the atlases decide for themselves),
 and the hysteresis choices (the coverage table's width, the segment table's
 direct mode), which depend on history by design and evolve identically in
-every run, since all of them see the same sequence.
+every run, since all of them see the same sequence. (That history can show:
+two valid coverage tables, each within 2 levels of the reference, can differ
+by ~3-4 between them, so a frame may depend on the table's history by up to 3
+levels - `mirrors` resets the layer between cases for that reason, see below.)
+
+## `mirrors`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check mirrors [--only SHORTCUT] [--verbose]
+```
+
+The neon's CPU mirrors of shader terms, checked against the shader. Four
+functions in `lib/src/renderer/neon/neon-geometry.h` let the renderer SKIP
+work it has proved invisible, and each proof is a hand copy of a shader term:
+if the copy drifts, a faint tail of glow is clipped and nothing else notices.
+Each has a bit in `NeonBypass::SHORTCUTS` that turns the shortcut off (the bits
+are in neither `EXACT`, `APPROXIMATE` nor `ALL`, so `sequence` never sets
+them). For a grid of configs chosen to stress it, at scales 1.0, 0.5 and 0.35,
+`mirrors` renders the steady frame with the bit clear and set - each case
+starting from a released layer, so neither effect carries the other's history -
+compares the frame and the neon's shared buffer, and fails past the bound:
+
+| shortcut | what it skips | off means | bound | engaged (moved) | measured |
+| -------- | ------------- | --------- | ----- | --------------- | -------- |
+| `glow-hole` | the glow quad's interior past `GetGlowInnerReach` | the plain quad | 1 level | 141 / 432 (141) | 1 level, 70932 px at most in a frame |
+| `corner-skip` | a corner arc past `GetCornerSkip` (`uCornerSkip`) | skip distance 1e6 | 1 level | 576 / 576 (174) | 1 level, 9862 px |
+| `perimeter-unread` | the filament's walk over the pieces (`uPerimeterUnread`) | always walk | 1 level, 32 px a frame | 164 / 324 (113) | 1 level, 11 px at most (138 over the grid); buffer 1 half-float ulp |
+| `glow-cover-unread` | baking and reading the coverage table (`uUniformCover`) | always bake and read | 1 level | 164 / 324 (164) | 1 level, 3825 px |
+| `piece-spans` | whole-table re-bake (`GetGlowCoverPieceSpans`, the dirty masks) | `NeonBypass::GLOW_COVER` | 0 (byte for byte) | 1200 / 1230 frames with a partial mask | 0 |
+
+(Apple M2 Pro. The grids: the hole's is 432 cases of rects 900 x 500 to
+1600 x 900, sharp to circular corners, glow 1-8, bloom to 1.5, intensity 3,
+bright arcs, summed segments, one-sided glow, a cutoff; the corner skip's 576
+of small to large rects, radius 8 to a circle, glow 3-80, bloom to 1.5; the
+uniform-ring grid's 324 of three sizes, three radii, glow 2-60, line 1-12, with
+four of eight variants that must NOT engage; all at scales 1.0, 0.5, 0.35.)
+
+**A shortcut that never engages tests nothing**, so each row also records
+whether the shortcut ENGAGES, per case, computed on the CPU from the very
+functions the renderer calls (`GetGlowInnerReach` below the sentinel and a hole
+of positive extent on both axes, `GetCornerSkip` below the sentinel,
+`IsPerimeterUnread`, `IsGlowCoverUnread` - the tool puts `lib/src` on its
+private include path for this). `engaged` is those cases out of all, and in
+brackets how many of them moved a pixel. A shortcut fails if fewer than a
+quarter of its cases engage (a predicate refactored to always-false), and for
+the hole and the corner skip also if NO engaged case moved a pixel: the CPU
+count alone cannot show that the renderer still takes the shortcut, a moved
+pixel can. `piece-spans` fails if no sweep frame had a dirty mask smaller than
+every piece. `--only` takes one of the five names; anything else exits 2.
+
+The 1-level bounds for the hole and the corner skip are the docs' own: each
+drops light under half an 8-bit level before the tone map and the rounding, so
+a pixel on a rounding boundary moves by one. `perimeter-unread` was documented
+byte-identical (I45) and is not: dropping the filament's walk drops its float
+arithmetic, and a handful of pixels land on the other side of a rounding
+boundary - 11 at most in one frame here, 138 over 324 cases of ~920k pixels -
+and the half-float shared buffer shows one ulp (4.9e-4 near 1.0). Its cap of
+32 px a frame is about three times the largest count measured: headroom for
+another GPU's rounding, far under the thousands of pixels a real fault moves
+(a threshold drifted to 0.99 moves 1086 in one frame). `glow-cover-unread` is
+within the table's own encoding error for a uniform ring.
+
+Do not drop the per-case reset (the layer is switched off for a frame before
+each case, which releases the table): a coverage table kept from the previous
+config keeps its width, which the two-step hysteresis leaves off the width a
+fresh table would get, and two valid tables - each within 2 levels of the
+reference - can differ by ~3-4 between them. Measured: the plain and the
+`GLOW_COVER_UNREAD` effect drawn through the same case list WITHOUT the reset
+differed by 3 levels over 5256 px on a 1100 x 600 circular rect at scale 0.5 (a
+partial arc, so the shortcut was not even engaged) - the history, not the
+shortcut. The same holds of any frame, which may depend on its table's history
+by up to 3 levels (`docs/design/neon-glow-cover-resolution-plan.md`, section 3.4).
+
+`piece-spans` holds the dirty-piece masks to a full re-bake over swept lights:
+an arc's end, then its start, sweeping the whole ring across every corner, a
+travelling arc, a segment whose bell crosses every piece boundary, and an arc
+and a segment together, on a sharp, a rounded and a circular rect at scales 1.0
+and 0.5. It is the `sequence` check's `glow-cover` bit, aimed.
+
+Run it after touching a halo or bloom term, `GlowBoundTerms`, the corner skip,
+the coverage table's read or the perimeter walk. The bits act where the
+geometry is built and the uniforms uploaded, so they are set before the first
+config.
+
+### How much drift it catches
+
+Measured by planting a drift in the mirror (a temporary environment-variable
+factor in the library, reverted; frame / buffer worst level, the bound is 1):
+
+| plant | 0.99 | 0.9 | 0.75 | 0.5 |
+| ----- | ---- | --- | ---- | --- |
+| `GetGlowInnerReach` x f | 1 / 1 (pass) | 2 / 3 FAIL | 24 / 24 FAIL | 103 / 249 FAIL |
+| `GetCornerSkip` x f | 1 / 1 (pass) | 1 / 1 (pass) | 4 / 4 FAIL | 32 / 32 FAIL |
+| `GetGlowEmissionBound` x f | pass | pass | pass | pass |
+
+(The emission row is from the first, larger-glow hole grid; the 0.5 plant
+changed nothing there and the bound has not been re-measured since.) The hole
+is caught from about 10% short, the corner skip from about 25%. A 1% drift is
+NOT caught by the bound, and cannot be: the mirrors are built with margin (the
+bound is "under half a level", the hole sits at a loose upper bound, and a
+skipped region's light falls off steeply), so 1% of a distance moves a few
+thousand pixels by one level - exactly what the bound already allows - and the
+level of the worst pixel does not move until the clipped region reaches the
+tail's steep part. The pixel count does move (the hole's total over the grid:
+2.14M clean, 2.21M at 0.99, 3.01M at 0.9), a usable signal on one GPU but not
+a gate: it depends on the GPU's rounding. The predicates are caught at the
+threshold, not the last decimal: `IsGlowCoverUnread` / `IsPerimeterUnread`
+drifting from "length >= 1 - 5e-7" to 0.99 fails at 101 and 114 levels (the
+grid's near-full arcs are 0.995); 0.999 passes. A predicate broken outright
+fails the engaged-share guard (0 of 324 engage), and a renderer that stops
+taking the hole or the corner skip fails "no engaged case moved a pixel" (both
+planted and confirmed). A 1%-drift-fails target needs a tighter bound than the
+shortcut's own rounding allows.
 
 ## `instances`
 

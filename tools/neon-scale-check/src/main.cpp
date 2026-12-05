@@ -79,6 +79,9 @@
 #ifdef NEON_SCALE_CHECK_SEQUENCE
 #include "sequence.h"
 #endif
+#ifdef NEON_SCALE_CHECK_MIRRORS
+#include "mirrors.h"
+#endif
 #ifdef NEON_SCALE_CHECK_INSTANCES
 #include "instances.h"
 #include "animation-target.h"
@@ -1030,6 +1033,12 @@ int main(int argc, char **argv)
         return SequenceCheck(argc, argv);
     }
 #endif
+#ifdef NEON_SCALE_CHECK_MIRRORS
+    if (argc >= 2 && std::strcmp(argv[1], "mirrors") == 0)
+    {
+        return MirrorsCheck(argc, argv);
+    }
+#endif
     if (argc >= 2 && std::strcmp(argv[1], "clock") == 0)
     {
         return ClockCheck(argc, argv);
@@ -1064,6 +1073,7 @@ int main(int argc, char **argv)
                  "  neon-scale-check shared-buffer [--images DIR] [--verbose]\n"
                  "  neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--isolate]\n"
                  "                            [--dump DIR] [--verbose]\n"
+                 "  neon-scale-check mirrors [--only SHORTCUT] [--verbose]\n"
                  "  neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--dither] [--memory] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check clock [--frames K] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check flare-reuse [--no-time] [--dump DIR] [--verbose]\n"

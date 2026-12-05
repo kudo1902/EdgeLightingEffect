@@ -76,6 +76,21 @@ if(_el_has_bypass)
     target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_SEQUENCE=1)
 endif()
 
+# `mirrors` needs the NeonBypass shortcut bits AND the library's private
+# NeonGeometry headers (to ask whether a shortcut engages for a config), which
+# a checkout from before them does not have.
+if(EL_ROOT)
+    set(_el_src "${EL_ROOT}/lib/src")
+else()
+    set(_el_src "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/src")
+endif()
+file(STRINGS "${_el_neon_header}" _el_has_shortcuts REGEX "GLOW_COVER_UNREAD")
+if(_el_has_shortcuts AND EXISTS "${_el_src}/renderer/neon/neon-geometry.h")
+    target_sources(neon-scale-check PRIVATE src/mirrors.cpp)
+    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_MIRRORS=1)
+    target_include_directories(neon-scale-check PRIVATE "${_el_src}")
+endif()
+
 # `instances` needs NeonRectConfig (the per-rect group), which a checkout from before the
 # several-rects neon does not have.
 if(EL_ROOT)
