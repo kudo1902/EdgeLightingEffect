@@ -635,7 +635,6 @@ void DebugUI::Build(el_effect_handle_t effect)
                 io.Framerate, 1000.0f / io.Framerate, mLastRenderTimeMs);
     ImGui::Separator();
 
-    buildNeonRectsSection(effect);
     buildGeometrySection(effect);
     buildLayerOrderSection(effect);
     buildNeonSection(effect);
@@ -675,52 +674,6 @@ void DebugUI::Render()
 // ---------------------------------------------------------------------------
 // Geometry
 // ---------------------------------------------------------------------------
-
-void DebugUI::buildNeonRectsSection(el_effect_handle_t effect)
-{
-    if (!ImGui::CollapsingHeader("Neon Rects", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        return;
-    }
-
-    // The ABI's own addressing: a count, and ONE target every per-rect call
-    // below (geometry, neon, stops, segments, arcs, picker) addresses. The demo
-    // keeps at least one rect so there is always something to edit.
-    int32_t count = 1;
-    el_effect_get_neon_count(effect, &count);
-    int countUi = count < 1 ? 1 : count;
-    if (ImGui::SliderInt("Rect count", &countUi, 1, EL_MAX_NEON_RECTS))
-    {
-        el_effect_set_neon_count(effect, countUi);
-        count = countUi;
-    }
-    else if (count < 1)
-    {
-        el_effect_set_neon_count(effect, 1);
-        count = 1;
-    }
-
-    int32_t target = 0;
-    el_effect_get_neon_target(effect, &target);
-    int targetUi = target < count ? target : count - 1;
-    if (ImGui::SliderInt("Edit instance", &targetUi, 0, count - 1) || targetUi != target)
-    {
-        el_effect_set_neon_target(effect, targetUi);
-    }
-    if (ImGui::IsItemHovered())
-    {
-        ImGui::SetTooltip("Every per-rect section below edits this rect. 0 is drawn first\n"
-                          "(backmost). Animations added from now on target it too.");
-    }
-
-    el_bool_t rectOn = 1;
-    el_effect_get_neon_rect_enabled(effect, &rectOn);
-    bool on = rectOn != 0;
-    if (ImGui::Checkbox("Rect enabled##NeonRect", &on))
-    {
-        el_effect_set_neon_rect_enabled(effect, on ? 1 : 0);
-    }
-}
 
 void DebugUI::buildGeometrySection(el_effect_handle_t effect)
 {
@@ -1510,9 +1463,6 @@ void DebugUI::buildAnimationSection(el_effect_handle_t effect)
         {
             if (el_animation_handle_t h = el_animation_create(preset))
             {
-                int32_t neonTarget = 0;
-                el_effect_get_neon_target(effect, &neonTarget);
-                el_animation_set_neon_target(h, neonTarget); // a group forwards it to its children
                 el_effect_attach_animation(effect, h);
                 mAnimations.push_back({h, EdgeLightingCapiDemo::PresetName(preset)});
             }
