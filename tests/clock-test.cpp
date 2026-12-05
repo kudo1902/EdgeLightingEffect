@@ -239,14 +239,12 @@ TEST(PhaseAccumulatorTest, NonFiniteTimeLeavesThePhaseWhereItWas)
     const double resumed = acc.Advance(2.0, 0.1, 1.0);
 
     // Assert: the state is untouched. (The value the NaN call itself returns
-    // is the ANCHOR phase, 0 here, not the last phase - see the next test.)
+    // is the last phase handed out - see the next test.)
     EXPECT_DOUBLE_EQ(resumed, before);
 }
 
-// Possible bug / contract gap: Advance(NaN time) returns mAnchorPhase, which is
-// the phase at the last re-anchor, not the phase last returned. A caller that
-// feeds one NaN frame sees the hue jump back to the anchor for that frame.
-TEST(PhaseAccumulatorTest, DISABLED_NonFiniteTimeReturnsTheLastPhaseNotTheAnchor)
+// A NaN time returns the phase last handed out, not the anchor's.
+TEST(PhaseAccumulatorTest, NonFiniteTimeReturnsTheLastPhase)
 {
     // Arrange
     PhaseAccumulator acc;
@@ -258,6 +256,38 @@ TEST(PhaseAccumulatorTest, DISABLED_NonFiniteTimeReturnsTheLastPhaseNotTheAnchor
 
     // Assert
     EXPECT_DOUBLE_EQ(afterNan, before);
+}
+
+TEST(PhaseAccumulatorTest, NonFiniteTimeAfterAReanchorReturnsTheLastPhaseAndChangesNothing)
+{
+    // Arrange: the rate changes mid-run, so the anchor phase differs from the last phase.
+    PhaseAccumulator acc;
+    acc.Advance(0.0, 0.1, 1.0);
+    acc.Advance(2.0, 0.1, 1.0);
+    const double last = acc.Advance(3.0, 0.2, 1.0);
+    PhaseAccumulator reference;
+    reference.Advance(0.0, 0.1, 1.0);
+    reference.Advance(2.0, 0.1, 1.0);
+    reference.Advance(3.0, 0.2, 1.0);
+
+    // Act
+    const double afterNan = acc.Advance(std::nan(""), 0.2, 1.0);
+
+    // Assert
+    EXPECT_DOUBLE_EQ(afterNan, last);
+    EXPECT_DOUBLE_EQ(acc.Advance(4.0, 0.2, 1.0), reference.Advance(4.0, 0.2, 1.0));
+}
+
+TEST(PhaseAccumulatorTest, NonFiniteTimeOnAFreshAccumulatorReturnsZero)
+{
+    // Arrange
+    PhaseAccumulator acc;
+
+    // Act
+    const double phase = acc.Advance(std::nan(""), 0.5, 1.0);
+
+    // Assert
+    EXPECT_DOUBLE_EQ(phase, 0.0);
 }
 
 TEST(PhaseAccumulatorTest, ClockSetBackRunsThePhaseBackAtTheCurrentRate)
