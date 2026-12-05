@@ -5,6 +5,48 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-03 - Several neon rects, step 4: region-sized instance buffers
+
+On `feature/neon-multi-rect` (uncommitted when written), on top of `e232b52`;
+recorded in [`neon-multi-rect-implementation.md`](../design/neon-multi-rect-implementation.md)
+(Step 4). With two or more rects drawing, each instance's own reduced buffer
+(`mScaled`) is only the window of the viewport's reduced grid its glow writes
+(`GetSubWindow`, its corner and far edge snapped to 32 texels, clamped to the
+grid); the combined buffer stays viewport-wide and keeps the contract; one rect
+keeps the viewport-wide buffer it shares. The count is derived in
+`NeonRenderer::OnConfigChanged` and reaches the instances as
+`NeonLayerInputs::regionBuffers`; the layout (`ReducedLayout`) is part of
+`reuseOffscreen`. Passes 1b / 1c draw through the grid's own projection with the
+viewport shifted by minus the origin (`SharedBuffer::BeginWrite` gained `origin`
+and `grid`), the blit reads through a uv map of the window, and the combine
+copies with `texelFetch(gl_FragCoord - uSourceOrigin)`; `GetWriteWindow` stays in
+grid texels. Memory (neon textures, 1080p, scale 0.5): 4 rects 21.8 -> 13.1 MiB,
+4K 82.4 -> 38.6 (-40% / -53%; 2 rects -42% / -49%); one rect unchanged. Frame
+time unchanged within noise (`time`, one rect, 7 rounds: 0.94-1.005 of step 3;
+`instances --time-only`, 1-4 rects, 5 rounds: within 3% bar bimodal still cells).
+Gate: one rect byte-identical (`cover` 306 frames, 210 page images, 162
+shared-buffer images, `check`, `partition`, `clock`); `instances` (144 cases,
+2304 frames, now with a `move` motion) byte-identical but for 4 frames, 7
+pixels, 1 level, at 4 rects, scale 1.0, intensity moving. Investigated further:
+two causes. (1) The blit's bilinear read of a window-sized texture through
+another uv map rounds one level differently - each rect's buffer, dumped, was
+bit-identical in every differing frame; shader-side uv arithmetic (grid uv
+shifted by the origin, with or without power-of-two sizes) left as many frames;
+at scale 0.35 it is 182 of 1152 frames. (2) The viewport shift: the 32-texel
+snap makes pass 1b exact, but pass 1c moves 6 of 9360 rect buffers by two
+half-float ulps (origin forced to 0: none). Owner decision (2026-12-05): accept
+at most 1 level on frames with two or more rects drawing. `instances` now runs
+1.0, 0.5 and 0.35 (216 cases, 3456 frames; PASS, 691 of 3120 multi-rect frames
+at 1 level, 15738 px), exact while one rect draws, and checks each rect's
+reduced buffer through `PassRecorder` (which now records a draw's viewport and
+`uRectSize` and can read back chosen kinds only) texel for texel against the
+single-rect effect's, within two ulps, with nothing lit outside the window -
+9360 buffers, 6 at two ulps; a window one texel short fails it at once; `sequence` (default and 64 x 120 `--isolate`) `exact`
+and every `exact-no-*` 0 levels; new coverage: `x-jump` in `sequence`, a
+moving-rect part in `shared-buffer`, `instances --memory` / `--time-only`.
+Open: the AMD 5300M for the viewport shift and the N-targets case; the
+correlated dither; step 5 (animations, the C ABI, the demos).
+
 ## 2026-12-03 - Several neon rects, step 3: the combined shared buffer
 
 On `feature/neon-multi-rect` (uncommitted when written), on top of `01b0761`;
