@@ -1,12 +1,20 @@
 #include "core/shared-buffer.h"
 #include "util/log-util.h"
+#include <atomic>
 #include <utility>
 
 namespace EdgeLighting
 {
+    namespace
+    {
+        /// The last id handed out (GetId); 0 is never one. Atomic only so two
+        /// GL contexts on two threads cannot hand out the same one.
+        std::atomic<uint64_t> gLastSharedBufferId{0};
+    }
 
     SharedBuffer::SharedBuffer(const char *name, std::vector<Format> formats, const char *consequence)
-        : mBuffer(name), mFormats(std::move(formats)), mConsequence(consequence ? consequence : "")
+        : mBuffer(name), mFormats(std::move(formats)), mConsequence(consequence ? consequence : ""),
+          mId(gLastSharedBufferId.fetch_add(1, std::memory_order_relaxed) + 1)
     {
     }
 

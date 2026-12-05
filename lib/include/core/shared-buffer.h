@@ -30,7 +30,9 @@ namespace EdgeLighting
     ///     reader's Render sees this frame's image wherever it sits in the
     ///     layer order.
     ///   - @ref GetVersion moves whenever the producer redraws it, so an
-    ///     unchanged version means unchanged texels.
+    ///     unchanged version means unchanged texels - of THIS buffer: two
+    ///     buffers' versions are unrelated, and a buffer is told from another
+    ///     by @ref GetId, never by its address.
     /// A reader binds it and samples it, and nothing else: the write side of
     /// this class is the producer's alone, and a reader holds it const.
     ///
@@ -79,8 +81,17 @@ namespace EdgeLighting
         /// The viewport it was drawn for, px: uv (0, 0) to (1, 1) spans it.
         glm::ivec2 GetViewport() const { return mViewport; }
 
-        /// Writes so far. Compared only for equality.
+        /// Writes so far. Compared only for equality, and only between reads
+        /// of the same buffer (@ref GetId): every buffer counts from 0.
         uint32_t GetVersion() const { return mVersion; }
+
+        /// Which buffer this is: unique among every SharedBuffer the process
+        /// ever made, so a key of (id, version) cannot match a buffer that
+        /// replaced a destroyed one. Its address can: a buffer freed and a new
+        /// one made at the same place, written as often, read as the old one
+        /// - which kept a removed neon rect in the combined buffer
+        /// (NeonRenderer's CombineKey).
+        uint64_t GetId() const { return mId; }
 
         /// The window of the last write, x0, y0, x1, y1, in the texels of the
         /// GRID (@ref GetGrid) - not the buffer's own, which differ by
@@ -165,6 +176,7 @@ namespace EdgeLighting
         bool mDirtyKnown = false;     ///< False while the texels are undefined.
         glm::ivec2 mViewport{0};      ///< See @ref GetViewport.
         uint32_t mVersion = 0;        ///< See @ref GetVersion.
+        uint64_t mId = 0;             ///< See @ref GetId. Set once, by the constructor.
         bool mReady = false;          ///< See @ref IsReady.
     };
 
