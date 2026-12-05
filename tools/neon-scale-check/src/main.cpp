@@ -1054,7 +1054,7 @@ int main(int argc, char **argv)
                  "  neon-scale-check shared-buffer [--images DIR] [--verbose]\n"
                  "  neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--isolate]\n"
                  "                            [--dump DIR] [--verbose]\n"
-                 "  neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--dither] [--dump DIR] [--verbose]\n"
+                 "  neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--dither] [--memory] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check clock [--frames K] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check flare-reuse [--no-time] [--dump DIR] [--verbose]\n");
     return 2;

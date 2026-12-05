@@ -18,7 +18,10 @@ namespace NeonScaleCheck
     /// on every effect (0, the renderer as shipped, by default; 0xff is every
     /// skip off): With --time, after the comparison, prints the frame time of N rects as one
     /// effect against N effects drawn in turn, still / hue / intensity, and the
-    /// CPU time of the calls. --bypass tells a difference of the skips from one of the rects.
+    /// CPU time of the calls. --time-only skips the comparison and prints only the table of --time (the builds interleaved by a script). --memory prints, instead of the comparison, the neon's
+    /// live textures (size and format, MEMTEX lines to join to the library's
+    /// "Framebuffer[NAME] sized to" log lines by id) and their total for 1-4 rects at 1080p and 4K, scale
+    /// 0.5, still and under a rotating hue. --bypass tells a difference of the skips from one of the rects.
     int InstancesCheck(int argc, char **argv);
 }
 

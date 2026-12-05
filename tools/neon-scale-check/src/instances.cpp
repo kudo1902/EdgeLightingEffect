@@ -9,12 +9,15 @@
 #include "renderer/neon-renderer.h"
 #include "util/capture-util.h"
 
+#include "pass-recorder.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -35,11 +38,17 @@ namespace NeonScaleCheck
             STILL,
             HUE,
             INTENSITY,
+            /// Every rect slides across the viewport (alternating directions, the odd ones
+            /// also up and down), partly off screen at both ends, so the instances'
+            /// regions move, resize against the viewport's edge and reallocate while
+            /// the frames are compared (step 4 of the multi-rect plan).
+            MOVE,
         } Motion;
 
         const char *MotionName(Motion m)
         {
-            return m == Motion::STILL ? "still" : (m == Motion::HUE ? "hue" : "intensity");
+            return m == Motion::STILL ? "still"
+                                      : (m == Motion::HUE ? "hue" : (m == Motion::INTENSITY ? "intensity" : "move"));
         }
 
         /// One rect of a case: its geometry and per-rect config (kept apart so
@@ -114,6 +123,12 @@ namespace NeonScaleCheck
                 else if (motion == Motion::INTENSITY)
                 {
                     n.intensity = base[i].neon.intensity * (1.0f + 0.1f * std::sin(0.7f * float(frame) + float(i)));
+                }
+                else if (motion == Motion::MOVE)
+                {
+                    const float dir = i % 2 == 0 ? 1.0f : -1.0f;
+                    rects[i].geometry.position +=
+                        glm::vec2(dir * 110.0f * float(frame - 6), float(i % 2) * 30.0f * float(frame - 8));
                 }
             }
             // Rect 1 off for frames 8-11; with the third variant of three,
@@ -223,15 +238,29 @@ namespace NeonScaleCheck
 
         /// Render @p effects in turn onto one target cleared to transparent
         /// black, as a host drawing several effects into one frame would.
-        RGBA RenderInTurn(const std::vector<EdgeLightingEffect *> &effects, int width, int height)
+        /// @p effects drawn in turn onto one cleared target, read back. With
+        /// @p draws, every neon pass they ran is recorded into it (PassRecorder;
+        /// begun here, after the capture's framebuffer is bound, so the
+        /// recorder takes it as the caller's).
+        RGBA RenderInTurn(const std::vector<EdgeLightingEffect *> &effects, int width, int height,
+                          std::vector<NeonTools::DrawRecord> *draws = nullptr)
         {
             OffscreenCapture capture;
             capture.Begin(width, height);
             glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
             glClear(GL_COLOR_BUFFER_BIT);
+            if (draws)
+            {
+                NeonTools::PassRecorder::Begin();
+            }
             for (EdgeLightingEffect *effect : effects)
             {
                 effect->Render(width, height);
+            }
+            if (draws)
+            {
+                NeonTools::PassRecorder::End();
+                *draws = NeonTools::PassRecorder::GetDraws();
             }
             CaptureUtil::Image image;
             capture.Read(image);
@@ -239,6 +268,132 @@ namespace NeonScaleCheck
             return image.pixels;
         }
 
+
+
+        // --- The texture memory probe (--memory) -------------------------------
+        // Hooks the GL loader's texture entry points to keep, per live texture,
+        // its size and format, so the neon's texture memory can be read off for a
+        // case without a driver query (a driver keeps its own copies and rounds
+        // sizes; this is the sum of width * height * bytes per texel the library
+        // asked for). The names come from the library's own "Framebuffer[NAME]
+        // sized to" log lines, which carry the texture id.
+        typedef struct TexInfo
+        {
+            int width = 0;
+            int height = 0;
+            GLint format = 0;
+        } TexInfo;
+
+        std::map<GLuint, TexInfo> gLiveTextures;
+        GLuint gBoundTexture = 0;
+        void(APIENTRYP gRealBindTexture)(GLenum, GLuint) = nullptr;
+        void(APIENTRYP gRealTexImage2D)(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *) = nullptr;
+        void(APIENTRYP gRealDeleteTextures)(GLsizei, const GLuint *) = nullptr;
+
+        void APIENTRY HookBindTexture(GLenum target, GLuint id)
+        {
+            if (target == GL_TEXTURE_2D)
+            {
+                gBoundTexture = id;
+            }
+            gRealBindTexture(target, id);
+        }
+
+        void APIENTRY HookTexImage2D(GLenum target, GLint level, GLint internalFormat, GLsizei w, GLsizei h, GLint border,
+                                     GLenum format, GLenum type, const void *data)
+        {
+            if (target == GL_TEXTURE_2D && level == 0 && gBoundTexture != 0)
+            {
+                TexInfo info;
+                info.width = w;
+                info.height = h;
+                info.format = internalFormat;
+                gLiveTextures[gBoundTexture] = info;
+            }
+            gRealTexImage2D(target, level, internalFormat, w, h, border, format, type, data);
+        }
+
+        void APIENTRY HookDeleteTextures(GLsizei n, const GLuint *ids)
+        {
+            for (GLsizei i = 0; i < n; ++i)
+            {
+                gLiveTextures.erase(ids[i]);
+            }
+            gRealDeleteTextures(n, ids);
+        }
+
+        int BytesPerTexel(GLint format)
+        {
+            switch (format)
+            {
+            case GL_RGBA32F:
+                return 16;
+            case GL_RGBA16F:
+                return 8;
+            case GL_RG16F:
+            case GL_RGBA8:
+            case GL_RGB10_A2:
+                return 4;
+            case GL_R16F:
+            case GL_RG8:
+                return 2;
+            case GL_R8:
+                return 1;
+            default:
+                return 4;
+            }
+        }
+
+        /// One case's live textures, as "MEMTEX id WxH format-enum bytes" lines (join them to
+        /// the "Framebuffer[NAME] sized to" log lines on the id for names) and a total.
+        void MemoryCase(int count, int width, int height, float scale, Motion motion)
+        {
+            if (gRealBindTexture == nullptr)
+            {
+                gRealBindTexture = glad_glBindTexture;
+                gRealTexImage2D = glad_glTexImage2D;
+                gRealDeleteTextures = glad_glDeleteTextures;
+                glad_glBindTexture = HookBindTexture;
+                glad_glTexImage2D = HookTexImage2D;
+                glad_glDeleteTextures = HookDeleteTextures;
+            }
+            OffscreenCapture capture;
+            capture.Begin(width, height);
+            gLiveTextures.clear();
+            {
+                // The rects are laid out for the 1280 x 720 frame; scale them with the viewport.
+                std::vector<RectSpec> base = BuildRects(count, 0, scale);
+                const float k = float(width) / float(FRAME_WIDTH);
+                for (RectSpec &spec : base)
+                {
+                    spec.geometry.width *= k;
+                    spec.geometry.height *= k;
+                    spec.geometry.position *= k;
+                }
+                EdgeLightingEffect effect;
+                CreateWithBypass(effect, 0);
+                for (int f = 0; f < 8; ++f)
+                {
+                    const std::vector<RectSpec> rects = RectsAt(base, motion, f, 0, false);
+                    effect.SetConfig(MultiConfig(rects));
+                    effect.Update(DT);
+                    effect.Render(width, height);
+                }
+                glFinish();
+                double total = 0.0;
+                for (const std::pair<const GLuint, TexInfo> &t : gLiveTextures)
+                {
+                    const double bytes = double(t.second.width) * double(t.second.height) * BytesPerTexel(t.second.format);
+                    total += bytes;
+                    std::printf("MEMTEX %u %dx%d 0x%x %.0f\n", t.first, t.second.width, t.second.height, t.second.format,
+                                bytes);
+                }
+                std::printf("MEMCASE rects=%d size=%dx%d scale=%.2f motion=%s textures=%zu total_MB=%.3f\n", count, width,
+                            height, scale, MotionName(motion), gLiveTextures.size(), total / (1024.0 * 1024.0));
+                std::fflush(stdout);
+            }
+            capture.End();
+        }
 
         /// Mean frame time of @p count rects as one effect (@p together) or as
         /// @p count effects drawn in turn - the minimum over 5 runs of TIMED_FRAMES frames
@@ -531,6 +686,145 @@ namespace NeonScaleCheck
             return worst;
         }
 
+        // --- Each rect's own reduced buffer ----------------------------------
+        // The frame comparison cannot be exact while two or more rects draw:
+        // each instance then keeps only a window of the reduced grid, and the
+        // blit reads that smaller texture through another uv map, which the
+        // GPU's bilinear fetch rounds differently in the last bits - one 8-bit
+        // level on a few pixels (step 4 of the multi-rect plan). Everything
+        // BEFORE the blit must still be exact, and this is where that is
+        // checked: each rect's reduced buffer, as its last pass 1b or 1c left
+        // it, texel for texel against its single-rect effect's, through the
+        // window's origin - and every texel of the single's outside the window
+        // must be 0, or the window clipped the glow.
+        //
+        // Bit for bit but for two steps of the buffer's own format: the
+        // window's viewport is the grid's shifted by the origin, and the
+        // GPU's interpolation of vPos is not shift invariant in the last float
+        // bits. Snapping the origin to 32 texels hides that from pass 1b, but
+        // pass 1c (the field composite) still moved 16-3260 texels of 6 of
+        // 9360 buffers by exactly two half-float steps (about 0.1%, at most
+        // 0.001: a quarter of an 8-bit level), all of them the fourth rect
+        // while the intensity moves. The gather and the field it reads match
+        // bit for bit, and with the origin forced to 0 every buffer does.
+        // Such a buffer is counted and printed, not failed; three steps fail.
+
+        /// One rect's reduced buffer as its last pass 1b / 1c wrote it, and
+        /// where it sits on the viewport's reduced grid.
+        typedef struct RectBuffer
+        {
+            bool valid = false;
+            NeonTools::PassKind kind = NeonTools::PassKind::OTHER; ///< P1B or P1C: which pass wrote it last.
+            int frame = -1;                                        ///< The frame it was written on.
+            glm::ivec2 origin{0};
+            NeonTools::Attachment texels;
+        } RectBuffer;
+
+        /// Keep, per rect of @p rects, the buffer of the last pass 1b / 1c in
+        /// @p draws that drew it. The rect is told apart by its uRectSize,
+        /// which pass 1b takes scaled and which differs between a case's rects
+        /// by tens of px; a draw that matches none sets @p unmatched. A
+        /// disabled rect's entry is dropped: it draws nothing to compare.
+        void TrackRectBuffers(const std::vector<NeonTools::DrawRecord> &draws, const std::vector<RectSpec> &rects,
+                              float scale, int frame, std::vector<RectBuffer> &buffers, bool &unmatched)
+        {
+            buffers.resize(rects.size());
+            for (const NeonTools::DrawRecord &d : draws)
+            {
+                if ((d.kind != NeonTools::PassKind::P1B && d.kind != NeonTools::PassKind::P1C) || d.written.empty())
+                {
+                    continue;
+                }
+                size_t match = rects.size();
+                for (size_t k = 0; k < rects.size(); ++k)
+                {
+                    if (std::fabs(d.rectSize.x - rects[k].geometry.width * scale) < 0.5f &&
+                        std::fabs(d.rectSize.y - rects[k].geometry.height * scale) < 0.5f)
+                    {
+                        match = k;
+                        break;
+                    }
+                }
+                if (match == rects.size())
+                {
+                    unmatched = true;
+                    continue;
+                }
+                RectBuffer &b = buffers[match];
+                b.valid = true;
+                b.kind = d.kind;
+                b.frame = frame;
+                b.origin = -glm::ivec2(d.viewport.x, d.viewport.y);
+                b.texels = d.written[0];
+            }
+            for (size_t k = 0; k < rects.size(); ++k)
+            {
+                if (!rects[k].neon.enable)
+                {
+                    buffers[k].valid = false;
+                }
+            }
+        }
+
+        /// How many steps of its format a rect's buffer may differ by (see above).
+        const int RECT_BUFFER_STEPS = 2;
+
+        /// One step of @p format at @p value: a half float's ulp in @p value's
+        /// binade (subnormals' below 2^-14), 1/255 for an 8-bit format.
+        float FormatStep(GLint format, float value)
+        {
+            if (format != GL_RGBA16F && format != GL_RGBA32F)
+            {
+                return 1.0f / 255.0f;
+            }
+            const float v = std::fabs(value);
+            return v < 6.103515625e-05f ? 5.960464477539063e-08f : std::exp2(std::floor(std::log2(v)) - 10.0f);
+        }
+
+        /// Texels of @p multi (a window of the grid at its origin, or the whole
+        /// grid) that differ from @p single (the whole grid) at the same grid
+        /// position, plus @p single's lit texels outside the window. Bitwise:
+        /// both are reads of the same format, so equal means equal.
+        /// @p worst is the largest difference, and @p steps the largest in
+        /// steps of the format (see FormatStep), rounded up.
+        long RectBufferDifferences(const RectBuffer &multi, const RectBuffer &single, float &worst, int &steps)
+        {
+            worst = 0.0f;
+            steps = 0;
+            const NeonTools::Attachment &m = multi.texels;
+            const NeonTools::Attachment &s = single.texels;
+            if (single.origin != glm::ivec2(0) || multi.origin.x < 0 || multi.origin.y < 0 ||
+                multi.origin.x + m.width > s.width || multi.origin.y + m.height > s.height)
+            {
+                return -1;
+            }
+            long differing = 0;
+            for (int y = 0; y < s.height; ++y)
+            {
+                for (int x = 0; x < s.width; ++x)
+                {
+                    const int mx = x - multi.origin.x;
+                    const int my = y - multi.origin.y;
+                    const bool inside = mx >= 0 && my >= 0 && mx < m.width && my < m.height;
+                    const glm::vec4 expected = s.At(x, y);
+                    const glm::vec4 got = inside ? m.At(mx, my) : glm::vec4(0.0f);
+                    if (got != expected)
+                    {
+                        ++differing;
+                        for (int c = 0; c < 4; ++c)
+                        {
+                            const float d = std::fabs(got[c] - expected[c]);
+                            worst = std::max(worst, d);
+                            const float step =
+                                FormatStep(s.internalFormat, std::max(std::fabs(got[c]), std::fabs(expected[c])));
+                            steps = std::max(steps, int(std::ceil(d / step - 1e-3f)));
+                        }
+                    }
+                }
+            }
+            return differing;
+        }
+
         int Differences(const RGBA &a, const RGBA &b, long &differing)
         {
             int worst = 0;
@@ -562,6 +856,8 @@ namespace NeonScaleCheck
         uint32_t bypass = 0;
         bool timed = false;
         bool dither = false;
+        bool memory = false;
+        bool timeOnly = false;
         for (int i = 2; i < argc; ++i)
         {
             if (std::strcmp(argv[i], "--variants") == 0 && i + 1 < argc)
@@ -575,6 +871,15 @@ namespace NeonScaleCheck
             else if (std::strcmp(argv[i], "--dither") == 0)
             {
                 dither = true;
+            }
+            else if (std::strcmp(argv[i], "--time-only") == 0)
+            {
+                timeOnly = true;
+                timed = true;
+            }
+            else if (std::strcmp(argv[i], "--memory") == 0)
+            {
+                memory = true;
             }
             else if (std::strcmp(argv[i], "--time") == 0)
             {
@@ -592,14 +897,50 @@ namespace NeonScaleCheck
 
         const GLSession gl;
         std::printf("%s\n", RendererName().c_str());
+        NeonTools::PassRecorder::Install();
+        NeonTools::PassRecorder::SetReadbackKinds({NeonTools::PassKind::P1B, NeonTools::PassKind::P1C});
 
-        static const float CASE_SCALES[] = {1.0f, 0.5f};
-        static const Motion MOTIONS[] = {Motion::STILL, Motion::HUE, Motion::INTENSITY};
+        if (timeOnly)
+        {
+            TimeTable();
+            NeonTools::PassRecorder::Release();
+            return 0;
+        }
+
+        if (memory)
+        {
+            // Texture memory of 1-4 rects at 1080p and 4K, scale 0.5, still and under a
+            // rotating hue (which allocates the glow's field), and nothing else.
+            for (int size = 0; size < 2; ++size)
+            {
+                for (Motion motion : {Motion::STILL, Motion::HUE})
+                {
+                    for (int count = 1; count <= 4; ++count)
+                    {
+                        MemoryCase(count, size == 0 ? 1920 : 3840, size == 0 ? 1080 : 2160, 0.5f, motion);
+                    }
+                }
+            }
+            NeonTools::PassRecorder::Release();
+            return 0;
+        }
+
+        // 0.35 because a scale whose grid is not a whole fraction of the
+        // viewport is where the blit's rounding shows most (4204 pixels at one
+        // level in 182 of 1152 frames, against 7 pixels at 1.0 and 0.5).
+        static const float CASE_SCALES[] = {1.0f, 0.5f, 0.35f};
+        static const Motion MOTIONS[] = {Motion::STILL, Motion::HUE, Motion::INTENSITY, Motion::MOVE};
         int cases = 0;
         int failedCases = 0;
         long framesChecked = 0;
         long litFrames = 0;
         long buffersChecked = 0;
+        long rectBuffersChecked = 0;
+        long badRectBuffers = 0;
+        long rectBuffersWithinSteps = 0;
+        long regionFrames = 0;
+        long regionFramesAtOne = 0;
+        long regionPixelsAtOne = 0;
         long badBuffers = 0;
         double worstBufferError = 0.0;
         for (int count = 2; count <= 4; ++count)
@@ -639,6 +980,8 @@ namespace NeonScaleCheck
 
                         int worst = 0;
                         int badFrames = 0;
+                        std::vector<RectBuffer> multiBuffers;
+                        std::vector<RectBuffer> singleBuffers;
                         for (int f = 0; f < frames; ++f)
                         {
                             const std::vector<RectSpec> rects = RectsAt(base, motion, f, variant);
@@ -649,10 +992,81 @@ namespace NeonScaleCheck
                                 singles[i]->SetConfig(SingleConfig(rects, i));
                                 singles[i]->Update(DT);
                             }
-                            const RGBA a = RenderInTurn({&multi}, FRAME_WIDTH, FRAME_HEIGHT);
-                            const RGBA b = RenderInTurn(singlePtrs, FRAME_WIDTH, FRAME_HEIGHT);
+                            std::vector<NeonTools::DrawRecord> multiDraws;
+                            std::vector<NeonTools::DrawRecord> singleDraws;
+                            const RGBA a = RenderInTurn({&multi}, FRAME_WIDTH, FRAME_HEIGHT, &multiDraws);
+                            const RGBA b = RenderInTurn(singlePtrs, FRAME_WIDTH, FRAME_HEIGHT, &singleDraws);
                             long differing = 0;
                             const int diff = Differences(a, b, differing);
+
+                            // Two or more rects drawing: every instance keeps a
+                            // window of the grid, and the blit may round one
+                            // level differently (see RectBuffer). Exact otherwise.
+                            int enabled = 0;
+                            for (const RectSpec &r : rects)
+                            {
+                                enabled += r.neon.enable ? 1 : 0;
+                            }
+                            const bool regionFrame = enabled >= 2;
+                            const int allowed = regionFrame ? 1 : 0;
+                            if (regionFrame)
+                            {
+                                ++regionFrames;
+                                if (diff == 1)
+                                {
+                                    ++regionFramesAtOne;
+                                    regionPixelsAtOne += differing;
+                                }
+                            }
+
+                            // Each rect's own reduced buffer, exactly.
+                            bool unmatched = false;
+                            TrackRectBuffers(multiDraws, rects, scale, f, multiBuffers, unmatched);
+                            TrackRectBuffers(singleDraws, rects, scale, f, singleBuffers, unmatched);
+                            for (size_t k = 0; k < rects.size(); ++k)
+                            {
+                                if (!rects[k].neon.enable)
+                                {
+                                    continue;
+                                }
+                                ++rectBuffersChecked;
+                                const bool both = multiBuffers[k].valid && singleBuffers[k].valid;
+                                float worstTexel = 0.0f;
+                                int steps = 0;
+                                const long texels =
+                                    both ? RectBufferDifferences(multiBuffers[k], singleBuffers[k], worstTexel, steps) : -1;
+                                const bool withinSteps = texels > 0 && steps <= RECT_BUFFER_STEPS && !unmatched;
+                                if (withinSteps)
+                                {
+                                    ++rectBuffersWithinSteps;
+                                    std::printf("  rect buffer within %d steps: %d rects scale %.2f %s variant %d frame %d rect %zu, "
+                                                "%ld texels, worst %.3g (%s)\n",
+                                                RECT_BUFFER_STEPS, count, scale, MotionName(motion), variant, f, k, texels, worstTexel,
+                                                NeonTools::PassKindName(multiBuffers[k].kind));
+                                }
+                                if ((texels != 0 && !withinSteps) || unmatched)
+                                {
+                                    ++badRectBuffers;
+                                    ++badFrames;
+                                    if (badRectBuffers <= 10)
+                                    {
+                                        std::printf("  RECT BUFFER %d rects scale %.2f %s variant %d frame %d rect %zu: %s",
+                                                    count, scale, MotionName(motion), variant, f, k,
+                                                    unmatched ? "a pass 1b / 1c draw matched no rect"
+                                                              : (!both ? "no buffer recorded"
+                                                                       : (texels < 0 ? "window outside the grid"
+                                                                                     : "texels differ")));
+                                        if (texels > 0)
+                                        {
+                                            std::printf(" (%ld texels, worst %.3g = %d steps; multi %s of frame %d, single %s of frame %d)",
+                                                        texels, worstTexel, steps,
+                                                        NeonTools::PassKindName(multiBuffers[k].kind), multiBuffers[k].frame,
+                                                        NeonTools::PassKindName(singleBuffers[k].kind), singleBuffers[k].frame);
+                                        }
+                                        std::printf("\n");
+                                    }
+                                }
+                            }
                             ++framesChecked;
                             for (size_t i = 3; i < a.size(); i += 4)
                             {
@@ -687,7 +1101,7 @@ namespace NeonScaleCheck
                                                 bufferError);
                                 }
                             }
-                            if (diff != 0)
+                            if (diff > allowed)
                             {
                                 ++badFrames;
                                 if (badFrames <= 3)
@@ -720,6 +1134,11 @@ namespace NeonScaleCheck
         std::printf("shared buffer: %ld frame(s) against the single-rect buffers combined on the CPU, worst error "
                     "%.3f of the half-float tolerance, %ld outside it\n",
                     buffersChecked, worstBufferError, badBuffers);
+        std::printf("rect buffers: %ld compared texel for texel with the single-rect effects', %ld within %d steps "
+                    "of their format (allowed), %ld beyond\n",
+                    rectBuffersChecked, rectBuffersWithinSteps, RECT_BUFFER_STEPS, badRectBuffers);
+        std::printf("frames with two or more rects drawing (1 level allowed): %ld, %ld at 1 level (%ld px)\n",
+                    regionFrames, regionFramesAtOne, regionPixelsAtOne);
         if (dither)
         {
             DitherProbe();
@@ -728,6 +1147,7 @@ namespace NeonScaleCheck
         {
             TimeTable();
         }
+        NeonTools::PassRecorder::Release();
         if (failedCases)
         {
             std::printf("FAIL: %d case(s) differ from the rects drawn separately.\n", failedCases);
