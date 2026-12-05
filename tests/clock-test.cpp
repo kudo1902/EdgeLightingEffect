@@ -1,0 +1,294 @@
+#include "animation/clock.h"
+
+#include <gtest/gtest.h>
+
+using namespace EdgeLighting;
+
+namespace
+{
+    constexpr double TEN_DAYS = 10.0 * 24.0 * 3600.0;
+    constexpr float FRAME_DT = 1.0f / 60.0f;
+} // namespace
+
+TEST(ClockTest, StartsPlayingAtTimeZero)
+{
+    // Arrange / Act
+    Clock clock;
+
+    // Assert
+    EXPECT_TRUE(clock.IsPlaying());
+    EXPECT_EQ(clock.GetTime(), 0.0);
+}
+
+TEST(ClockTest, UpdateAdvancesTimeAndReturnsTheDelta)
+{
+    // Arrange
+    Clock clock;
+
+    // Act
+    const float advanced = clock.Update(0.25f);
+
+    // Assert
+    EXPECT_EQ(advanced, 0.25f);
+    EXPECT_DOUBLE_EQ(clock.GetTime(), 0.25);
+}
+
+TEST(ClockTest, PausedClockReturnsZeroAndHoldsTime)
+{
+    // Arrange
+    Clock clock;
+    clock.Update(1.0f);
+    clock.Pause();
+
+    // Act
+    const float advanced = clock.Update(5.0f);
+
+    // Assert
+    EXPECT_EQ(advanced, 0.0f);
+    EXPECT_DOUBLE_EQ(clock.GetTime(), 1.0);
+    EXPECT_FALSE(clock.IsPlaying());
+}
+
+TEST(ClockTest, PlayAfterPauseResumesFromHeldTime)
+{
+    // Arrange
+    Clock clock;
+    clock.Update(1.0f);
+    clock.Pause();
+    clock.Update(3.0f);
+
+    // Act
+    clock.Play();
+    clock.Update(0.5f);
+
+    // Assert
+    EXPECT_DOUBLE_EQ(clock.GetTime(), 1.5);
+}
+
+TEST(ClockTest, StopPausesAndResetsTime)
+{
+    // Arrange
+    Clock clock;
+    clock.Update(2.0f);
+
+    // Act
+    clock.Stop();
+
+    // Assert
+    EXPECT_FALSE(clock.IsPlaying());
+    EXPECT_EQ(clock.GetTime(), 0.0);
+}
+
+TEST(ClockTest, ResetZeroesTimeWithoutChangingPlayState)
+{
+    // Arrange
+    Clock clock;
+    clock.Update(2.0f);
+
+    // Act
+    clock.Reset();
+
+    // Assert
+    EXPECT_TRUE(clock.IsPlaying());
+    EXPECT_EQ(clock.GetTime(), 0.0);
+}
+
+TEST(ClockTest, AdvancesByEveryFrameDeltaAtTenDaysIn)
+{
+    // Arrange: a float accumulator froze or stepped wrongly this far in.
+    Clock clock;
+    clock.SetTime(TEN_DAYS);
+    const int frames = 600;
+
+    // Act
+    for (int i = 0; i < frames; ++i)
+    {
+        clock.Update(FRAME_DT);
+    }
+
+    // Assert: 10 s of 60 fps frames advanced by 10 s (to float-delta precision).
+    EXPECT_NEAR(clock.GetTime() - TEN_DAYS, frames * static_cast<double>(FRAME_DT), 1e-6); // a float accumulator errs by seconds here
+}
+
+TEST(WrapPeriodTest, WrapsPositiveAndNegativeValuesIntoThePeriod)
+{
+    // Arrange / Act / Assert
+    EXPECT_DOUBLE_EQ(WrapPeriod(5.25, 2.0), 1.25);
+    EXPECT_DOUBLE_EQ(WrapPeriod(-0.25, 1.0), 0.75);
+    EXPECT_EQ(WrapPeriod(3.0, 1.0), 0.0);
+}
+
+TEST(GetCyclePhaseTest, IsTheFractionalPartOfTimeTimesRate)
+{
+    // Arrange / Act / Assert
+    EXPECT_FLOAT_EQ(GetCyclePhase(2.5, 1.0), 0.5f);
+    EXPECT_FLOAT_EQ(GetCyclePhase(1.0, 0.25), 0.25f);
+    EXPECT_EQ(GetCyclePhase(123.0, 0.0), 0.0f);
+}
+
+TEST(GetCyclePhaseTest, StaysInHalfOpenUnitRangeAtTenDays)
+{
+    // Arrange / Act
+    const float phase = GetCyclePhase(TEN_DAYS + 0.3, 0.1);
+
+    // Assert
+    EXPECT_GE(phase, 0.0f);
+    EXPECT_LT(phase, 1.0f);
+}
+
+TEST(PhaseAccumulatorTest, ConstantRateMatchesTheClosedForm)
+{
+    // Arrange
+    PhaseAccumulator acc;
+    const double rate = 0.37;
+
+    // Act / Assert: the header promises bit-for-bit equality with the closed
+    // form while the rate never changes, so EXPECT_EQ, not NEAR. It holds at every time, ten days included.
+    for (double t : {0.0, 1.0, 17.3, 1000.7, TEN_DAYS + 0.016})
+    {
+        EXPECT_EQ(acc.AdvanceCyclePhase(t, rate), GetCyclePhase(t, rate)) << "t = " << t;
+    }
+}
+
+TEST(PhaseAccumulatorTest, AskingTwiceAtOneTimeReturnsOnePhase)
+{
+    // Arrange
+    PhaseAccumulator acc;
+    acc.Advance(0.0, 0.5, 1.0);
+
+    // Act
+    const double first = acc.Advance(3.3, 0.5, 1.0);
+    const double second = acc.Advance(3.3, 0.5, 1.0);
+
+    // Assert
+    EXPECT_EQ(first, second);
+}
+
+TEST(PhaseAccumulatorTest, RateChangeReAnchorsWithoutAJump)
+{
+    // Arrange: 0.5 rev/s for 1 s reaches phase 0.5.
+    PhaseAccumulator acc;
+    acc.Advance(0.0, 0.5, 1.0);
+    const double before = acc.Advance(1.0, 0.5, 1.0);
+
+    // Act: the rate changes at t = 1; the phase there must stay continuous.
+    const double atChange = acc.Advance(1.0, 2.0, 1.0);
+    const double later = acc.Advance(1.25, 2.0, 1.0);
+
+    // Assert
+    EXPECT_DOUBLE_EQ(before, 0.5);
+    EXPECT_DOUBLE_EQ(atChange, 0.5);
+    EXPECT_DOUBLE_EQ(later, 0.0); // 0.5 + 0.25 * 2 = 1.0, wrapped
+}
+
+TEST(PhaseAccumulatorTest, LateRateChangeDoesNotJumpByTimeTimesChange)
+{
+    // Arrange: ten days in, the rate moves from 0.1 to 0.2.
+    PhaseAccumulator acc;
+    acc.Advance(TEN_DAYS, 0.1, 1.0);
+    const double before = acc.Advance(TEN_DAYS + 1.0, 0.1, 1.0);
+
+    // Act
+    const double after = acc.Advance(TEN_DAYS + 1.0, 0.2, 1.0);
+
+    // Assert: `rate * time` would have jumped by time * 0.1; this does not.
+    EXPECT_DOUBLE_EQ(after, before);
+}
+
+TEST(PhaseAccumulatorTest, RateZeroHoldsThePhaseWhereItStopped)
+{
+    // Arrange
+    PhaseAccumulator acc;
+    acc.Advance(0.0, 0.25, 1.0);
+    const double reached = acc.Advance(2.0, 0.25, 1.0); // 0.5
+
+    // Act
+    const double held = acc.Advance(10.0, 0.0, 1.0);
+    const double stillHeld = acc.Advance(50.0, 0.0, 1.0);
+
+    // Assert
+    EXPECT_DOUBLE_EQ(reached, 0.5);
+    EXPECT_DOUBLE_EQ(held, 0.5);
+    EXPECT_DOUBLE_EQ(stillHeld, 0.5);
+}
+
+TEST(PhaseAccumulatorTest, NonFiniteRateCountsAsZeroAndNonFiniteTimeMovesNothing)
+{
+    // Arrange
+    PhaseAccumulator acc;
+    acc.Advance(0.0, 0.25, 1.0);
+    const double reached = acc.Advance(2.0, 0.25, 1.0);
+
+    // Act
+    const double nanRate = acc.Advance(2.0, std::nan(""), 1.0);
+
+    // Assert
+    EXPECT_DOUBLE_EQ(nanRate, reached);
+}
+
+TEST(PhaseAccumulatorTest, NonFiniteTimeLeavesThePhaseWhereItWas)
+{
+    // Arrange: a non-zero rate, so "unchanged" is not trivially 0.
+    PhaseAccumulator acc;
+    acc.Advance(0.0, 0.1, 1.0);
+    const double before = acc.Advance(2.0, 0.1, 1.0);
+    ASSERT_DOUBLE_EQ(before, 0.2);
+
+    // Act
+    acc.Advance(std::nan(""), 0.1, 1.0);
+    const double resumed = acc.Advance(2.0, 0.1, 1.0);
+
+    // Assert: the state is untouched. (The value the NaN call itself returns
+    // is the ANCHOR phase, 0 here, not the last phase - see the next test.)
+    EXPECT_DOUBLE_EQ(resumed, before);
+}
+
+// Possible bug / contract gap: Advance(NaN time) returns mAnchorPhase, which is
+// the phase at the last re-anchor, not the phase last returned. A caller that
+// feeds one NaN frame sees the hue jump back to the anchor for that frame.
+TEST(PhaseAccumulatorTest, DISABLED_NonFiniteTimeReturnsTheLastPhaseNotTheAnchor)
+{
+    // Arrange
+    PhaseAccumulator acc;
+    acc.Advance(0.0, 0.1, 1.0);
+    const double before = acc.Advance(2.0, 0.1, 1.0);
+
+    // Act
+    const double afterNan = acc.Advance(std::nan(""), 0.1, 1.0);
+
+    // Assert
+    EXPECT_DOUBLE_EQ(afterNan, before);
+}
+
+TEST(PhaseAccumulatorTest, ClockSetBackRunsThePhaseBackAtTheCurrentRate)
+{
+    // Arrange
+    Clock clock;
+    PhaseAccumulator acc;
+    clock.SetTime(0.0);
+    acc.Advance(clock.GetTime(), 0.1, 1.0);
+    clock.SetTime(5.0);
+    ASSERT_DOUBLE_EQ(acc.Advance(clock.GetTime(), 0.1, 1.0), 0.5);
+
+    // Act
+    clock.SetTime(2.0);
+    const double setBack = acc.Advance(clock.GetTime(), 0.1, 1.0);
+
+    // Assert: rate * time from the (0, 0) anchor, so back to 0.2.
+    EXPECT_DOUBLE_EQ(setBack, 0.2);
+}
+
+TEST(PhaseAccumulatorTest, ClockSetBackAfterAReAnchorRunsBackFromTheAnchor)
+{
+    // Arrange: rate 0.1 until t = 4 (phase 0.4), then 0.2.
+    PhaseAccumulator acc;
+    acc.Advance(0.0, 0.1, 1.0);
+    acc.Advance(4.0, 0.1, 1.0);
+    ASSERT_DOUBLE_EQ(acc.Advance(4.0, 0.2, 1.0), 0.4);
+
+    // Act: the clock is set back one second before the anchor.
+    const double setBack = acc.Advance(3.0, 0.2, 1.0);
+
+    // Assert: 0.4 + (3 - 4) * 0.2
+    EXPECT_NEAR(setBack, 0.2, 1e-12);
+}

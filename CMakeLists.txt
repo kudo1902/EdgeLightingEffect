@@ -126,3 +126,15 @@ if(EDGE_LIGHTING_BUILD_TOOLS)
     add_subdirectory(tools/neon-scale-check)
     add_subdirectory(tools/neon-guide-figures)
 endif()
+
+# Off by default: the CPU unit tests (GoogleTest, vendored in external/googletest,
+# see external/googletest/VENDORED.md). They never need a GL context. Run with
+# `ctest --test-dir build --output-on-failure`. See tests/README.md.
+option(EDGE_LIGHTING_BUILD_TESTS "Build the GoogleTest CPU unit tests under tests/" OFF)
+if(EDGE_LIGHTING_BUILD_TESTS)
+    enable_testing()
+    set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)
+    set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
+    add_subdirectory(external/googletest ${CMAKE_BINARY_DIR}/external/googletest EXCLUDE_FROM_ALL)
+    add_subdirectory(tests)
+endif()
