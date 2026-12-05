@@ -47,6 +47,9 @@
 //       (NeonRenderer::SetBypass) and by renderers with some or all of them
 //       active, compared frame by frame. See sequence.h and README.md.
 //
+//   neon-scale-check animation-target [--verbose]
+//       the animations' neon target (Animation::SetNeonTarget): CPU only, asserts which rect
+//       each animation writes. See animation-target.h.
 //   neon-scale-check instances [--variants V] [--frames F] [--dump DIR]
 //       The several-rects neon against N separate single-rect effects drawn
 //       in turn onto one target: 2-4 overlapping rects at scales 1.0 and 0.5,
@@ -78,6 +81,7 @@
 #endif
 #ifdef NEON_SCALE_CHECK_INSTANCES
 #include "instances.h"
+#include "animation-target.h"
 #endif
 #include "shared-buffer.h"
 #include "scenes.h"
@@ -1036,6 +1040,12 @@ int main(int argc, char **argv)
         return InstancesCheck(argc, argv);
     }
 #endif
+#ifdef NEON_SCALE_CHECK_ANIMATION_TARGET
+    if (argc >= 2 && std::strcmp(argv[1], "animation-target") == 0)
+    {
+        return AnimationTargetCheck(argc, argv);
+    }
+#endif
 #ifdef NEON_SCALE_CHECK_FLARE_REUSE
     if (argc >= 2 && std::strcmp(argv[1], "flare-reuse") == 0)
     {
@@ -1056,6 +1066,7 @@ int main(int argc, char **argv)
                  "                            [--dump DIR] [--verbose]\n"
                  "  neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--dither] [--memory] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check clock [--frames K] [--dump DIR] [--verbose]\n"
-                 "  neon-scale-check flare-reuse [--no-time] [--dump DIR] [--verbose]\n");
+                 "  neon-scale-check flare-reuse [--no-time] [--dump DIR] [--verbose]\n"
+                 "  neon-scale-check animation-target [--verbose]\n");
     return 2;
 }

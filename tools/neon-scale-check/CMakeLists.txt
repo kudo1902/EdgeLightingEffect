@@ -89,6 +89,18 @@ if(_el_has_extra_neons)
     target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_INSTANCES=1)
 endif()
 
+# `animation-target` needs Animation::SetNeonTarget (step 5 of the multi-rect plan).
+if(EL_ROOT)
+    set(_el_animation_header "${EL_ROOT}/lib/include/animation/animation.h")
+else()
+    set(_el_animation_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/animation/animation.h")
+endif()
+file(STRINGS "${_el_animation_header}" _el_has_neon_target REGEX "SetNeonTarget")
+if(_el_has_neon_target)
+    target_sources(neon-scale-check PRIVATE src/animation-target.cpp)
+    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_ANIMATION_TARGET=1)
+endif()
+
 # `flare-reuse` needs LensFlareRenderer::SetBypass, likewise.
 if(EL_ROOT)
     set(_el_flare_header "${EL_ROOT}/lib/include/renderer/lens-flare-renderer.h")

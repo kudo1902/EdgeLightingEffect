@@ -1,0 +1,228 @@
+#include "animation-target.h"
+
+#include "animation/animation.h"
+#include "animation/field-bound-animation.h"
+#include "animation/modulator.h"
+#include "animation/neon-animations.h"
+#include "core/config.h"
+
+#include <cstdio>
+#include <cstring>
+#include <memory>
+
+namespace NeonScaleCheck
+{
+    namespace
+    {
+        using namespace EdgeLighting;
+
+        int gFailures = 0;
+        bool gVerbose = false;
+
+        void Expect(bool ok, const char *what)
+        {
+            if (!ok)
+            {
+                ++gFailures;
+            }
+            if (!ok || gVerbose)
+            {
+                std::printf("  %s: %s\n", ok ? "ok  " : "FAIL", what);
+            }
+        }
+
+        /// Three rects with different intensities, one segment and one arc each.
+        Config ThreeRects()
+        {
+            Config c;
+            c.neon.rects.assign(3, NeonRectConfig());
+            for (size_t i = 0; i < 3; ++i)
+            {
+                NeonRectConfig &r = c.neon.rects[i];
+                r.intensity = 1.0f + static_cast<float>(i);
+                r.glowRadius = 20.0f + static_cast<float>(i);
+                r.segmentBoosts.assign(1, SegmentBoost());
+                r.segmentBoosts[0].boost = 1.0f;
+                r.arcs.assign(1, Arc());
+            }
+            return c;
+        }
+
+        /// True when exactly the rects in @p written changed from @p before,
+        /// the rest being equal to it.
+        bool OnlyWritten(const Config &before, const Config &after, unsigned written)
+        {
+            if (before.neon.rects.size() != after.neon.rects.size())
+            {
+                return false;
+            }
+            for (size_t i = 0; i < before.neon.rects.size(); ++i)
+            {
+                const bool changed = !(before.neon.rects[i] == after.neon.rects[i]);
+                const bool expected = (written & (1u << i)) != 0;
+                if (changed != expected)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        AnimationPtr Pulse(int target)
+        {
+            auto a = std::make_shared<IntensityPulse>(1.0f, 7.0f, 9.0f);
+            a->SetNeonTarget(target);
+            a->Play();
+            a->Update(0.25f);
+            return a;
+        }
+
+        AnimationPtr FieldBound(int target)
+        {
+            auto a = std::make_shared<FieldBoundAnimation>();
+            a->AddField(AnimatableField::NEON_GLOW_RADIUS, std::make_shared<Constant>(55.0f));
+            a->SetNeonTarget(target);
+            a->Play();
+            a->Update(0.1f);
+            return a;
+        }
+
+        void CheckPresetTargets()
+        {
+            std::printf("preset animation (IntensityPulse) target\n");
+            const Config base = ThreeRects();
+            Expect(Pulse(0)->GetNeonTarget() == 0 && IntensityPulse().GetNeonTarget() == 0, "default target is 0");
+            for (int t = 0; t < 3; ++t)
+            {
+                Config c = base;
+                Pulse(t)->Apply(c);
+                char msg[96];
+                std::snprintf(msg, sizeof(msg), "target %d writes rect %d and no other", t, t);
+                Expect(OnlyWritten(base, c, 1u << t) && c.neon.rects[t].intensity >= 7.0f, msg);
+            }
+            for (int t : {3, 7, -1})
+            {
+                Config c = base;
+                Pulse(t)->Apply(c);
+                char msg[96];
+                std::snprintf(msg, sizeof(msg), "target %d (no such rect) writes nothing", t);
+                Expect(c == base, msg);
+            }
+            Config empty;
+            empty.neon.rects.clear();
+            const Config emptyBefore = empty;
+            Pulse(0)->Apply(empty);
+            Expect(empty == emptyBefore, "an empty group is untouched (D10)");
+        }
+
+        void CheckFieldBoundTargets()
+        {
+            std::printf("FieldBoundAnimation target\n");
+            const Config base = ThreeRects();
+            for (int t = 0; t < 3; ++t)
+            {
+                Config c = base;
+                FieldBound(t)->Apply(c);
+                char msg[96];
+                std::snprintf(msg, sizeof(msg), "scalar binding, target %d writes rect %d only", t, t);
+                Expect(OnlyWritten(base, c, 1u << t) && c.neon.rects[t].glowRadius == 55.0f, msg);
+            }
+            {
+                Config c = base;
+                FieldBound(4)->Apply(c);
+                Expect(c == base, "scalar binding, target past the count writes nothing");
+            }
+
+            // Segment and arc bindings go through the same accessor.
+            auto bound = std::make_shared<FieldBoundAnimation>();
+            bound->AddSegmentField(0, SegmentField::BOOST, std::make_shared<Constant>(3.5f));
+            bound->AddArcField(0, ArcField::LENGTH, std::make_shared<Constant>(0.25f));
+            bound->SetNeonTarget(2);
+            bound->Play();
+            bound->Update(0.1f);
+            Config c = base;
+            bound->Apply(c);
+            Expect(OnlyWritten(base, c, 1u << 2) && c.neon.rects[2].segmentBoosts[0].boost == 3.5f &&
+                       c.neon.rects[2].arcs[0].length == 0.25f,
+                   "segment and arc bindings, target 2 write rect 2 only");
+        }
+
+        void CheckRestoreAndBaseline()
+        {
+            std::printf("baseline and RESTORE\n");
+            const Config base = ThreeRects();
+            auto a = std::make_shared<FieldBoundAnimation>();
+            a->AddField(AnimatableField::NEON_GLOW_RADIUS, std::make_shared<Constant>(55.0f));
+            a->SetNeonTarget(1);
+            a->SetEndAction(EndAction::RESTORE);
+            a->CaptureBaseline(base);
+            a->Play();
+            a->Update(0.1f);
+            Config c = base;
+            a->Apply(c);
+            Expect(OnlyWritten(base, c, 1u << 1), "playing writes rect 1");
+            a->Stop();
+            c.neon.rects[0].glowRadius = 99.0f; // a host edit to a rect the animation does not own
+            a->Apply(c);
+            Expect(c.neon.rects[1].glowRadius == base.neon.rects[1].glowRadius, "RESTORE writes the baseline back into rect 1");
+            Expect(c.neon.rects[0].glowRadius == 99.0f && c.neon.rects[2].glowRadius == base.neon.rects[2].glowRadius,
+                   "RESTORE touches no other rect");
+        }
+
+        void CheckGroup()
+        {
+            std::printf("AnimationGroup\n");
+            const Config base = ThreeRects();
+            auto group = std::make_shared<AnimationGroup>();
+            group->Add(Pulse(0));
+            group->Add(Pulse(2));
+            group->Play();
+            group->Update(0.25f);
+            Config c = base;
+            group->Apply(c);
+            Expect(OnlyWritten(base, c, (1u << 0) | (1u << 2)), "children keep the rects they name");
+
+            group->SetNeonTarget(1); // forwarded to the children held now
+            Expect(group->GetNeonTarget() == 1 && group->GetChildren()[0]->GetNeonTarget() == 1 &&
+                       group->GetChildren()[1]->GetNeonTarget() == 1,
+                   "setting the group's target retargets its current children");
+            c = base;
+            group->Apply(c);
+            Expect(OnlyWritten(base, c, 1u << 1), "and they write rect 1 only");
+
+            group->Add(Pulse(2));
+            group->SetNeonTarget(0);
+            group->Add(Pulse(2));
+            Expect(group->GetChildren()[3]->GetNeonTarget() == 2 && group->GetChildren()[0]->GetNeonTarget() == 0,
+                   "a child added later keeps its own target");
+        }
+
+        void CheckAccessor()
+        {
+            std::printf("Config::GetNeonRect\n");
+            Config c = ThreeRects();
+            Expect(c.GetNeonRect(0) == c.GetPrimaryRect() && c.GetNeonRect(2) == &c.neon.rects[2], "indices map to rects");
+            Expect(c.GetNeonRect(3) == nullptr && c.GetNeonRect(-1) == nullptr, "past the count and negative are nullptr");
+            Expect(c.GetNeonRectOrDefault(9) == NeonRectConfig(), "OrDefault reads a default rect past the count");
+        }
+    }
+
+    int AnimationTargetCheck(int argc, char **argv)
+    {
+        for (int i = 2; i < argc; ++i)
+        {
+            if (std::strcmp(argv[i], "--verbose") == 0)
+            {
+                gVerbose = true;
+            }
+        }
+        CheckAccessor();
+        CheckPresetTargets();
+        CheckFieldBoundTargets();
+        CheckRestoreAndBaseline();
+        CheckGroup();
+        std::printf("animation-target: %s (%d failure%s)\n", gFailures == 0 ? "PASS" : "FAIL", gFailures,
+                    gFailures == 1 ? "" : "s");
+        return gFailures == 0 ? 0 : 1;
+    }
+}
