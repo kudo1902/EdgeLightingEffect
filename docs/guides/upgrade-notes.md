@@ -330,55 +330,33 @@ unaffected - no signature, no export and no behaviour changed.
   do, and do nothing when it is null.
 - C ABI: `el_effect_set/get_neon_renderer_enabled` address the layer switch;
   every other neon or geometry setter, getter and `el_effect_read_*` addresses
-  the targeted rect (section 10; default 0, so it is `rects[0]` for a host that
-  never sets a target). The deprecated shims keep working (`el_effect_set_optimized_renderer_enabled`
+  `rects[0]`. The deprecated shims keep working (`el_effect_set_optimized_renderer_enabled`
   edits the layer's `enable` and `resolutionScale`).
 - `neon-scale-check` and the other tools were moved to the new shape in the
   same change; they no longer build against a checkout older than it.
 
-## 10. Neon count, target and the animation target (several-rects step 5)
+## 10. The animation target (several-rects step 5)
 
-Additive and drop-in: nothing an existing host calls changed arity or meaning,
-and a host that never touches the count or a target behaves exactly as in
-section 9 (one rect, target 0). A C++ host that subclasses `Animation` is
-unaffected too; `GetNeonTarget()` is a new non-virtual getter and
-`SetNeonTarget()` a new virtual one with a default of 0.
+Additive and drop-in: nothing an existing host calls changed arity or meaning.
+A C++ host that subclasses `Animation` is unaffected too; `GetNeonTarget()` is a
+new non-virtual getter and `SetNeonTarget()` a new virtual one with a default
+of 0.
 
-- **C ABI, one addressing parameter instead of a parallel `_at` family.** New:
-  `el_effect_set/get_neon_count`, `el_effect_set/get_neon_target`,
-  `el_effect_set/get_neon_rect_enabled`, `el_animation_set/get_neon_target`, and
-  `EL_MAX_NEON_RECTS` (4, the C++ `MAX_NEON_RECTS`; parity is a `static_assert`).
-  Every EXISTING neon and geometry setter, getter and read now addresses the
-  rect the effect's target names, default 0. The cost of that choice is a piece
-  of state on the effect handle: a host that shares one handle between code that
-  sets the target and code that does not must set the target back (a `get`
-  first). The layer-wide calls (`el_effect_*_neon_renderer_enabled`,
-  `..._neon_resolution_scale`) ignore the target.
-- **Count.** 0 to `EL_MAX_NEON_RECTS`; anything else is
-  `EL_ERROR_INVALID_PARAMETER` and changes nothing. Growing appends
-  default-constructed rects (enabled, the one-rect neon's defaults - not a copy
-  of rect 0); shrinking drops the highest indices, and what they held is gone.
-  0 is legal and draws no neon (D10).
-- **Target.** Any index in `[0, EL_MAX_NEON_RECTS)`, including one past the
-  current count, so a host may pick the target before it grows the group. It is
-  host-side state: the effect never sees it, `el_effect_capture` leaves it alone
-  (it re-syncs the staging config, count included, and the target is not
-  part of it) and shrinking the count leaves it where it is - at or past the new
-  count it addresses no rect, so a setter returns `EL_ERROR_INVALID_HANDLE` (and
-  changes nothing) and a getter reads a default rect, until the count grows
-  again. That is D10's rule for an empty group applied to a missing rect.
-- **A rect's own switch** (D9) has a setter now; the layer's is still
-  `el_effect_set_neon_renderer_enabled`. The glow is drawn while the layer's is
-  on and some rect's is.
+- **C ABI: unchanged.** It still addresses `rects[0]` only (section 9). Step 5
+  first added a rect count, a target index on the effect handle, a per-rect
+  enable and `el_animation_set/get_neon_target`; they were taken out again on
+  2026-12-05 to finish the C++ feature first, so a C host sees exactly the
+  surface of section 9. A C++ host sizes the group and picks rects through
+  `NeonConfig::rects` itself.
 - **Animations.** `Animation::SetNeonTarget(i)` / `GetNeonTarget()`, default 0:
   the preset animations and `FieldBoundAnimation` write
   `cfg.neon.rects[i]` and nothing else, through `Config::GetNeonRect(i)`; a
   target past the count writes nothing (and starts working when the group
   grows). Change it while STOPPED: a RESTORE baseline is captured from the rect
   targeted at that time. `AnimationGroup::SetNeonTarget` forwards to the
-  children it holds, because a C host cannot reach the children of a preset
-  group (Shimmer, Aurora); children added later or set afterwards keep their
+  children it holds, so a host can target a preset group (Shimmer, Aurora)
+  without reaching into it; children added later or set afterwards keep their
   own, so a group can drive one rect per child. The flare, spotlight and droplets
-  animations ignore it. C: `el_animation_set/get_neon_target`.
+  animations ignore it.
 - The layer-wide scale is unchanged: `NeonConfig::resolutionScale` applies to
   every rect (section 9).

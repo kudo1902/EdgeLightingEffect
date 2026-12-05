@@ -327,13 +327,11 @@ surface. `edge-lighting-capi.h` is the single public include, aggregating
   `el_effect_render` renders the previous frame's config. `el_effect_capture`
   re-syncs staging from the effect's base.
 - No C++ exception crosses the boundary; everything maps to `el_result_e`.
-- **Neon rects** are addressed by ONE parameter, not a parallel `_at` family:
-  `el_effect_set_neon_count` sizes the group (0 to `EL_MAX_NEON_RECTS`) and
-  `el_effect_set_neon_target` (a field of the effect handle, default 0) names the
-  rect every neon and geometry setter, getter and read addresses; the layer-wide
-  calls ignore it. A setter on a target past the count returns
-  `EL_ERROR_INVALID_HANDLE`, a getter reads a default rect. `el_animation_set_neon_target`
-  names the rect an animation writes.
+- **Neon rects**: the C ABI addresses the first rect only (`rects[0]`); every
+  neon and geometry setter, getter and read goes there, and the layer-wide
+  calls (renderer enable, resolution scale) address the group. A C host draws
+  one rect. The rect count and target calls were taken out on 2026-12-05 until
+  the C++ feature settles.
 - Enum ABI parity is enforced by a wall of `static_assert`s at the top of
   `capi-internal.h`. **Reordering or renumbering a mirrored C++ enum means
   adjusting those asserts** - append new values at the end.

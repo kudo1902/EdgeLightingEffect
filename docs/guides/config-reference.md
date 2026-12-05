@@ -662,14 +662,11 @@ Rules for several rects:
   (`neon-combine.frag`, only on frames where one of them changed). It is not
   ready while no rect draws: the layer off, `debug.opaqueOnly`, every rect
   disabled or `rects` empty.
-- The C ABI addresses a rect through the effect's NEON TARGET (default 0,
-  `el_effect_set_neon_target`): every neon and geometry setter, getter and read
-  addresses the targeted rect of the staging config; `el_effect_set/get_neon_renderer_enabled`
-  and `..._neon_resolution_scale` address the group and ignore it. The count is
-  `el_effect_set/get_neon_count` (0 to `EL_MAX_NEON_RECTS`, the C name of
-  `MAX_NEON_RECTS`); a rect's own switch is `el_effect_set/get_neon_rect_enabled`.
-  A setter on a target past the count returns `EL_ERROR_INVALID_HANDLE`, a getter
-  reads a default rect. See `upgrade-notes.md` section 10.
+- The C ABI addresses the first rect only: every neon and geometry setter,
+  getter and read addresses `rects[0]` of the staging config, and
+  `el_effect_set/get_neon_renderer_enabled` and `..._neon_resolution_scale`
+  address the group. It has no way to add a rect or pick another one yet (the
+  step 5 calls were removed on 2026-12-05). See `upgrade-notes.md` section 10.
 - An animation writes the rect `Animation::GetNeonTarget()` names (default 0);
   one whose rect does not exist writes nothing. `AnimationGroup::SetNeonTarget`
   forwards to the children it holds.
