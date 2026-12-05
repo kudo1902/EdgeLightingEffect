@@ -10,7 +10,8 @@ namespace EdgeLighting
     {
     }
 
-    bool SharedBuffer::BeginWrite(const glm::ivec2 &texels, const glm::ivec4 &window)
+    bool SharedBuffer::BeginWrite(const glm::ivec2 &texels, const glm::ivec4 &window, const glm::ivec2 &origin,
+                                  const glm::ivec2 &grid)
     {
         // What the buffer is before the resize: a reallocation leaves its
         // texels undefined, so the clear below has to be whole.
@@ -49,7 +50,9 @@ namespace EdgeLighting
             mReady = false;
             return false;
         }
-        if (!wasValid || wasSize != GetTexels() || wasFormat != mBuffer.GetInternalFormat())
+        // A buffer drawn at another origin holds another window's texels, in
+        // other places: undefined as far as this write's clear is concerned.
+        if (!wasValid || wasSize != GetTexels() || wasFormat != mBuffer.GetInternalFormat() || origin != mOrigin)
         {
             mDirtyKnown = false;
         }
@@ -63,13 +66,22 @@ namespace EdgeLighting
         mBuffer.Bind();
         if (mDirtyKnown)
         {
-            const glm::ivec2 lo = glm::min(glm::ivec2(mDirty.x, mDirty.y), glm::ivec2(window.x, window.y));
-            const glm::ivec2 hi = glm::max(glm::ivec2(mDirty.z, mDirty.w), glm::ivec2(window.z, window.w));
+            // Both windows are in grid texels and, the origin being unchanged
+            // (else mDirtyKnown is false), in the buffer's own after the shift.
+            const glm::ivec2 lo = glm::min(glm::ivec2(mDirty.x, mDirty.y), glm::ivec2(window.x, window.y)) - origin;
+            const glm::ivec2 hi = glm::max(glm::ivec2(mDirty.z, mDirty.w), glm::ivec2(window.z, window.w)) - origin;
             mBuffer.ClearBufferRect(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y);
         }
         else
         {
             mBuffer.ClearBuffer();
+        }
+        mOrigin = origin;
+        mGrid = (grid.x > 0 && grid.y > 0) ? grid : texels;
+        if (origin != glm::ivec2(0) || mGrid != texels)
+        {
+            // The grid's own viewport, shifted: GL takes a negative origin.
+            glViewport(-origin.x, -origin.y, mGrid.x, mGrid.y);
         }
         mDirty = window;
         mDirtyKnown = true;

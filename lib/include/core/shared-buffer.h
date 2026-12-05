@@ -82,11 +82,30 @@ namespace EdgeLighting
         /// Writes so far. Compared only for equality.
         uint32_t GetVersion() const { return mVersion; }
 
-        /// The window of the last write, x0, y0, x1, y1 texels: every texel
-        /// outside it is 0. Meaningful while @ref IsReady - a producer that
-        /// combines several buffers (the neon's combine pass) draws only this
-        /// part of each.
+        /// The window of the last write, x0, y0, x1, y1, in the texels of the
+        /// GRID (@ref GetGrid) - not the buffer's own, which differ by
+        /// @ref GetOrigin: every grid texel outside it is 0. In grid texels so
+        /// that a reader, and the neon's combine pass, which draws only this
+        /// part of each buffer into one that is a whole grid, never has to
+        /// know whether a buffer is the grid or a window of it. Meaningful
+        /// while @ref IsReady.
         glm::ivec4 GetWriteWindow() const { return mDirty; }
+
+        /// The texel grid the buffer is a part of: the texels of the whole
+        /// viewport at the producer's scale. @ref GetTexels for a buffer that
+        /// covers it all.
+        glm::ivec2 GetGrid() const { return mGrid; }
+
+        /// The grid texel the buffer's texel (0, 0) is: (0, 0) for a buffer
+        /// that covers the grid, the window's corner for one sized to a window
+        /// of it (the neon's instances once several rects draw).
+        glm::ivec2 GetOrigin() const { return mOrigin; }
+
+        /// Whether the buffer covers the whole grid, so that it holds the image
+        /// of the whole viewport and a reader's uv is its pixel over the
+        /// viewport. Only such a buffer may be handed out as the neon's
+        /// shared buffer.
+        bool IsGridWide() const { return mOrigin == glm::ivec2(0) && GetTexels() == mGrid; }
 
         // --- Write: the producer alone ---------------------------------------
 
@@ -104,7 +123,20 @@ namespace EdgeLighting
         /// @return false if no format allocates, in which case nothing is bound
         ///         - binding then would bind the CALLER's framebuffer - and the
         ///         caller must draw nothing.
-        bool BeginWrite(const glm::ivec2 &texels, const glm::ivec4 &window);
+        ///
+        /// A buffer that covers only a window of a larger grid (@p grid
+        /// texels, the viewport's at the producer's scale) says where it sits:
+        /// @p origin is the grid texel of its texel (0, 0). @p window is
+        /// always in GRID texels, and so is what @ref GetWriteWindow returns.
+        /// The buffer is left bound with the viewport set to the WHOLE grid
+        /// shifted by minus @p origin, so a draw through the grid's own
+        /// projection rasterises exactly as it would into a grid-sized buffer
+        /// and only the target texel moves, by the integer @p origin. A change
+        /// of origin leaves the texels undefined (they were another window's),
+        /// so the clear is whole. @p grid 0 means @p texels, @p origin 0 the
+        /// corner: a buffer that covers its grid.
+        bool BeginWrite(const glm::ivec2 &texels, const glm::ivec4 &window, const glm::ivec2 &origin = glm::ivec2(0),
+                        const glm::ivec2 &grid = glm::ivec2(0));
 
         /// Treat the texels as undefined: the next @ref BeginWrite clears the
         /// whole buffer rather than two windows. Moves nothing else. For
@@ -127,6 +159,8 @@ namespace EdgeLighting
         std::vector<Format> mFormats; ///< Candidate formats, best first.
         size_t mTier = 0;             ///< Index of the best format the driver has not refused. Only ever advances.
         std::string mConsequence;     ///< What a fallback costs, for its log line.
+        glm::ivec2 mOrigin{0};        ///< See @ref GetOrigin.
+        glm::ivec2 mGrid{0};          ///< See @ref GetGrid.
         glm::ivec4 mDirty{0};         ///< The last write's window: every texel outside it is 0 while @c mDirtyKnown.
         bool mDirtyKnown = false;     ///< False while the texels are undefined.
         glm::ivec2 mViewport{0};      ///< See @ref GetViewport.
