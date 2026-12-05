@@ -5,6 +5,32 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-05 - Several neon rects, step 5: animation target, C ABI count and target, demos
+
+On `feature/neon-multi-rect` (uncommitted when written), on top of `271928c`;
+recorded in [`neon-multi-rect-implementation.md`](../design/neon-multi-rect-implementation.md)
+(Step 5). Nothing in the renderers changed. `Config::GetNeonRect(i)` is the one
+place a target index becomes a rect (`nullptr` past the group); animations
+(`Animation::SetNeonTarget`, default 0; the presets, `FieldBoundAnimation` and
+the demo's `EdgeExpand`) write that rect, and one with no rect writes nothing.
+`AnimationGroup::SetNeonTarget` forwards to the children it holds - the first
+design did not, which left the Shimmer and Aurora presets unreachable from C.
+C ABI, additive only: `el_effect_set/get_neon_count` (0 to `EL_MAX_NEON_RECTS`,
+growing appends default rects), `el_effect_set/get_neon_target` (host-side state
+on the handle, outside the staging `Config`; `el_effect_capture` re-syncs the
+count and leaves it), `el_effect_set/get_neon_rect_enabled` (D9),
+`el_animation_set/get_neon_target`; every existing per-rect setter, getter and
+read addresses the targeted rect, the layer-wide ones ignore it; a missing rect
+is `EL_ERROR_INVALID_HANDLE` for a setter and a default rect for a getter.
+Both demos got a rect count, an "Edit instance" picker and the rect's switch.
+New gates: `neon-scale-check animation-target` (CPU only) and
+`build/tools/capi-check/capi-check` (links only `libedge-lighting-c`); each
+failed when a defect was planted (6 and 5 assertions) and passed after the
+revert. Gate against `271928c`: `cover` 306 frames 0 pixels differ, 210 page
+images md5-identical, `check`, `partition`, `shared-buffer`, `clock`, `sequence`
+pass, `instances` 216 cases / 3456 frames at the step-4 figures. Open: AMD not
+run; hotkeys of the C++ demo still edit rect 0; step 6 (D1) deferred.
+
 ## 2026-12-03 - Several neon rects, step 4: region-sized instance buffers
 
 On `feature/neon-multi-rect` (uncommitted when written), on top of `e232b52`;
