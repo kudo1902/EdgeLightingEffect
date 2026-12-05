@@ -582,6 +582,61 @@ namespace NeonScaleCheck
             }
             std::printf("%d moves, %d failed\n", moveSteps, moveFailures);
             failures += moveFailures;
+
+            // 4. A rect removed and added back, moved, with NO frame between
+            // the two changes: the instance behind it is destroyed and a new
+            // one made, whose buffer can land at the freed one's address and
+            // carry the same version after its first draw. A combine keyed on
+            // the buffer's address and version took the two for one and
+            // skipped, so the shared buffer kept the old rect's place for as
+            // long as nothing moved. Each case is held a frame at the first
+            // config (nothing pending), then compared with a fresh effect.
+            const NeonRectConfig C = SceneRect(0, glm::vec2(60.0f, 470.0f), 360.0f, 180.0f);
+            NeonRectConfig movedC = C;
+            movedC.geometry.position = glm::vec2(840.0f, 470.0f);
+            NeonRectConfig movedB = B;
+            movedB.geometry.position = glm::vec2(80.0f, 400.0f);
+            struct Readd
+            {
+                const char *name;
+                std::vector<NeonRectConfig> before;
+                std::vector<NeonRectConfig> between;
+                std::vector<NeonRectConfig> after;
+            };
+            const Readd READDS[] = {
+                {"3 -> 2 -> 3, rect 2 moved", {A, B, C}, {A, B}, {A, B, movedC}},
+                {"2 -> 1 -> 2, rect 1 moved", {A, B}, {A}, {A, movedB}},
+                {"3 -> 1 -> 3, rects 1, 2 moved", {A, B, C}, {A}, {A, movedB, movedC}},
+            };
+            std::printf("\na rect removed and added back with no frame between (buffer against a fresh effect's):\n");
+            int readdFailures = 0;
+            for (const Readd &r : READDS)
+            {
+                EdgeLightingEffect readd;
+                CreateEffect(readd);
+                const std::shared_ptr<SharedBufferProbe> readdReader = std::make_shared<SharedBufferProbe>();
+                readd.AddRenderer(readdReader);
+                int first = 0;
+                int second = 0;
+                ChangeAndHold(readd, GroupConfig(r.before, 0.5f), first, second);
+                readd.SetConfig(GroupConfig(r.between, 0.5f));
+                readd.Update(0.0f);
+                ChangeAndHold(readd, GroupConfig(r.after, 0.5f), first, second);
+                const Seen seen = readdReader->Last();
+                EdgeLightingEffect fresh;
+                CreateEffect(fresh);
+                const std::shared_ptr<SharedBufferProbe> freshReader = std::make_shared<SharedBufferProbe>();
+                fresh.AddRenderer(freshReader);
+                int f1 = 0;
+                int f2 = 0;
+                ChangeAndHold(fresh, GroupConfig(r.after, 0.5f), f1, f2);
+                const long differ = seen.ready ? CountDifferingTexels(seen, freshReader->Last()) : -1;
+                const bool bad = !seen.ready || differ != 0 || second != 0 || first < 2;
+                std::printf("  %-30s ready %-3s combine draws %d then %d, differing texels %ld%s\n", r.name,
+                            seen.ready ? "yes" : "no", first, second, differ, bad ? "  FAIL" : "");
+                readdFailures += bad;
+            }
+            failures += readdFailures;
             NeonTools::PassRecorder::Release();
             return failures;
         }
