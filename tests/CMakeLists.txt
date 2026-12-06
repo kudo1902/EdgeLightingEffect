@@ -13,9 +13,11 @@ add_executable(edge-lighting-tests
     neon-ring-field-layout-test.cpp
     config-fields-test.cpp
     config-equality-test.cpp
+    capi-field-parity-test.cpp
 )
 
-target_link_libraries(edge-lighting-tests PRIVATE edge-lighting GTest::gtest_main)
+# edge-lighting-c: only the C ABI's introspection exports are called (capi-field-parity-test.cpp).
+target_link_libraries(edge-lighting-tests PRIVATE edge-lighting edge-lighting-c GTest::gtest_main)
 
 # lib/src is private to the library; later steps test its internal headers
 # (for example renderer/neon/neon-geometry.h).

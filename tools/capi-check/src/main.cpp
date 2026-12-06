@@ -1,0 +1,710 @@
+// capi-check: the C ABI's generic field surface, headless. See CMakeLists.txt.
+// Exit code 0 when every assertion held; every failure names the field's path.
+
+#include "edge-lighting-capi.h"
+
+#include <cfloat>
+#include <climits>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace
+{
+    int gFailures = 0;
+    int gChecks = 0;
+    bool gVerbose = false;
+
+    void Expect(bool ok, const std::string &path, const char *what)
+    {
+        ++gChecks;
+        if (!ok)
+        {
+            ++gFailures;
+        }
+        if (!ok || gVerbose)
+        {
+            std::printf("  %s: %s: %s\n", ok ? "ok  " : "FAIL", path.c_str(), what);
+        }
+    }
+
+    void ExpectCode(el_result_e got, el_result_e want, const std::string &path, const char *what)
+    {
+        ++gChecks;
+        if (got != want)
+        {
+            ++gFailures;
+            std::printf("  FAIL: %s: %s (got %d, want %d)\n", path.c_str(), what, (int)got, (int)want);
+        }
+        else if (gVerbose)
+        {
+            std::printf("  ok  : %s: %s\n", path.c_str(), what);
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // A field's value, whatever its type: up to four doubles (a float and an
+    // int both fit a double exactly).
+    // ----------------------------------------------------------------------
+    struct Value
+    {
+        double c[4] = {0, 0, 0, 0};
+        bool operator==(const Value &o) const { return std::memcmp(c, o.c, sizeof(c)) == 0; }
+        bool operator!=(const Value &o) const { return !(*this == o); }
+    };
+
+    int ComponentsOf(int32_t type)
+    {
+        switch (static_cast<el_field_type_e>(type))
+        {
+        case EL_FIELD_TYPE_VEC2: { return 2; }
+        case EL_FIELD_TYPE_VEC3: { return 3; }
+        case EL_FIELD_TYPE_VEC4: { return 4; }
+        default: { return 1; }
+        }
+    }
+
+    // The typed call family a field type belongs to.
+    enum Family { FAM_BOOL, FAM_I32, FAM_F32, FAM_VEC2, FAM_VEC3, FAM_VEC4, FAM_COUNT };
+
+    Family FamilyOf(int32_t type)
+    {
+        switch (static_cast<el_field_type_e>(type))
+        {
+        case EL_FIELD_TYPE_BOOL: { return FAM_BOOL; }
+        case EL_FIELD_TYPE_INT:
+        case EL_FIELD_TYPE_UINT:
+        case EL_FIELD_TYPE_ENUM: { return FAM_I32; }
+        case EL_FIELD_TYPE_FLOAT: { return FAM_F32; }
+        case EL_FIELD_TYPE_VEC2: { return FAM_VEC2; }
+        case EL_FIELD_TYPE_VEC3: { return FAM_VEC3; }
+        case EL_FIELD_TYPE_VEC4: { return FAM_VEC4; }
+        }
+        return FAM_F32;
+    }
+
+    el_result_e SetFamily(Family family, el_effect_handle_t e, int32_t f, const el_field_index_t *idx, const Value &v)
+    {
+        float vec[4] = {(float)v.c[0], (float)v.c[1], (float)v.c[2], (float)v.c[3]};
+        switch (family)
+        {
+        case FAM_BOOL: { return el_effect_set_bool(e, f, idx, (el_bool_t)v.c[0]); }
+        case FAM_I32: { return el_effect_set_i32(e, f, idx, (int32_t)v.c[0]); }
+        case FAM_F32: { return el_effect_set_f32(e, f, idx, vec[0]); }
+        case FAM_VEC2: { return el_effect_set_vec2(e, f, idx, vec); }
+        case FAM_VEC3: { return el_effect_set_vec3(e, f, idx, vec); }
+        case FAM_VEC4: { return el_effect_set_vec4(e, f, idx, vec); }
+        case FAM_COUNT: { break; }
+        }
+        return EL_ERROR_INVALID_PARAMETER;
+    }
+
+    el_result_e GetFamily(Family family, el_effect_handle_t e, int32_t f, const el_field_index_t *idx, Value &v)
+    {
+        float vec[4] = {0, 0, 0, 0};
+        el_result_e r = EL_ERROR_INVALID_PARAMETER;
+        switch (family)
+        {
+        case FAM_BOOL:
+        {
+            el_bool_t b = 0;
+            r = el_effect_get_bool(e, f, idx, &b);
+            if (r == EL_SUCCESS) { v.c[0] = b; }
+            return r;
+        }
+        case FAM_I32:
+        {
+            int32_t i = 0;
+            r = el_effect_get_i32(e, f, idx, &i);
+            if (r == EL_SUCCESS) { v.c[0] = i; }
+            return r;
+        }
+        case FAM_F32: { r = el_effect_get_f32(e, f, idx, vec); break; }
+        case FAM_VEC2: { r = el_effect_get_vec2(e, f, idx, vec); break; }
+        case FAM_VEC3: { r = el_effect_get_vec3(e, f, idx, vec); break; }
+        case FAM_VEC4: { r = el_effect_get_vec4(e, f, idx, vec); break; }
+        case FAM_COUNT: { break; }
+        }
+        if (r == EL_SUCCESS)
+        {
+            for (int i = 0; i < 4; ++i) { v.c[i] = vec[i]; }
+        }
+        return r;
+    }
+
+    // ----------------------------------------------------------------------
+    // Which indices a collection's elements are addressed by. The tool plays a
+    // host that knows the shape of its own config (this is not table-derived
+    // on purpose: it is what the header documents).
+    // ----------------------------------------------------------------------
+    struct Shape { bool rect, item, stop; };
+    Shape ShapeOf(int32_t collection)
+    {
+        switch (static_cast<el_collection_e>(collection))
+        {
+        case EL_COLLECTION_NONE: { return {false, false, false}; }
+        case EL_COLLECTION_NEON_RECTS: { return {true, false, false}; }
+        case EL_COLLECTION_ARCS:
+        case EL_COLLECTION_SEGMENTS:
+        case EL_COLLECTION_PRESERVED_SEGMENTS: { return {true, true, false}; }
+        case EL_COLLECTION_RECT_STOPS: { return {true, false, true}; }
+        case EL_COLLECTION_ARC_STOPS:
+        case EL_COLLECTION_SEGMENT_STOPS:
+        case EL_COLLECTION_PRESERVED_STOPS: { return {true, true, true}; }
+        case EL_COLLECTION_LAMPS: { return {false, true, false}; }
+        }
+        return {false, false, false};
+    }
+
+    constexpr int GROWN = 2; // every collection holds two elements; rects stays 1
+
+    el_field_index_t Idx(int rect, int item, int stop)
+    {
+        el_field_index_t i;
+        i.rect = rect;
+        i.item = item;
+        i.stop = stop;
+        return i;
+    }
+
+    // Every collection grown to GROWN, parents first. Preserved segments are
+    // not resizable: they are acquired, as a host does.
+    bool Populate(el_effect_handle_t e)
+    {
+        bool ok = true;
+        const el_field_index_t rect0 = Idx(0, 0, 0);
+        ok &= el_effect_resize(e, EL_COLLECTION_ARCS, &rect0, GROWN) == EL_SUCCESS;
+        ok &= el_effect_resize(e, EL_COLLECTION_SEGMENTS, &rect0, GROWN) == EL_SUCCESS;
+        ok &= el_effect_resize(e, EL_COLLECTION_RECT_STOPS, &rect0, GROWN) == EL_SUCCESS;
+        ok &= el_effect_resize(e, EL_COLLECTION_LAMPS, &rect0, GROWN) == EL_SUCCESS;
+        for (int i = 0; i < GROWN; ++i)
+        {
+            uint32_t id = 0;
+            ok &= el_effect_acquire_preserved_segment(e, &id) == EL_SUCCESS;
+        }
+        for (int item = 0; item < GROWN; ++item)
+        {
+            const el_field_index_t parent = Idx(0, item, 0);
+            ok &= el_effect_resize(e, EL_COLLECTION_ARC_STOPS, &parent, GROWN) == EL_SUCCESS;
+            ok &= el_effect_resize(e, EL_COLLECTION_SEGMENT_STOPS, &parent, GROWN) == EL_SUCCESS;
+            ok &= el_effect_resize(e, EL_COLLECTION_PRESERVED_STOPS, &parent, GROWN) == EL_SUCCESS;
+        }
+        return ok;
+    }
+
+    // ----------------------------------------------------------------------
+    // Values to write
+    // ----------------------------------------------------------------------
+    double Lerp(double a, double b, double t) { return a + (b - a) * t; }
+
+    // A valid value of the field, different from @p avoid, built from t (0..1)
+    // along the useful range. Components differ so a swap would show.
+    Value Candidate(const el_field_info_t &info, double t, const Value &avoid)
+    {
+        Value v;
+        const int n = ComponentsOf(info.type);
+        for (int k = 0; k < n; ++k)
+        {
+            const double tk = t + 0.07 * k;
+            switch (info.type)
+            {
+            case EL_FIELD_TYPE_BOOL:
+            {
+                v.c[0] = (avoid.c[0] != 0) ? 0 : 1;
+                break;
+            }
+            case EL_FIELD_TYPE_ENUM:
+            {
+                // t selects which of the other values (when there are only two, the one).
+                const int other = 1 + (int)(t * 10) % (info.enumCount > 1 ? info.enumCount - 1 : 1);
+                v.c[0] = ((int)avoid.c[0] + other) % info.enumCount;
+                break;
+            }
+            case EL_FIELD_TYPE_INT:
+            case EL_FIELD_TYPE_UINT:
+            {
+                // An unbounded useful span (the uint id's) is sampled at its low end.
+                const double hi = info.softMax > 1e6 ? info.softMin + 1000.0 : info.softMax;
+                double x = std::floor(Lerp(info.softMin, hi, tk));
+                if (x < info.min) { x = info.min; }
+                if (x > info.max) { x = info.max; }
+                if (x == avoid.c[0]) { x = (x + 1 <= info.max) ? x + 1 : x - 1; }
+                v.c[0] = x;
+                break;
+            }
+            default:
+            {
+                double x = (double)(float)Lerp(info.softMin, info.softMax, tk);
+                if (x < info.min) { x = info.min; }
+                if (x > info.max) { x = info.max; }
+                if (x == avoid.c[k]) { x = (double)(float)(x + (info.softMax - info.softMin) * 0.01 + 0.0078125); }
+                if (x > info.max) { x = info.max; }
+                v.c[k] = (double)(float)x;
+                break;
+            }
+            }
+        }
+        return v;
+    }
+
+    // ----------------------------------------------------------------------
+    // One field
+    // ----------------------------------------------------------------------
+    struct Rig
+    {
+        el_effect_handle_t effect;
+        int32_t field;
+        el_field_info_t info;
+        std::string path;
+        Family family;
+    };
+
+    // The first and last element of the field's collection.
+    void Addresses(const el_field_info_t &info, el_field_index_t &first, el_field_index_t &last)
+    {
+        const Shape s = ShapeOf(info.collection);
+        first = Idx(0, 0, 0);
+        last = Idx(0, s.item ? GROWN - 1 : 0, s.stop ? GROWN - 1 : 0);
+        // A rect is addressed at 0 only, so a NEON_RECTS field has one element.
+    }
+
+    Value Read(const Rig &r, const el_field_index_t &idx)
+    {
+        Value v;
+        el_result_e rc = GetFamily(r.family, r.effect, r.field, &idx, v);
+        Expect(rc == EL_SUCCESS, r.path, "get succeeds at a valid index");
+        return v;
+    }
+
+    // A refused set: the code is the one wanted and nothing changed anywhere.
+    void ExpectRefused(const Rig &r, const el_field_index_t &where, const Value &v, el_result_e want,
+                       const char *what, const el_field_index_t &watch1, const el_field_index_t &watch2)
+    {
+        const Value before1 = Read(r, watch1);
+        const Value before2 = Read(r, watch2);
+        ExpectCode(SetFamily(r.family, r.effect, r.field, &where, v), want, r.path, what);
+        Expect(Read(r, watch1) == before1 && Read(r, watch2) == before2, r.path, what);
+    }
+
+    // Identity the host reads and never sets (the preserved segment id).
+    void CheckReadOnly(const Rig &r, const el_field_index_t &first, const el_field_index_t &last)
+    {
+        Expect(r.info.readOnly != 0, r.path, "reported read-only");
+        const Value atFirst = Read(r, first);
+        const Value atLast = Read(r, last);
+        Expect(atFirst.c[0] >= r.info.min && atLast.c[0] >= r.info.min, r.path, "the handed-out ids are inside the valid range");
+        Value v;
+        v.c[0] = atFirst.c[0] + 5;
+        ExpectRefused(r, first, v, EL_ERROR_NOT_SUPPORTED, "a set of a valid value is refused", first, last);
+        v.c[0] = -1;
+        ExpectRefused(r, first, v, EL_ERROR_NOT_SUPPORTED, "a set of an out-of-range value is refused", first, last);
+        v.c[0] = atFirst.c[0];
+        ExpectRefused(r, first, v, EL_ERROR_NOT_SUPPORTED, "even a set of the value it holds is refused", first, last);
+        Value f;
+        f.c[0] = 1;
+        ExpectCode(el_effect_set_f32(r.effect, r.field, &first, 1.0f), EL_ERROR_TYPE_MISMATCH, r.path, "a set of another type");
+        const el_field_index_t past = Idx(0, GROWN, 0);
+        ExpectCode(SetFamily(r.family, r.effect, r.field, &past, v), EL_ERROR_OUT_OF_RANGE, r.path, "an index past the count is still reported");
+        ExpectCode(SetFamily(r.family, r.effect, r.field, nullptr, v), EL_ERROR_INVALID_PARAMETER, r.path, "a NULL index is still refused");
+        Value out;
+        out.c[0] = 12345.0;
+        ExpectCode(GetFamily(r.family, r.effect, r.field, &past, out), EL_ERROR_OUT_OF_RANGE, r.path, "a get past the count");
+        Expect(out.c[0] == 12345.0, r.path, "and writes nothing");
+    }
+
+    void CheckField(el_effect_handle_t effect, int32_t field)
+    {
+        Rig r;
+        r.effect = effect;
+        r.field = field;
+        r.family = FAM_F32;
+        el_field_info_t info;
+        if (el_field_info(field, &info) != EL_SUCCESS)
+        {
+            Expect(false, "field " + std::to_string((int)field), "el_field_info succeeds");
+            return;
+        }
+        r.info = info;
+        r.path = info.path;
+        r.family = FamilyOf(info.type);
+
+        // Metadata
+        Expect(info.path && info.path[0], r.path, "path is non-empty");
+        Expect(info.min <= info.softMin && info.softMin <= info.softMax && info.softMax <= info.max, r.path,
+               "min <= softMin <= softMax <= max");
+        Expect((info.type == EL_FIELD_TYPE_ENUM) == (info.enumCount > 0), r.path, "enumCount only on an ENUM");
+
+        el_field_index_t first, last;
+        Addresses(info, first, last);
+        const bool indexed = info.collection != EL_COLLECTION_NONE;
+        const bool twoElements = indexed && info.collection != EL_COLLECTION_NEON_RECTS;
+        if (info.readOnly)
+        {
+            CheckReadOnly(r, first, last);
+            return;
+        }
+        const Value defaultFirst = Read(r, first);
+        const Value defaultLast = Read(r, last);
+
+        // Round trip at the first and the last element, different values, no cross-talk.
+        const Value a = Candidate(info, 0.30, defaultFirst);
+        const Value b = Candidate(info, 0.65, twoElements ? defaultLast : a);
+        Expect(a != defaultFirst, r.path, "the first test value differs from the default");
+        ExpectCode(SetFamily(r.family, effect, field, &first, a), EL_SUCCESS, r.path, "set at the first element");
+        Expect(Read(r, first) == a, r.path, "first element reads back equal");
+        // NULL index: all zero, accepted only outside every collection.
+        Value viaNull;
+        if (indexed)
+        {
+            ExpectCode(GetFamily(r.family, effect, field, nullptr, viaNull), EL_ERROR_INVALID_PARAMETER, r.path,
+                       "a NULL index on a collection field is refused (get)");
+            ExpectCode(SetFamily(r.family, effect, field, nullptr, a), EL_ERROR_INVALID_PARAMETER, r.path,
+                       "a NULL index on a collection field is refused (set)");
+        }
+        else
+        {
+            Expect(GetFamily(r.family, effect, field, nullptr, viaNull) == EL_SUCCESS && viaNull == a, r.path,
+                   "a NULL index addresses a top-level field");
+        }
+        if (twoElements)
+        {
+            ExpectCode(SetFamily(r.family, effect, field, &last, b), EL_SUCCESS, r.path, "set at the last element");
+            Expect(Read(r, last) == b, r.path, "last element reads back equal");
+            Expect(Read(r, first) == a, r.path, "the first element is untouched by a write to the last");
+        }
+        // Idempotent
+        ExpectCode(SetFamily(r.family, effect, field, &first, a), EL_SUCCESS, r.path, "setting the same value again");
+
+        // A THIRD value, different from the stored one in every component: a refused
+        // vector is built on it, so a set that wrote some components before failing
+        // on a later one leaves the stored value changed.
+        const Value third = Candidate(info, 0.5, a);
+        for (int k = 0; k < ComponentsOf(info.type); ++k)
+        {
+            Expect(third.c[k] != a.c[k] || info.type == EL_FIELD_TYPE_BOOL, r.path, "the third test value differs in every component");
+        }
+        const el_field_index_t w1 = first;
+        const el_field_index_t w2 = twoElements ? last : first;
+
+        // Bounds: below min / above max (where the field has one).
+        const int n = ComponentsOf(info.type);
+        const bool isFloat = (info.type == EL_FIELD_TYPE_FLOAT || n > 1);
+        const bool isInt = (info.type == EL_FIELD_TYPE_INT || info.type == EL_FIELD_TYPE_UINT);
+        if (isFloat || isInt)
+        {
+            // "Unbounded" is a bound at the type's own limit: exactly +/- FLT_MAX or INT_MAX.
+            const double lowLimit = isFloat ? -(double)FLT_MAX : -(double)INT_MAX;
+            const double highLimit = isFloat ? (double)FLT_MAX : (double)INT_MAX;
+            for (int k = 0; k < n; ++k)
+            {
+                if (info.min > lowLimit)
+                {
+                    Value below = third;
+                    double x = info.min - (isFloat ? std::fmax(1.0, std::fabs(info.min) * 0.01) : 1.0);
+                    if (isFloat && (float)x >= info.min) { x = std::nextafter((double)(float)info.min, -1e30) - 1.0; }
+                    below.c[k] = (double)(isFloat ? (float)x : x);
+                    ExpectRefused(r, first, below, EL_ERROR_OUT_OF_RANGE, "a component below min is refused", w1, w2);
+                }
+                if (info.max < highLimit)
+                {
+                    Value above = third;
+                    double x = info.max + (isFloat ? std::fmax(1.0, std::fabs(info.max) * 0.01) : 1.0);
+                    above.c[k] = (double)(isFloat ? (float)x : x);
+                    ExpectRefused(r, first, above, EL_ERROR_OUT_OF_RANGE, "a component above max is refused", w1, w2);
+                }
+            }
+        }
+        // The extremes themselves are accepted on an unbounded side.
+        if (isFloat)
+        {
+            for (int k = 0; k < n; ++k)
+            {
+                for (const double extreme : {(double)FLT_MAX, -(double)FLT_MAX})
+                {
+                    const bool bounded = extreme > 0 ? info.max < (double)FLT_MAX : info.min > -(double)FLT_MAX;
+                    if (bounded)
+                    {
+                        continue;
+                    }
+                    Value v = third;
+                    v.c[k] = extreme;
+                    ExpectCode(SetFamily(r.family, effect, field, &first, v), EL_SUCCESS, r.path, "FLT_MAX / -FLT_MAX is accepted on an unbounded side");
+                    Expect(Read(r, first) == v, r.path, "and reads back equal");
+                    ExpectCode(SetFamily(r.family, effect, field, &first, a), EL_SUCCESS, r.path, "restore");
+                }
+            }
+        }
+        // Non-finite
+        if (isFloat)
+        {
+            const double bad[3] = {NAN, INFINITY, -INFINITY};
+            for (int k = 0; k < n; ++k)
+            {
+                for (double x : bad)
+                {
+                    Value v = third;
+                    v.c[k] = x;
+                    ExpectRefused(r, first, v, EL_ERROR_INVALID_PARAMETER, "a non-finite component is refused", w1, w2);
+                }
+            }
+        }
+        // ENUM out of range
+        if (info.type == EL_FIELD_TYPE_ENUM)
+        {
+            Value v;
+            v.c[0] = -1;
+            ExpectRefused(r, first, v, EL_ERROR_OUT_OF_RANGE, "enum -1 is refused", w1, w2);
+            v.c[0] = info.enumCount;
+            ExpectRefused(r, first, v, EL_ERROR_OUT_OF_RANGE, "enum == enumCount is refused", w1, w2);
+        }
+        // Wrong type: every other family is refused, set and get.
+        for (int fam = 0; fam < FAM_COUNT; ++fam)
+        {
+            if (fam == r.family) { continue; }
+            const Value before = Read(r, first);
+            ExpectCode(SetFamily((Family)fam, effect, field, &first, a), EL_ERROR_TYPE_MISMATCH, r.path,
+                       "a set of another type is refused");
+            Value out;
+            out.c[0] = 12345.0;
+            ExpectCode(GetFamily((Family)fam, effect, field, &first, out), EL_ERROR_TYPE_MISMATCH, r.path,
+                       "a get of another type is refused");
+            Expect(out.c[0] == 12345.0 && Read(r, first) == before, r.path, "a type mismatch changes and writes nothing");
+        }
+        // Bad indices
+        if (indexed)
+        {
+            const Shape s = ShapeOf(info.collection);
+            struct Bad { el_field_index_t at; el_result_e want; const char *what; };
+            std::vector<Bad> bad;
+            if (s.rect)
+            {
+                bad.push_back({Idx(1, 0, 0), EL_ERROR_NOT_SUPPORTED, "rect 1 is refused (first rect only)"});
+                bad.push_back({Idx(-1, 0, 0), EL_ERROR_INVALID_PARAMETER, "a negative rect is refused"});
+                bad.push_back({Idx(1000, 0, 0), EL_ERROR_NOT_SUPPORTED, "a far rect is refused"});
+            }
+            if (s.item)
+            {
+                bad.push_back({Idx(0, GROWN, 0), EL_ERROR_OUT_OF_RANGE, "item past the count is refused"});
+                bad.push_back({Idx(0, 1000000, 0), EL_ERROR_OUT_OF_RANGE, "a far item is refused"});
+                bad.push_back({Idx(0, -1, 0), EL_ERROR_INVALID_PARAMETER, "a negative item is refused"});
+            }
+            if (s.stop)
+            {
+                bad.push_back({Idx(0, 0, GROWN), EL_ERROR_OUT_OF_RANGE, "stop past the count is refused"});
+                bad.push_back({Idx(0, 0, -1), EL_ERROR_INVALID_PARAMETER, "a negative stop is refused"});
+            }
+            for (const Bad &b2 : bad)
+            {
+                ExpectRefused(r, b2.at, a, b2.want, b2.what, w1, w2);
+                Value out;
+                out.c[0] = 12345.0;
+                ExpectCode(GetFamily(r.family, effect, field, &b2.at, out), b2.want, r.path, b2.what);
+                Expect(out.c[0] == 12345.0, r.path, "a refused get writes nothing");
+            }
+        }
+        else
+        {
+            // No collection: the indices are ignored, whatever they hold.
+            const el_field_index_t junk = Idx(7, -3, 99);
+            const Value c = Candidate(info, 0.5, a);
+            ExpectCode(SetFamily(r.family, effect, field, &junk, c), EL_SUCCESS, r.path, "indices are ignored outside a collection");
+            Expect(Read(r, first) == c, r.path, "the write reached the one field");
+        }
+        // Null value pointers.
+        switch (r.family)
+        {
+        case FAM_BOOL: { ExpectCode(el_effect_get_bool(effect, field, &first, nullptr), EL_ERROR_INVALID_PARAMETER, r.path, "null out pointer"); break; }
+        case FAM_I32: { ExpectCode(el_effect_get_i32(effect, field, &first, nullptr), EL_ERROR_INVALID_PARAMETER, r.path, "null out pointer"); break; }
+        case FAM_F32: { ExpectCode(el_effect_get_f32(effect, field, &first, nullptr), EL_ERROR_INVALID_PARAMETER, r.path, "null out pointer"); break; }
+        case FAM_VEC2: { ExpectCode(el_effect_set_vec2(effect, field, &first, nullptr), EL_ERROR_INVALID_PARAMETER, r.path, "null vector"); break; }
+        case FAM_VEC3: { ExpectCode(el_effect_set_vec3(effect, field, &first, nullptr), EL_ERROR_INVALID_PARAMETER, r.path, "null vector"); break; }
+        case FAM_VEC4: { ExpectCode(el_effect_set_vec4(effect, field, &first, nullptr), EL_ERROR_INVALID_PARAMETER, r.path, "null vector"); break; }
+        case FAM_COUNT: { break; }
+        }
+    }
+
+    // ----------------------------------------------------------------------
+    // Collections
+    // ----------------------------------------------------------------------
+    void CheckCollections(el_effect_handle_t e)
+    {
+        std::printf("collections\n");
+        const el_field_index_t rect0 = Idx(0, 0, 0);
+        int32_t n = -99;
+
+        for (int c = EL_COLLECTION_NEON_RECTS; c <= EL_COLLECTION_LAMPS; ++c)
+        {
+            const int32_t col = c;
+            el_collection_info_t info;
+            Expect(el_collection_info(col, &info) == EL_SUCCESS, "collection " + std::to_string(c), "info succeeds");
+            const std::string path = info.path ? info.path : "?";
+            Expect(info.path && info.path[0] && info.cap > 0, path, "path and cap are set");
+            const Shape s = ShapeOf(col);
+            Expect((info.usesRect != 0) == (s.rect && col != EL_COLLECTION_NEON_RECTS) && (info.usesItem != 0) == (s.item && s.stop), path + " (rect " + std::to_string(info.usesRect) + ", item " + std::to_string(info.usesItem) + ")",
+                   "the parent indices are the shape's (item only for a stop vector, rect for all but the rects)");
+            const el_field_index_t parent = Idx(0, 0, 0);
+
+            // Every collection grows through the parent that exists.
+            ExpectCode(el_effect_get_count(e, col, &parent, &n), EL_SUCCESS, path, "count");
+            if (col == EL_COLLECTION_NEON_RECTS)
+            {
+                Expect(n == 1, path, "one rect");
+                ExpectCode(el_effect_resize(e, col, &parent, 2), EL_ERROR_NOT_SUPPORTED, path, "resizing the rects is refused");
+                ExpectCode(el_effect_resize(e, col, &parent, 1), EL_ERROR_NOT_SUPPORTED, path, "even to the same size");
+                continue;
+            }
+            if (col == EL_COLLECTION_PRESERVED_SEGMENTS)
+            {
+                ExpectCode(el_effect_resize(e, col, &parent, 1), EL_ERROR_NOT_SUPPORTED, path, "resizing the preserved pool is refused");
+                int32_t after = -99;
+                el_effect_get_count(e, col, &parent, &after);
+                Expect(after == n, path, "and the pool is unchanged");
+                continue;
+            }
+            ExpectCode(el_effect_resize(e, col, &parent, info.cap), EL_SUCCESS, path, "resize to the cap");
+            ExpectCode(el_effect_get_count(e, col, &parent, &n), EL_SUCCESS, path, "count after growing");
+            Expect(n == info.cap, path, "the count is the cap");
+            ExpectCode(el_effect_resize(e, col, &parent, info.cap + 1), EL_ERROR_OUT_OF_RANGE, path, "cap + 1 is refused");
+            ExpectCode(el_effect_resize(e, col, &parent, -1), EL_ERROR_INVALID_PARAMETER, path, "-1 is refused");
+            ExpectCode(el_effect_resize(e, col, &parent, INT32_MAX), EL_ERROR_OUT_OF_RANGE, path, "INT32_MAX is refused");
+            ExpectCode(el_effect_get_count(e, col, &parent, &n), EL_SUCCESS, path, "count after refusals");
+            Expect(n == info.cap, path, "a refused resize changes nothing");
+            ExpectCode(el_effect_resize(e, col, &parent, 0), EL_SUCCESS, path, "resize to 0");
+            ExpectCode(el_effect_get_count(e, col, &parent, &n), EL_SUCCESS, path, "count at 0");
+            Expect(n == 0, path, "empty");
+            ExpectCode(el_effect_resize(e, col, &parent, GROWN), EL_SUCCESS, path, "back to the working size");
+
+            // Parent addressing
+            const el_field_index_t farRect = Idx(1, 0, 0);
+            if (s.rect)
+            {
+                ExpectCode(el_effect_resize(e, col, &farRect, 1), EL_ERROR_NOT_SUPPORTED, path, "rect 1 is refused");
+                ExpectCode(el_effect_get_count(e, col, &farRect, &n), EL_ERROR_NOT_SUPPORTED, path, "rect 1 count is refused");
+                const el_field_index_t negRect = Idx(-1, 0, 0);
+                ExpectCode(el_effect_resize(e, col, &negRect, 1), EL_ERROR_INVALID_PARAMETER, path, "rect -1 is refused");
+            }
+            if (s.item && s.stop)
+            {
+                const el_field_index_t pastItem = Idx(0, GROWN, 0);
+                ExpectCode(el_effect_resize(e, col, &pastItem, 1), EL_ERROR_OUT_OF_RANGE, path, "a parent item past the count is refused");
+                ExpectCode(el_effect_get_count(e, col, &pastItem, &n), EL_ERROR_OUT_OF_RANGE, path, "its count is refused");
+                const el_field_index_t negItem = Idx(0, -1, 0);
+                ExpectCode(el_effect_resize(e, col, &negItem, 1), EL_ERROR_INVALID_PARAMETER, path, "a negative parent item is refused");
+            }
+        }
+        // Call-level errors
+        ExpectCode(el_effect_get_count(e, EL_COLLECTION_NONE, &rect0, &n), EL_ERROR_INVALID_PARAMETER, "collections", "NONE has no count");
+        ExpectCode(el_effect_resize(e, EL_COLLECTION_NONE, &rect0, 1), EL_ERROR_INVALID_PARAMETER, "collections", "NONE cannot be resized");
+        ExpectCode(el_effect_resize(e, 99, &rect0, 1), EL_ERROR_INVALID_PARAMETER, "collections", "an unknown collection");
+        ExpectCode(el_effect_get_count(e, EL_COLLECTION_ARCS, &rect0, nullptr), EL_ERROR_INVALID_PARAMETER, "collections", "null out");
+        ExpectCode(el_effect_get_count(nullptr, EL_COLLECTION_ARCS, &rect0, &n), EL_ERROR_INVALID_HANDLE, "collections", "null effect");
+        ExpectCode(el_effect_resize(nullptr, EL_COLLECTION_ARCS, &rect0, 1), EL_ERROR_INVALID_HANDLE, "collections", "null effect resize");
+        ExpectCode(el_effect_get_count(e, EL_COLLECTION_ARCS, nullptr, &n), EL_SUCCESS, "collections", "NULL parent = zeros");
+    }
+
+    // A grown colour stop is position 0, colour (1,1,1,1), in all four stop collections.
+    void CheckGrownStops(el_effect_handle_t e)
+    {
+        std::printf("grown stops\n");
+        struct Kind { int32_t collection; int32_t position; int32_t color; const char *name; };
+        const Kind kinds[] = {
+            {EL_COLLECTION_RECT_STOPS, EL_CFG_NEON_RECT_STOP_POSITION, EL_CFG_NEON_RECT_STOP_COLOR, "rect"},
+            {EL_COLLECTION_ARC_STOPS, EL_CFG_NEON_RECT_ARC_STOP_POSITION, EL_CFG_NEON_RECT_ARC_STOP_COLOR, "arc"},
+            {EL_COLLECTION_SEGMENT_STOPS, EL_CFG_NEON_RECT_SEGMENT_STOP_POSITION, EL_CFG_NEON_RECT_SEGMENT_STOP_COLOR, "segment"},
+            {EL_COLLECTION_PRESERVED_STOPS, EL_CFG_NEON_RECT_PRESERVED_STOP_POSITION, EL_CFG_NEON_RECT_PRESERVED_STOP_COLOR, "preserved"}};
+        const el_field_index_t parent = Idx(0, 0, 0);
+        for (const Kind &k : kinds)
+        {
+            const std::string name = std::string("grown ") + k.name + " stops";
+            ExpectCode(el_effect_resize(e, k.collection, &parent, 0), EL_SUCCESS, name, "shrink to 0");
+            ExpectCode(el_effect_resize(e, k.collection, &parent, 3), EL_SUCCESS, name, "grow to 3");
+            for (int stop = 0; stop < 3; ++stop)
+            {
+                const el_field_index_t at = Idx(0, 0, stop);
+                float color[4] = {-1, -1, -1, -1};
+                float position = -1;
+                ExpectCode(el_effect_get_vec4(e, k.color, &at, color), EL_SUCCESS, name, "get colour");
+                ExpectCode(el_effect_get_f32(e, k.position, &at, &position), EL_SUCCESS, name, "get position");
+                Expect(color[0] == 1 && color[1] == 1 && color[2] == 1 && color[3] == 1, name, "a new stop's colour is (1,1,1,1)");
+                Expect(position == 0, name, "a new stop's position is 0");
+            }
+            // A kept stop survives a later grow.
+            const el_field_index_t first = Idx(0, 0, 0);
+            const float kept[4] = {0.25f, 0.5f, 0.75f, 1.0f};
+            ExpectCode(el_effect_set_vec4(e, k.color, &first, kept), EL_SUCCESS, name, "set the first stop");
+            ExpectCode(el_effect_resize(e, k.collection, &parent, 4), EL_SUCCESS, name, "grow to 4");
+            float back[4] = {0, 0, 0, 0};
+            el_effect_get_vec4(e, k.color, &first, back);
+            Expect(back[0] == 0.25f && back[2] == 0.75f, name, "a kept stop is untouched by a grow");
+            ExpectCode(el_effect_resize(e, k.collection, &parent, GROWN), EL_SUCCESS, name, "back to the working size");
+        }
+    }
+
+    void CheckCallLevel(el_effect_handle_t e)
+    {
+        std::printf("call level\n");
+        float f = 0;
+        ExpectCode(el_effect_set_f32(nullptr, EL_CFG_NEON_RESOLUTION_SCALE, nullptr, 0.5f), EL_ERROR_INVALID_HANDLE, "call", "null effect set");
+        ExpectCode(el_effect_get_f32(nullptr, EL_CFG_NEON_RESOLUTION_SCALE, nullptr, &f), EL_ERROR_INVALID_HANDLE, "call", "null effect get");
+        ExpectCode(el_effect_set_f32(e, -1, nullptr, 0.5f), EL_ERROR_INVALID_PARAMETER, "call", "negative field id");
+        ExpectCode(el_effect_set_f32(e, 65536, nullptr, 0.5f), EL_ERROR_INVALID_PARAMETER, "call", "id past 16 bits");
+        ExpectCode(el_effect_set_f32(e, 9999, nullptr, 0.5f), EL_ERROR_INVALID_PARAMETER, "call", "an id that names nothing");
+        ExpectCode(el_effect_get_f32(e, 9999, nullptr, &f), EL_ERROR_INVALID_PARAMETER, "call", "an unknown id, get");
+        int32_t count = 0;
+        Expect(el_field_count(&count) == EL_SUCCESS && count > 0, "call", "field count");
+        ExpectCode(el_field_count(nullptr), EL_ERROR_INVALID_PARAMETER, "call", "null count");
+    }
+}
+
+int main(int argc, char **argv)
+{
+    for (int i = 1; i < argc; ++i)
+    {
+        if (std::strcmp(argv[i], "-v") == 0 || std::strcmp(argv[i], "--verbose") == 0)
+        {
+            gVerbose = true;
+        }
+    }
+
+    // No el_effect_init*: the staging calls touch no GL (see el-field.h).
+    el_effect_handle_t effect = el_effect_create();
+    if (!effect)
+    {
+        std::printf("FAIL: el_effect_create\n");
+        return 1;
+    }
+    if (!Populate(effect))
+    {
+        std::printf("FAIL: could not grow the collections to %d\n", GROWN);
+        el_effect_destroy(effect);
+        return 1;
+    }
+
+    int32_t count = 0;
+    if (el_field_count(&count) != EL_SUCCESS)
+    {
+        std::printf("FAIL: el_field_count\n");
+        return 1;
+    }
+    std::printf("fields (%d)\n", count);
+    for (int32_t i = 0; i < count; ++i)
+    {
+        int32_t field;
+        if (el_field_at(i, &field) != EL_SUCCESS)
+        {
+            Expect(false, "index " + std::to_string(i), "el_field_at succeeds");
+            continue;
+        }
+        CheckField(effect, field);
+    }
+    CheckCallLevel(effect);
+    CheckCollections(effect);
+    CheckGrownStops(effect);
+    el_effect_destroy(effect);
+
+    std::printf("capi-check: %d checks, %d failures\n", gChecks, gFailures);
+    return gFailures == 0 ? 0 : 1;
+}

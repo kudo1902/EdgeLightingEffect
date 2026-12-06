@@ -30,6 +30,7 @@ One file per unit, `*-test.cpp`:
 - `geometry-utils-test.cpp` - corner-radius clamp, perimeter positions, app-to-local
 - `config-test.cpp` - neon rect accessors, rect cap, `IsAnyNeonEnabled`, `operator==`
 - `config-fields-test.cpp` - the `Config` field table: ids / paths / ranges, every field changed through its locator must be seen by `operator==`, defaults in range, out-of-range indices, owners and locators, and a `sizeof` first-line tripwire per struct (macOS arm64 sizes; the real completeness check is the `config-fields-completeness` ctest running `tools/check-config-fields.py`, with `config-field-paths.cpp` printing the table for it)
+- `capi-field-parity-test.cpp` - the C ABI's field enumeration, `el_field_info` and `el_collection_info` against the C++ table (links `edge-lighting-c`; calls only the introspection exports)
 - `neon-geometry-test.cpp` - the neon's region / window / UV helpers, annulus covers, ring and lit extents, gather scale, clamps, field / unread predicates
 - `neon-glow-cover-layout-test.cpp` - glow coverage table width, split, piece spans, and the arc / segment dirty-piece masks
 - `neon-ring-field-layout-test.cpp` - the edge ring field's four-strip packing: one hand-computed layout, and invariants over a sweep (box, hole, strip texel count, atlas, the conservative-hole contract)
