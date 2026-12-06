@@ -514,3 +514,99 @@ layout change for a P-Invoke / FFI host that mirrors `el_field_info_t`:
 - Soft ranges (`el_field_info`'s `softMin`) moved for `neon.resolutionScale`
   and `lensFlare.resolutionScale` (0.25 -> 0.125) and `lensFlare.size` (0 ->
   0.1). Never enforced, so nothing a host sends changes.
+
+## 12. Animations bind by field id and compose per channel (B5b)
+
+Before B5 every kind of animatable value had its own enum and its own method, a
+hand-kept mirror of the field table (`AnimatableField`, `SegmentField`,
+`ArcField`, `SpotlightField`, `ColorStopField`, and `AddField`,
+`AddSegmentField`, `AddArcField`, `AddStopField`, `AddArcStopField`,
+`AddSpotlightField`, `AddPreservedSegmentField`, `AddPreservedSegmentStopField`).
+The table already says what a leaf is and where it sits, so there is one binding
+now, and the C ABI has one call to match. There is no backward compatibility
+shim; the presets (`IntensityPulse`, ...) are unchanged.
+
+### 12.1 C++
+
+`FieldBoundAnimation::Bind(FieldId field, FieldIndex index, int component,
+ModulatorPtr, ComposeMode mode = OVERRIDE)` returns whether the binding was
+accepted (a refusal is logged at ERROR and binds nothing). Shorthands:
+`Bind(field, modulator, mode)` and `Bind(field, index, modulator, mode)`. The
+one-binding constructor takes a `FieldId`. `GetBindings()` replaces the eight
+`Get*Bindings()` views; `GetBindingCount()` and `ClearBindings()` stay.
+
+| Before | After |
+| --- | --- |
+| `AddField(AnimatableField::NEON_X, m)` | `Bind(FieldId::NEON_RECT_X, m)` for `INTENSITY`, `LINE_WIDTH`, `GLOW_RADIUS`, `BLOOM_STRENGTH`, `FILAMENT_FALLOFF`, `GLOW_SIDE_SOFTNESS`, `HUE_ROTATION_RATE` |
+| `AddField(AnimatableField::LENS_FLARE_X, m)` | `Bind(FieldId::LENS_FLARE_X, m)` (same names) |
+| `AddSegmentField(i, SegmentField::P, m)` | `Bind(FieldId::NEON_RECT_SEGMENT_P, FieldIndex{0, i, 0}, m)` for `POSITION`, `LENGTH`, `BOOST` |
+| `AddArcField(i, ArcField::P, m)` | `Bind(FieldId::NEON_RECT_ARC_P, FieldIndex{0, i, 0}, m)` for `START`, `LENGTH`, `INTENSITY` |
+| `AddStopField(s, k, ColorStopField::POSITION, m)` | `Bind(FieldId::NEON_RECT_SEGMENT_STOP_POSITION, FieldIndex{0, s, k}, m)` |
+| `AddStopField(s, k, ColorStopField::R / G / B / A, m)` | `Bind(FieldId::NEON_RECT_SEGMENT_STOP_COLOR, FieldIndex{0, s, k}, 0 / 1 / 2 / 3, m)` |
+| `AddArcStopField(a, k, ...)` | the same with `NEON_RECT_ARC_STOP_POSITION` / `_COLOR` |
+| `AddPreservedSegmentField(id, ...)` / `AddPreservedSegmentStopField(id, k, ...)` | `NEON_RECT_PRESERVED_POSITION / _LENGTH / _BOOST` and `_STOP_POSITION / _STOP_COLOR`, `FieldIndex{0, id, k}`: `item` is still the stable ID |
+| `AddSpotlightField(i, SpotlightField::POSITION_X / _Y, m)` | `Bind(FieldId::SPOTLIGHT_LAMP_POSITION, FieldIndex{0, i, 0}, 0 / 1, m)` |
+| `SpotlightField::TINT_R / _G / _B` | `SPOTLIGHT_LAMP_TINT`, component 0 / 1 / 2 |
+| `SpotlightField::ANGLE`, `BEAM_ANGLE`, `THROW_LENGTH`, `APERTURE_WIDTH`, `SOFTNESS`, `INTENSITY`, `BLOOM`, `BLOOM_RADIUS`, `COLOR_TEMP`, `SPREAD_FALLOFF` | `SPOTLIGHT_LAMP_` + the same name |
+
+What is new, and what a host can observe:
+
+- Any FLOAT leaf is bindable, so things that could not be animated before can
+  be: the base colour stops, `neon.resolutionScale`, the lens flare's other
+  scalars. A bool, int, uint, enum or read-only leaf, a component the leaf does
+  not have and a null modulator are refused at `Bind` (before, a null modulator
+  was stored and skipped).
+- The rect is still the animation's `GetNeonTarget()`, never `index.rect`.
+- **Missing elements** log once per binding as before, but a rect that is not
+  there is silent only for a neon scalar (as before); a missing arc, segment,
+  stop or lamp logs.
+- **`RESTORE`** now saves and restores one float per OVERRIDE binding, at the
+  binding's own channel. It used to copy back the whole `segmentBoosts` /
+  `arcs` / `preservedSegmentBoosts` / `lamps` vector, which also undid an edit
+  made to an unbound field of that vector, or a resize, since `CaptureBaseline`.
+  A host that relied on that sees the edit survive now. A RESTORE of an ADD or
+  MULTIPLY binding restores nothing: it stops contributing.
+- **`ComposeMode`** (`OVERRIDE`, `ADD`, `MULTIPLY`) is the new part. Under an
+  `AnimationManager` an OVERRIDE binding and a direct write (the preset
+  subclasses) apply in attach order, the last writer wins, exactly as before.
+  ADD and MULTIPLY are collected and applied after the last animation as
+  `value = (v + sum of ADD) * product of MULTIPLY`, `v` being the channel after
+  every direct and OVERRIDE write. Why: "last wins" is an order, so attach order
+  is the right rule for it; a sum and a product are not, so they do not depend
+  on it, and two ADD wobbles on one lamp's angle add up instead of one erasing
+  the other. The terms are summed in ascending order of value, so not even
+  float rounding depends on the attach order. Applied outside a manager
+  (`Animation::Apply(Config&)`, `el_animation_apply`) ADD and MULTIPLY apply at
+  once, in binding order, to the value found.
+
+### 12.2 C
+
+`el_animation_from_modulator`, `el_animation_add_field`,
+`el_animation_add_segment_field`, `el_animation_add_preserved_segment_field`,
+`el_animation_add_preserved_segment_stop_field`, `el_animation_add_arc_field`,
+`el_animation_add_spotlight_field`, `el_animation_add_arc_stop_field` and
+`el_animation_add_segment_stop_field` are gone, with the enums
+`el_config_field_e` (`EL_FIELD_NEON_*`, `EL_FIELD_LENS_FLARE_*`),
+`el_segment_field_e`, `el_arc_field_e`, `el_spotlight_field_e` and
+`el_color_stop_field_e`. One call replaces them, over the generic surface:
+
+```c
+el_animation_handle_t anim = el_animation_create_field_bound();
+el_field_index_t arc1 = {0, 1, 0};                 /* rect, item, stop */
+el_animation_bind(anim, EL_CFG_NEON_RECT_ARC_LENGTH, &arc1, 0, mod, EL_COMPOSE_OVERRIDE);
+el_animation_bind(anim, EL_CFG_NEON_RECT_INTENSITY, NULL, 0, wobble, EL_COMPOSE_ADD);
+```
+
+`field` is an `el_field_e` (the numbers `el_effect_set_f32` takes), `index` is
+NULL for a field in no collection, `component` is 0 for a float and the vector
+component otherwise, and `el_compose_mode_e` (`EL_COMPOSE_OVERRIDE`, `_ADD`,
+`_MULTIPLY`) mirrors `ComposeMode`. Refusals come from the descriptor, like the
+typed field calls: `EL_ERROR_INVALID_PARAMETER` for an unknown field, a NULL
+index on a collection field, a negative index or a bad mode;
+`EL_ERROR_NOT_SUPPORTED` for rect other than 0 or a read-only field;
+`EL_ERROR_TYPE_MISMATCH` for a bool, int, uint or enum field;
+`EL_ERROR_OUT_OF_RANGE` for a component the field does not have. A refused call
+binds nothing. The one-binding shortcut is two calls now
+(`el_animation_create_field_bound`, `el_animation_bind`). The exported `el_*`
+symbols are now 89 (97 - 9 + 1). The old enumerators map as in 12.1; the preserved
+fields take the entry's id as `index->item`.

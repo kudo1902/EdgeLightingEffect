@@ -393,6 +393,57 @@ directory, not in the repo); if it is lost, regenerate it from commit
 B5c swaps each subclass for its recipe in the `Make*` factories of
 `presets-cases.cpp` and diffs against that baseline.
 
+*B5b built (2026-12-06):* binding by field id and composition per channel; the
+17 preset subclasses are untouched (B5c). `FieldBoundAnimation` has ONE binding,
+`Bind(FieldId, FieldIndex, component, modulator, ComposeMode)`; a channel is a
+FLOAT leaf, or one component of a VEC2 / VEC3 / VEC4 leaf, and a bool, int, uint,
+enum or read-only leaf is refused at `Bind`. Removed: `AnimatableField`,
+`SegmentField`, `ArcField`, `SpotlightField`, `ColorStopField`, the eight
+`Add*Field` methods and the eight `Get*Bindings()` views, and in the C ABI
+`el_config_field_e`, `el_segment_field_e`, `el_arc_field_e`,
+`el_spotlight_field_e`, `el_color_stop_field_e` and the nine
+`el_animation_from_modulator` / `el_animation_add_*field*` functions, replaced by
+`el_animation_bind(anim, field, index, component, mod, mode)` over the generic
+surface and `el_compose_mode_e`; the exported symbols are 89 (97 - 9 + 1). New:
+`animation/channel-compose.h` (`ComposeMode`, `ChannelKey`, `LocateChannel`,
+`ChannelComposer`), `lib/src/animation/channel-compose.cpp`,
+`tests/animation-compose-test.cpp`, a bind round trip and every refusal in
+`tools/capi-check`. Decisions: (1) the rect of a field under the neon rects is
+the animation's neon target, never `index.rect` (the one-rect-per-animation rule
+and `animation-target` are unchanged); (2) the two PRESERVED_* collections keep
+being addressed by stable id in `index.item` until B6 gives every light one;
+(3) the apply path is the table's own `locate`, so a new float leaf is bindable
+with no code (the old `writeScalar` switch is gone). The composition formula is
+`value = (v + sum(ADD)) * product(MULTIPLY)`, `v` being the channel after every
+direct and OVERRIDE write: OVERRIDE (and the preset subclasses' direct writes)
+applies at once in attach order, because "last wins" is an order; ADD and
+MULTIPLY are collected in a `ChannelComposer` the manager installs for its
+`Apply` and resolved after the last animation, so they cannot depend on it (the
+terms are summed and multiplied in ascending order, so not even float rounding
+does). The collector reaches `FieldBoundAnimation::ApplyAt` through a
+thread-local scope rather than a new parameter, so the virtual `Apply` /
+`ApplyAt` signatures, `AnimationGroup` and the 17 subclasses did not change; B5c,
+which changes the subclasses' `ApplyAt` anyway, replaces the thread-local with
+an explicit composer parameter. Outside a manager (`Animation::Apply` on a
+Config, `el_animation_apply`) ADD / MULTIPLY apply at once in binding order -
+as does an animation applied to any Config other than the manager's own target
+(a scratch copy inside a subclass's `ApplyAt`): the scope records the target
+Config, and a write to another one never reaches the outer composer. The
+composer is a local of `Apply`, so a manager holds no per-apply state and
+stays read-only under `Apply`. A NaN or infinite ADD / MULTIPLY term is dropped
+and logged once per binding (the order-independence claim is for finite terms). A
+RESTORE saves one float per OVERRIDE binding at its own channel (it used to
+snapshot whole vectors, which also undid unbound edits and resizes); an ADD /
+MULTIPLY binding restores nothing, it simply stops contributing. Verified by
+`presets diff` against the B5a baseline: all 119 cases identical. Two cases that
+only exist with `Bind` record the new RESTORE semantics on purpose
+(`endaction.field.restore_after_arcwipe`, `endaction.field.restore_arc_appended`),
+so the baseline B5c compares against is `b5b-base` (the 119 old cases plus those
+two; `presets diff b5-base b5b-base` shows only them as only in B). Frame hashes
+depend on the build type (a Release build differs in 5 `target.*` hashes with
+identical configs): regenerate and compare with the baseline's build type; the
+config dump is build-type independent.
+
 **B6. One pool of lights.** Arcs and segments get a stable `id` each;
 `segmentBoosts` and `preservedSegmentBoosts` merge into one id-addressed
 collection, and so do the arcs. Animations address a light by id, not slot.

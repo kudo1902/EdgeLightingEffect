@@ -302,8 +302,13 @@ Three layers, low to high:
 
 Concrete presets live in `animation/neon-animations.h` (`IntensityPulse`,
 `ArcWipe`, `SegmentTravel`, `OutlineTracer`, ...). `FieldBoundAnimation`
-instead binds modulators to `AnimatableField` / `SegmentField` / `ArcField` /
-`ColorStopField` targets at runtime, phase-locked on one shared clock.
+instead binds modulators to channels of the field table at runtime, phase-locked
+on one shared clock: `Bind(FieldId, FieldIndex, component, modulator,
+ComposeMode)`, one call for any float leaf or vector component (a segment's
+boost, an arc's start, a stop's green, a lamp's angle). Channels combine by
+mode: `OVERRIDE` writes in attach order (the last wins), `ADD` and `MULTIPLY`
+are collected by the manager and applied after every animation as
+`(v + sum(ADD)) * product(MULTIPLY)`, so their attach order cannot matter.
 
 Each animation writes ONE neon rect, `Animation::GetNeonTarget()` (default 0),
 reached through `Config::GetNeonRect(index)`; an animation whose rect does not
@@ -375,7 +380,8 @@ surface. `edge-lighting-capi.h` is the single public include, aggregating
   Both demos do this.
 - **Animations** come from `el_animation_create(EL_ANIM_*)` presets, the
   parametric `el_animation_create_*` factories, or
-  `el_animation_create_field_bound()` plus `el_animation_add_*_field` over
+  `el_animation_create_field_bound()` plus `el_animation_bind` (a field id, an
+  index, a component and a compose mode, the field table's own addressing) over
   modulator handles (`el_modulator_create_*`). Each carries its own play state,
   playhead, speed, duration, mode and end action, and completion /
   state-change callbacks with a `void *userData`. The effect's manager is

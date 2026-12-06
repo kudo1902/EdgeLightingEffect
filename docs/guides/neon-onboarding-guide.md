@@ -629,9 +629,9 @@ RAII wrappers in `lib/include/gl/`:
 
 `Modulator`s are pure functions of time (`Oscillator`, `Ease`, ...).
 `Animation`s own modulators and a play state, and write into a `Config` in
-`Apply`. `FieldBoundAnimation` binds modulators to named fields
-(`AnimatableField::NEON_INTENSITY`, arc and segment fields, colour stops) at
-runtime; `neon-animations.h` has ready-made ones (`IntensityPulse`,
+`Apply`. `FieldBoundAnimation` binds modulators to channels of the field table
+(`FieldId::NEON_RECT_INTENSITY`, arc and segment fields, colour stops, one
+call, `Bind`) at runtime; `neon-animations.h` has ready-made ones (`IntensityPulse`,
 `GlowRadiusBreath`, `SegmentTravel`, `OutlineTracer`, `ArcWipe`, ...). All of
 them only ever produce a new active config. The neon cannot tell an animated
 value from one the host set: it sees a changed config, rebuilds what that
@@ -1101,7 +1101,7 @@ of any of these rebuilds the quads every frame (cheap: a few dozen vertices).
 
 C ABI: `EL_CFG_NEON_RECT_LINE_WIDTH`, `_FILAMENT_FALLOFF`,
 `_INTENSITY`, `_GLOW_RADIUS`, `_BLOOM_STRENGTH`. All five are animatable
-(`AnimatableField::NEON_LINE_WIDTH`, `..._FILAMENT_FALLOFF`,
+(`FieldId::NEON_RECT_LINE_WIDTH`, `..._FILAMENT_FALLOFF`,
 `..._INTENSITY`, `..._GLOW_RADIUS`, `..._BLOOM_STRENGTH`).
 
 ### 4.4 Which side glows, and how far: `glowSide`, `glowSideSoftness`, cutoffs
@@ -1231,8 +1231,9 @@ length, intensity, position and boost travel in the uniform blocks.
 C ABI: `el_effect_resize(EL_COLLECTION_RECT_STOPS, ...)`, `EL_CFG_NEON_RECT_STOP_POSITION` /
 `_STOP_COLOR` at stop `index`, `EL_CFG_NEON_RECT_BLEND_SPACE`,
 `_HUE_ROTATION_RATE`, `_COLOR_TRANSITION_DURATION`.
-`hueRotationRate` is animatable (`NEON_HUE_ROTATION_RATE`); the base stops
-are not (arc and segment stops are, per channel, through `ColorStopField`).
+`hueRotationRate` is animatable (`NEON_RECT_HUE_ROTATION_RATE`); so are the
+base stops' channels (`NEON_RECT_STOP_POSITION`, and `NEON_RECT_STOP_COLOR`
+component 0..3), and the arc and segment stops' the same way.
 
 ### 4.7 Arcs (`NeonConfig::arcs`, `Arc`)
 
@@ -1260,7 +1261,7 @@ the atlas's upload count is part of its key).
 C ABI: `el_effect_resize(EL_COLLECTION_ARCS, ...)`, `EL_CFG_NEON_RECT_ARC_START`,
 `_LENGTH`, `_INTENSITY`, `_BLEND_SPACE` at item `index`, and
 `EL_COLLECTION_ARC_STOPS` with `_ARC_STOP_POSITION` / `_ARC_STOP_COLOR`. Animatable:
-`ArcField::START`, `LENGTH`, `INTENSITY`; presets `OutlineTracer`,
+`NEON_RECT_ARC_START`, `_LENGTH`, `_INTENSITY`; presets `OutlineTracer`,
 `OutlineCollapse` and `ArcWipe` drive `arcs[0]`.
 
 ### 4.8 Segments (`segmentBoosts`, `preservedSegmentBoosts`, `SegmentBoost`)
@@ -1290,7 +1291,7 @@ C ABI: `el_effect_resize(EL_COLLECTION_SEGMENTS, ...)`, the
 `EL_CFG_NEON_RECT_SEGMENT_*` fields, the `EL_COLLECTION_SEGMENT_STOPS` stops, and
 the preserved family (`el_effect_acquire_preserved_segment` / `release`, then the
 `EL_CFG_NEON_RECT_PRESERVED_*` fields by item index).
-Animatable: `SegmentField::POSITION`, `LENGTH`, `BOOST`; presets
+Animatable: `NEON_RECT_SEGMENT_POSITION`, `_LENGTH`, `_BOOST`; presets
 `SegmentTravel`, `SegmentBounce`.
 
 ### 4.9 `DebugConfig::opaqueOnly`
@@ -2596,7 +2597,9 @@ scaled path ships to.
 6. C ABI: an `EL_CFG_` enumerator for the new `FieldId` and its `static_assert`
    in `lib/capi/capi-internal.h`. There is no setter to write: `el_effect_set_*`
    reaches every field through the table.
-7. If it should animate: an `AnimatableField` entry and its `writeScalar` case.
+7. If it should animate: nothing to write. A float leaf in the field table is
+   bindable by `FieldBoundAnimation::Bind` (and `el_animation_bind`) the moment
+   it has its row; a bool, int or enum is refused there on purpose.
 8. Run `neon-scale-check check`. A change at 1.0 fails the 1.0 column by
    design: regenerate the comparison page's images if the change is intended.
 

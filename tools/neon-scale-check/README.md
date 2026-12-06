@@ -608,6 +608,20 @@ not ship. A case that cannot match on purpose (a documented change in how
 animations compose) is changed in the table in the same commit, with the
 reason. Against another checkout's library, build the tool standalone
 (`-DEL_ROOT=...`) - it needs `config-fields.h` and `Animation::SetNeonTarget`.
+**Baselines.** `b5-base` (from the library before B5, 119 cases) is the
+pre-B5 truth. B5b added two cases that exist only with `Bind`, so they have no
+pre-B5 baseline: `endaction.field.restore_after_arcwipe` (an `ArcWipe` attached
+first, then a field-bound RESTORE binding arc 0's length, run past its stop) and
+`endaction.field.restore_arc_appended` (a field-bound RESTORE on arc 0 while the
+host appends an arc mid-run through `SetConfig`). They record the RESTORE
+semantics B5b introduced on purpose (one saved float per OVERRIDE binding, not a
+whole-vector snapshot). The baseline for B5c is therefore `b5b-base` (the 119 old
+cases, identical to `b5-base`, plus these two); `presets diff b5-base b5b-base`
+shows exactly those two as only in B. **Regenerate and compare with the same
+build type as the baseline**: the frame hashes depend on it (a Release build
+differs in 5 `target.*` hashes with identical configs); the config dump does
+not.
+
 Self-test: planting a 1-ulp change in `IntensityPulse`'s amplitude makes
 `diff` name `lib.IntensityPulse.default`, the frame and
 `neon.rects[].intensity[0,0,0]`.

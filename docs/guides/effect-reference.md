@@ -280,7 +280,7 @@ fade lands exactly where the stops put it.
 
 **Ordering is not your problem.** The ring walk needs stops ascending by
 `position`, but the renderers sort at the bake, so an out-of-order list (a
-slider dragged past its neighbour, or a `ColorStopField::POSITION` animation
+slider dragged past its neighbour, or a bound `NEON_RECT_SEGMENT_STOP_POSITION` animation
 driving two stops through each other) renders correctly rather than silently
 distorting. Stops sharing a position keep their authored order.
 
@@ -631,7 +631,8 @@ Which control affects which pixels:
 
 If you need to *animate* one of these fields rather than set it, the
 `FieldBoundAnimation` + `Modulator` family lets you plug an oscillator, an
-ease, or a sequence into any of the animatable fields listed in
-[`field-bound-animation.h`](../../lib/include/animation/field-bound-animation.h).
+ease, or a sequence into any float field of the field table (`Bind` takes a
+`FieldId`; see [`field-bound-animation.h`](../../lib/include/animation/field-bound-animation.h)
+and, for how two animations on one field combine, `ComposeMode`).
 See [`implementation.md`](implementation.md) section 8 for the animation
 model.

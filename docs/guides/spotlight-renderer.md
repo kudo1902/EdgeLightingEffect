@@ -592,20 +592,21 @@ broken.
 
 ## 5. Animating a lamp
 
-Every spotlight scalar is per-lamp, so there is no spotlight block in
-`AnimatableField`. `SpotlightField`
-([`field-bound-animation.h`](../../lib/include/animation/field-bound-animation.h))
-is the whole animatable surface: `POSITION_X`, `POSITION_Y`, `ANGLE`,
-`BEAM_ANGLE`, `THROW_LENGTH`, `APERTURE_WIDTH`, `SOFTNESS`, `INTENSITY`,
-`BLOOM`, `BLOOM_RADIUS`, `COLOR_TEMP`, `TINT_R`, `TINT_G`, `TINT_B`,
-`SPREAD_FALLOFF`. Bind one with
+Every spotlight scalar is per-lamp, and every one is a float of the field
+table, so a lamp is animated like any other field: `FieldBoundAnimation::Bind`
+with the lamp's `FieldId` and `FieldIndex::item` = the lamp. The fields are
+`SPOTLIGHT_LAMP_POSITION` (component 0 is x, 1 is y), `_ANGLE`, `_BEAM_ANGLE`,
+`_THROW_LENGTH`, `_APERTURE_WIDTH`, `_SOFTNESS`, `_INTENSITY`, `_BLOOM`,
+`_BLOOM_RADIUS`, `_COLOR_TEMP`, `_TINT` (component 0..2 is r, g, b) and
+`_SPREAD_FALLOFF`. Bind one with
 
 ```cpp
-anim->AddSpotlightField(lampIndex, SpotlightField::ANGLE, modulator);
+anim->Bind(FieldId::SPOTLIGHT_LAMP_ANGLE, FieldIndex{0, lampIndex, 0}, modulator);
 ```
 
-No auto-grow: `spotlight.lamps` must already hold `lampIndex`, and an
-out-of-range index at apply time is a logged no-op.
+and pass `ComposeMode::ADD` to ride a wobble on whatever else moves the angle.
+No auto-grow: `spotlight.lamps` must already hold `lampIndex`, and a missing
+lamp at apply time is a logged no-op.
 
 **One cost note.** The strip's vertices are solved on the CPU and hold app
 coordinates, so driving *any* of these fields makes the renderer rebuild its
@@ -715,7 +716,8 @@ past the size is `EL_ERROR_OUT_OF_RANGE`, and the limits of every lamp field
 from `el_field_info`. The layer is registered by
 `EL_RENDERER_SPOTLIGHT` (and by `EL_RENDERER_ALL`, which is what
 `el_effect_init` uses). Animation bindings go through
-`el_animation_add_spotlight_field` with an `el_spotlight_field_e`.
+`el_animation_bind` with an `EL_CFG_SPOTLIGHT_LAMP_*` field, the lamp as
+`index->item` and, for the position and the tint, the component.
 
 Remember that every `el_effect_set_*` writes the handle's **staging** config
 and only `el_effect_update` hands it to the effect - a host that sets lamps and
