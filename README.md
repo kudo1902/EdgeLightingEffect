@@ -85,8 +85,8 @@ large rig. Its reference doc has the measurements.)
 - **Border Color Picker** - pick any image from `res/`, sample colors from its
   border, and apply them as neon color stops. See below.
 - **Animations** - add / remove presets from an animation group; play / pause /
-  reset. Presets include `HueRotationReverse`, `SegmentTravel`, `SegmentBounce`,
-  `OutlineTracer`, `Breathing`, etc.
+  reset. Presets (the `Make*` recipes) include `MakeHueRotationReverse`, `MakeSegmentTravel`,
+  `MakeSegmentBounce`, `MakeOutlineTracer`, `Breathing`, etc.
 - **Background (debug)** - optional checker pattern behind the effect to
   verify blend vs. occlude compositing.
 

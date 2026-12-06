@@ -615,8 +615,8 @@
           <text x="32" y="162" class="dg-t">el_effect_handle_impl</text>
           <text x="32" y="180" class="dg-t2">C ABI: staging Config</text>
           <rect x="20" y="300" width="200" height="56" class="dg-box"/>
-          <text x="32" y="322" class="dg-t">Animation subclasses</text>
-          <text x="32" y="340" class="dg-t2">IntensityPulse, ArcWipe, ...</text>
+          <text x="32" y="322" class="dg-t">FieldBoundAnimation</text>
+          <text x="32" y="340" class="dg-t2">MakeIntensityPulse, MakeArcWipe, ...</text>
 
           <!-- column B -->
           <rect x="290" y="20" width="240" height="56" class="dg-box"/>
@@ -924,8 +924,8 @@
           <thead><tr><th>Layer</th><th>File</th><th>Design</th></tr></thead>
           <tbody>
             <tr><td class="mono nw">Modulator</td><td class="mono nw">animation/modulator.h</td><td>Header-only pure functions of time: <code>Constant</code>, <code>Oscillator</code> (sine, triangle, square, sawtooth), <code>Ease</code>, <code>Sequence</code>, <code>Multiplier</code>, <code>Adder</code>, <code>Remap</code>. Composable, stateless, no coupling to <code>Config</code>; <code>Evaluate</code> takes a <code>double</code>.</td></tr>
-            <tr><td class="mono nw">Animation</td><td class="mono nw">animation/animation.h</td><td>Modulators plus play state (<code>STOPPED</code>, <code>PLAYING</code>, <code>PAUSED</code>), a <code>double</code> elapsed time, speed, <code>PlaybackMode</code> (<code>LOOP</code> / <code>ONE_SHOT</code>) and <code>EndAction</code> (<code>HOLD_CURRENT</code>, <code>HOLD_END</code>, <code>HOLD_START</code>, <code>RESTORE</code>). Two-phase: <code>Update(dt)</code> advances, <code>Apply(cfg)</code> writes through the subclass's <code>ApplyAt(cfg, elapsed)</code>. <code>AnimationGroup</code> is itself an <code>Animation</code>. Presets in <code>neon-animations.h</code>; <code>FieldBoundAnimation</code> binds modulators to named fields (<code>AnimatableField</code>, <code>SegmentField</code>, <code>ArcField</code>, <code>SpotlightField</code>, <code>ColorStopField</code>) at runtime.</td></tr>
-            <tr><td class="mono nw">AnimationManager</td><td class="mono nw">animation/animation-manager.h</td><td>The attach list. <code>Update</code> ticks each animation; <code>Apply</code> layers them onto the composite in attach order, so a later animation of the same field wins.</td></tr>
+            <tr><td class="mono nw">Animation</td><td class="mono nw">animation/animation.h</td><td>Modulators plus play state (<code>STOPPED</code>, <code>PLAYING</code>, <code>PAUSED</code>), a <code>double</code> elapsed time, speed, <code>PlaybackMode</code> (<code>LOOP</code> / <code>ONE_SHOT</code>) and <code>EndAction</code> (<code>HOLD_CURRENT</code>, <code>HOLD_END</code>, <code>HOLD_START</code>, <code>RESTORE</code>). Two-phase: <code>Update(dt)</code> advances, <code>Apply(cfg)</code> writes through the subclass's <code>ApplyAt(cfg, elapsed, composer)</code> (<code>Apply(cfg)</code> passes a null composer). <code>AnimationGroup</code> is itself an <code>Animation</code>. Presets are recipes in <code>animation-recipes.h</code> (<code>MakeIntensityPulse</code>, <code>MakeArcWipe</code>, ...), functions that return a configured <code>FieldBoundAnimation</code>, which binds modulators to channels of the field table at runtime and can require a collection to hold N elements (<code>RequireElements</code>).</td></tr>
+            <tr><td class="mono nw">AnimationManager</td><td class="mono nw">animation/animation-manager.h</td><td>The attach list. <code>Update</code> ticks each animation; <code>Apply</code> layers them onto the composite in attach order, so a later OVERRIDE of the same field wins; ADD and MULTIPLY terms go to a local <code>ChannelComposer</code> passed down as an explicit parameter and are resolved after the last animation.</td></tr>
           </tbody>
         </table>
       </div>

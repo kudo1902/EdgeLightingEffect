@@ -571,8 +571,8 @@ group. Exit code is non-zero on any failed assertion. Planted defect: make
 The gate B5 of `docs/design/architecture-redesign-plan.md` (animations over
 the field table) is held to: every preset, and every way the library composes
 animations today, must produce the same frames after the rebuild. `generate`
-runs the cases of `src/presets-cases.cpp` - every class of
-`neon-animations.h` (default and non-default), every preset of
+runs the cases of `src/presets-cases.cpp` - every recipe of
+`animation-recipes.h` (the 17 classes of the deleted `neon-animations.h`, default and non-default), every preset of
 `demo/src/animation-presets.h` (the demo-only `EdgeExpand` is copied into the
 tool), `FieldBoundAnimation` bindings (scalar, segment, arc, colour stop,
 preserved segment, spotlight, two bindings phase-locked), an
@@ -621,6 +621,14 @@ shows exactly those two as only in B. **Regenerate and compare with the same
 build type as the baseline**: the frame hashes depend on it (a Release build
 differs in 5 `target.*` hashes with identical configs); the config dump does
 not.
+
+B5c added 12 more cases that have no pre-B5 baseline: the eleven reviewer `rv.*`
+cases (`presets-cases-restore.cpp`: a base that moves under a RESTORE preset, so
+the whole-collection snapshot is observable) and `compose.group.add_multiply`
+(a group holding an ADD / MULTIPLY child beside an OVERRIDE). **The current
+baseline is `b5c-base`** (the 121 `b5b-base` cases, identical, plus those 12);
+`presets diff b5b-base b5c-base` shows exactly those as only in B. Regenerate
+it, not `b5b-base`, before the next change.
 
 Self-test: planting a 1-ulp change in `IntensityPulse`'s amplitude makes
 `diff` name `lib.IntensityPulse.default`, the frame and

@@ -113,7 +113,7 @@ were false positives - all of them already correct. Re-run with brace tracking,
 `lib/` has exactly two:
 
 - `EdgeLightingEffect` ([`edge-lighting.h`](../../lib/include/core/edge-lighting.h))
-- `ArcWipe` ([`neon-animations.h`](../../lib/include/animation/neon-animations.h))
+- `ArcWipe` (a class in `neon-animations.h`, replaced by `MakeArcWipe` in [`animation-recipes.h`](../../lib/include/animation/animation-recipes.h), B5c)
 
 Worth noting against myself twice over: I added `mInitialized` to the
 `EdgeLightingEffect` block during the I6 fix and propagated the violation, and

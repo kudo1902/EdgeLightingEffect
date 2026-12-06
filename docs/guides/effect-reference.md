@@ -387,10 +387,10 @@ Interpolation space for the segment's own stops; ignored when empty.
 Hard ceiling on concurrent segments (shared with the shader UBO layout).
 
 Typical animation patterns:
-- `SegmentTravel(duration, length, boost)` - one comet-like spot that
+- `MakeSegmentTravel(duration, length, boost)` - one comet-like spot that
   circulates the perimeter every `duration` seconds.
-- `SegmentBounce(...)` - swings back and forth via a triangle-wave modulator.
-- `Comet(...)` = a tight fast `SegmentTravel`.
+- `MakeSegmentBounce(...)` - swings back and forth via a triangle-wave modulator.
+- Comet = a tight fast `MakeSegmentTravel` (`demo/src/animation-presets.h`).
 
 ### 3.8 Debug visualisations
 
@@ -577,7 +577,7 @@ chase pattern.
 cfg.neon.enable = true;
 cfg.neon.segmentBoosts = { { 0.0f, 0.06f, 6.0f } };  // pos will be animated
 // then attach a SegmentTravel animation to drive segmentBoosts[0].position:
-manager.Attach(std::make_shared<SegmentTravel>(1.5f, 0.06f, 6.0f));
+manager.Attach(MakeSegmentTravel(1.5f, 0.06f, 6.0f));
 ```
 
 A tight bright comet running around the perimeter every 1.5 seconds on top
@@ -589,7 +589,7 @@ if the arc intensity is dropped low.
 ```cpp
 cfg.neon.enable = true;
 cfg.neon.arcs = { { 0.0f, 0.0f, 1.0f } };  // start empty
-manager.Attach(std::make_shared<OutlineTracer>(2.0f));
+manager.Attach(MakeOutlineTracer(2.0f));
 ```
 
 `arcs[0].length` animates from `0 -> 1` over 2 s; the rectangle "draws
@@ -599,7 +599,7 @@ itself on" from the top-left corner, ends fully lit. Great for reveal moments.
 
 ```cpp
 cfg.neon.enable = true;
-manager.Attach(std::make_shared<ArcWipe>(3.0f, /*startPos=*/0.1f,
+manager.Attach(MakeArcWipe(3.0f, /*startPos=*/0.1f,
                                           /*endPos=*/0.1f, /*maxLength=*/0.5f));
 ```
 

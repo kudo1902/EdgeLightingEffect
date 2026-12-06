@@ -631,8 +631,9 @@ RAII wrappers in `lib/include/gl/`:
 `Animation`s own modulators and a play state, and write into a `Config` in
 `Apply`. `FieldBoundAnimation` binds modulators to channels of the field table
 (`FieldId::NEON_RECT_INTENSITY`, arc and segment fields, colour stops, one
-call, `Bind`) at runtime; `neon-animations.h` has ready-made ones (`IntensityPulse`,
-`GlowRadiusBreath`, `SegmentTravel`, `OutlineTracer`, `ArcWipe`, ...). All of
+call, `Bind`) at runtime; `animation-recipes.h` has ready-made ones (`MakeIntensityPulse`,
+`MakeGlowRadiusBreath`, `MakeSegmentTravel`, `MakeOutlineTracer`, `MakeArcWipe`, ...,
+each returning a `FieldBoundAnimation`). All of
 them only ever produce a new active config. The neon cannot tell an animated
 value from one the host set: it sees a changed config, rebuilds what that
 field feeds, and uploads the uniform. That is why every visual knob is a
@@ -859,7 +860,7 @@ and peak brightness `boost`. They are added on top of the arcs and ignore
 glow only until `boost x bell` passes 0.5, and only then opens a filament core
 of its own (under a lit arc the arc's core is already open). A segment
 without its own stops takes the winning arc's colour where an arc covers it,
-and the base gradient elsewhere. Animations such as `SegmentTravel` move them
+and the base gradient elsewhere. Animations such as `MakeSegmentTravel` move them
 by writing `position` every frame.
 
 | `boost` 0.4 | `boost` 2.0 |
@@ -1261,8 +1262,8 @@ the atlas's upload count is part of its key).
 C ABI: `el_effect_resize(EL_COLLECTION_ARCS, ...)`, `EL_CFG_NEON_RECT_ARC_START`,
 `_LENGTH`, `_INTENSITY`, `_BLEND_SPACE` at item `index`, and
 `EL_COLLECTION_ARC_STOPS` with `_ARC_STOP_POSITION` / `_ARC_STOP_COLOR`. Animatable:
-`NEON_RECT_ARC_START`, `_LENGTH`, `_INTENSITY`; presets `OutlineTracer`,
-`OutlineCollapse` and `ArcWipe` drive `arcs[0]`.
+`NEON_RECT_ARC_START`, `_LENGTH`, `_INTENSITY`; presets `MakeOutlineTracer`,
+`MakeOutlineCollapse` and `MakeArcWipe` drive `arcs[0]`.
 
 ### 4.8 Segments (`segmentBoosts`, `preservedSegmentBoosts`, `SegmentBoost`)
 
@@ -1292,7 +1293,7 @@ C ABI: `el_effect_resize(EL_COLLECTION_SEGMENTS, ...)`, the
 the preserved family (`el_effect_acquire_preserved_segment` / `release`, then the
 `EL_CFG_NEON_RECT_PRESERVED_*` fields by item index).
 Animatable: `NEON_RECT_SEGMENT_POSITION`, `_LENGTH`, `_BOOST`; presets
-`SegmentTravel`, `SegmentBounce`.
+`MakeSegmentTravel`, `MakeSegmentBounce`.
 
 ### 4.9 `DebugConfig::opaqueOnly`
 

@@ -300,15 +300,20 @@ Three layers, low to high:
 | `Animation` | [`animation/animation.h`](../../lib/include/animation/animation.h) | Modulators plus play state, `PlaybackMode` (LOOP / ONE_SHOT) and `EndAction` (HOLD_CURRENT / HOLD_END / HOLD_START / RESTORE). Two-phase: `Update(dt)` advances, `Apply(cfg)` writes. `AnimationGroup` is itself an `Animation`. |
 | `AnimationManager` | [`animation/animation-manager.h`](../../lib/include/animation/animation-manager.h) | The attach list. `Update` and `Apply` fan out in attach order. |
 
-Concrete presets live in `animation/neon-animations.h` (`IntensityPulse`,
-`ArcWipe`, `SegmentTravel`, `OutlineTracer`, ...). `FieldBoundAnimation`
+Ready-made presets are recipes in `animation/animation-recipes.h`
+(`MakeIntensityPulse`, `MakeArcWipe`, `MakeSegmentTravel`, `MakeOutlineTracer`,
+...): functions that return a configured `FieldBoundAnimation`, so a preset is
+an ordinary animation. `FieldBoundAnimation`
 instead binds modulators to channels of the field table at runtime, phase-locked
 on one shared clock: `Bind(FieldId, FieldIndex, component, modulator,
 ComposeMode)`, one call for any float leaf or vector component (a segment's
 boost, an arc's start, a stop's green, a lamp's angle). Channels combine by
 mode: `OVERRIDE` writes in attach order (the last wins), `ADD` and `MULTIPLY`
 are collected by the manager and applied after every animation as
-`(v + sum(ADD)) * product(MULTIPLY)`, so their attach order cannot matter.
+`(v + sum(ADD)) * product(MULTIPLY)`, so their attach order cannot matter. The manager hands its collector to
+`Apply(cfg, composer)` explicitly; a nullptr composer applies them at once.
+An animation that has to create what it drives (a segment, an arc) says so with
+`RequireElements`, which grows the vector before its bindings write.
 
 Each animation writes ONE neon rect, `Animation::GetNeonTarget()` (default 0),
 reached through `Config::GetNeonRect(index)`; an animation whose rect does not

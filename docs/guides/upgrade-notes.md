@@ -515,7 +515,7 @@ layout change for a P-Invoke / FFI host that mirrors `el_field_info_t`:
   and `lensFlare.resolutionScale` (0.25 -> 0.125) and `lensFlare.size` (0 ->
   0.1). Never enforced, so nothing a host sends changes.
 
-## 12. Animations bind by field id and compose per channel (B5b)
+## 12. Animations bind by field id and compose per channel (B5b, B5c)
 
 Before B5 every kind of animatable value had its own enum and its own method, a
 hand-kept mirror of the field table (`AnimatableField`, `SegmentField`,
@@ -524,7 +524,7 @@ hand-kept mirror of the field table (`AnimatableField`, `SegmentField`,
 `AddSpotlightField`, `AddPreservedSegmentField`, `AddPreservedSegmentStopField`).
 The table already says what a leaf is and where it sits, so there is one binding
 now, and the C ABI has one call to match. There is no backward compatibility
-shim; the presets (`IntensityPulse`, ...) are unchanged.
+shim. The presets changed in B5c: section 12.3.
 
 ### 12.1 C++
 
@@ -610,3 +610,48 @@ binds nothing. The one-binding shortcut is two calls now
 (`el_animation_create_field_bound`, `el_animation_bind`). The exported `el_*`
 symbols are now 89 (97 - 9 + 1). The old enumerators map as in 12.1; the preserved
 fields take the entry's id as `index->item`.
+
+### 12.3 The presets are recipes (B5c)
+
+`animation/neon-animations.h` is gone. Each of its 17 classes is a function in
+`animation/animation-recipes.h` with the same parameters and defaults, and each
+renders the same frames bit for bit. They return a
+`std::shared_ptr<FieldBoundAnimation>` (convertible to `AnimationPtr`), so
+`std::make_shared<IntensityPulse>(a, b, c)` becomes `MakeIntensityPulse(a, b, c)`
+and nothing else about attaching, playing or targeting changes.
+
+| Class | Recipe |
+| --- | --- |
+| `IntensityPulse`, `IntensityStrobe`, `IntensityFadeIn`, `IntensityFadeOut` | `MakeIntensityPulse`, `MakeIntensityStrobe`, `MakeIntensityFadeIn`, `MakeIntensityFadeOut` |
+| `GlowRadiusBreath`, `BloomPulse` | `MakeGlowRadiusBreath`, `MakeBloomPulse` |
+| `HueRotationReverse`, `HueRotationEaseReverse` | `MakeHueRotationReverse`, `MakeHueRotationEaseReverse` |
+| `SegmentTravel`, `SegmentBounce` | `MakeSegmentTravel`, `MakeSegmentBounce` (`index` is a `size_t`, as before) |
+| `OutlineTracer`, `OutlineCollapse`, `ArcWipe` | `MakeOutlineTracer`, `MakeOutlineCollapse`, `MakeArcWipe` |
+| `IntensityCurve`, `GlowRadiusCurve`, `BloomStrengthCurve`, `HueRotationRateCurve` | `Make*Curve(mod)` (loops) and `Make*Curve(mod, duration)` (one-shot) |
+
+What a host that subclassed or `dynamic_cast` them sees: there are no classes to
+subclass or cast to; the recipe's result is a `FieldBoundAnimation`, so extra
+channels can be bound to it (`MakeIntensityPulse()->Bind(...)`, and
+`el_animation_bind` on a preset handle now succeeds where it was refused as "not
+field-bound"). A subclass of `Animation` of the host's own must take the new
+`ApplyAt(Config &, double, ChannelComposer *)` signature (pass nothing on: the
+composer matters only to a `FieldBoundAnimation`) and call a child's
+`Apply(cfg, nullptr)` when it blends through a Config of its own;
+`Apply(cfg)` is the nullptr form. `SetDuration` still retimes a preset. The
+three structural behaviours that were hard-coded in the classes - growing
+`segmentBoosts` to `index + 1` with the animation's own length and boost,
+needing one arc, restoring the whole vector under RESTORE - are the general
+`FieldBoundAnimation::RequireElements` now. Two edge differences: RESTORE of a
+preset nobody called `CaptureBaseline` on writes nothing (it used to write 0.0
+or an empty vector), and a rect past the group is silent for the arc and
+segment writes too.
+
+Three more edges: (a) `MakeSegmentTravel` / `MakeSegmentBounce` with an `index`
+>= `MAX_SEGMENT_BOOSTS` now write nothing (the old class grew the vector without
+limit); (b) `Animation::Apply(Config &)` is no longer virtual, so a host subclass
+overriding the old one-argument signature without `override` silently stops
+being called - override `ApplyAt(cfg, elapsed, composer)` instead; (c) a stopped
+RESTORE animation writes its capture-time snapshot every frame until detached,
+unchanged by B5 (open finding I93 in `docs/records/review-findings.md`).
+ The C ABI is unchanged (89 exports; `el_animation_create`
+and every `el_animation_create_*` keep their signatures).

@@ -444,12 +444,66 @@ depend on the build type (a Release build differs in 5 `target.*` hashes with
 identical configs): regenerate and compare with the baseline's build type; the
 config dump is build-type independent.
 
+*B5c built (2026-12-06):* the 17 preset subclasses are recipes and
+`neon-animations.h` is deleted - B5 is done. `lib/include/animation/animation-recipes.h`
+(+ `lib/src/animation/animation-recipes.cpp`) has one `Make*` function per class,
+with its constructor's parameters and defaults, returning a
+`std::shared_ptr<FieldBoundAnimation>`; the four `*Curve` adapters are four
+recipes of `Bind(field, mod)`. `presets diff b5b-base b5c-out`: all 121 cases
+identical, the config bits and the frame hashes. The pieces, and why:
+
+- **Two new modulators** (`animation/recipe-modulators.h`), the only places no
+  existing one is bit-identical. `AlternatingSign(base, halfPeriod)` is
+  `HueRotationReverse`'s `floor(t / half) & 1` flip: a SQUARE `Oscillator`
+  reduces time to a cycle phase first and rounds a flip on the boundary the
+  other way. `ArcWipeProfile(START | LENGTH, ...)` is `ArcWipe`'s three-phase
+  timeline (the expressions copied verbatim, so even float contraction is the
+  same); the wipe sets two channels of one arc from one timeline, so it is two
+  modulators over the same arguments. Every other preset is an `Oscillator` or an
+  `Ease` bound to a channel (the segment recipes hold length and boost with a
+  `Constant`, as the subclasses re-wrote them every frame).
+- **`FieldBoundAnimation::RequireElements(collection, parent, minCount, seed)`**
+  for the structural presets: before the bindings write it grows a vector to at
+  least `minCount` elements (the collection's default element, then each
+  `SeedValue` write - `SegmentTravel` seeds length and boost, so an intermediate
+  slot is lit like the driven one, as before), never shrinks, never touches an
+  element that exists, and applies in attach order like a direct write. Only the
+  growable collections (arcs, segments, the three stop vectors, lamps) are
+  accepted. RESTORE and HOLD_* keep what the subclasses did: a requirement
+  snapshots its collection WHOLE at `CaptureBaseline` and restores it whole
+  (a closure over a typed copy, `snapshotOf`), and a binding inside a required
+  collection is "covered" and saves no float of its own; every other binding
+  keeps B5b's per-channel restore.
+- **`FieldBoundAnimation::SetDurationRebuild`** and `SetBindingModulator`: a
+  recipe whose modulator depends on its duration (the sine's frequency, an
+  ease's length, the wipe's phases) installs a hook `SetDuration` calls, so the
+  demo's Duration slider retimes a preset exactly as `OnDurationChanged` did.
+- **The explicit composer** (replaces B5b's thread-local): `Animation::Apply(cfg,
+  ChannelComposer *)` is the virtual; `Apply(cfg)` is the nullptr form;
+  `ApplyAt(cfg, elapsed, composer)`; `AnimationGroup` forwards it;
+  `AnimationManager::Apply` passes its local composer. `GetActiveFor`, `Scope`
+  and the two `thread_local`s are gone. nullptr means "apply ADD / MULTIPLY at
+  once", so an animation that blends through a scratch Config passes nullptr for
+  it and cannot leak into the outer frame (the review's repro, still a test).
+- **Behaviour that changed** (none in a gate case): a preset is now an ordinary
+  `FieldBoundAnimation`, so `el_animation_bind` accepts one (it was refused as
+  "not field-bound"; a group still is); a rect past the group is silent for the
+  arc / segment / stop bindings too; RESTORE of a recipe that was never
+  `CaptureBaseline`d writes nothing (the subclasses wrote 0.0, or an empty
+  vector, which darkened the neon); a preset's `SetDuration` hook is installed
+  after construction, so `SetDuration` back to the constructed value is a no-op
+  as it was. The C ABI lost nothing (89 exports). `EdgeExpand` stays a demo-only
+  `Animation` subclass: its arcs depend on the rect's geometry, which a
+  modulator cannot see.
+
 **B6. One pool of lights.** Arcs and segments get a stable `id` each;
 `segmentBoosts` and `preservedSegmentBoosts` merge into one id-addressed
 collection, and so do the arcs. Animations address a light by id, not slot.
 `SegmentUtils::FillEffectiveSegments` and the preserved pool go. Done when
 `sequence` and `cover` are byte-identical on configs with no preserved
 segments, and a test shows two animations on two segment ids never clobber.
+
+*Open from the B5c review:* I93 in `docs/records/review-findings.md` - nothing in the effect calls `CaptureBaseline`, so a stopped RESTORE animation writes its capture-time snapshot every frame until detached and wipes a later host edit (`rv.arcwipe.restore.2arc`). Unchanged by B5; the fix (capture on Play / Attach, or apply once and go dormant) is the owner's. The presets baseline is now `b5c-base` (the 121 `b5b-base` cases plus 12 new: the eleven `rv.*` moved-base cases and `compose.group.add_multiply`).
 
 ### Phase C - the frame contract (F5, F7, F12)
 
