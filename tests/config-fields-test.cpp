@@ -1,0 +1,950 @@
+#include "core/config-fields.h"
+
+#include <gtest/gtest.h>
+
+#include <cstring>
+#include <map>
+#include <set>
+#include <string>
+
+using namespace EdgeLighting;
+
+// ---------------------------------------------------------------------------
+// First line of defence against R2's accepted gap (a member added without a
+// descriptor).
+//
+// C++17 cannot enumerate a struct's members, so nothing proves the field table
+// covers them. These sizes catch MOST additions: adding or removing a member of
+// a Config sub-struct usually moves its size and stops the build here. The
+// numbers are the layout of macOS arm64 (libc++), the only platform this
+// repository builds (CLAUDE.md); another ABI may need its own numbers. A member
+// that fits in existing padding does NOT trip them. The real check is the
+// config-fields-completeness ctest (tools/check-config-fields.py), which
+// compares the table to clang's record layouts of config.h.
+// ---------------------------------------------------------------------------
+#define FIELDS_TRIPWIRE_MESSAGE \
+    "a member was added or removed: add or remove its FieldDescriptor, then update this size"
+static_assert(sizeof(NeonConfig) == 32, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(NeonRectConfig) == 248, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(RectGeometry) == 24, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(Cutoff) == 12, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(ColorStop) == 20, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(SegmentBoost) == 48, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(PreservedSegment) == 56, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(Arc) == 48, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(DebugConfig) == 32, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(DropletsConfig) == 40, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(LensFlareConfig) == 88, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(SpotlightConfig) == 64, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(SpotLight) == 64, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(ClipArea) == 28, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(Config) == 256, FIELDS_TRIPWIRE_MESSAGE);
+
+namespace
+{
+    constexpr int COLLECTION_SIZE = 2;
+
+    /// Every collection holds @p size default-constructed elements.
+    Config MakePopulatedConfig(int size = COLLECTION_SIZE)
+    {
+        const size_t COLLECTION_SIZE = static_cast<size_t>(size);
+        Config config;
+        config.neon.rects.resize(COLLECTION_SIZE);
+        for (NeonRectConfig &rect : config.neon.rects)
+        {
+            rect.colorStops.resize(COLLECTION_SIZE);
+            rect.arcs.resize(COLLECTION_SIZE);
+            for (Arc &arc : rect.arcs)
+            {
+                arc.colorStops.resize(COLLECTION_SIZE);
+            }
+            rect.segmentBoosts.resize(COLLECTION_SIZE);
+            for (SegmentBoost &segment : rect.segmentBoosts)
+            {
+                segment.colorStops.resize(COLLECTION_SIZE);
+            }
+            rect.preservedSegmentBoosts.resize(COLLECTION_SIZE);
+            for (PreservedSegment &preserved : rect.preservedSegmentBoosts)
+            {
+                preserved.segment.colorStops.resize(COLLECTION_SIZE);
+            }
+        }
+        config.spotlight.lamps.resize(COLLECTION_SIZE);
+        return config;
+    }
+
+    std::vector<FieldDescriptor> AllFields()
+    {
+        size_t count = 0;
+        const FieldDescriptor *table = GetFieldDescriptors(count);
+        return std::vector<FieldDescriptor>(table, table + count);
+    }
+
+    int ComponentCount(FieldType type)
+    {
+        switch (type)
+        {
+        case FieldType::VEC2:
+        {
+            return 2;
+        }
+        case FieldType::VEC3:
+        {
+            return 3;
+        }
+        case FieldType::VEC4:
+        {
+            return 4;
+        }
+        default:
+        {
+            return 1;
+        }
+        }
+    }
+
+    /// Reads a leaf as floats, one per component (bool / int / uint / enum
+    /// converted), whatever its type.
+    std::vector<float> ReadLeaf(const FieldDescriptor &field, void *leaf)
+    {
+        std::vector<float> values;
+        switch (field.type)
+        {
+        case FieldType::BOOL:
+        {
+            values.push_back(*static_cast<bool *>(leaf) ? 1.0f : 0.0f);
+            break;
+        }
+        case FieldType::INT:
+        case FieldType::ENUM:
+        {
+            int value = 0;
+            std::memcpy(&value, leaf, sizeof(value));
+            values.push_back(static_cast<float>(value));
+            break;
+        }
+        case FieldType::UINT:
+        {
+            values.push_back(static_cast<float>(*static_cast<uint32_t *>(leaf)));
+            break;
+        }
+        default:
+        {
+            const float *components = static_cast<const float *>(leaf);
+            for (int i = 0; i < ComponentCount(field.type); ++i)
+            {
+                values.push_back(components[i]);
+            }
+            break;
+        }
+        }
+        return values;
+    }
+
+    /// Writes a leaf to a value that differs from the one it holds and lies in
+    /// the field's valid domain.
+    void ChangeLeaf(const FieldDescriptor &field, void *leaf)
+    {
+        switch (field.type)
+        {
+        case FieldType::BOOL:
+        {
+            bool *value = static_cast<bool *>(leaf);
+            *value = !*value;
+            break;
+        }
+        case FieldType::INT:
+        {
+            int value = 0;
+            std::memcpy(&value, leaf, sizeof(value));
+            const int soft = static_cast<int>(field.softMax);
+            value = (value != soft) ? soft : static_cast<int>(field.softMin);
+            std::memcpy(leaf, &value, sizeof(value));
+            break;
+        }
+        case FieldType::ENUM:
+        {
+            int value = 0;
+            std::memcpy(&value, leaf, sizeof(value));
+            value = (value + 1) % field.enumCount;
+            std::memcpy(leaf, &value, sizeof(value));
+            break;
+        }
+        case FieldType::UINT:
+        {
+            uint32_t *value = static_cast<uint32_t *>(leaf);
+            *value += 1u;
+            break;
+        }
+        default:
+        {
+            float *components = static_cast<float *>(leaf);
+            const float candidate = (components[0] != static_cast<float>(field.softMax))
+                                        ? static_cast<float>(field.softMax)
+                                        : static_cast<float>(field.softMin);
+            for (int i = 0; i < ComponentCount(field.type); ++i)
+            {
+                components[i] = candidate;
+            }
+            break;
+        }
+        }
+    }
+
+    /// The object that directly holds the leaf, found from the PATH (the part
+    /// before the last '.') and walked by hand, independently of the table's
+    /// locators.
+    const void *OwnerObject(const Config &c, const std::string &path, const FieldIndex &idx)
+    {
+        const std::string holder = path.substr(0, path.rfind('.'));
+        const size_t r = static_cast<size_t>(idx.rect);
+        const size_t it = static_cast<size_t>(idx.item);
+        const size_t st = static_cast<size_t>(idx.stop);
+        if (holder == "neon")
+        {
+            return &c.neon;
+        }
+        if (holder == "debug")
+        {
+            return &c.debug;
+        }
+        if (holder == "droplets")
+        {
+            return &c.droplets;
+        }
+        if (holder == "lensFlare")
+        {
+            return &c.lensFlare;
+        }
+        if (holder == "spotlight")
+        {
+            return &c.spotlight;
+        }
+        if (holder == "spotlight.clipArea")
+        {
+            return &c.spotlight.clipArea;
+        }
+        if (holder == "spotlight.lamps[]")
+        {
+            return &c.spotlight.lamps[it];
+        }
+        const NeonRectConfig &rect = c.neon.rects[r];
+        if (holder == "neon.rects[]")
+        {
+            return &rect;
+        }
+        if (holder == "neon.rects[].geometry")
+        {
+            return &rect.geometry;
+        }
+        if (holder == "neon.rects[].opaqueInsideCutoff")
+        {
+            return &rect.opaqueInsideCutoff;
+        }
+        if (holder == "neon.rects[].opaqueOutsideCutoff")
+        {
+            return &rect.opaqueOutsideCutoff;
+        }
+        if (holder == "neon.rects[].insideCutoff")
+        {
+            return &rect.insideCutoff;
+        }
+        if (holder == "neon.rects[].outsideCutoff")
+        {
+            return &rect.outsideCutoff;
+        }
+        if (holder == "neon.rects[].colorStops[]")
+        {
+            return &rect.colorStops[st];
+        }
+        if (holder == "neon.rects[].arcs[]")
+        {
+            return &rect.arcs[it];
+        }
+        if (holder == "neon.rects[].arcs[].colorStops[]")
+        {
+            return &rect.arcs[it].colorStops[st];
+        }
+        if (holder == "neon.rects[].segmentBoosts[]")
+        {
+            return &rect.segmentBoosts[it];
+        }
+        if (holder == "neon.rects[].segmentBoosts[].colorStops[]")
+        {
+            return &rect.segmentBoosts[it].colorStops[st];
+        }
+        if (holder == "neon.rects[].preservedSegmentBoosts[]")
+        {
+            return &rect.preservedSegmentBoosts[it];
+        }
+        if (holder == "neon.rects[].preservedSegmentBoosts[].segment")
+        {
+            return &rect.preservedSegmentBoosts[it].segment;
+        }
+        if (holder == "neon.rects[].preservedSegmentBoosts[].segment.colorStops[]")
+        {
+            return &rect.preservedSegmentBoosts[it].segment.colorStops[st];
+        }
+        ADD_FAILURE() << "the test does not know the holder '" << holder << "' of " << path;
+        return nullptr;
+    }
+
+    /// Whether two owner objects of the kind @p owner compare unequal.
+    bool OwnersDiffer(FieldOwner owner, const void *a, const void *b)
+    {
+        switch (owner)
+        {
+        case FieldOwner::NEON:
+        {
+            return *static_cast<const NeonConfig *>(a) != *static_cast<const NeonConfig *>(b);
+        }
+        case FieldOwner::NEON_RECT:
+        {
+            return *static_cast<const NeonRectConfig *>(a) != *static_cast<const NeonRectConfig *>(b);
+        }
+        case FieldOwner::RECT_GEOMETRY:
+        {
+            return *static_cast<const RectGeometry *>(a) != *static_cast<const RectGeometry *>(b);
+        }
+        case FieldOwner::CUTOFF:
+        {
+            return *static_cast<const Cutoff *>(a) != *static_cast<const Cutoff *>(b);
+        }
+        case FieldOwner::COLOR_STOP:
+        {
+            return *static_cast<const ColorStop *>(a) != *static_cast<const ColorStop *>(b);
+        }
+        case FieldOwner::ARC:
+        {
+            return *static_cast<const Arc *>(a) != *static_cast<const Arc *>(b);
+        }
+        case FieldOwner::SEGMENT_BOOST:
+        {
+            return *static_cast<const SegmentBoost *>(a) != *static_cast<const SegmentBoost *>(b);
+        }
+        case FieldOwner::PRESERVED_SEGMENT:
+        {
+            return *static_cast<const PreservedSegment *>(a) != *static_cast<const PreservedSegment *>(b);
+        }
+        case FieldOwner::DEBUG_CONFIG:
+        {
+            return *static_cast<const DebugConfig *>(a) != *static_cast<const DebugConfig *>(b);
+        }
+        case FieldOwner::DROPLETS:
+        {
+            return *static_cast<const DropletsConfig *>(a) != *static_cast<const DropletsConfig *>(b);
+        }
+        case FieldOwner::LENS_FLARE:
+        {
+            return *static_cast<const LensFlareConfig *>(a) != *static_cast<const LensFlareConfig *>(b);
+        }
+        case FieldOwner::SPOTLIGHT:
+        {
+            return *static_cast<const SpotlightConfig *>(a) != *static_cast<const SpotlightConfig *>(b);
+        }
+        case FieldOwner::CLIP_AREA:
+        {
+            return *static_cast<const ClipArea *>(a) != *static_cast<const ClipArea *>(b);
+        }
+        case FieldOwner::SPOT_LIGHT:
+        {
+            return *static_cast<const SpotLight *>(a) != *static_cast<const SpotLight *>(b);
+        }
+        }
+        return false;
+    }
+
+    /// The collection and the owner a path names, derived from the path text
+    /// alone (the last "xxx[]" before the leaf; whose colorStops it is).
+    FieldCollection CollectionOfPath(const std::string &path)
+    {
+        const std::string holder = path.substr(0, path.rfind('.'));
+        const auto endsWith = [&](const char *suffix)
+        {
+            const std::string tail(suffix);
+            return holder.size() >= tail.size() &&
+                   holder.compare(holder.size() - tail.size(), tail.size(), tail) == 0;
+        };
+        if (endsWith("colorStops[]"))
+        {
+            if (endsWith("arcs[].colorStops[]"))
+            {
+                return FieldCollection::ARC_STOPS;
+            }
+            if (endsWith("preservedSegmentBoosts[].segment.colorStops[]"))
+            {
+                return FieldCollection::PRESERVED_STOPS;
+            }
+            if (endsWith("segmentBoosts[].colorStops[]"))
+            {
+                return FieldCollection::SEGMENT_STOPS;
+            }
+            return FieldCollection::RECT_STOPS;
+        }
+        if (endsWith("lamps[]"))
+        {
+            return FieldCollection::LAMPS;
+        }
+        if (endsWith("arcs[]"))
+        {
+            return FieldCollection::ARCS;
+        }
+        if (endsWith("preservedSegmentBoosts[]") || endsWith("preservedSegmentBoosts[].segment"))
+        {
+            return FieldCollection::PRESERVED_SEGMENTS;
+        }
+        if (endsWith("segmentBoosts[]"))
+        {
+            return FieldCollection::SEGMENTS;
+        }
+        if (holder.find("rects[]") != std::string::npos)
+        {
+            return FieldCollection::NEON_RECTS;
+        }
+        return FieldCollection::NONE;
+    }
+
+    FieldOwner OwnerOfPath(const std::string &path)
+    {
+        const std::string holder = path.substr(0, path.rfind('.'));
+        const auto endsWith = [&](const char *suffix)
+        {
+            const std::string tail(suffix);
+            return holder.size() >= tail.size() &&
+                   holder.compare(holder.size() - tail.size(), tail.size(), tail) == 0;
+        };
+        if (endsWith("colorStops[]"))
+        {
+            return FieldOwner::COLOR_STOP;
+        }
+        if (endsWith("Cutoff"))
+        {
+            return FieldOwner::CUTOFF;
+        }
+        if (endsWith("geometry"))
+        {
+            return FieldOwner::RECT_GEOMETRY;
+        }
+        if (endsWith("arcs[]"))
+        {
+            return FieldOwner::ARC;
+        }
+        if (endsWith("segmentBoosts[]") || endsWith("preservedSegmentBoosts[].segment"))
+        {
+            return FieldOwner::SEGMENT_BOOST;
+        }
+        if (endsWith("preservedSegmentBoosts[]"))
+        {
+            return FieldOwner::PRESERVED_SEGMENT;
+        }
+        if (endsWith("rects[]"))
+        {
+            return FieldOwner::NEON_RECT;
+        }
+        if (endsWith("lamps[]"))
+        {
+            return FieldOwner::SPOT_LIGHT;
+        }
+        if (endsWith("clipArea"))
+        {
+            return FieldOwner::CLIP_AREA;
+        }
+        if (holder == "neon")
+        {
+            return FieldOwner::NEON;
+        }
+        if (holder == "debug")
+        {
+            return FieldOwner::DEBUG_CONFIG;
+        }
+        if (holder == "droplets")
+        {
+            return FieldOwner::DROPLETS;
+        }
+        if (holder == "lensFlare")
+        {
+            return FieldOwner::LENS_FLARE;
+        }
+        return FieldOwner::SPOTLIGHT;
+    }
+
+    /// Bytes a leaf of this type occupies.
+    size_t LeafBytes(FieldType type)
+    {
+        return type == FieldType::BOOL ? sizeof(bool) : sizeof(float) * static_cast<size_t>(ComponentCount(type));
+    }
+
+    /// Which indices a field's collection uses (the others are left at 0).
+    void ForEachUsedIndex(FieldCollection collection, void (*visit)(int FieldIndex::*, void *),
+                          void *context)
+    {
+        switch (collection)
+        {
+        case FieldCollection::NONE:
+        {
+            break;
+        }
+        case FieldCollection::NEON_RECTS:
+        {
+            visit(&FieldIndex::rect, context);
+            break;
+        }
+        case FieldCollection::ARCS:
+        case FieldCollection::SEGMENTS:
+        case FieldCollection::PRESERVED_SEGMENTS:
+        {
+            visit(&FieldIndex::rect, context);
+            visit(&FieldIndex::item, context);
+            break;
+        }
+        case FieldCollection::RECT_STOPS:
+        {
+            visit(&FieldIndex::rect, context);
+            visit(&FieldIndex::stop, context);
+            break;
+        }
+        case FieldCollection::ARC_STOPS:
+        case FieldCollection::SEGMENT_STOPS:
+        case FieldCollection::PRESERVED_STOPS:
+        {
+            visit(&FieldIndex::rect, context);
+            visit(&FieldIndex::item, context);
+            visit(&FieldIndex::stop, context);
+            break;
+        }
+        case FieldCollection::LAMPS:
+        {
+            visit(&FieldIndex::item, context);
+            break;
+        }
+        }
+    }
+
+    std::vector<int FieldIndex::*> UsedIndices(FieldCollection collection)
+    {
+        std::vector<int FieldIndex::*> used;
+        ForEachUsedIndex(
+            collection,
+            [](int FieldIndex::*member, void *out)
+            {
+                static_cast<std::vector<int FieldIndex::*> *>(out)->push_back(member);
+            },
+            &used);
+        return used;
+    }
+} // namespace
+
+// --- 1. Table hygiene ------------------------------------------------------
+
+TEST(ConfigFieldsTest, IdsAreUniqueAndAscending)
+{
+    // Arrange
+    const std::vector<FieldDescriptor> fields = AllFields();
+
+    // Act / Assert
+    ASSERT_FALSE(fields.empty());
+    std::set<uint16_t> seen;
+    uint16_t previous = 0;
+    for (size_t i = 0; i < fields.size(); ++i)
+    {
+        const uint16_t id = static_cast<uint16_t>(fields[i].id);
+        EXPECT_TRUE(seen.insert(id).second) << "duplicate id for " << fields[i].path;
+        if (i > 0)
+        {
+            EXPECT_GT(id, previous) << "not in FieldId order at " << fields[i].path;
+        }
+        previous = id;
+    }
+}
+
+TEST(ConfigFieldsTest, PathsAreUniqueAndResolveBackToTheirId)
+{
+    // Arrange
+    const std::vector<FieldDescriptor> fields = AllFields();
+
+    // Act / Assert
+    std::set<std::string> paths;
+    for (const FieldDescriptor &field : fields)
+    {
+        EXPECT_TRUE(paths.insert(field.path).second) << "duplicate path " << field.path;
+        const FieldDescriptor *byPath = FindField(field.path);
+        ASSERT_NE(byPath, nullptr) << field.path;
+        EXPECT_EQ(byPath->id, field.id) << field.path;
+        const FieldDescriptor *byId = FindField(field.id);
+        ASSERT_NE(byId, nullptr) << field.path;
+        EXPECT_STREQ(byId->path, field.path);
+    }
+}
+
+TEST(ConfigFieldsTest, FindFieldReturnsNullForUnknownInput)
+{
+    EXPECT_EQ(FindField("neon.rects[].noSuchField"), nullptr);
+    EXPECT_EQ(FindField(""), nullptr);
+    EXPECT_EQ(FindField(static_cast<const char *>(nullptr)), nullptr);
+    EXPECT_EQ(FindField(static_cast<FieldId>(65535)), nullptr);
+}
+
+TEST(ConfigFieldsTest, RangesAreOrderedAndEnumCountIsSetExactlyForEnums)
+{
+    for (const FieldDescriptor &field : AllFields())
+    {
+        EXPECT_LE(field.min, field.softMin) << field.path;
+        EXPECT_LE(field.softMin, field.softMax) << field.path;
+        EXPECT_LE(field.softMax, field.max) << field.path;
+        if (field.type == FieldType::ENUM)
+        {
+            EXPECT_GT(field.enumCount, 0) << field.path;
+            EXPECT_EQ(field.min, 0.0) << field.path;
+            EXPECT_EQ(field.max, static_cast<double>(field.enumCount - 1)) << field.path;
+        }
+        else
+        {
+            EXPECT_EQ(field.enumCount, 0) << field.path;
+        }
+        if (field.type == FieldType::BOOL)
+        {
+            EXPECT_EQ(field.min, 0.0) << field.path;
+            EXPECT_EQ(field.max, 1.0) << field.path;
+        }
+        EXPECT_NE(field.locate, nullptr) << field.path;
+        EXPECT_NE(field.locateConst, nullptr) << field.path;
+        EXPECT_NE(field.locateIn, nullptr) << field.path;
+    }
+}
+
+TEST(ConfigFieldsTest, IntAndIdBoundsAreExact)
+{
+    // Doubles, so an int's and the uint32 id's bounds are exact (A4).
+    EXPECT_EQ(FindField(FieldId::NEON_RECT_PRESERVED_ID)->max, 4294967295.0);
+    EXPECT_EQ(FindField(FieldId::DROPLETS_LANES)->max, 2147483647.0);
+    EXPECT_EQ(FindField(FieldId::NEON_RECT_NUM_SAMPLES)->max, static_cast<double>(NEON_MAX_LOOP_SAMPLES));
+}
+
+TEST(ConfigFieldsTest, AFieldChangedThroughTheTableHasRoomToChange)
+{
+    // ChangeLeaf moves a number between softMin and softMax, so they must differ.
+    for (const FieldDescriptor &field : AllFields())
+    {
+        if (field.type == FieldType::BOOL || field.type == FieldType::ENUM ||
+            field.type == FieldType::UINT)
+        {
+            continue;
+        }
+        EXPECT_LT(field.softMin, field.softMax) << field.path;
+    }
+}
+
+TEST(ConfigFieldsTest, TheTableHoldsOneDescriptorPerLeafOfConfig)
+{
+    // Counted by hand from config.h (see the B1 entry of the redesign plan):
+    // neon 2, rect geometry 5, rect 27, rect stops 2, arcs 4 + 2, segments
+    // 4 + 2, preserved 1 + 4 + 2, debug 8, droplets 7, lens flare 16,
+    // spotlight 2 + clip area 6 + lamp 14.
+    size_t count = 0;
+    GetFieldDescriptors(count);
+    EXPECT_EQ(count, 108u);
+}
+
+// --- 2. Field coverage through operator== ----------------------------------
+
+TEST(ConfigFieldsTest, ChangingAnyFieldIsSeenByEqualityOfTheConfigAndOfItsHolder)
+{
+    // Arrange
+    const Config base = MakePopulatedConfig();
+    const FieldIndex first{0, 0, 0};
+    const FieldIndex second{1, 1, 1};
+
+    for (const FieldDescriptor &field : AllFields())
+    {
+        for (const FieldIndex &idx : {first, second})
+        {
+            SCOPED_TRACE(std::string(field.path) + " at rect " + std::to_string(idx.rect) +
+                         " item " + std::to_string(idx.item) + " stop " +
+                         std::to_string(idx.stop));
+            Config changed = base;
+            void *leaf = field.locate(changed, idx);
+            ASSERT_NE(leaf, nullptr);
+            const std::vector<float> before = ReadLeaf(field, leaf);
+
+            // Act
+            ChangeLeaf(field, leaf);
+
+            // Assert
+            ASSERT_NE(ReadLeaf(field, leaf), before) << "the test did not change the leaf";
+            EXPECT_TRUE(changed != base)
+                << "operator== does not see " << field.path
+                << ": a field is missing from an operator== (B2 derives equality from the table)";
+            EXPECT_TRUE(OwnersDiffer(field.owner, OwnerObject(base, field.path, idx),
+                                     OwnerObject(changed, field.path, idx)))
+                << "the sub-struct that holds " << field.path
+                << " compares equal after the change: a field is missing from its operator==";
+        }
+    }
+}
+
+TEST(ConfigFieldsTest, ChangingOneElementLeavesTheOtherElementEqual)
+{
+    // Arrange: the second arc's start moves; the first arc must still match.
+    const Config base = MakePopulatedConfig();
+    Config changed = base;
+    const FieldDescriptor *field = FindField(FieldId::NEON_RECT_ARC_START);
+    ASSERT_NE(field, nullptr);
+
+    // Act
+    ChangeLeaf(*field, field->locate(changed, FieldIndex{1, 1, 0}));
+
+    // Assert
+    EXPECT_EQ(changed.neon.rects[1].arcs[0], base.neon.rects[1].arcs[0]);
+    EXPECT_NE(changed.neon.rects[1].arcs[1], base.neon.rects[1].arcs[1]);
+    EXPECT_EQ(changed.neon.rects[0], base.neon.rects[0]);
+}
+
+// --- 3. Defaults -----------------------------------------------------------
+
+TEST(ConfigFieldsTest, EveryDefaultLiesInsideItsValidRange)
+{
+    // Arrange: default-constructed elements in every collection.
+    Config config = MakePopulatedConfig();
+
+    for (const FieldDescriptor &field : AllFields())
+    {
+        SCOPED_TRACE(field.path);
+        // Act
+        void *leaf = field.locate(config, FieldIndex{});
+        ASSERT_NE(leaf, nullptr);
+
+        // Assert
+        for (float value : ReadLeaf(field, leaf))
+        {
+            EXPECT_GE(static_cast<double>(value), field.min);
+            EXPECT_LE(static_cast<double>(value), field.max);
+        }
+    }
+}
+
+TEST(ConfigFieldsTest, ADefaultIsReadStraightFromTheStruct)
+{
+    // Arrange
+    Config config;
+
+    // Act
+    const FieldDescriptor *radius = FindField(FieldId::NEON_RECT_GLOW_RADIUS);
+    const FieldDescriptor *scale = FindField(FieldId::NEON_RESOLUTION_SCALE);
+
+    // Assert: the values config.h documents (glowRadius 5, neon scale 0.5).
+    ASSERT_NE(radius, nullptr);
+    ASSERT_NE(scale, nullptr);
+    EXPECT_EQ(*static_cast<float *>(radius->locate(config, FieldIndex{})), 5.0f);
+    EXPECT_EQ(*static_cast<float *>(scale->locate(config, FieldIndex{})), 0.5f);
+}
+
+// --- 4. Locators -----------------------------------------------------------
+
+TEST(ConfigFieldsTest, LocatePointsAtTheNamedMember)
+{
+    // Arrange
+    Config config = MakePopulatedConfig();
+    FieldIndex idx{1, 1, 1};
+
+    // Act / Assert
+    EXPECT_EQ(FindField(FieldId::NEON_RECT_GLOW_RADIUS)->locate(config, idx),
+              &config.neon.rects[1].glowRadius);
+    EXPECT_EQ(FindField(FieldId::NEON_RECT_ARC_STOP_COLOR)->locate(config, idx),
+              &config.neon.rects[1].arcs[1].colorStops[1].color);
+    EXPECT_EQ(FindField(FieldId::NEON_RECT_PRESERVED_STOP_POSITION)->locate(config, idx),
+              &config.neon.rects[1].preservedSegmentBoosts[1].segment.colorStops[1].position);
+    EXPECT_EQ(FindField(FieldId::SPOTLIGHT_LAMP_ANGLE)->locate(config, idx),
+              &config.spotlight.lamps[1].angle);
+    EXPECT_EQ(FindField(FieldId::NEON_ENABLE)->locate(config, idx), &config.neon.enable);
+}
+
+TEST(ConfigFieldsTest, EveryFieldResolvesAtTheFirstElementAndNonCollectionFieldsIgnoreIndices)
+{
+    Config config = MakePopulatedConfig();
+    for (const FieldDescriptor &field : AllFields())
+    {
+        EXPECT_NE(field.locate(config, FieldIndex{0, 0, 0}), nullptr) << field.path;
+        if (field.collection == FieldCollection::NONE)
+        {
+            EXPECT_NE(field.locate(config, FieldIndex{-5, 99, -1}), nullptr) << field.path;
+        }
+    }
+}
+
+TEST(ConfigFieldsTest, AnIndexOutOfRangeLocatesNothing)
+{
+    // Arrange
+    Config config = MakePopulatedConfig();
+
+    for (const FieldDescriptor &field : AllFields())
+    {
+        for (int FieldIndex::*used : UsedIndices(field.collection))
+        {
+            for (int bad : {-1, COLLECTION_SIZE})
+            {
+                // Act
+                FieldIndex idx{0, 0, 0};
+                idx.*used = bad;
+
+                // Assert
+                EXPECT_EQ(field.locate(config, idx), nullptr)
+                    << field.path << " with an index of " << bad;
+            }
+        }
+    }
+}
+
+TEST(ConfigFieldsTest, AnEmptyNeonGroupLocatesNoRectField)
+{
+    // Arrange: D10, an empty group is legal.
+    Config config;
+    config.neon.rects.clear();
+
+    for (const FieldDescriptor &field : AllFields())
+    {
+        if (field.collection == FieldCollection::NONE ||
+            field.collection == FieldCollection::LAMPS)
+        {
+            continue;
+        }
+        EXPECT_EQ(field.locate(config, FieldIndex{}), nullptr) << field.path;
+    }
+}
+
+// --- Review additions: addresses, cross-talk, path agreement, owners ---------
+
+namespace
+{
+    const FieldIndex DISTINCT_INDEX_TUPLES[] = {{0, 1, 2}, {2, 0, 1}, {1, 2, 0}};
+    constexpr int THREE = 3;
+}
+
+TEST(ConfigFieldsTest, LocatedAddressesAreDistinctWhenEveryIndexDiffers)
+{
+    // Arrange: three of every collection, and index tuples where rect, item and
+    // stop all differ, so a locator that swaps or ignores an index collides.
+    Config config = MakePopulatedConfig(THREE);
+
+    for (const FieldIndex &idx : DISTINCT_INDEX_TUPLES)
+    {
+        // Act
+        std::map<const void *, std::string> seen;
+        for (const FieldDescriptor &field : AllFields())
+        {
+            const void *address = field.locate(config, idx);
+            ASSERT_NE(address, nullptr) << field.path;
+
+            // Assert
+            const auto inserted = seen.emplace(address, field.path);
+            EXPECT_TRUE(inserted.second)
+                << field.path << " shares an address with " << inserted.first->second << " at "
+                << idx.rect << "," << idx.item << "," << idx.stop;
+        }
+    }
+}
+
+TEST(ConfigFieldsTest, ChangingOneFieldMovesNoOtherField)
+{
+    // Arrange
+    const Config base = MakePopulatedConfig(THREE);
+    const std::vector<FieldDescriptor> fields = AllFields();
+
+    for (const FieldIndex &idx : DISTINCT_INDEX_TUPLES)
+    {
+        for (const FieldDescriptor &changedField : fields)
+        {
+            Config changed = base;
+
+            // Act
+            ChangeLeaf(changedField, changedField.locate(changed, idx));
+
+            // Assert: every OTHER descriptor reads the same bytes in both.
+            for (const FieldDescriptor &other : fields)
+            {
+                if (other.id == changedField.id)
+                {
+                    continue;
+                }
+                const void *before = other.locateConst(base, idx);
+                const void *after = other.locateConst(changed, idx);
+                ASSERT_NE(before, nullptr);
+                ASSERT_NE(after, nullptr);
+                EXPECT_EQ(std::memcmp(before, after, LeafBytes(other.type)), 0)
+                    << "changing " << changedField.path << " moved " << other.path;
+            }
+        }
+    }
+}
+
+TEST(ConfigFieldsTest, CollectionAndOwnerAgreeWithThePath)
+{
+    for (const FieldDescriptor &field : AllFields())
+    {
+        EXPECT_EQ(field.collection, CollectionOfPath(field.path))
+            << field.path << ": the collection does not match the path";
+        EXPECT_EQ(field.owner, OwnerOfPath(field.path))
+            << field.path << ": the owner does not match the path";
+    }
+}
+
+TEST(ConfigFieldsTest, LocateInAgreesWithTheWholeConfigLocators)
+{
+    // Arrange
+    Config config = MakePopulatedConfig(THREE);
+    const Config &constConfig = config;
+
+    for (const FieldIndex &idx : DISTINCT_INDEX_TUPLES)
+    {
+        for (const FieldDescriptor &field : AllFields())
+        {
+            // Act
+            const void *owner = OwnerObject(constConfig, field.path, idx);
+            ASSERT_NE(owner, nullptr) << field.path;
+
+            // Assert
+            const void *viaOwner = field.locateIn(owner);
+            EXPECT_EQ(viaOwner, field.locateConst(constConfig, idx)) << field.path;
+            EXPECT_EQ(viaOwner, static_cast<const void *>(field.locate(config, idx))) << field.path;
+        }
+    }
+}
+
+TEST(ConfigFieldsTest, AddressDependsOnExactlyTheIndicesTheCollectionUses)
+{
+    // Arrange: three of every collection; every (rect, item, stop) in 0..2.
+    Config config = MakePopulatedConfig(THREE);
+    std::vector<FieldIndex> tuples;
+    for (int rect = 0; rect < THREE; ++rect)
+    {
+        for (int item = 0; item < THREE; ++item)
+        {
+            for (int stop = 0; stop < THREE; ++stop)
+            {
+                tuples.push_back(FieldIndex{rect, item, stop});
+            }
+        }
+    }
+
+    for (const FieldDescriptor &field : AllFields())
+    {
+        const std::vector<int FieldIndex::*> used = UsedIndices(field.collection);
+        for (const FieldIndex &a : tuples)
+        {
+            for (const FieldIndex &b : tuples)
+            {
+                // Act
+                bool sameUsedIndices = true;
+                for (int FieldIndex::*member : used)
+                {
+                    sameUsedIndices = sameUsedIndices && (a.*member == b.*member);
+                }
+
+                // Assert: the same address exactly when the used indices agree,
+                // so an ignored or swapped index shows.
+                EXPECT_EQ(field.locate(config, a) == field.locate(config, b), sameUsedIndices)
+                    << field.path << " at " << a.rect << "," << a.item << "," << a.stop << " vs "
+                    << b.rect << "," << b.item << "," << b.stop;
+            }
+        }
+    }
+}
