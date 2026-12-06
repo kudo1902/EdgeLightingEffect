@@ -379,6 +379,20 @@ Done when every preset renders byte-identically to the subclass it replaces
 old build through the standalone-against-another-checkout path) and
 `animation-target` passes.
 
+*B5a built (2026-12-06):* the gate exists before anything changes -
+`neon-scale-check presets generate DIR` / `presets diff A B`
+(`tools/neon-scale-check/src/presets*.cpp`, README section `presets`): 119
+cases (all 17 classes, the demo presets, `FieldBoundAnimation` bindings,
+composition, end actions, seeks, speed, targets, structural presets), 120
+frames each, recording the active config from the field table (exact float
+bits) and a frame hash. The baseline from the pre-B5 library is in
+`/private/tmp/claude-501/s/198896304316/scratchpad/b5-base` (session scratch
+directory, not in the repo); if it is lost, regenerate it from commit
+`0ac61869bb550c5809b2e5500f03f1f1db237d2f` (check it out, build with tools ON, run
+`presets generate`), or from any later commit whose `lib/` is unchanged by B5.
+B5c swaps each subclass for its recipe in the `Make*` factories of
+`presets-cases.cpp` and diffs against that baseline.
+
 **B6. One pool of lights.** Arcs and segments get a stable `id` each;
 `segmentBoosts` and `preservedSegmentBoosts` merge into one id-addressed
 collection, and so do the arcs. Animations address a light by id, not slot.
