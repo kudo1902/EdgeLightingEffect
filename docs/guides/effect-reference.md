@@ -445,9 +445,9 @@ buffer is simply full size (the separate direct path at `1.0` was removed in
 I57). The scale changes how the glow looks only within a couple of levels.
 
 (Before the unification these fields lived on a second renderer,
-`NeonOptimizedRenderer`, under `Config::optimizedNeon`. The C ABI's
-`el_effect_*_optimized_*` functions still exist and now write these fields; see
-`el-deprecated.h`.)
+`NeonOptimizedRenderer`, under `Config::optimizedNeon`. A C host reaches these
+fields through the generic field surface in `el-field.h`; the old
+`el_effect_*_optimized_*` functions are gone.)
 
 **What a frame costs depends on what moved in it, more than on any knob.**
 Measured between 2026-10-02 and 2026-10-09 on an Apple M2 Pro and an AMD

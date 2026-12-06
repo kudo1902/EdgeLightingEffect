@@ -87,6 +87,10 @@ deprecated forwarders in `el-deprecated.h`. They set the feather on both fill
 cutoffs and read back the wider of the two, but they do NOT restore the
 bounds. The fill's bounds come only from `el_effect_set_opaque_cutoff`.
 
+(B3b, 2026-12-06, removed these C functions, `el_effect_set_opaque_cutoff` and
+the deprecated forwarders among them; the same fields are reached through the
+generic surface - see section 11.)
+
 ## 2. `Cutoff::softness` now runs outward from `size`
 
 **Before:** the feather was centred on `size`: full strength at
@@ -330,7 +334,7 @@ unaffected - no signature, no export and no behaviour changed.
   do, and do nothing when it is null.
 - C ABI: `el_effect_set/get_neon_renderer_enabled` address the layer switch;
   every other neon or geometry setter, getter and `el_effect_read_*` addresses
-  `rects[0]`. The deprecated shims keep working (`el_effect_set_optimized_renderer_enabled`
+  `rects[0]`. The deprecated shims kept working then (removed in section 11) (`el_effect_set_optimized_renderer_enabled`
   edits the layer's `enable` and `resolutionScale`).
 - `neon-scale-check` and the other tools were moved to the new shape in the
   same change; they no longer build against a checkout older than it.
@@ -360,3 +364,128 @@ of 0.
   animations ignore it.
 - The layer-wide scale is unchanged: `NeonConfig::resolutionScale` applies to
   every rect (section 9).
+
+## 11. The C ABI is the generic field surface (B3b)
+
+NOT drop-in: this is a C-host break, taken deliberately (backward compatibility
+is not a constraint). The per-field exports of `el-effect.h` (165 of its 186 `EL_API`
+functions: every `el_effect_set_* / get_* / clear_*` of a config field or a
+collection count) and the 22 shims of `el-deprecated.h` are gone. The exported
+`el_*` symbols went from 282 to 96. What a C host reads and writes now goes
+through `el-field.h`; earlier sections of this file name the old functions as
+they were at the time.
+
+**Kept in `el-effect.h`:** `el_effect_create / destroy / init /
+init_with_renderers / init_with_renderer_order / update / render / capture`,
+`el_effect_clock_play / pause / is_playing`, `el_effect_attach_animation /
+detach_animation / detach_all_animations / contains_animation /
+get_animation_count`, `el_effect_set_renderer_order / get_renderer_count /
+get_renderer_at`, and the preserved pool's `el_effect_acquire_preserved_segment`
+/ `release_preserved_segment`. `el-animation.h` and `el-modulator.h` are
+unchanged (their field enums move in step B5).
+
+**The rule.** Pick the field id from `el_field_e` (`EL_CFG_*`, listed with
+`el_field_count` / `el_field_at` and described by `el_field_info`: type, range,
+enum count, read-only), call the typed function for its type (`bool`, `i32` for
+INT / UINT / ENUM, `f32`, `vec2`, `vec3`, `vec4` - a colour is a `vec4`, a
+position a `vec2`), and pass an index `{rect = 0, item, stop}` when the field is
+in a collection (`el_collection_info` says which indices). A NULL index is
+accepted only for a field in no collection. `rect` must be 0.
+
+| Old | New |
+| --- | --- |
+| `el_effect_set_intensity(fx, v)` (any scalar of the neon rect) | `el_effect_set_f32(fx, EL_CFG_NEON_RECT_INTENSITY, &idx, v)` |
+| `el_effect_set_geometry(fx, w, h, x, y, r)` | four calls: `EL_CFG_NEON_RECT_GEOMETRY_WIDTH`, `_HEIGHT`, `_POSITION` (vec2), `_CORNER_RADIUS` |
+| `el_effect_set_winding / glow_side / opaque_mode / blend_space` | `el_effect_set_i32` on `..._GEOMETRY_WINDING`, `_GLOW_SIDE`, `_OPAQUE_MODE`, `_BLEND_SPACE` (an `el_*_e` value) |
+| `el_effect_set_opaque_color`, `set_debug_wireframe_color`, `set_droplets_tint`, `set_lens_flare_color` | `el_effect_set_vec4` on `..._OPAQUE_COLOR`, `EL_CFG_DEBUG_WIREFRAME_COLOR`, `EL_CFG_DROPLETS_TINT`, `EL_CFG_LENS_FLARE_COLOR` |
+| `el_effect_set_inside_cutoff / outside_cutoff (enable, size, softness)` | `..._INSIDE_CUTOFF_ENABLE / _SIZE / _SOFTNESS` (and `OUTSIDE`); three calls |
+| `el_effect_set_opaque_cutoff(fx, side, ...)` | `..._OPAQUE_INSIDE_CUTOFF_*` / `..._OPAQUE_OUTSIDE_CUTOFF_*`; `el_cutoff_side_e` is removed |
+| `el_effect_set_neon_renderer_enabled`, `set_droplets / lens_flare / spotlight_renderer_enabled` | `el_effect_set_bool` on `EL_CFG_NEON_ENABLE`, `EL_CFG_DROPLETS_ENABLE`, `EL_CFG_LENS_FLARE_ENABLE`, `EL_CFG_SPOTLIGHT_ENABLE` |
+| `el_effect_set_debug_enabled / show_gradient_lut / show_color_stops / show_wireframe / opaque_only` | `el_effect_set_bool` on `EL_CFG_DEBUG_*`; `showSharedBuffer` and `sharedBufferInsetSize` are new to the C ABI |
+| `el_effect_set_neon_resolution_scale / num_samples / gradient_lut_size`; lens flare and spotlight scales | `EL_CFG_NEON_RESOLUTION_SCALE`, `EL_CFG_NEON_RECT_NUM_SAMPLES`, `..._GRADIENT_LUT_SIZE`, `EL_CFG_LENS_FLARE_RESOLUTION_SCALE`, `EL_CFG_SPOTLIGHT_RESOLUTION_SCALE` |
+| `el_effect_set_color_stop_count(fx, n)` / `get_..._count` / `clear_color_stops` | `el_effect_resize(fx, EL_COLLECTION_RECT_STOPS, &parent, n)` / `el_effect_get_count` / resize to 0 |
+| `el_effect_set_color_stop(fx, i, pos, r, g, b, a)` | `..._STOP_POSITION` (f32) and `..._STOP_COLOR` (vec4) at `{0, 0, i}` |
+| `el_effect_set_segment_boost(fx, i, pos, len, boost)`, `set_segment_boost_count`, `clear_segment_boosts` | `..._SEGMENT_POSITION / _LENGTH / _BOOST` at `{0, i, 0}`; `EL_COLLECTION_SEGMENTS` |
+| `el_effect_set_segment_blend_space`, `..._segment_color_stop(_count)` | `..._SEGMENT_BLEND_SPACE`; `..._SEGMENT_STOP_POSITION / _COLOR` at `{0, seg, stop}`; `EL_COLLECTION_SEGMENT_STOPS` with parent `{0, seg, 0}` |
+| `el_effect_set_arc(fx, i, start, len, intensity, blend)`, `set_arc_count`, `arc_color_stop(_count)` | `..._ARC_START / _LENGTH / _INTENSITY / _BLEND_SPACE`; `..._ARC_STOP_*`; `EL_COLLECTION_ARCS`, `EL_COLLECTION_ARC_STOPS` |
+| `el_effect_set_spotlight_placement / beam / look / spread_falloff / tint / enabled / clipped(fx, i, ...)` | one call per `EL_CFG_SPOTLIGHT_LAMP_*` field at `{0, i, 0}` (position vec2, tint vec3); `el_effect_set_spotlight_count` / `clear_spotlights` become `el_effect_resize(EL_COLLECTION_LAMPS)` |
+| `el_effect_set_spotlight_clip_rect(fx, w, h, x, y, r)`, `clip_softness`, `clip_mode` | `EL_CFG_SPOTLIGHT_CLIP_AREA_WIDTH / _HEIGHT / _POSITION / _CORNER_RADIUS / _EDGE_SOFTNESS / _MODE` |
+| `el_effect_set_lens_flare_*`, `set_droplets_*` | the same-named `EL_CFG_LENS_FLARE_*` / `EL_CFG_DROPLETS_*` field; `flare_center` is a vec2, `ghost_color` a vec3 |
+| `el_effect_get_*` of any of the above | the matching `el_effect_get_*` typed call |
+| `el_effect_set/get_preserved_segment(fx, id, ...)` and its blend space / stops | the same `EL_CFG_NEON_RECT_PRESERVED_*` fields at `{0, item, stop}`, where `item` is the entry's position in the pool; get yours from `el_effect_find_preserved_segment(fx, id, &item)` (no scan needed). `get_preserved_segment_count` becomes `el_effect_get_count(EL_COLLECTION_PRESERVED_SEGMENTS)`; `clear_preserved_segments` has no single call - release each id |
+| `el_effect_set_optimized_*`, `set_wireframe_renderer_enabled`, `set_show_gradient_lut`, ... (the shims) | removed; use the `EL_CFG_*` field they named |
+
+**Preserved pool.** Entries are no longer addressed by id: an id is read-only
+identity (`EL_CFG_NEON_RECT_PRESERVED_ID`, every set is `EL_ERROR_NOT_SUPPORTED`),
+`el_effect_acquire_preserved_segment` still hands it out, and a release shifts
+later entries down, so an item index is valid only until the next release. The
+pool cannot be resized or cleared through `el_effect_resize` (refused with
+`EL_ERROR_NOT_SUPPORTED`); release each id instead.
+
+**Counts.** `set_*_count` / `clear_*` become `el_effect_resize(fx, collection,
+&parent, n)`; read caps with `el_collection_info` (`MAX_NEON_RECTS` 4,
+`MAX_ARCS` 8, `MAX_SEGMENT_BOOSTS` 8, `SPOT_MAX_LAMPS` 8, and 128 colour stops
+per vector). Growing keeps existing elements and appends the C++ default
+element; a grown colour stop is position 0, colour (1, 1, 1, 1), in all four
+stop collections (it used to be so only for the rect, segment and arc stops;
+preserved-segment stops used to grow value-initialised, transparent black).
+Resizing the neon rect group is `EL_ERROR_NOT_SUPPORTED` (one rect, by decision).
+
+**Values now refused** (the old ABI stored any finite value and the renderers
+clamped or broke on it; limits are the descriptors' `min` / `max`, a refused set
+leaves staging untouched): neon or lens-flare `resolutionScale` above 1 or below
+0.001; `spotlight.resolutionScale` outside 0.125..1; `debug.sharedBufferInsetSize`
+outside 0.1..1; `numSamples` 0 or above 128; `gradientLutSize` below 4; droplet
+`lanes` below 1; `bandWidth` below 1; `droplets.amount` outside 0..1; geometry
+`width` / `height` below 1; `cornerRadius` below 0; `filamentFalloff` below 0.001;
+lamp `throwLength`, `apertureWidth` and `bloomRadius` below 1; `colorTemp`
+outside 1800..8000; `beamAngle` above 170; `spreadFalloff` above 2; lamp
+`softness` outside 0..1; `rayDensity` above 1; `Arc.length` above 1;
+`ColorStop.color` outside [0, 1] in every component, alpha included (the stops
+are baked into an RGBA8 LUT); `ghostTint`, `opaqueColor` and `wireframeColor`
+components outside [0, 1]; the preserved segment `id` (read-only); and more than
+the caps above in any collection.
+
+Every field that is non-negative by nature now refuses a negative value, not
+only the ones listed above: `lineWidth`, `intensity`, `glowRadius`,
+`bloomStrength`, cutoff `size` / `softness`, `glowSideSoftness`,
+`colorTransitionDuration`, segment `length` / `boost`, arc `intensity`, lens
+flare `size` / `intensity` / `spread` / `ghostSpacing` / `color` / `ghostColor`,
+clip area `width` / `height` / `cornerRadius` / `edgeSoftness`, lamp
+`intensity` / `bloom` / `tint`, and `droplets.tint`. `el_field_info` reports
+each field's `[min, max]` and is the authoritative list; a UI that edits an HDR
+colour must clamp below 0 itself.
+
+**Compound setters are N independent sets.** The old `set_geometry`,
+`set_spotlight_clip_rect` and similar calls validated their arguments together;
+now each field is set and validated on its own, so a call sequence can stop
+half-applied when one value is refused. Validate up front if that matters.
+
+**Getters on an empty rect group.** With `rects` empty, a get of a rect field
+now returns `EL_ERROR_OUT_OF_RANGE` and leaves its output untouched; it used to
+return the defaults.
+
+**Caps where there were none.** The old count setters had no limit; the caps
+above (arcs 8, segments 8, lamps 8, colour stops 128) now apply to
+`el_effect_resize`.
+
+**Finding a preserved segment.** `el_effect_find_preserved_segment(fx, id,
+&index)` turns an id from `el_effect_acquire_preserved_segment` into the pool
+item index the `EL_CFG_NEON_RECT_PRESERVED_*` fields and
+`EL_COLLECTION_PRESERVED_STOPS` take, so no scan of the ids is needed. It reads
+the staging config, works before `el_effect_init*`, and refuses an unknown id
+with `EL_ERROR_INVALID_PARAMETER` (an empty rect group is
+`EL_ERROR_INVALID_HANDLE`), leaving `index` untouched. The index is valid only
+until the next acquire or release.
+
+**New result codes** (appended): `EL_ERROR_TYPE_MISMATCH` (-7, the call's type is
+not the field's), `EL_ERROR_OUT_OF_RANGE` (-8, a value outside `[min, max]`, an
+enum past `enumCount`, an index past the collection's size, a size past the cap)
+and `EL_ERROR_NOT_SUPPORTED` (-9, `rect != 0`, a set of the read-only id, resizing
+the rect group or the preserved pool).
+
+**Removed with them:** `EL_DEPRECATED` and `EL_NO_DEPRECATION_WARNINGS`,
+`el_cutoff_side_e` / `EL_CUTOFF_SIDE_*`, and the per-function logging the old
+setters did (a refusal still logs: ERROR for a caller error, WARN for an
+out-of-range value or size). Unchanged: staging semantics (nothing reaches the
+effect until `el_effect_update`), and the C ABI addressing `rects[0]` only.

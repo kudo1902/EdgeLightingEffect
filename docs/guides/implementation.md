@@ -315,12 +315,13 @@ config. There is no "revert to base" end action - `Detach` gives that.
 
 `libedge-lighting-c` ([`lib/capi/`](../../lib/capi)) is a flat `extern "C"`
 surface. `edge-lighting-capi.h` is the single public include, aggregating
-`el-types.h`, `el-effect.h`, `el-animation.h`, `el-modulator.h`.
+`el-types.h`, `el-effect.h`, `el-field.h`, `el-animation.h`, `el-modulator.h`.
 
 - Three opaque handle families - effect, animation, modulator - defined in
   `capi-internal.h`. Attaching an animation does not transfer ownership.
-- Each effect handle carries a **staging `Config`**. Every `el_effect_set_*`
-  mutates staging and *nothing else*; every `el_effect_get_*` reads staging
+- Each effect handle carries a **staging `Config`**. Every field setter
+  (`el_effect_set_bool|i32|f32|vec2|vec3|vec4`, `el_effect_resize`)
+  mutates staging and *nothing else*; every getter reads staging
   back, *not* the animation-overlaid active config. Staging reaches the
   effect in `el_effect_update`, which is the only place that calls
   `SetConfig` - so a host that sets config and then calls only
@@ -328,18 +329,24 @@ surface. `edge-lighting-capi.h` is the single public include, aggregating
   re-syncs staging from the effect's base.
 - No C++ exception crosses the boundary; everything maps to `el_result_e`.
 - **Neon rects**: the C ABI addresses the first rect only (`rects[0]`); every
-  neon and geometry setter, getter and read goes there, and the layer-wide
-  calls (renderer enable, resolution scale) address the group. A C host draws
+  per-rect field goes there (a `rect` index other than 0 is
+  `EL_ERROR_NOT_SUPPORTED`), and the group's fields (`EL_CFG_NEON_ENABLE`,
+  `EL_CFG_NEON_RESOLUTION_SCALE`) address the group. A C host draws
   one rect. The rect count and target calls were taken out on 2026-12-05 until
   the C++ feature settles.
-- **Generic field surface.** `el-field.h` adds typed get / set of every `Config`
-  leaf by `el_field_e` and an `el_field_index_t {rect, item, stop}`
+- **Generic field surface (the only way to read or write config).** `el-field.h`
+  gives typed get / set of every `Config` leaf by `el_field_e` and an
+  `el_field_index_t {rect, item, stop}`
   (`el_effect_set/get_bool|i32|f32|vec2|vec3|vec4`), `el_effect_get_count` /
   `el_effect_resize` for the collections, and `el_field_*` / `el_collection_info`
   introspection. It works on the staging config, needs no GL (so it runs before
   `el_effect_init*`), validates from the C++ field table's descriptors in one
-  place, addresses rect 0 only, and sits beside the per-field functions, which
-  step B3b removes.
+  place, and addresses rect 0 only. The per-field functions it replaced
+  (`el_effect_set_intensity`, `_set_arc`, `_set_color_stop_count`, ... and the
+  `el-deprecated` shims) were removed in step B3b; `el-effect.h` keeps only the
+  lifecycle, clock, layer order, animation attachment and the preserved
+  segment pool's `acquire` / `release`. `upgrade-notes.md` section 11 maps old
+  to new.
 - Enum ABI parity is enforced by a wall of `static_assert`s at the top of
   `capi-internal.h`. **Reordering or renumbering a mirrored C++ enum means
   adjusting those asserts** - append new values at the end.
@@ -350,14 +357,20 @@ surface. `edge-lighting-capi.h` is the single public include, aggregating
   `el_effect_init_with_renderers(mask)` or `el_effect_init_with_renderer_order`
   constructs the effect and its layers, and must run on the GL thread with a
   current context. `el_effect_destroy` tears it down.
-- **Setters short-circuit unchanged writes** (`SET_AND_LOG` in
-  `capi-internal.h`): an unchanged value returns `EL_SUCCESS` without logging,
-  so a debug UI's get - widget - set every frame does not flood the log. Getters
-  log at `LOG_D`, which `capi-internal.h` compiles out on macOS and Windows.
-- **Arrays** (colour stops, segments, arcs, and each one's own stops) are a
-  `_count` setter plus per-index accessors: grow with `set_..._count(n + 1)`
-  then set index `n`; remove `k` by shifting down and `set_..._count(n - 1)`.
-  Both demos do exactly that.
+- **Config goes through the generic field surface** (`el-field.h`): typed
+  `el_effect_set_* / get_*` calls take an `el_field_e` and an
+  `el_field_index_t`, and every refusal (type, finiteness, range, index) is
+  decided from the field table's descriptor. There is no short-circuit for an
+  unchanged write and no per-change `LOG_I` any more: a set stores what it is
+  given, and only a refusal logs (ERROR for a caller mistake, WARN for a plain
+  out-of-range value).
+- **Arrays** (colour stops, segments, arcs, lamps, and each one's own stops)
+  are sized with `el_effect_resize` and read with `el_effect_get_count`; the
+  caps come from `el_collection_info`. Grow with `el_effect_resize(n + 1)` then
+  set index `n`; remove `k` by shifting down and resizing to `n - 1`. The
+  preserved pool is the exception: `el_effect_acquire_preserved_segment` /
+  `release`, and `el_effect_find_preserved_segment` for an id's item index.
+  Both demos do this.
 - **Animations** come from `el_animation_create(EL_ANIM_*)` presets, the
   parametric `el_animation_create_*` factories, or
   `el_animation_create_field_bound()` plus `el_animation_add_*_field` over

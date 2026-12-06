@@ -526,8 +526,8 @@ composites - see the alpha note in section 1.
 but `Config::spotlight`, and that is what keeps a rect move off its rebuild
 path. Both demo UIs have a **Match Rect** button that copies the four numbers
 across once; there is no binding, so a later rect move does not follow. Over the
-C ABI that button is a one-liner, because `el_effect_set_spotlight_clip_rect`
-takes the same five parameters in the same order as `el_effect_set_geometry`.
+C ABI that button is five reads and five writes of the `EL_CFG_NEON_RECT_GEOMETRY_*`
+and `EL_CFG_SPOTLIGHT_CLIP_AREA_*` fields (`demo-capi` does exactly that).
 
 **Cost.** Under `KEEP_INSIDE` the solve intersects each clipped lamp's strip
 with the area's box *in that lamp's frame*, so the clip buys fragments back
@@ -683,40 +683,34 @@ Two other cost facts worth having:
 
 ## 7. C ABI
 
-The lamp surface is parameterised by index and grouped by concern rather than
-one function per scalar, mirroring the arc family:
+The spotlight is read and written through the generic field surface
+(`el-field.h`): `el_effect_set_f32 / vec2 / vec3 / bool / i32` with a field id
+and an index `{rect 0, item = lamp, stop 0}`. The per-function surface
+(`el_effect_set_spotlight_placement`, `_beam`, `_look`, ...) was removed in step
+B3b (`upgrade-notes.md` section 11).
 
-| Function | Covers |
-|---|---|
-| `el_effect_set_spotlight_renderer_enabled` | `spotlight.enable` |
-| `el_effect_set_spotlight_resolution_scale` | `spotlight.resolutionScale` |
-| `el_effect_set_spotlight_count` | list length (resizes from the end) |
-| `el_effect_clear_spotlights` | empties the list |
-| `el_effect_set_spotlight_placement` | `position.x`, `position.y`, `angle` |
-| `el_effect_set_spotlight_beam` | `beamAngle`, `throwLength`, `apertureWidth`, `softness` |
-| `el_effect_set_spotlight_look` | `intensity`, `bloom`, `bloomRadius`, `colorTemp` |
-| `el_effect_set_spotlight_spread_falloff` | `spreadFalloff` |
-| `el_effect_set_spotlight_tint` | `tint.r`, `tint.g`, `tint.b` |
-| `el_effect_set_spotlight_enabled` | per-lamp `enable` |
-| `el_effect_set_spotlight_clipped` | per-lamp `clipped` |
-| `el_effect_set_spotlight_clip_rect` | `clipArea.width`, `.height`, `.position.x`, `.position.y`, `.cornerRadius` |
-| `el_effect_set_spotlight_clip_softness` | `clipArea.edgeSoftness` |
-| `el_effect_set_spotlight_clip_mode` | `clipArea.mode` (`el_clip_mode_e`) |
+| Field | Type | Covers |
+|---|---|---|
+| `EL_CFG_SPOTLIGHT_ENABLE` | bool | `spotlight.enable` |
+| `EL_CFG_SPOTLIGHT_RESOLUTION_SCALE` | f32 | `spotlight.resolutionScale` (0.125..1) |
+| `EL_COLLECTION_LAMPS` via `el_effect_resize` / `el_effect_get_count` | - | list length (resizes from the end, cap 8; resizing to 0 empties it) |
+| `EL_CFG_SPOTLIGHT_LAMP_POSITION`, `_ANGLE` | vec2, f32 | `position`, `angle` |
+| `_BEAM_ANGLE`, `_THROW_LENGTH`, `_APERTURE_WIDTH`, `_SOFTNESS` | f32 | the beam |
+| `_INTENSITY`, `_BLOOM`, `_BLOOM_RADIUS`, `_COLOR_TEMP` | f32 | the look |
+| `_SPREAD_FALLOFF` | f32 | `spreadFalloff` |
+| `_TINT` | vec3 | `tint` |
+| `_ENABLE`, `_CLIPPED` | bool | per-lamp `enable`, `clipped` |
+| `EL_CFG_SPOTLIGHT_CLIP_AREA_WIDTH`, `_HEIGHT`, `_POSITION`, `_CORNER_RADIUS` | f32, f32, vec2, f32 | the clip rectangle |
+| `EL_CFG_SPOTLIGHT_CLIP_AREA_EDGE_SOFTNESS` | f32 | `clipArea.edgeSoftness` |
+| `EL_CFG_SPOTLIGHT_CLIP_AREA_MODE` | i32 | `clipArea.mode` (`el_clip_mode_e`) |
 
-`el_effect_set_spotlight_clip_rect` takes the **same five parameters in the same
-order as `el_effect_set_geometry`** - width, height, x, y, cornerRadius - so
-lining the clip up with the rect is a straight forward of one call's output into
-the other. There is still no binding between them; a later rect move does not
-follow. `edgeSoftness` is a scalar setter of its own rather than a sixth
-parameter: it is not part of the shape, and retuning it should not re-send four
-numbers that did not change.
-
-Each has a matching `el_effect_get_*`. The tint and `spreadFalloff` are calls of
-their own rather than extra parameters on `el_effect_set_spotlight_look` and
-`el_effect_set_spotlight_beam`, both already published with four - this ABI
-parameterises rather than re-signs. None of them grows the list, so
-`el_effect_set_spotlight_count` comes first; an out-of-range index is a logged
-`EL_ERROR_INVALID_PARAMETER`. The layer is registered by
+Lining the clip up with the rect is a copy of the rect's width, height, position
+and corner radius into the clip's fields; there is still no binding between
+them, and a later rect move does not follow. Every field has a getter of the
+same type. A lamp field needs the list sized first (`el_effect_resize`); an index
+past the size is `EL_ERROR_OUT_OF_RANGE`, and the limits of every lamp field
+(`beamAngle` at most 170, `colorTemp` 1800..8000, `softness` 0..1, ...) come
+from `el_field_info`. The layer is registered by
 `EL_RENDERER_SPOTLIGHT` (and by `EL_RENDERER_ALL`, which is what
 `el_effect_init` uses). Animation bindings go through
 `el_animation_add_spotlight_field` with an `el_spotlight_field_e`.

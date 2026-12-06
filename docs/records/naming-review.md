@@ -198,7 +198,8 @@ If the ABI is ever revised (see S2), the `el_effect_*_optimized_*` group is
 the remaining piece: the names now describe a renderer that does not exist, and
 `el_effect_set_neon_resolution_scale` and friends would say what they actually
 do. Not urgent - they work, and they are documented as deprecated in
-`el-effect.h`.
+`el-effect.h`. (Removed in B3b (2026-12-06): the group went with
+`el-deprecated.*` and the per-field exports.)
 
 ### S2. "Optimized" does not say what the optimisation is - MOOT
 
@@ -208,7 +209,8 @@ layer carries its reduced-resolution path as a `resolutionScale` on one
 renderer. The name survives only in the twelve deprecated C shims
 (`el_effect_set_optimized_*` / `el_effect_get_optimized_*`, in
 `lib/capi/el-deprecated.cpp`), which map onto those scales and are frozen by
-the ABI. The original finding follows.
+the ABI. (Removed in B3b (2026-12-06), with `el-deprecated.cpp`.) The original
+finding follows.
 
 Both variants are half-resolution renders blitted back up. "Optimized" is the
 kind of qualifier that ages badly: it says a change was made, not what it was,

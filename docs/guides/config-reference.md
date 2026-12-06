@@ -262,7 +262,7 @@ together. Also owns the opaque fill pass (`black-rect.frag`).
 | `insideCutoff` | `Cutoff` | `{false, 0, 0}` | see `Cutoff` | Glow interior cap. Does not shape the fill (see `opaqueInsideCutoff`). A complete no-op under `glowSide = OUTSIDE` - byte-identical at every size |
 | `outsideCutoff` | `Cutoff` | `{false, 0, 0}` | see `Cutoff` | Glow exterior cap. Also sizes the draw quad (far-exterior rasteriser cull). Does not shape the fill (see `opaqueOutsideCutoff`). No-op under `glowSide = INSIDE` |
 | `blendSpace` | enum | `RGB` | - | Base-ring interpolation space |
-| `colorStops` | ring stops | R/G/B/Y at `0/.25/.5/.75` | `>= 1` stop, no cap | Base gradient. 1 = solid, 2 = gradient, 3+ = multi-stop circular. No cap measured - 64 stops still differ from 32, bounded in practice by `gradientLutSize` texels |
+| `colorStops` | ring stops | R/G/B/Y at `0/.25/.5/.75` | `>= 1` stop, C cap 128 | Base gradient. 1 = solid, 2 = gradient, 3+ = multi-stop circular. No cap measured - 64 stops still differ from 32, bounded in practice by `gradientLutSize` texels |
 | `hueRotationRate` | rev/sec | `0.5` | no cap; sign = direction | Gradient scroll around perimeter. `0` = static (the hue phase `uHuePhase` is then 0 at every time, so time never re-bakes the emission pre-pass). `+` with winding |
 | `segmentBoosts` | transient pool | empty | first 8 entries | Index-addressed hotspots, freely overwritten |
 | `preservedSegmentBoosts` | id pool | empty | shares the same 8 | Id-addressed hotspots, override-proof. Merged with transient via `FillEffectiveSegments`, share `MAX_SEGMENT_BOOSTS = 8` slots |
@@ -670,8 +670,8 @@ Rules for several rects:
   disabled or `rects` empty.
 - The C ABI addresses the first rect only: every neon and geometry setter,
   getter and read addresses `rects[0]` of the staging config, and
-  `el_effect_set/get_neon_renderer_enabled` and `..._neon_resolution_scale`
-  address the group. It has no way to add a rect or pick another one yet (the
+  `EL_CFG_NEON_ENABLE` and `EL_CFG_NEON_RESOLUTION_SCALE` (the generic
+  field surface) address the group. It has no way to add a rect or pick another one yet (the
   step 5 calls were removed on 2026-12-05). See `upgrade-notes.md` section 10.
 - An animation writes the rect `Animation::GetNeonTarget()` names (default 0);
   one whose rect does not exist writes nothing. `AnimationGroup::SetNeonTarget`

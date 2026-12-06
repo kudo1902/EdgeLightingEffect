@@ -261,6 +261,8 @@ calls. Done when `demo-capi` runs on the new surface and a regenerated
 headless, linking only `libedge-lighting-c`) round-trips every
 field. Expect ~185 entry points to become ~15.
 
+(Built.) B3a added the generic surface, B3b ported `demo-capi` to it and removed the per-field functions and `el-deprecated.*`; the exported `el_*` symbols went from 282 to 96 (165 per-field functions and 22 shims gone; the 96 left are `el-field.h`'s 18, the 22 lifecycle / clock / layer-order / animation-attachment / preserved-pool calls of `el-effect.h` (the pool's lookup, `el_effect_find_preserved_segment`, was added after the first review), and the animation and modulator calls). See `upgrade-notes.md` section 11.
+
 (B3a built.) The additive half: `lib/capi/el-field.{h,cpp}`, no export removed or
 changed. Typed `el_effect_set_` / `get_` `bool`, `i32` (INT, UINT
 and ENUM), `f32`, `vec2`, `vec3`, `vec4` (12 exports), `el_effect_get_count`,
@@ -278,7 +280,7 @@ codes appended: `EL_ERROR_TYPE_MISMATCH` (-7), `EL_ERROR_OUT_OF_RANGE` (-8),
 `EL_ERROR_NOT_SUPPORTED` (-9: rect != 0, resizing the rect group or the preserved
 pool). The collections live in the C++ table as `CollectionInfo` (count, resize,
 cap; unit-tested): `MAX_NEON_RECTS`, `MAX_ARCS`, `MAX_SEGMENT_BOOSTS`,
-`SPOT_MAX_LAMPS`, and `MAX_COLOR_STOPS` = 32 for the four stop vectors (nothing
+`SPOT_MAX_LAMPS`, and `MAX_COLOR_STOPS` = 128 for the four stop vectors (nothing
 in the library bounds them, so the cap is a chosen C-boundary limit); grown
 elements are the collection's default element: value-initialised, except a
 colour stop, which is position 0 and colour (1, 1, 1, 1) in all four stop
@@ -287,10 +289,10 @@ collections (the old ABI's seed; a zero stop renders as dark).
 calls touch no GL, so no window is made and they work before `el_effect_init*`),
 and is a ctest: every field set and read back at its first and last element, and
 every refusal. B3b (port `demo-capi`, remove the per-field functions and
-`el-deprecated.*`) is open.
+`el-deprecated.*`) is built, above.
 
 B3 also adds what B1 left out: the collections' sizes and caps (`MAX_ARCS`,
-`MAX_SEGMENT_BOOSTS`, `MAX_NEON_RECTS`, `SPOT_MAX_LAMPS`, and 32 for colour stops)
+`MAX_SEGMENT_BOOSTS`, `MAX_NEON_RECTS`, `SPOT_MAX_LAMPS`, and 128 for colour stops)
 as part of the collection description. And it makes the C ABI REFUSE values it
 accepts today, because validation now comes from the descriptors' `min` / `max`.
 The old ABI did not clamp these: it stored any finite value, and the renderers
@@ -307,7 +309,7 @@ are baked into an RGBA8 LUT); `ghostTint`, `opaqueColor` and `wireframeColor`
 components outside [0, 1]; and the preserved segment `id`, now read-only
 identity (every set is `EL_ERROR_NOT_SUPPORTED`, range 1..INT32_MAX). The new
 count caps are refusals too, all uncapped before: more than `MAX_ARCS` arcs,
-`MAX_SEGMENT_BOOSTS` segments, `SPOT_MAX_LAMPS` lamps or 32 stops in a vector. The
+`MAX_SEGMENT_BOOSTS` segments, `SPOT_MAX_LAMPS` lamps or 128 stops in a vector. The
 refusal applies only at the C boundary, never to C++ writers (animations,
 presets); no shipped preset, demo slider or tool sets such a value (grepped when
 B1 was reviewed), but a C host that does gets an error where it got the value
