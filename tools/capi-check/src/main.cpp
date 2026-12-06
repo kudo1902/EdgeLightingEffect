@@ -698,6 +698,155 @@ namespace
         el_effect_destroy(e);
     }
 
+    // ----------------------------------------------------------------------
+    // el_animation_bind: every float leaf and every component of a vector leaf
+    // is bound once and read back through the generic getters after an apply
+    // (the round trip), then every refusal. The element a collection field is
+    // bound at is the first one; the preserved collections are addressed by id.
+    // ----------------------------------------------------------------------
+    el_modulator_handle_t Constant(float v)
+    {
+        return el_modulator_create_constant(v);
+    }
+
+    // The index an animation binds a field at: the first element, and for the
+    // preserved collections the entry's id (item) rather than its slot.
+    el_field_index_t BindIndex(const el_field_info_t &info, uint32_t firstId)
+    {
+        const bool preserved = info.collection == EL_COLLECTION_PRESERVED_SEGMENTS ||
+                               info.collection == EL_COLLECTION_PRESERVED_STOPS;
+        return Idx(0, preserved ? (int)firstId : 0, 0);
+    }
+
+    void CheckAnimationBind()
+    {
+        std::printf("animation bind\n");
+        const char *path = "el_animation_bind";
+        el_effect_handle_t e = el_effect_create();
+        Populate(e);
+        // The id of the first preserved entry, the one the bindings address.
+        int32_t idValue = 0;
+        const el_field_index_t slot0 = Idx(0, 0, 0);
+        ExpectCode(el_effect_get_i32(e, EL_CFG_NEON_RECT_PRESERVED_ID, &slot0, &idValue), EL_SUCCESS, path, "the first preserved id");
+        const uint32_t firstId = (uint32_t)idValue;
+
+        el_animation_handle_t anim = el_animation_create_field_bound();
+        Expect(anim != nullptr, path, "a field-bound animation");
+        std::vector<el_modulator_handle_t> mods;
+        struct Channel { int32_t field; int component; float want; std::string name; el_field_index_t read; };
+        std::vector<Channel> channels;
+        int bound = 0;
+        int32_t count = 0;
+        el_field_count(&count);
+        for (int32_t i = 0; i < count; ++i)
+        {
+            int32_t field = 0;
+            el_field_at(i, &field);
+            el_field_info_t info;
+            el_field_info(field, &info);
+            const int components = (info.type == EL_FIELD_TYPE_FLOAT) ? 1 : (info.type == EL_FIELD_TYPE_VEC2 ? 2 : (info.type == EL_FIELD_TYPE_VEC3 ? 3 : (info.type == EL_FIELD_TYPE_VEC4 ? 4 : 0)));
+            const bool isFloat = components > 0;
+            const el_field_index_t at = BindIndex(info, firstId);
+            const el_field_index_t *atPtr = info.collection == EL_COLLECTION_NONE ? nullptr : &at;
+            if (!isFloat)
+            {
+                el_modulator_handle_t m = Constant(0.5f);
+                mods.push_back(m);
+                // The only read-only leaf is the preserved id, a uint: the type
+                // check comes first, so it too is a type mismatch.
+                ExpectCode(el_animation_bind(anim, field, atPtr, 0, m, EL_COMPOSE_OVERRIDE),
+                           EL_ERROR_TYPE_MISMATCH, info.path, "a non-float field is refused");
+                continue;
+            }
+            for (int c = 0; c < components; ++c)
+            {
+                const float want = 0.125f + 0.015625f * (float)(bound % 40);
+                el_modulator_handle_t m = Constant(want);
+                mods.push_back(m);
+                ExpectCode(el_animation_bind(anim, field, atPtr, c, m, EL_COMPOSE_OVERRIDE), EL_SUCCESS, info.path, "a float channel binds");
+                // The same channel is READ at the slot (the preserved ones by id).
+                el_field_index_t read = at;
+                if (info.collection == EL_COLLECTION_PRESERVED_SEGMENTS || info.collection == EL_COLLECTION_PRESERVED_STOPS)
+                {
+                    int32_t found = -1;
+                    el_effect_find_preserved_segment(e, firstId, &found);
+                    read.item = found;
+                }
+                channels.push_back({field, c, want, std::string(info.path) + "[" + std::to_string(c) + "]", read});
+                ++bound;
+            }
+        }
+        Expect(bound > 100, path, "a hundred or more channels were bound");
+        el_animation_play(anim);
+        el_animation_update(anim, 0.1f);
+        ExpectCode(el_animation_apply(anim, e), EL_SUCCESS, path, "apply");
+        for (const Channel &ch : channels)
+        {
+            el_field_info_t info;
+            el_field_info(ch.field, &info);
+            Value v;
+            const el_result_e rc = GetFamily(FamilyOf(info.type), e, ch.field,
+                                             info.collection == EL_COLLECTION_NONE ? nullptr : &ch.read, v);
+            Expect(rc == EL_SUCCESS && v.c[ch.component] == (double)ch.want, ch.name, "the bound constant reads back through apply");
+        }
+
+        // Refusals (each binds nothing: the channel count below does not move).
+        const int32_t F = EL_CFG_NEON_RECT_INTENSITY;
+        const el_field_index_t r0 = Idx(0, 0, 0);
+        el_modulator_handle_t m = Constant(1.0f);
+        mods.push_back(m);
+        ExpectCode(el_animation_bind(nullptr, F, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_INVALID_HANDLE, path, "null animation");
+        ExpectCode(el_animation_bind(anim, F, &r0, 0, nullptr, EL_COMPOSE_OVERRIDE), EL_ERROR_INVALID_HANDLE, path, "null modulator");
+        ExpectCode(el_animation_bind(anim, -1, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_INVALID_PARAMETER, path, "negative field");
+        ExpectCode(el_animation_bind(anim, 9999, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_INVALID_PARAMETER, path, "unknown field");
+        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_ARC_START, nullptr, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_INVALID_PARAMETER, path, "NULL index on a collection field");
+        const el_field_index_t negItem = Idx(0, -1, 0);
+        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_ARC_START, &negItem, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_INVALID_PARAMETER, path, "negative item");
+        const el_field_index_t farRect = Idx(1, 0, 0);
+        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_ARC_START, &farRect, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_NOT_SUPPORTED, path, "rect 1");
+        const el_field_index_t negRect = Idx(-1, 0, 0);
+        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_ARC_START, &negRect, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_INVALID_PARAMETER, path, "negative rect");
+        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_INTENSITY, &r0, 1, m, EL_COMPOSE_OVERRIDE), EL_ERROR_OUT_OF_RANGE, path, "component 1 of a float");
+        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_ARC_START, &r0, -1, m, EL_COMPOSE_OVERRIDE), EL_ERROR_OUT_OF_RANGE, path, "component -1");
+        ExpectCode(el_animation_bind(anim, EL_CFG_SPOTLIGHT_LAMP_POSITION, &r0, 2, m, EL_COMPOSE_OVERRIDE), EL_ERROR_OUT_OF_RANGE, path, "component 2 of a vec2");
+        ExpectCode(el_animation_bind(anim, EL_CFG_SPOTLIGHT_LAMP_TINT, &r0, 3, m, EL_COMPOSE_OVERRIDE), EL_ERROR_OUT_OF_RANGE, path, "component 3 of a vec3");
+        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_STOP_COLOR, &r0, 4, m, EL_COMPOSE_OVERRIDE), EL_ERROR_OUT_OF_RANGE, path, "component 4 of a vec4");
+        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_ENABLE, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_TYPE_MISMATCH, path, "a bool");
+        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_NUM_SAMPLES, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_TYPE_MISMATCH, path, "an int");
+        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_OPAQUE_MODE, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_TYPE_MISMATCH, path, "an enum");
+        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_PRESERVED_ID, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_TYPE_MISMATCH, path, "the preserved id (a uint) is not a float");
+        ExpectCode(el_animation_bind(anim, F, &r0, 0, m, 3), EL_ERROR_INVALID_PARAMETER, path, "mode 3");
+        ExpectCode(el_animation_bind(anim, F, &r0, 0, m, -1), EL_ERROR_INVALID_PARAMETER, path, "mode -1");
+        el_animation_handle_t preset = el_animation_create(EL_ANIM_BREATHING);
+        ExpectCode(el_animation_bind(preset, F, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_INVALID_PARAMETER, path, "an animation that is not field-bound");
+        el_animation_destroy(preset);
+        el_animation_destroy(anim);
+
+        // ADD and MULTIPLY through apply (no effect-wide collection: applied to the
+        // value found): (base + 0.25) * 2 when applied in that order by one animation.
+        const float base = 1.0f;
+        ExpectCode(el_effect_set_f32(e, EL_CFG_NEON_RECT_INTENSITY, &r0, base), EL_SUCCESS, path, "intensity base");
+        el_animation_handle_t mixed = el_animation_create_field_bound();
+        el_modulator_handle_t quarter = Constant(0.25f);
+        el_modulator_handle_t two = Constant(2.0f);
+        mods.push_back(quarter);
+        mods.push_back(two);
+        ExpectCode(el_animation_bind(mixed, F, &r0, 0, quarter, EL_COMPOSE_ADD), EL_SUCCESS, path, "bind ADD");
+        ExpectCode(el_animation_bind(mixed, F, &r0, 0, two, EL_COMPOSE_MULTIPLY), EL_SUCCESS, path, "bind MULTIPLY");
+        el_animation_play(mixed);
+        el_animation_update(mixed, 0.1f);
+        el_animation_apply(mixed, e);
+        float got = 0;
+        el_effect_get_f32(e, F, &r0, &got);
+        Expect(got == (base + 0.25f) * 2.0f, path, "ADD then MULTIPLY: (v + 0.25) * 2");
+        el_animation_destroy(mixed);
+        for (el_modulator_handle_t mod : mods)
+        {
+            el_modulator_destroy(mod);
+        }
+        el_effect_destroy(e);
+    }
+
     void CheckCallLevel(el_effect_handle_t e)
     {
         std::printf("call level\n");
@@ -763,6 +912,7 @@ int main(int argc, char **argv)
     CheckCollections(effect);
     CheckGrownStops(effect);
     CheckFindPreserved();
+    CheckAnimationBind();
     el_effect_destroy(effect);
 
     std::printf("capi-check: %d checks, %d failures\n", gChecks, gFailures);

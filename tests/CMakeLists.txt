@@ -3,6 +3,7 @@
 include(GoogleTest)
 
 add_executable(edge-lighting-tests
+    animation-compose-test.cpp
     clock-test.cpp
     segment-utils-test.cpp
     color-utils-test.cpp
