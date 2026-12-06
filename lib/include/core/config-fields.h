@@ -1,0 +1,308 @@
+#ifndef _EDGE_LIGHTING_CONFIG_FIELDS_H_
+#define _EDGE_LIGHTING_CONFIG_FIELDS_H_
+
+#include "core/config.h"
+
+#include <cstddef>
+#include <cstdint>
+
+namespace EdgeLighting
+{
+    /// The field table: ONE descriptor per LEAF field of @ref Config, written by
+    /// hand (R2 of docs/design/architecture-redesign-plan.md). It is the single
+    /// machine-readable list of what a Config holds, so that later steps can
+    /// derive from it what is hand-mirrored today: equality (B2), the C ABI
+    /// (B3), the demo UI (B4) and the animations' bindings (B5).
+    ///
+    /// A "leaf" is a value with no members of its own: a bool, an int, a float,
+    /// a glm vector or an enum. Structs (RectGeometry, Cutoff, ...) and the
+    /// vectors that hold collections (rects, arcs, segmentBoosts,
+    /// preservedSegmentBoosts, colorStops, lamps) are not leaves; their leaves
+    /// are described under a dotted path, with [] marking a collection.
+    ///
+    /// C++17 cannot enumerate a struct's members, so nothing in the compiler
+    /// proves the table covers them. Two checks stand in: the size tripwire in
+    /// tests/config-fields-test.cpp (a static_assert per Config sub-struct; it
+    /// catches most additions, NOT one that fits in a struct's padding) and the
+    /// completeness ctest, tools/check-config-fields.py, which dumps config.h's
+    /// record layouts with clang, expands them to leaf paths and fails on any
+    /// path the table lacks or has extra. The ctest is the real check.
+
+    /// Identity of one leaf. The values are fixed numbers, grouped in blocks
+    /// with gaps per layer so a mirror (B3's el_field_e) can be append-only: a
+    /// new field takes the next free value of its block, an existing value is
+    /// never reused or renumbered. There is no "count" value; the table's size
+    /// is GetFieldDescriptors.
+    typedef enum class FieldId : uint16_t
+    {
+        // --- neon layer: 0.. ---
+        NEON_ENABLE = 0,
+        NEON_RESOLUTION_SCALE = 1,
+
+        // --- neon rect (one NeonRectConfig, addressed by FieldIndex::rect): 100.. ---
+        NEON_RECT_GEOMETRY_WIDTH = 100,
+        NEON_RECT_GEOMETRY_HEIGHT = 101,
+        NEON_RECT_GEOMETRY_POSITION = 102,
+        NEON_RECT_GEOMETRY_CORNER_RADIUS = 103,
+        NEON_RECT_GEOMETRY_WINDING = 104,
+        NEON_RECT_ENABLE = 105,
+        NEON_RECT_NUM_SAMPLES = 106,
+        NEON_RECT_GRADIENT_LUT_SIZE = 107,
+        NEON_RECT_OPAQUE_MODE = 108,
+        NEON_RECT_OPAQUE_COLOR = 109,
+        NEON_RECT_OPAQUE_INSIDE_CUTOFF_ENABLE = 110,
+        NEON_RECT_OPAQUE_INSIDE_CUTOFF_SIZE = 111,
+        NEON_RECT_OPAQUE_INSIDE_CUTOFF_SOFTNESS = 112,
+        NEON_RECT_OPAQUE_OUTSIDE_CUTOFF_ENABLE = 113,
+        NEON_RECT_OPAQUE_OUTSIDE_CUTOFF_SIZE = 114,
+        NEON_RECT_OPAQUE_OUTSIDE_CUTOFF_SOFTNESS = 115,
+        NEON_RECT_LINE_WIDTH = 116,
+        NEON_RECT_FILAMENT_FALLOFF = 117,
+        NEON_RECT_INTENSITY = 118,
+        NEON_RECT_GLOW_RADIUS = 119,
+        NEON_RECT_BLOOM_STRENGTH = 120,
+        NEON_RECT_GLOW_SIDE = 121,
+        NEON_RECT_GLOW_SIDE_SOFTNESS = 122,
+        NEON_RECT_INSIDE_CUTOFF_ENABLE = 123,
+        NEON_RECT_INSIDE_CUTOFF_SIZE = 124,
+        NEON_RECT_INSIDE_CUTOFF_SOFTNESS = 125,
+        NEON_RECT_OUTSIDE_CUTOFF_ENABLE = 126,
+        NEON_RECT_OUTSIDE_CUTOFF_SIZE = 127,
+        NEON_RECT_OUTSIDE_CUTOFF_SOFTNESS = 128,
+        NEON_RECT_BLEND_SPACE = 129,
+        NEON_RECT_HUE_ROTATION_RATE = 130,
+        NEON_RECT_COLOR_TRANSITION_DURATION = 131,
+
+        // --- neon rect's own colour stops (FieldIndex::rect, ::stop): 200.. ---
+        NEON_RECT_STOP_POSITION = 200,
+        NEON_RECT_STOP_COLOR = 201,
+
+        // --- arcs (FieldIndex::rect, ::item) and their stops (+ ::stop): 300.. ---
+        NEON_RECT_ARC_START = 300,
+        NEON_RECT_ARC_LENGTH = 301,
+        NEON_RECT_ARC_INTENSITY = 302,
+        NEON_RECT_ARC_BLEND_SPACE = 303,
+        NEON_RECT_ARC_STOP_POSITION = 304,
+        NEON_RECT_ARC_STOP_COLOR = 305,
+
+        // --- segment boosts (rect, item) and their stops (+ stop): 400.. ---
+        NEON_RECT_SEGMENT_POSITION = 400,
+        NEON_RECT_SEGMENT_LENGTH = 401,
+        NEON_RECT_SEGMENT_BOOST = 402,
+        NEON_RECT_SEGMENT_BLEND_SPACE = 403,
+        NEON_RECT_SEGMENT_STOP_POSITION = 404,
+        NEON_RECT_SEGMENT_STOP_COLOR = 405,
+
+        // --- preserved segment boosts (rect, item) and their stops (+ stop): 500.. ---
+        NEON_RECT_PRESERVED_ID = 500,
+        NEON_RECT_PRESERVED_POSITION = 501,
+        NEON_RECT_PRESERVED_LENGTH = 502,
+        NEON_RECT_PRESERVED_BOOST = 503,
+        NEON_RECT_PRESERVED_BLEND_SPACE = 504,
+        NEON_RECT_PRESERVED_STOP_POSITION = 505,
+        NEON_RECT_PRESERVED_STOP_COLOR = 506,
+
+        // --- debug: 600.. ---
+        DEBUG_ENABLE = 600,
+        DEBUG_SHOW_GRADIENT_LUT = 601,
+        DEBUG_SHOW_COLOR_STOPS = 602,
+        DEBUG_SHOW_WIREFRAME = 603,
+        DEBUG_WIREFRAME_COLOR = 604,
+        DEBUG_SHOW_SHARED_BUFFER = 605,
+        DEBUG_SHARED_BUFFER_INSET_SIZE = 606,
+        DEBUG_OPAQUE_ONLY = 607,
+
+        // --- droplets: 700.. ---
+        DROPLETS_ENABLE = 700,
+        DROPLETS_AMOUNT = 701,
+        DROPLETS_SPEED = 702,
+        DROPLETS_LANES = 703,
+        DROPLETS_BAND_WIDTH = 704,
+        DROPLETS_BAND_OFFSET = 705,
+        DROPLETS_TINT = 706,
+
+        // --- lens flare: 800.. ---
+        LENS_FLARE_ENABLE = 800,
+        LENS_FLARE_PERIMETER_POSITION = 801,
+        LENS_FLARE_PERIMETER_OFFSET = 802,
+        LENS_FLARE_SIZE = 803,
+        LENS_FLARE_COLOR = 804,
+        LENS_FLARE_INTENSITY = 805,
+        LENS_FLARE_SPREAD = 806,
+        LENS_FLARE_GHOST_SPACING = 807,
+        LENS_FLARE_GHOST_SIZE = 808,
+        LENS_FLARE_GHOST_OFFSET = 809,
+        LENS_FLARE_GHOST_COLOR = 810,
+        LENS_FLARE_GHOST_TINT = 811,
+        LENS_FLARE_FLARE_CENTER = 812,
+        LENS_FLARE_RAY_DENSITY = 813,
+        LENS_FLARE_ROTATION_RATE = 814,
+        LENS_FLARE_RESOLUTION_SCALE = 815,
+
+        // --- spotlight layer, clip area and lamps: 900.. ---
+        SPOTLIGHT_ENABLE = 900,
+        SPOTLIGHT_RESOLUTION_SCALE = 901,
+        SPOTLIGHT_CLIP_AREA_POSITION = 910,
+        SPOTLIGHT_CLIP_AREA_WIDTH = 911,
+        SPOTLIGHT_CLIP_AREA_HEIGHT = 912,
+        SPOTLIGHT_CLIP_AREA_CORNER_RADIUS = 913,
+        SPOTLIGHT_CLIP_AREA_EDGE_SOFTNESS = 914,
+        SPOTLIGHT_CLIP_AREA_MODE = 915,
+        SPOTLIGHT_LAMP_POSITION = 920,
+        SPOTLIGHT_LAMP_ANGLE = 921,
+        SPOTLIGHT_LAMP_BEAM_ANGLE = 922,
+        SPOTLIGHT_LAMP_THROW_LENGTH = 923,
+        SPOTLIGHT_LAMP_SPREAD_FALLOFF = 924,
+        SPOTLIGHT_LAMP_APERTURE_WIDTH = 925,
+        SPOTLIGHT_LAMP_SOFTNESS = 926,
+        SPOTLIGHT_LAMP_INTENSITY = 927,
+        SPOTLIGHT_LAMP_BLOOM = 928,
+        SPOTLIGHT_LAMP_BLOOM_RADIUS = 929,
+        SPOTLIGHT_LAMP_COLOR_TEMP = 930,
+        SPOTLIGHT_LAMP_TINT = 931,
+        SPOTLIGHT_LAMP_ENABLE = 932,
+        SPOTLIGHT_LAMP_CLIPPED = 933
+    } FieldId;
+
+    /// The C++ type of a leaf, which is also how @c FieldDescriptor::locate's
+    /// result is to be read.
+    typedef enum class FieldType
+    {
+        BOOL,  ///< bool
+        INT,   ///< int
+        UINT,  ///< uint32_t (PreservedSegment::id)
+        FLOAT, ///< float
+        VEC2,  ///< glm::vec2
+        VEC3,  ///< glm::vec3
+        VEC4,  ///< glm::vec4
+        ENUM   ///< an enum class; stored as its int-sized underlying value, 0 .. enumCount-1
+    } FieldType;
+
+    /// Which vector a leaf sits under. The indices that address it are a
+    /// FieldIndex: @c rect for everything below NEON_RECTS, @c item for the
+    /// arc / segment / preserved segment / lamp, @c stop for a colour stop.
+    typedef enum class FieldCollection
+    {
+        NONE,               ///< No collection: Config's own layers (neon.enable, debug.*, ...)
+        NEON_RECTS,         ///< neon.rects[rect].<leaf>
+        ARCS,               ///< neon.rects[rect].arcs[item].<leaf>
+        SEGMENTS,           ///< neon.rects[rect].segmentBoosts[item].<leaf>
+        PRESERVED_SEGMENTS, ///< neon.rects[rect].preservedSegmentBoosts[item].<leaf>
+        RECT_STOPS,         ///< neon.rects[rect].colorStops[stop].<leaf>
+        ARC_STOPS,          ///< neon.rects[rect].arcs[item].colorStops[stop].<leaf>
+        SEGMENT_STOPS,      ///< neon.rects[rect].segmentBoosts[item].colorStops[stop].<leaf>
+        PRESERVED_STOPS,    ///< neon.rects[rect].preservedSegmentBoosts[item].segment.colorStops[stop].<leaf>
+        LAMPS               ///< spotlight.lamps[item].<leaf>
+    } FieldCollection;
+
+    /// The indices a locator reads; the ones the field's collection does not use
+    /// are ignored.
+    typedef struct FieldIndex
+    {
+        int rect = 0; ///< Index into neon.rects
+        int item = 0; ///< Index into arcs / segmentBoosts / preservedSegmentBoosts / lamps
+        int stop = 0; ///< Index into a colorStops vector
+    } FieldIndex;
+
+    /// The struct that DIRECTLY holds a leaf, whatever its path: the unit a
+    /// per-struct operator== is written over (B2). A Cutoff or a ColorStop sits
+    /// under several parents (four cutoffs, four colour-stop vectors); its owner
+    /// is CUTOFF / COLOR_STOP and the path says which parent. The members of
+    /// PreservedSegment::segment are owned by SEGMENT_BOOST.
+    typedef enum class FieldOwner
+    {
+        NEON,             ///< NeonConfig
+        NEON_RECT,        ///< NeonRectConfig
+        RECT_GEOMETRY,    ///< RectGeometry
+        CUTOFF,           ///< Cutoff
+        COLOR_STOP,       ///< ColorStop
+        ARC,              ///< Arc
+        SEGMENT_BOOST,    ///< SegmentBoost
+        PRESERVED_SEGMENT, ///< PreservedSegment (its id; the segment's own leaves are SEGMENT_BOOST's)
+        DEBUG_CONFIG,     ///< DebugConfig
+        DROPLETS,         ///< DropletsConfig
+        LENS_FLARE,       ///< LensFlareConfig
+        SPOTLIGHT,        ///< SpotlightConfig
+        CLIP_AREA,        ///< ClipArea
+        SPOT_LIGHT        ///< SpotLight
+    } FieldOwner;
+
+    /// Marks a side of min / max as unbounded. Finite on purpose (+/- FLT_MAX,
+    /// not infinity; an INT field's unbounded side is INT_MAX and the uint32 id's is
+    /// 4294967295, so every bound is exact in a double) so that a range check is plain arithmetic and a setter that
+    /// refuses non-finite values needs no special case.
+    constexpr double FIELD_UNBOUNDED = 3.402823466e+38;
+
+    /// One leaf of Config.
+    ///
+    /// Ranges, all per component for a VEC type and 0 / 1 for a BOOL (an ENUM is
+    /// 0 .. enumCount - 1 and its min / max / softMin / softMax repeat that).
+    /// They are doubles so that an INT and the uint32 id hold their bounds
+    /// exactly:
+    ///
+    ///   min, max         - the VALID domain: what the library accepts and
+    ///                      draws. The rule applied to every row: finite is always
+    ///                      required; a bound is tighter than unbounded only where
+    ///                      the library clamps the value away (a value past it
+    ///                      draws the same as the bound), floors it, or breaks
+    ///                      the output (the negatives of intensity, bloomStrength
+    ///                      and spread). A value that WRAPS (a perimeter position,
+    ///                      an angle) is accepted whole. A bound that depends on
+    ///                      the scene (cornerRadius <= min(w, h) / 2) is not
+    ///                      stated: the table has no scene. Where a floor sits
+    ///                      above the field's own default (glowSideSoftness: 1 px
+    ///                      against 0) the default wins - the default is always
+    ///                      inside [min, max].
+    ///   softMin, softMax - the USEFUL span: the "Range" column of
+    ///                      docs/guides/config-reference.md where it gives one,
+    ///                      else the demo's slider span for a field that has no
+    ///                      ceiling. A UI sizes its control by it; it is never
+    ///                      enforced. min <= softMin <= softMax <= max.
+    ///
+    /// There is NO default column. The default of a field is what @c locate reads
+    /// from a default-constructed Config (or, for an element of a collection, a
+    /// default-constructed element), so a default cannot drift from the struct.
+    ///
+    /// @c type is derived from the member's declared C++ type by the row macro,
+    /// never written by hand, and the three locators are generated from the same
+    /// row, so they cannot disagree with each other or with the type.
+    typedef struct FieldDescriptor
+    {
+        FieldId id;
+        /// Dotted path, [] where a collection is entered, naming the C++ members:
+        /// "neon.rects[].arcs[].colorStops[].color".
+        const char *path;
+        FieldType type;
+        FieldCollection collection;
+        FieldOwner owner;
+        double min;
+        double max;
+        double softMin;
+        double softMax;
+        /// Number of values of an ENUM field; 0 for every other type. Written by
+        /// hand in the table and pinned there by a static_assert per enum type.
+        int enumCount;
+        /// Pointer to the leaf inside @p config, typed per @c type (an ENUM is a
+        /// pointer to the enum class value), or nullptr when an index the field
+        /// uses is negative or past its vector. Never undefined behaviour.
+        void *(*locate)(Config &config, const FieldIndex &index);
+        /// The same, for a const Config.
+        const void *(*locateConst)(const Config &config, const FieldIndex &index);
+        /// The leaf inside its direct @c owner object: @p owner is a pointer to
+        /// the struct @c owner names (a Cutoff, a ColorStop, a NeonRectConfig, ...)
+        /// and must not be null. What B2's per-struct operator== is written over.
+        const void *(*locateIn)(const void *owner);
+    } FieldDescriptor;
+
+    /// The whole table, in FieldId order. @p count receives its length.
+    const FieldDescriptor *GetFieldDescriptors(size_t &count);
+
+    /// The descriptor of @p id, or nullptr for a value that names no field.
+    const FieldDescriptor *FindField(FieldId id);
+
+    /// The descriptor whose path is exactly @p path, or nullptr.
+    const FieldDescriptor *FindField(const char *path);
+
+} // namespace EdgeLighting
+
+#endif // _EDGE_LIGHTING_CONFIG_FIELDS_H_
