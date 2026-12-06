@@ -346,7 +346,7 @@ namespace EdgeLighting
     /// not derived: generous for any hand-built gradient, small enough that a
     /// host's resize cannot allocate without limit. It is applied by
     /// @ref CollectionInfo::resize, never by C++ writers (animations, presets).
-    constexpr int MAX_COLOR_STOPS = 32;
+    constexpr int MAX_COLOR_STOPS = 128;
 
     /// One collection (one vector of Config) as the generic surface sees it: the
     /// parent indices that address it, its size and a resize, both in terms of a

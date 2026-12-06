@@ -220,13 +220,13 @@ extern "C"
         const char *path;    /**< "neon.rects[].arcs" ... Static storage. */
         int32_t usesRect;    /**< Non-zero when the PARENT index @c rect addresses it. */
         int32_t usesItem;    /**< Non-zero when the PARENT index @c item addresses it. */
-        int32_t cap;         /**< Largest size el_effect_resize accepts (MAX_NEON_RECTS, MAX_ARCS, MAX_SEGMENT_BOOSTS, SPOT_MAX_LAMPS; 32 for colour stops). */
+        int32_t cap;         /**< Largest size el_effect_resize accepts (MAX_NEON_RECTS, MAX_ARCS, MAX_SEGMENT_BOOSTS, SPOT_MAX_LAMPS; 128 for colour stops). */
     } el_collection_info_t;
 
     /* ======================================================================
      * Typed access to the STAGING config
      *
-     * Same semantics as every other el_effect_set_* / get_*: a set mutates the
+     * Same semantics throughout the C API: a set mutates the
      * staging Config only and reaches the effect in el_effect_update; a get
      * reads staging back. All of these touch no GL and are therefore allowed
      * BEFORE el_effect_init* (they need only a non-null effect).
