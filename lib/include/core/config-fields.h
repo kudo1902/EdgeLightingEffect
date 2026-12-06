@@ -232,6 +232,35 @@ namespace EdgeLighting
     /// Number of FieldOwner values (CONFIG is the last).
     constexpr int FIELD_OWNER_COUNT = static_cast<int>(FieldOwner::CONFIG) + 1;
 
+    /// A widget hint for a UI that draws a field from the table (B4), for the
+    /// places where the field's type and range alone pick the wrong control. A
+    /// hint is added only where a real widget in the demos needs it: nothing
+    /// here is speculative, and a field with no row below is drawn from its
+    /// type, range and enumNames alone.
+    typedef enum class FieldHint : uint8_t
+    {
+        /// Draw from the type and range: a checkbox, a slider, a combo, a vector of sliders.
+        NONE = 0,
+        /// A VEC3 or VEC4 that is a colour in [0, 1] (alpha, if a VEC4, is shown
+        /// as a preview or a bar): a colour picker, not three unrelated sliders.
+        /// Needed because a VEC4 is also a plain 4-vector in principle, and the
+        /// table's range for a colour can be unbounded above (droplets.tint) while
+        /// the picker stays in [0, 1].
+        COLOR,
+        /// A colour that may exceed 1 (lensFlare.color, lensFlare.ghostColor, a
+        /// lamp's tint): a picker with the HDR flag and float readout. Values above
+        /// 1 are legal and brighten the result (the lamp folds it into its bound,
+        /// the ghost table into each ghost's colour).
+        COLOR_HDR,
+        /// A VEC2 in app pixels, origin top-left, +y down (the rect's position,
+        /// a lamp's, the clip area's). The table has ONE soft range per field,
+        /// which cannot say that x runs over the viewport's width and y over its
+        /// height - the demos range them differently - so the UI ranges each axis
+        /// itself and keeps the table's range as the fallback for a host that
+        /// has no viewport.
+        APP_POSITION
+    } FieldHint;
+
     /// Marks a side of min / max as unbounded. Finite on purpose: exactly
     /// +/- FLT_MAX (not infinity, and not a hair below it, so every finite float
     /// is inside an unbounded range); an INT field's unbounded side is INT_MAX.
@@ -288,6 +317,16 @@ namespace EdgeLighting
         /// Number of values of an ENUM field; 0 for every other type. Written by
         /// hand in the table and pinned there by a static_assert per enum type.
         int enumCount;
+        /// For an ENUM: @c enumCount display-ready names in value order
+        /// ("Clockwise", "Keep inside"), static storage, none null or empty;
+        /// nullptr for every other type. The text of a combo box and of
+        /// el_field_enum_name; the tests pin its length to @c enumCount.
+        const char *const *enumNames;
+        /// Which widget fits where type and range pick the wrong one.
+        FieldHint hint;
+        /// One sentence, ASCII, never empty: what the field does and its unit,
+        /// from config.h's doc comment. A UI shows it as the field's tooltip.
+        const char *help;
         /// Pointer to the leaf inside @p config, typed per @c type (an ENUM is a
         /// pointer to the enum class value), or nullptr when an index the field
         /// uses is negative or past its vector. Never undefined behaviour.

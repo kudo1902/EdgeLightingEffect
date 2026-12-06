@@ -371,7 +371,8 @@ namespace EdgeLighting
         /// grows.
         int numSamples = NEON_MAX_LOOP_SAMPLES;
 
-        /// Width in texels of the baked colour-ring LUT (power of two, 32-256).
+        /// Width in texels of the baked colour-ring LUT. Floored at 4 and not
+        /// capped above; a power of two is not required (the demos offer 32-256).
         /// 256 resolves any gradient the eye can; a smaller ring bakes faster
         /// and costs less texture memory. A change to this SNAPS rather than
         /// cross-fading - two rings of different length cannot be blended
@@ -839,10 +840,11 @@ namespace EdgeLighting
         /// Gap in pixels between the rect edge and the band's inner boundary.
         /// 0 puts the band flush against the edge.
         float bandOffset = 0.0f;
-        /// Drop colour multiplier (.rgb used; .a reserved). Slightly blue by
-        /// default for a cold-water cast; white = untinted. Only the drop's
-        /// faint body tint uses this; the rim and specular highlights stay
-        /// white so drops read against any glow colour.
+        /// Drop colour multiplier: .rgb tints the drop's faint body, .a scales the
+        /// whole drop's visibility (colour and alpha together, premultiplied: 1 is
+        /// full, 0 hides the layer). Slightly blue by default for a cold-water
+        /// cast; white = untinted. The rim and specular highlights stay white so
+        /// drops read against any glow colour.
         glm::vec4 tint = glm::vec4(0.85f, 0.90f, 1.0f, 1.0f);
 
         /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.

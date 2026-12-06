@@ -622,6 +622,153 @@ TEST(ConfigFieldsTest, RangesAreOrderedAndEnumCountIsSetExactlyForEnums)
     }
 }
 
+TEST(ConfigFieldsTest, EveryFieldHasAsciiHelpAndEveryEnumNamesItsValues)
+{
+    for (const FieldDescriptor &field : AllFields())
+    {
+        ASSERT_NE(field.help, nullptr) << field.path;
+        const std::string help = field.help;
+        EXPECT_FALSE(help.empty()) << field.path;
+        for (char c : help)
+        {
+            EXPECT_TRUE(c >= 0x20 && c < 0x7f) << field.path << ": help is not printable ASCII";
+        }
+        EXPECT_EQ(help.find('"'), std::string::npos) << field.path << ": a quote in help";
+        if (field.type == FieldType::ENUM)
+        {
+            ASSERT_NE(field.enumNames, nullptr) << field.path;
+            std::set<std::string> seen;
+            for (int i = 0; i < field.enumCount; ++i)
+            {
+                ASSERT_NE(field.enumNames[i], nullptr) << field.path << " value " << i;
+                EXPECT_GT(std::strlen(field.enumNames[i]), 0u) << field.path << " value " << i;
+                seen.insert(field.enumNames[i]);
+            }
+            EXPECT_EQ(seen.size(), static_cast<size_t>(field.enumCount)) << field.path << ": a duplicate name";
+        }
+        else
+        {
+            EXPECT_EQ(field.enumNames, nullptr) << field.path;
+        }
+    }
+}
+
+TEST(ConfigFieldsTest, HintsSitOnlyOnTheTypesTheyDescribe)
+{
+    int colors = 0;
+    int hdr = 0;
+    int positions = 0;
+    for (const FieldDescriptor &field : AllFields())
+    {
+        switch (field.hint)
+        {
+        case FieldHint::NONE:
+        {
+            break;
+        }
+        case FieldHint::COLOR:
+        case FieldHint::COLOR_HDR:
+        {
+            EXPECT_TRUE(field.type == FieldType::VEC3 || field.type == FieldType::VEC4) << field.path;
+            (field.hint == FieldHint::COLOR ? colors : hdr)++;
+            break;
+        }
+        case FieldHint::APP_POSITION:
+        {
+            EXPECT_EQ(field.type, FieldType::VEC2) << field.path;
+            ++positions;
+            break;
+        }
+        }
+        if (field.hint == FieldHint::COLOR || field.hint == FieldHint::COLOR_HDR)
+        {
+            EXPECT_EQ(field.min, 0.0) << field.path << ": a colour has no negative light";
+        }
+    }
+    // Counts only; WhichFieldsCarryWhichHint pins each field. Pickers in [0, 1]:
+    // the four stop colours plus opaqueColor, wireframeColor and droplets.tint. A hint dropped by mistake
+    // leaves a field drawn as a plain vector.
+    EXPECT_EQ(colors, 4 + 3);
+    EXPECT_EQ(hdr, 3);
+    EXPECT_EQ(positions, 3);
+}
+
+TEST(ConfigFieldsTest, EnumNamesAreTiedToTheCppValues)
+{
+    // By value, so a swap inside a names list (HSV and HSL) cannot pass.
+    auto name = [](FieldId id, int value) -> std::string
+    {
+        const FieldDescriptor *field = FindField(id);
+        EXPECT_NE(field, nullptr);
+        EXPECT_TRUE(field && value >= 0 && value < field->enumCount);
+        return (field && field->enumNames && value >= 0 && value < field->enumCount) ? field->enumNames[value] : "";
+    };
+    for (FieldId id : {FieldId::NEON_RECT_BLEND_SPACE, FieldId::NEON_RECT_ARC_BLEND_SPACE,
+                       FieldId::NEON_RECT_SEGMENT_BLEND_SPACE, FieldId::NEON_RECT_PRESERVED_BLEND_SPACE})
+    {
+        EXPECT_EQ(name(id, static_cast<int>(BlendSpace::RGB)), "RGB");
+        EXPECT_EQ(name(id, static_cast<int>(BlendSpace::HSV)), "HSV");
+        EXPECT_EQ(name(id, static_cast<int>(BlendSpace::HSL)), "HSL");
+    }
+    EXPECT_EQ(name(FieldId::NEON_RECT_GEOMETRY_WINDING, static_cast<int>(Winding::CLOCKWISE)), "Clockwise");
+    EXPECT_EQ(name(FieldId::NEON_RECT_GEOMETRY_WINDING, static_cast<int>(Winding::COUNTER_CLOCKWISE)), "Counter-clockwise");
+    EXPECT_EQ(name(FieldId::NEON_RECT_GLOW_SIDE, static_cast<int>(GlowSide::BOTH)), "Both");
+    EXPECT_EQ(name(FieldId::NEON_RECT_GLOW_SIDE, static_cast<int>(GlowSide::INSIDE)), "Inside");
+    EXPECT_EQ(name(FieldId::NEON_RECT_GLOW_SIDE, static_cast<int>(GlowSide::OUTSIDE)), "Outside");
+    EXPECT_EQ(name(FieldId::NEON_RECT_OPAQUE_MODE, static_cast<int>(OpaqueMode::NONE)), "None");
+    EXPECT_EQ(name(FieldId::NEON_RECT_OPAQUE_MODE, static_cast<int>(OpaqueMode::OUTSIDE)), "Outside");
+    EXPECT_EQ(name(FieldId::NEON_RECT_OPAQUE_MODE, static_cast<int>(OpaqueMode::INSIDE)), "Inside");
+    EXPECT_EQ(name(FieldId::NEON_RECT_OPAQUE_MODE, static_cast<int>(OpaqueMode::BOTH)), "Both");
+    EXPECT_EQ(name(FieldId::NEON_RECT_OPAQUE_MODE, static_cast<int>(OpaqueMode::ALL)), "All");
+    EXPECT_EQ(name(FieldId::SPOTLIGHT_CLIP_AREA_MODE, static_cast<int>(ClipMode::KEEP_INSIDE)), "Keep inside");
+    EXPECT_EQ(name(FieldId::SPOTLIGHT_CLIP_AREA_MODE, static_cast<int>(ClipMode::KEEP_OUTSIDE)), "Keep outside");
+}
+
+TEST(ConfigFieldsTest, WhichFieldsCarryWhichHint)
+{
+    const std::map<FieldId, FieldHint> expected = {
+        {FieldId::NEON_RECT_GEOMETRY_POSITION, FieldHint::APP_POSITION},
+        {FieldId::SPOTLIGHT_CLIP_AREA_POSITION, FieldHint::APP_POSITION},
+        {FieldId::SPOTLIGHT_LAMP_POSITION, FieldHint::APP_POSITION},
+        {FieldId::NEON_RECT_OPAQUE_COLOR, FieldHint::COLOR},
+        {FieldId::NEON_RECT_STOP_COLOR, FieldHint::COLOR},
+        {FieldId::NEON_RECT_ARC_STOP_COLOR, FieldHint::COLOR},
+        {FieldId::NEON_RECT_SEGMENT_STOP_COLOR, FieldHint::COLOR},
+        {FieldId::NEON_RECT_PRESERVED_STOP_COLOR, FieldHint::COLOR},
+        {FieldId::DEBUG_WIREFRAME_COLOR, FieldHint::COLOR},
+        {FieldId::DROPLETS_TINT, FieldHint::COLOR},
+        {FieldId::LENS_FLARE_COLOR, FieldHint::COLOR_HDR},
+        {FieldId::LENS_FLARE_GHOST_COLOR, FieldHint::COLOR_HDR},
+        {FieldId::SPOTLIGHT_LAMP_TINT, FieldHint::COLOR_HDR}};
+    for (const FieldDescriptor &field : AllFields())
+    {
+        const auto it = expected.find(field.id);
+        const FieldHint want = it == expected.end() ? FieldHint::NONE : it->second;
+        EXPECT_EQ(static_cast<int>(field.hint), static_cast<int>(want)) << field.path;
+    }
+}
+
+TEST(ConfigFieldsTest, EveryHelpIsUniqueAndEndsInAFullStop)
+{
+    std::map<std::string, std::string> seen;
+    for (const FieldDescriptor &field : AllFields())
+    {
+        const std::string help = field.help;
+        ASSERT_FALSE(help.empty()) << field.path;
+        EXPECT_EQ(help.back(), '.') << field.path;
+        const auto inserted = seen.emplace(help, field.path);
+        EXPECT_TRUE(inserted.second) << field.path << " repeats the help of " << inserted.first->second;
+    }
+}
+
+TEST(ConfigFieldsTest, TheSoftRangesTheDemosDecided)
+{
+    EXPECT_EQ(FindField(FieldId::NEON_RESOLUTION_SCALE)->softMin, 0.125);
+    EXPECT_EQ(FindField(FieldId::LENS_FLARE_RESOLUTION_SCALE)->softMin, 0.125);
+    EXPECT_EQ(FindField(FieldId::LENS_FLARE_SIZE)->softMin, 0.1);
+    EXPECT_EQ(FindField(FieldId::NEON_RECT_FILAMENT_FALLOFF)->softMin, 0.001);
+}
+
 TEST(ConfigFieldsTest, IntAndIdBoundsAreExact)
 {
     // Doubles, so an int's and the uint32 id's bounds are exact (A4).
