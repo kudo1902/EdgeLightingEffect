@@ -390,97 +390,15 @@ inline bool AllFinite(std::initializer_list<double> values)
         }                                                                 \
     } while (0)
 
-/// Short-circuit setter that only logs + assigns when the incoming value
-/// actually differs from what @c field already holds, then returns @c EL_SUCCESS.
-#define SET_AND_LOG(field, newVal, ...) \
-    do                                  \
-    {                                   \
-        if ((field) == (newVal))        \
-        {                               \
-            return EL_SUCCESS;          \
-        }                               \
-        LOG_I(__VA_ARGS__);             \
-        (field) = (newVal);             \
-        return EL_SUCCESS;              \
-    } while (0)
 
 // ==========================================================================
 // Enum range predicates
 //
-// One per mirrored enum a setter or binder stores through static_cast. Each
+// One per mirrored enum a binder stores through static_cast (the field surface
+// range-checks ENUM fields from the descriptor's enumCount instead). Each
 // switch names every enumerator and has no default, so -Wswitch flags a new
 // value that was not added here; the parity asserts above pin the numbers.
 // ==========================================================================
-inline bool isValid(el_winding_e v)
-{
-    switch (v)
-    {
-    case EL_WINDING_CLOCKWISE:
-    case EL_WINDING_COUNTER_CLOCKWISE:
-    {
-        return true;
-    }
-    }
-    return false;
-}
-
-inline bool isValid(el_glow_side_e v)
-{
-    switch (v)
-    {
-    case EL_GLOW_SIDE_BOTH:
-    case EL_GLOW_SIDE_INSIDE:
-    case EL_GLOW_SIDE_OUTSIDE:
-    {
-        return true;
-    }
-    }
-    return false;
-}
-
-inline bool isValid(el_opaque_mode_e v)
-{
-    switch (v)
-    {
-    case EL_OPAQUE_MODE_NONE:
-    case EL_OPAQUE_MODE_OUTSIDE:
-    case EL_OPAQUE_MODE_INSIDE:
-    case EL_OPAQUE_MODE_BOTH:
-    case EL_OPAQUE_MODE_ALL:
-    {
-        return true;
-    }
-    }
-    return false;
-}
-
-inline bool isValid(el_blend_space_e v)
-{
-    switch (v)
-    {
-    case EL_BLEND_SPACE_RGB:
-    case EL_BLEND_SPACE_HSV:
-    case EL_BLEND_SPACE_HSL:
-    {
-        return true;
-    }
-    }
-    return false;
-}
-
-inline bool isValid(el_clip_mode_e v)
-{
-    switch (v)
-    {
-    case EL_CLIP_KEEP_INSIDE:
-    case EL_CLIP_KEEP_OUTSIDE:
-    {
-        return true;
-    }
-    }
-    return false;
-}
-
 inline bool isValid(el_config_field_e v)
 {
     switch (v)

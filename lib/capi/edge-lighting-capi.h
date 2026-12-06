@@ -16,8 +16,8 @@
  *   orchestrator; one @c el_effect_handle_t wraps one instance plus its
  *   staging @c Config.
  * - @c EdgeLighting::Config (@c core/config.h) - geometry + per-renderer
- *   sub-configs; every @c el_effect_set_* mutates the effect's staging copy
- *   and every @c el_effect_get_* reads it back.
+ *   sub-configs; every setter of the generic field surface (el-field.h)
+ *   mutates the effect's staging copy and every getter reads it back.
  * - @c EdgeLighting::Animation / @c FieldBoundAnimation
  *   (@c animation/animation.h, @c animation/field-bound-animation.h) -
  *   animations own their own play state; the flat animation factories below
@@ -58,9 +58,10 @@
  * @c SetConfig received) and the "active" (base + animation overlays, what
  * the renderers see). The C API exposes only the base as a *staging* config:
  *
- * - Every @c el_effect_set_* stashes a value in the effect's staging @c Config
- *   and calls @c SetConfig immediately so renderers pick it up next frame.
- * - Every @c el_effect_get_* reads that staging value back - not the
+ * - Every field setter (el-field.h) stashes a value in the effect's staging
+ *   @c Config only; staging reaches the effect in @ref el_effect_update, the
+ *   one call that applies it, so renderers pick it up on that frame.
+ * - Every field getter reads that staging value back - not the
  *   animation-overlaid active value.
  * - @ref el_effect_capture re-syncs staging from the effect's authoritative
  *   base config; call it if you mutate the effect from C++ side channels
@@ -79,7 +80,7 @@
  * @section threading Threading
  *
  * The renderer holds live GL state; every function that touches an effect
- * (create/init/update/render/set/get) must run on the thread that owns the
+ * (create/init/update/render and every field set/get) must run on the thread that owns the
  * GL context. Animation and modulator factories touch no GL and may run on
  * any thread as long as the resulting handle is only passed into effect
  * calls on the GL thread.
@@ -92,9 +93,5 @@
 #include "el-field.h"
 #include "el-animation.h"
 #include "el-modulator.h"
-
-/* Still-exported names scheduled for removal; see the checklist at the top of
- * that header. Included last so the replacements above are declared first. */
-#include "el-deprecated.h"
 
 #endif // _EDGE_LIGHTING_CAPI_H_

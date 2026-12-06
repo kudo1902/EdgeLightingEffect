@@ -286,8 +286,8 @@ extern "C"
     /** @brief Add a binding into one channel of one colour stop inside the
      *         preserved entry owning @p id.
      *  @details By-id analogue of @ref el_animation_add_segment_stop_field.
-     *  Nothing auto-grows: acquire the entry and size its stops first (via
-     *  @ref el_effect_set_preserved_segment_color_stop_count). A binding whose id
+     *  Nothing auto-grows: acquire the entry and size its stops first (by resizing
+     *  EL_COLLECTION_PRESERVED_STOPS through @ref el_effect_resize). A binding whose id
      *  is not live, or whose @p stopIndex is past the current stop count, is a
      *  skipped no-op at apply time.
      *  @param id        Stable id from @ref el_effect_acquire_preserved_segment.

@@ -643,6 +643,32 @@ namespace
         }
     }
 
+    void CheckFindPreserved()
+    {
+        std::printf("find preserved segment\n");
+        const char *path = "find_preserved";
+        el_effect_handle_t e = el_effect_create();
+        uint32_t first = 0;
+        uint32_t second = 0;
+        Expect(el_effect_acquire_preserved_segment(e, &first) == EL_SUCCESS && el_effect_acquire_preserved_segment(e, &second) == EL_SUCCESS, path, "two ids acquired");
+        int32_t index = -7;
+        ExpectCode(el_effect_find_preserved_segment(e, first, &index), EL_SUCCESS, path, "the first id is found");
+        Expect(index == 0, path, "the first id is at item 0");
+        ExpectCode(el_effect_find_preserved_segment(e, second, &index), EL_SUCCESS, path, "the second id is found");
+        Expect(index == 1, path, "the second id is at item 1");
+        ExpectCode(el_effect_release_preserved_segment(e, first), EL_SUCCESS, path, "the first id released");
+        ExpectCode(el_effect_find_preserved_segment(e, second, &index), EL_SUCCESS, path, "the second id is found after the release");
+        Expect(index == 0, path, "a release shifted the second id to item 0");
+        index = 4321;
+        ExpectCode(el_effect_find_preserved_segment(e, first, &index), EL_ERROR_INVALID_PARAMETER, path, "a released id is refused");
+        ExpectCode(el_effect_find_preserved_segment(e, 0, &index), EL_ERROR_INVALID_PARAMETER, path, "id 0 is refused");
+        Expect(index == 4321, path, "a refusal leaves the output untouched");
+        ExpectCode(el_effect_find_preserved_segment(e, second, nullptr), EL_ERROR_INVALID_PARAMETER, path, "a null output is refused");
+        ExpectCode(el_effect_find_preserved_segment(nullptr, second, &index), EL_ERROR_INVALID_HANDLE, path, "a null effect is refused");
+        Expect(index == 4321, path, "and leaves the output untouched");
+        el_effect_destroy(e);
+    }
+
     void CheckCallLevel(el_effect_handle_t e)
     {
         std::printf("call level\n");
@@ -703,6 +729,7 @@ int main(int argc, char **argv)
     CheckCallLevel(effect);
     CheckCollections(effect);
     CheckGrownStops(effect);
+    CheckFindPreserved();
     el_effect_destroy(effect);
 
     std::printf("capi-check: %d checks, %d failures\n", gChecks, gFailures);

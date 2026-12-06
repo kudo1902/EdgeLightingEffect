@@ -351,7 +351,7 @@ namespace EdgeLighting
                                 ColorStopField field, float value, bool &logged)
         {
             // Nothing is auto-grown here: the entry must have been acquired and
-            // its stops sized already (via el_effect_set_preserved_segment_color_stop_count).
+            // its stops sized already (via el_effect_resize on EL_COLLECTION_PRESERVED_STOPS).
             // A binding to a released id, or to a stop past the current count, is
             // a skipped no-op - out-of-range just logs and moves on.
             NeonRectConfig *rect = cfg.GetNeonRect(neon);

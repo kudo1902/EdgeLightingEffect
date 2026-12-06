@@ -616,7 +616,7 @@ namespace EdgeLighting
         /// line and no result code. Both demo UIs cap their Add button, so
         /// neither of them can see it; a library host writing
         /// @c SpotlightConfig::lamps directly, or a C-ABI host calling
-        /// @c el_effect_set_spotlight_count, can.
+        /// @c el_effect_resize on EL_COLLECTION_LAMPS, can.
         ///
         /// The truncation itself is INTENDED - `config.h` documents a longer
         /// list as a legitimate way to keep indices (and the animation

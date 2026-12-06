@@ -213,7 +213,6 @@ add_library(edge-lighting-c SHARED
     capi/el-field.cpp
     capi/el-animation.cpp
     capi/el-modulator.cpp
-    capi/el-deprecated.cpp
 )
 
 target_include_directories(edge-lighting-c PUBLIC

@@ -21,23 +21,6 @@ extern "C"
 #define EL_API __attribute__((visibility("default")))
 #endif
 
-/* --------------------------------------------------------------------------
- * Deprecation
- *
- * Marks a symbol that still works but is scheduled for removal. Every function
- * carrying this lives in el-deprecated.h; @p msg names what to call instead.
- * Define EL_NO_DEPRECATION_WARNINGS to silence the whole set while migrating.
- * ------------------------------------------------------------------------ */
-#if defined(EL_NO_DEPRECATION_WARNINGS)
-#define EL_DEPRECATED(msg)
-#elif defined(_MSC_VER)
-#define EL_DEPRECATED(msg) __declspec(deprecated(msg))
-#elif defined(__GNUC__) || defined(__clang__)
-#define EL_DEPRECATED(msg) __attribute__((deprecated(msg)))
-#else
-#define EL_DEPRECATED(msg)
-#endif
-
     /* ======================================================================
      * Result codes and shared scalar types
      * ==================================================================== */
@@ -98,9 +81,9 @@ extern "C"
     /** @brief Where the opaque-mode fill covers pixels.
      *  @details Mirrors @c EdgeLighting::OpaqueMode. The fill is a rounded
      *           band sized by its OWN cutoffs, set with
-     *           @ref el_effect_set_opaque_cutoff - not by the glow's
-     *           @ref el_effect_set_inside_cutoff /
-     *           @ref el_effect_set_outside_cutoff. The neon emission still
+     *           EL_CFG_NEON_RECT_OPAQUE_INSIDE_CUTOFF_* /
+     *           EL_CFG_NEON_RECT_OPAQUE_OUTSIDE_CUTOFF_* - not by the glow's
+     *           EL_CFG_NEON_RECT_INSIDE_CUTOFF_* / OUTSIDE_CUTOFF_*. The neon emission still
      *           composites on top inside the glow band. */
     typedef enum el_opaque_mode_e
     {
@@ -110,21 +93,6 @@ extern "C"
         EL_OPAQUE_MODE_BOTH = 3,    /**< Fill the whole band: -fill inside cutoff <= d <= +fill outside cutoff. */
         EL_OPAQUE_MODE_ALL = 4      /**< Fill the whole viewport. */
     } el_opaque_mode_e;
-
-    /** @brief Which side of the rect edge a cutoff bounds.
-     *  @details Addresses one of a layer's two cutoffs in
-     *           @ref el_effect_set_opaque_cutoff /
-     *           @ref el_effect_get_opaque_cutoff. Unlike the enums around it
-     *           this has no C++ enum to mirror - on that side the two cutoffs
-     *           are separate fields (@c NeonRectConfig::opaqueInsideCutoff /
-     *           @c opaqueOutsideCutoff) - so there is no parity assert to keep
-     *           in step. Any other value is rejected with
-     *           @ref EL_ERROR_INVALID_PARAMETER. */
-    typedef enum el_cutoff_side_e
-    {
-        EL_CUTOFF_SIDE_INSIDE = 0, /**< Rect interior side: boundary at d = -size. */
-        EL_CUTOFF_SIDE_OUTSIDE = 1 /**< Rect exterior side: boundary at d = +size. */
-    } el_cutoff_side_e;
 
     /** @brief Colour space used when interpolating between colour stops.
      *  @details Mirrors @c EdgeLighting::BlendSpace. HSV/HSL avoid the muddy
@@ -302,8 +270,8 @@ extern "C"
      *           static_asserts in capi-internal.h. Not spotlight-specific -
      *           @c ClipArea is a shared shape, so any layer that gains a clip
      *           takes this same enum. Today the spotlight layer is the only
-     *           consumer: see @ref el_effect_set_spotlight_clip_mode, which
-     *           applies to lamps with @ref el_effect_set_spotlight_clipped
+     *           consumer: see EL_CFG_SPOTLIGHT_CLIP_AREA_MODE, which
+     *           applies to lamps with EL_CFG_SPOTLIGHT_LAMP_CLIPPED
      *           set. */
     typedef enum el_clip_mode_e
     {
@@ -336,7 +304,7 @@ extern "C"
      *           initialised effect with @ref el_effect_set_renderer_order. A
      *           layer that is not included is never constructed, so it pays
      *           no GL cost (no shader compile, no FBO allocation); its
-     *           @c el_effect_set_*_renderer_enabled flag still writes to the
+     *           enable field (EL_CFG_NEON_ENABLE, EL_CFG_DROPLETS_ENABLE, ...) still writes to the
      *           staging config but has no visual effect.
      *
      *           The bits run in that same order: the content layers are dense
