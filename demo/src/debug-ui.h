@@ -5,9 +5,14 @@
 #include "animation-presets.h"
 #include "animation/animation.h"
 #include "border-color-picker.h"
+#include "config-field-backend.h"
+#include "background-panel.h"
+#include "color-picker-panel.h"
+#include "field-panel.h"
 #include "gl/texture-2d.h"
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
+#include <glm/gtc/type_ptr.hpp>
 #include <memory>
 #include <string>
 #include <vector>
@@ -58,10 +63,10 @@ public:
     /// @name Debug background quad (demo verification aid)
     /// Drawn by the demo behind the effect to visualise neon compositing.
     ///@{
-    bool IsBackgroundEnabled() const { return mShowBackground; }
-    float GetBackgroundCheckerSize() const { return mBgCheckerSize; }
-    const glm::vec3 &GetBackgroundColorA() const { return mBgColorA; }
-    const glm::vec3 &GetBackgroundColorB() const { return mBgColorB; }
+    bool IsBackgroundEnabled() const { return mBackground.show; }
+    float GetBackgroundCheckerSize() const { return mBackground.checkerSize; }
+    glm::vec3 GetBackgroundColorA() const { return glm::make_vec3(mBackground.colorA); }
+    glm::vec3 GetBackgroundColorB() const { return glm::make_vec3(mBackground.colorB); }
     ///@}
 
     /// @name Border color picker image backdrop
@@ -71,7 +76,7 @@ public:
     ///@{
     bool IsImageBackdropEnabled() const
     {
-        return mShowImageBackdrop && mColorPicker.HasImage() &&
+        return mColorPickerPanel.WantsBackdrop() && mColorPicker.HasImage() &&
                mColorPickerThumb && mColorPickerThumb->IsValid();
     }
     GLuint GetImageBackdropTextureId() const
@@ -81,20 +86,12 @@ public:
     ///@}
 
 private:
+    /// The target rect selector: the one rect the hand-written tools address.
     void buildNeonRectsSection(EdgeLighting::Config &cfg);
-    void buildGeometrySection(EdgeLighting::Config &cfg);
     /// Compositing order of the registered layers. Reorders through
     /// EdgeLightingEffect::SetLayerOrder - no config write, no
     /// re-init.
     void buildLayerOrderSection(EdgeLighting::EdgeLightingEffect &effect);
-    void buildNeonSection(EdgeLighting::Config &cfg,
-                          const EdgeLighting::Config &active);
-    /// Overlays drawn by DebugRenderer. Takes no `active` config: these are
-    /// plain toggles, with nothing an animation could be driving.
-    void buildDebugSection(EdgeLighting::Config &cfg);
-    void buildDropletsSection(EdgeLighting::Config &cfg);
-    void buildLensFlareSection(EdgeLighting::Config &cfg);
-    void buildSpotlightSection(EdgeLighting::Config &cfg);
     void buildAnimationSection(EdgeLighting::Config &cfg,
                                EdgeLighting::AnimationManager &manager);
     void buildBackgroundSection();
@@ -115,10 +112,10 @@ private:
     /// window-sized capture is not comparable across machines.
     int mCaptureSize[2] = {1280, 720};
 
-    // --- Spotlights ---
-    /// Which lamp the Spotlights section is editing. Clamped to the live
-    /// list every frame, so removing a lamp cannot leave it dangling.
-    int mSpotlightSelected = 0;
+    // --- Every Config field: the table-driven panel (demo-common) ---
+    ConfigFieldBackend mFieldBackend;
+    DemoCommon::FieldPanel mFieldPanel;
+    bool mHooksInstalled = false;
 
     // --- Animation state ---
     // Animations are owned by the effect's AnimationManager (via
@@ -127,42 +124,15 @@ private:
     // composites them each Update.
     /// Preset index selected in the Add combo.
     int mAddPresetIdx = 0;
-    int mNeonTarget = 0; ///< The neon rect every per-rect section edits (and new animations target)
+    int mNeonTarget = 0; ///< The neon rect the hand-written tools edit (and new animations target)
 
-    // --- Debug background quad (demo verification aid) ---
-    bool mShowBackground = false;
-    float mBgCheckerSize = 24.0f;
-    glm::vec3 mBgColorA = glm::vec3(0.55f, 0.55f, 0.58f); ///< Light checker square.
-    glm::vec3 mBgColorB = glm::vec3(0.20f, 0.20f, 0.23f); ///< Dark checker square.
-
-    // --- Border color picker ---
+    // --- Debug background quad (demo verification aid), border colour picker ---
+    DemoCommon::BackgroundSettings mBackground;
+    DemoCommon::ColorPickerPanel mColorPickerPanel;
     BorderColorPicker mColorPicker;
     /// Thumbnail texture for the loaded image, created lazily after Load()
     /// (needs a live GL context). Reused across loads.
     std::unique_ptr<EdgeLighting::Texture2D> mColorPickerThumb;
-    /// Number of stops SampleBorder should produce on the next apply.
-    int mColorPickerStopCount = 20;
-    /// Image filenames discovered under RES_DIR (populated lazily on the
-    /// first render of the picker section, or when Refresh is clicked).
-    std::vector<std::string> mColorPickerFiles;
-    /// Index into @c mColorPickerFiles of the currently selected image.
-    int mColorPickerSelectedIdx = 0;
-    /// When true, the demo draws the loaded image inside the rect geometry
-    /// behind the neon effect.
-    bool mShowImageBackdrop = false;
-    /// When true, Apply-to-* also computes an intensity that keeps the
-    /// brightest sampled colour near the tone-map knee so dark stops stay
-    /// legibly dark instead of being pushed to white by FILAMENT_GAIN.
-    bool mColorPickerAutoIntensity = true;
-    /// Contrast gamma applied to sampled colours before Apply. Values > 1
-    /// darken dark stops (compressing shadows toward black) while leaving
-    /// bright stops nearly untouched - useful for images with a wide
-    /// dynamic range where you want the dim regions to read as dim.
-    float mColorPickerGamma = 1.0f;
-
-    /// Populate @c mColorPickerFiles by scanning RES_DIR for common image
-    /// extensions. Preserves the current selection when possible.
-    void scanColorPickerFiles();
 };
 
 #endif

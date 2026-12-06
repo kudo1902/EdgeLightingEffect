@@ -113,6 +113,20 @@ set_target_properties(glfw PROPERTIES
 )
 
 add_subdirectory(lib)
+# Sources both demos compile: the table-driven field panel and its helpers. They
+# include only ImGui and the standard library (see demo-common/src/panel-field.h).
+set(DEMO_COMMON_DIR ${CMAKE_SOURCE_DIR}/demo-common/src)
+set(DEMO_COMMON_SOURCES
+    ${DEMO_COMMON_DIR}/field-panel.cpp
+    ${DEMO_COMMON_DIR}/panel-labels.cpp
+    ${DEMO_COMMON_DIR}/panel-widgets.cpp
+    ${DEMO_COMMON_DIR}/animation-row.cpp
+    ${DEMO_COMMON_DIR}/background-panel.cpp
+    ${DEMO_COMMON_DIR}/color-picker-panel.cpp
+    ${DEMO_COMMON_DIR}/layer-order-panel.cpp
+    ${DEMO_COMMON_DIR}/panel-hooks.cpp
+    ${DEMO_COMMON_DIR}/spotlight-tools.cpp
+)
 add_subdirectory(demo)
 add_subdirectory(demo-capi)
 

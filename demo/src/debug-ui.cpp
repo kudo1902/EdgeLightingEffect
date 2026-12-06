@@ -1,9 +1,15 @@
 #include "debug-ui.h"
-#include "renderer/spotlight-tuning.h"
 #include "animation/animation-manager.h"
 #include "core/config.h"
+#include "core/config-fields.h"
 #include "core/edge-lighting.h"
-#include "renderer/neon-tuning.h"
+#include "animation-row.h"
+#include "background-panel.h"
+#include "color-picker-panel.h"
+#include "layer-order-panel.h"
+#include "panel-hooks.h"
+#include "slider-controls.h"
+#include "spotlight-tools.h"
 #include "ui-controls.h"
 #include "util/log-util.h"
 
@@ -20,554 +26,76 @@
 
 namespace
 {
-    /// Upper bound the debug UI enforces on colour-stop lists.
-    constexpr int MAX_COLOR_STOPS = 128;
-    /// Max value for the neon "LUT Size" slider. Matches the LUT
-    /// width baked by NeonRenderer (256), which is more than enough for any
-    /// gradient the human eye can resolve.
-    constexpr int MAX_GRADIENT_LUT_SIZE = 256;
+    using DemoCommon::SliderIntWithInput;
+    using DemoCommon::SliderWithInput;
 
-    /// Width of the typed-entry box that sits beside every slider.
-    constexpr float INPUT_FIELD_WIDTH = 62.0f;
+    // The shared layer-order panel names layers by flag value: they are the
+    // library's RendererLayer values.
+    static_assert(static_cast<uint32_t>(EdgeLighting::RendererLayer::NEON) == DemoCommon::LayerBit::NEON, "");
+    static_assert(static_cast<uint32_t>(EdgeLighting::RendererLayer::DROPLETS) == DemoCommon::LayerBit::DROPLETS, "");
+    static_assert(static_cast<uint32_t>(EdgeLighting::RendererLayer::LENS_FLARE) == DemoCommon::LayerBit::LENS_FLARE, "");
+    static_assert(static_cast<uint32_t>(EdgeLighting::RendererLayer::SPOTLIGHT) == DemoCommon::LayerBit::SPOTLIGHT, "");
+    static_assert(static_cast<uint32_t>(EdgeLighting::RendererLayer::DEBUG) == DemoCommon::LayerBit::DEBUG_OVERLAYS, "");
 
-    /// Item width for the compact colour-stop rows, which keep slider, colour
-    /// swatch and remove button on one line. Wide enough that the slider part
-    /// stays usable once INPUT_FIELD_WIDTH is taken out of it.
-    constexpr float STOP_ROW_ITEM_WIDTH = 180.0f;
+    static_assert(static_cast<int>(EdgeLighting::EndAction::HOLD_CURRENT) == DemoCommon::RowEndAction::HOLD_CURRENT, "");
+    static_assert(static_cast<int>(EdgeLighting::EndAction::HOLD_END) == DemoCommon::RowEndAction::HOLD_END, "");
+    static_assert(static_cast<int>(EdgeLighting::EndAction::HOLD_START) == DemoCommon::RowEndAction::HOLD_START, "");
+    static_assert(static_cast<int>(EdgeLighting::EndAction::RESTORE) == DemoCommon::RowEndAction::RESTORE, "");
 
-    /// Draw the trailing label, stopping at ImGui's "##" id separator so
-    /// "Glow Radius##Neon" renders as "Glow Radius".
-    inline void DrawSliderLabel(const char *label)
+    /// One Animation as the shared row (demo-common) sees it.
+    class AnimationAdapter : public DemoCommon::AnimationRowModel
     {
-        const char *sep = std::strstr(label, "##");
-        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-        if (sep != nullptr)
+    public:
+        AnimationAdapter(EdgeLighting::Animation &anim, EdgeLighting::Config &cfg) : mAnim(anim), mConfig(cfg) {}
+
+        DemoCommon::RowState GetState() const override
         {
-            ImGui::TextUnformatted(label, sep);
-        }
-        else
-        {
-            ImGui::TextUnformatted(label);
-        }
-    }
-
-    /// Split the usual item width into "slider | entry box", leaving the label
-    /// to be drawn afterwards by DrawSliderLabel. Keeps the row's total
-    /// footprint identical to a plain ImGui slider.
-    inline float SliderPartWidth()
-    {
-        const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
-        return std::max(ImGui::CalcItemWidth() - INPUT_FIELD_WIDTH - spacing, 1.0f);
-    }
-
-    /// Typed-entry box paired with a slider. Commits on Enter or when focus
-    /// leaves, and clamps to the slider's range so the two controls can never
-    /// disagree. (ImGui's ctrl+click-to-type does much the same thing, but it
-    /// is undiscoverable and several of these ranges are wide enough that
-    /// dragging cannot land an exact value.)
-    inline bool EntryBox(float &value, float shown, float minVal, float maxVal,
-                         const char *fmt)
-    {
-        float typed = shown;
-        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-        ImGui::SetNextItemWidth(INPUT_FIELD_WIDTH);
-        bool commit = ImGui::InputFloat("##entry", &typed, 0.0f, 0.0f, fmt,
-                                        ImGuiInputTextFlags_EnterReturnsTrue);
-        commit = commit || ImGui::IsItemDeactivatedAfterEdit();
-        if (commit)
-        {
-            value = std::clamp(typed, minVal, maxVal);
-            return true;
-        }
-        return false;
-    }
-
-    /// Plain slider + typed entry.
-    inline bool SliderWithInput(const char *label, float &value,
-                                float minVal, float maxVal, const char *fmt = "%.2f")
-    {
-        ImGui::PushID(label);
-        ImGui::SetNextItemWidth(SliderPartWidth());
-        bool changed = ImGui::SliderFloat("##slider", &value, minVal, maxVal, fmt);
-        changed = EntryBox(value, value, minVal, maxVal, fmt) || changed;
-        DrawSliderLabel(label);
-        ImGui::PopID();
-        return changed;
-    }
-
-    /// Integer flavour of SliderWithInput.
-    inline bool SliderIntWithInput(const char *label, int &value,
-                                   int minVal, int maxVal)
-    {
-        ImGui::PushID(label);
-        ImGui::SetNextItemWidth(SliderPartWidth());
-        bool changed = ImGui::SliderInt("##slider", &value, minVal, maxVal);
-        int typed = value;
-        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-        ImGui::SetNextItemWidth(INPUT_FIELD_WIDTH);
-        bool commit = ImGui::InputInt("##entry", &typed, 0, 0,
-                                      ImGuiInputTextFlags_EnterReturnsTrue);
-        commit = commit || ImGui::IsItemDeactivatedAfterEdit();
-        if (commit)
-        {
-            value = std::clamp(typed, minVal, maxVal);
-            changed = true;
-        }
-        DrawSliderLabel(label);
-        ImGui::PopID();
-        return changed;
-    }
-
-    /// Slider whose knob follows the currently-animated (active) value each
-    /// frame so the user sees what the shader is actually drawing. Dragging
-    /// still edits the BASE (authored) value: while the user is actively
-    /// dragging THIS slider, the display is pinned to the base to avoid a
-    /// tug-of-war between the drag and the per-frame animation overlay.
-    ///
-    /// Whether this slider is being dragged is the previous frame's
-    /// @c ImGui::IsItemActive(), kept in ImGui's state storage under the
-    /// slider's ID, since nothing can be asked about the item before it is
-    /// drawn. The base is written whenever the widget reports a change; the
-    /// animation on the next @c EdgeLightingEffect::Update then overlays on
-    /// top of the new base.
-    inline bool AnimatedSlider(const char *label, float &baseVal, float activeVal,
-                               float minVal, float maxVal, const char *fmt = "%.2f")
-    {
-        // "Was I actively dragged last frame?" - stored per-slider via ImGui's
-        // built-in state storage keyed by the slider's ID. We can't call
-        // IsItemActive() BEFORE drawing (there's no item yet), so we consult
-        // the previous frame's result to decide what to show, then record this
-        // frame's active state for the next call.
-        ImGuiStorage *storage = ImGui::GetStateStorage();
-        const ImGuiID id = ImGui::GetID(label);
-        const bool wasDragging = storage->GetBool(id, false);
-
-        float shown = wasDragging ? baseVal : activeVal;
-
-        ImGui::PushID(label);
-        ImGui::SetNextItemWidth(SliderPartWidth());
-        bool changed = ImGui::SliderFloat("##slider", &shown, minVal, maxVal, fmt);
-        const bool isDragging = ImGui::IsItemActive();
-        storage->SetBool(id, isDragging);
-
-        if (changed && isDragging)
-        {
-            baseVal = shown;
-        }
-
-        // The entry box shows whatever the slider shows (the animated value
-        // when one is driving this field), but writes the BASE value - typing
-        // is an explicit set, the same thing a drag does.
-        changed = EntryBox(baseVal, shown, minVal, maxVal, fmt) || changed;
-        DrawSliderLabel(label);
-        ImGui::PopID();
-        return changed;
-    }
-
-    /// Draw one segment-lights row (Pos/Len/Boost + collapsible per-segment
-    /// stops editor). Caller wraps in @c PushID so repeated rows can share the
-    /// same widget IDs without colliding.
-    /// @return true if the row's remove button was clicked - caller erases.
-    inline bool DrawSegmentRow(EdgeLighting::SegmentBoost &seg, size_t index)
-    {
-        // Header line carries the identity and the remove button; each
-        // parameter then gets its own full-width line. Packing all three onto
-        // one row left roughly 24 px of actual slider once each carries a
-        // typed entry box, and gave no room for the value to be read.
-        ImGui::Text("Segment %zu", index);
-        ImGui::SameLine();
-        bool remove = ImGui::SmallButton("X");
-
-        ImGui::Indent();
-        SliderWithInput("Pos##Seg", seg.position, 0.0f, 1.0f, "%.2f");
-        SliderWithInput("Len##Seg", seg.length, 0.02f, 0.5f, "%.2f");
-        SliderWithInput("Boost##Seg", seg.boost, 0.0f, 10.0f, "%.1f");
-        ImGui::Unindent();
-
-        // Collapsible per-segment stops editor. Header shows the count and an
-        // "inherits base" hint when empty (which is the default and means the
-        // segment reads its colour from the base gradient at each sample).
-        char stopsHdr[64];
-        std::snprintf(stopsHdr, sizeof(stopsHdr),
-                      "Stops (%zu)%s##SegStops",
-                      seg.colorStops.size(),
-                      seg.colorStops.empty() ? " - inherits base" : "");
-        ImGui::Indent();
-        if (ImGui::CollapsingHeader(stopsHdr))
-        {
-            const char *blendItems[] = {"RGB", "HSV", "HSL"};
-            int blendIdx = static_cast<int>(seg.blendSpace);
-            ImGui::SetNextItemWidth(120.0f);
-            if (ImGui::Combo("Blend##Seg", &blendIdx, blendItems, IM_ARRAYSIZE(blendItems)))
+            switch (mAnim.GetState())
             {
-                seg.blendSpace = static_cast<EdgeLighting::BlendSpace>(blendIdx);
+            case EdgeLighting::AnimationState::PLAYING:
+            {
+                return DemoCommon::RowState::PLAYING;
             }
-            for (size_t j = 0; j < seg.colorStops.size(); ++j)
+            case EdgeLighting::AnimationState::PAUSED:
             {
-                ImGui::PushID(static_cast<int>(j));
-                ImGui::SetNextItemWidth(STOP_ROW_ITEM_WIDTH);
-                SliderWithInput("Pos##SegStop", seg.colorStops[j].position, 0.0f, 1.0f, "%.2f");
-                ImGui::SameLine();
-                ImGui::ColorEdit4("Col##SegStop", &seg.colorStops[j].color.x,
-                                  ImGuiColorEditFlags_NoInputs);
-                ImGui::SameLine();
-                if (ImGui::SmallButton("X"))
-                {
-                    seg.colorStops.erase(seg.colorStops.begin() +
-                                         static_cast<ptrdiff_t>(j));
-                    ImGui::PopID();
-                    break;
-                }
-                ImGui::PopID();
+                return DemoCommon::RowState::PAUSED;
             }
-            if (seg.colorStops.size() < MAX_COLOR_STOPS && ImGui::Button("+ Add Stop##Seg"))
+            default:
             {
-                float lastPos = seg.colorStops.empty() ? 0.0f
-                                                       : seg.colorStops.back().position;
-                seg.colorStops.push_back(
-                    {std::min(1.0f, lastPos + 0.25f), glm::vec4(1.0f)});
+                return DemoCommon::RowState::STOPPED;
+            }
             }
         }
-        ImGui::Unindent();
-        ImGui::Separator();
-        return remove;
-    }
+        void Play() override { mAnim.Play(); }
+        void Pause() override { mAnim.Pause(); }
+        void Stop() override { mAnim.Stop(); }
+        void Reset() override { mAnim.Reset(mConfig); }
+        float GetSpeed() const override { return mAnim.GetSpeed(); }
+        void SetSpeed(float speed) override { mAnim.SetSpeed(speed); }
+        bool IsLooping() const override { return mAnim.GetPlaybackMode() == EdgeLighting::PlaybackMode::LOOP; }
+        void SetLooping(bool looping) override
+        {
+            mAnim.SetPlaybackMode(looping ? EdgeLighting::PlaybackMode::LOOP : EdgeLighting::PlaybackMode::ONE_SHOT);
+        }
+        int GetEndAction() const override { return static_cast<int>(mAnim.GetEndAction()); }
+        void SetEndAction(int action) override { mAnim.SetEndAction(static_cast<EdgeLighting::EndAction>(action)); }
+        float GetDuration() const override { return mAnim.GetDuration(); }
+        void SetDuration(float seconds) override { mAnim.SetDuration(seconds); }
+        float GetElapsed() const override { return static_cast<float>(mAnim.GetElapsed()); }
 
-    /// Draw one arc row (Start / Length / Intensity + collapsible per-arc
-    /// stops editor). Mirrors DrawSegmentRow. Caller wraps in @c PushID so
-    /// repeated rows can share widget IDs without collision.
-    /// @return true if the row's remove button was clicked - caller erases.
-    inline bool DrawArcRow(EdgeLighting::Arc &arc, size_t index)
-    {
-        // See DrawSegmentRow: header line + one parameter per line.
-        ImGui::Text("Arc %zu", index);
-        ImGui::SameLine();
-        bool remove = ImGui::SmallButton("X");
+    private:
+        EdgeLighting::Animation &mAnim;
+        EdgeLighting::Config &mConfig;
+    };
 
-        ImGui::Indent();
-        SliderWithInput("Start##Arc", arc.start, 0.0f, 1.0f, "%.2f");
-        SliderWithInput("Len##Arc", arc.length, 0.0f, 1.0f, "%.2f");
-        SliderWithInput("Int##Arc", arc.intensity, 0.0f, 4.0f, "%.2f");
-        ImGui::Unindent();
-
-        // Collapsible per-arc stops editor. Header shows the count and an
-        // "inherits base" hint when empty (default = read colour from the
-        // base gradient at each sample the arc touches).
-        char stopsHdr[64];
-        std::snprintf(stopsHdr, sizeof(stopsHdr),
-                      "Stops (%zu)%s##ArcStops",
-                      arc.colorStops.size(),
-                      arc.colorStops.empty() ? " - inherits base" : "");
-        ImGui::Indent();
-        if (ImGui::CollapsingHeader(stopsHdr))
-        {
-            const char *blendItems[] = {"RGB", "HSV", "HSL"};
-            int blendIdx = static_cast<int>(arc.blendSpace);
-            ImGui::SetNextItemWidth(120.0f);
-            if (ImGui::Combo("Blend##Arc", &blendIdx, blendItems, IM_ARRAYSIZE(blendItems)))
-            {
-                arc.blendSpace = static_cast<EdgeLighting::BlendSpace>(blendIdx);
-            }
-            for (size_t j = 0; j < arc.colorStops.size(); ++j)
-            {
-                ImGui::PushID(static_cast<int>(j));
-                ImGui::SetNextItemWidth(STOP_ROW_ITEM_WIDTH);
-                SliderWithInput("Pos##ArcStop", arc.colorStops[j].position, 0.0f, 1.0f, "%.2f");
-                ImGui::SameLine();
-                ImGui::ColorEdit4("Col##ArcStop", &arc.colorStops[j].color.x,
-                                  ImGuiColorEditFlags_NoInputs);
-                ImGui::SameLine();
-                if (ImGui::SmallButton("X"))
-                {
-                    arc.colorStops.erase(arc.colorStops.begin() +
-                                         static_cast<ptrdiff_t>(j));
-                    ImGui::PopID();
-                    break;
-                }
-                ImGui::PopID();
-            }
-            if (arc.colorStops.size() < MAX_COLOR_STOPS && ImGui::Button("+ Add Stop##Arc"))
-            {
-                float lastPos = arc.colorStops.empty() ? 0.0f
-                                                       : arc.colorStops.back().position;
-                arc.colorStops.push_back(
-                    {std::min(1.0f, lastPos + 0.25f), glm::vec4(1.0f)});
-            }
-        }
-        ImGui::Unindent();
-        ImGui::Separator();
-        return remove;
-    }
-
-    /// "Opaque Only" debug toggle, drawn in the Debug section alongside the
-    /// other @c DebugConfig fields. It only does anything while
-    /// @c NeonRectConfig::opaqueMode is set - there is no fill to keep otherwise -
-    /// so the caller passes @p opaqueModeSet to grey it out and say why rather
-    /// than hiding it, which would leave the Debug section's contents shifting
-    /// as an unrelated combo changes. The @p id keeps the ImGui widget state
-    /// distinct from any other checkbox sharing the label.
-    inline void OpaqueOnlyCheckbox(const char *id, bool &opaqueOnly, bool opaqueModeSet)
-    {
-        char label[64];
-        std::snprintf(label, sizeof(label), "Opaque Only%s", id);
-        ImGui::BeginDisabled(!opaqueModeSet);
-        ImGui::Checkbox(label, &opaqueOnly);
-        ImGui::EndDisabled();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        {
-            ImGui::SetTooltip("Draw only the opaque fill - no filament, halo or bloom.\n"
-                              "Isolates the fill silhouette so it can be compared\n"
-                              "against how far the light actually reaches.\n\n"
-                              "Needs Neon > Opaque set to something other than None.");
-        }
-    }
-
-    /// One row per Cutoff struct: enable checkbox on the left, size + softness
-    /// sliders indented on the right. Grays out the sliders when enable is off
-    /// so the "unbounded on this side" state reads at a glance. Serves both
-    /// the glow's pair and the opaque fill's own pair.
-    /// @p subsumed - glowSide already culls this side, so the renderer ignores
-    ///               this GLOW cutoff (see neon.frag's band-distance block).
-    ///               Always false for a fill cutoff, which has no notion of a
-    ///               glow side.
-    ///
-    /// Without the note the sliders look live and move nothing, which is
-    /// exactly the confusion that produced the report behind
-    /// docs/design/glow-side-comparison.md section 4.3. A note rather than a
-    /// BeginDisabled so the value can still be staged ahead of switching the
-    /// glow side back.
-    inline void CutoffRow(const char *label, const char *idSuffix,
-                          EdgeLighting::Cutoff &cutoff,
-                          const EdgeLighting::Cutoff &activeCutoff,
-                          bool subsumed)
-    {
-        ImGui::PushID(idSuffix);
-        char enableLabel[64];
-        std::snprintf(enableLabel, sizeof(enableLabel), "%s##Enable", label);
-        ImGui::Checkbox(enableLabel, &cutoff.enable);
-        ImGui::Indent();
-        if (!cutoff.enable)
-        {
-            ImGui::BeginDisabled();
-        }
-        char sizeLabel[64];
-        char softLabel[64];
-        std::snprintf(sizeLabel, sizeof(sizeLabel), "size##%s", idSuffix);
-        std::snprintf(softLabel, sizeof(softLabel), "softness##%s", idSuffix);
-        AnimatedSlider(sizeLabel, cutoff.size, activeCutoff.size, 0.0f, 200.0f, "%.0f");
-        AnimatedSlider(softLabel, cutoff.softness, activeCutoff.softness, 0.0f, 20.0f, "%.1f");
-        if (!cutoff.enable)
-        {
-            ImGui::EndDisabled();
-        }
-        if (cutoff.enable && subsumed)
-        {
-            ImGui::TextDisabled("subsumed by Glow Side - no effect");
-        }
-        ImGui::Unindent();
-        ImGui::PopID();
-    }
-
-    const char *LayerName(EdgeLighting::RendererLayer layer)
-    {
-        switch (layer)
-        {
-        case EdgeLighting::RendererLayer::NEON:
-        {
-            return "Neon";
-        }
-        case EdgeLighting::RendererLayer::DROPLETS:
-        {
-            return "Droplets";
-        }
-        case EdgeLighting::RendererLayer::LENS_FLARE:
-        {
-            return "Lens flare";
-        }
-        case EdgeLighting::RendererLayer::SPOTLIGHT:
-        {
-            return "Spotlight";
-        }
-        case EdgeLighting::RendererLayer::DEBUG:
-        {
-            return "Debug overlays";
-        }
-        default:
-        {
-            return "Unknown";
-        }
-        }
-    }
-
-    // Colour-coded label for an animation's current state.
-    void DrawStateBadge(EdgeLighting::AnimationState s)
-    {
-        ImVec4 col;
-        const char *label = "?";
-        switch (s)
-        {
-        case EdgeLighting::AnimationState::PLAYING:
-            col = ImVec4(0.30f, 0.85f, 0.35f, 1.0f);
-            label = "PLAYING";
-            break;
-        case EdgeLighting::AnimationState::PAUSED:
-            col = ImVec4(0.95f, 0.75f, 0.15f, 1.0f);
-            label = "PAUSED";
-            break;
-        case EdgeLighting::AnimationState::STOPPED:
-            col = ImVec4(0.55f, 0.55f, 0.60f, 1.0f);
-            label = "STOPPED";
-            break;
-        }
-        ImGui::TextColored(col, "%-7s", label);
-    }
-
-    // Render one row of controls for @p anim. Returns true if the user hit
-    // the Remove button (caller is responsible for the actual detach).
-    // @p allowRemove hides the Remove button for pinned rows (currently
-    // there are no pinned rows, but the flag is kept for future use).
-    bool DrawAnimationRow(const char *label,
-                          EdgeLighting::Animation &anim,
-                          EdgeLighting::Config &cfg,
+    /// One row of controls for @p anim. Returns true if the user hit Remove
+    /// (the caller does the detach). Per-animation params here are the base
+    /// class's; subclass constructor arguments stay baked in at Add time.
+    bool DrawAnimationRow(const char *label, EdgeLighting::Animation &anim, EdgeLighting::Config &cfg,
                           bool allowRemove)
     {
-        ImGui::PushID(label);
-        DrawStateBadge(anim.GetState());
-        ImGui::SameLine();
-        ImGui::Text("%s", label);
-
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Play"))
-        {
-            anim.Play();
-        }
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Pause"))
-        {
-            anim.Pause();
-        }
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Stop"))
-        {
-            anim.Stop();
-        }
-        ImGui::SameLine();
-        // Reset rewinds elapsed to 0 AND writes the modulator@t=0 baseline
-        // into cfg - leaves state unchanged (Playing keeps playing from the
-        // top; Stopped stays Stopped but the config field is restored).
-        if (ImGui::SmallButton("Reset"))
-        {
-            anim.Reset(cfg);
-        }
-
-        bool wantRemove = false;
-        if (allowRemove)
-        {
-            ImGui::SameLine();
-            if (ImGui::SmallButton("Remove"))
-            {
-                wantRemove = true;
-            }
-        }
-
-        // --- Per-animation params ---
-        // These are the pieces of state Animation's base class exposes to
-        // every subclass. Editing them here is a "live tweak" of the added
-        // instance; subclass-specific ctor arguments (baseRate, easing,
-        // segment length, …) are still baked in at Add-time via the preset
-        // - those would need a per-subclass params panel to expose here.
-
-        // Speed multiplier - 0 acts as "pause at the value level".
-        float speed = anim.GetSpeed();
-        ImGui::SetNextItemWidth(160.0f);
-        if (SliderWithInput("Speed", speed, 0.0f, 4.0f, "%.2fx"))
-        {
-            anim.SetSpeed(speed);
-        }
-
-        // Playback mode - LOOP wraps elapsed at duration; ONE_SHOT completes
-        // after one cycle. Toggling is live: switching a Playing looper to
-        // ONE_SHOT will complete on the next Update if elapsed already >= dur.
-        int modeIdx = (anim.GetPlaybackMode() == EdgeLighting::PlaybackMode::LOOP)
-                          ? 0
-                          : 1;
-        const char *modeItems[] = {"Loop", "One-shot"};
-        ImGui::SetNextItemWidth(160.0f);
-        if (ImGui::Combo("Mode", &modeIdx, modeItems, IM_ARRAYSIZE(modeItems)))
-        {
-            anim.SetPlaybackMode(modeIdx == 0
-                                     ? EdgeLighting::PlaybackMode::LOOP
-                                     : EdgeLighting::PlaybackMode::ONE_SHOT);
-        }
-
-        // End action - what STOPPED-Apply writes to the target field:
-        //   Hold current : field settles at wherever elapsed was when stopped. (Default.)
-        //   Hold end     : field settles at ApplyAt(cfg, duration).
-        //   Hold start   : field settles at ApplyAt(cfg, 0).
-        //   Restore      : field settles at the pre-play value (subclass hook).
-        // Only meaningful once the animation has played at least once; a
-        // freshly-added Stopped animation is a no-op regardless. If you want
-        // the base config to show through after Stop, detach the animation.
-        const char *endActionItems[] = {
-            "Hold current",
-            "Hold end",
-            "Hold start",
-            "Restore",
-        };
-        int endActionIdx = static_cast<int>(anim.GetEndAction());
-        ImGui::SetNextItemWidth(160.0f);
-        if (ImGui::Combo("End action", &endActionIdx,
-                         endActionItems, IM_ARRAYSIZE(endActionItems)))
-        {
-            anim.SetEndAction(static_cast<EdgeLighting::EndAction>(endActionIdx));
-        }
-
-        // Duration - cycle length in seconds. Subclasses with internal
-        // modulators (FadeIn/FadeOut/OutlineTracer) rebuild them via
-        // OnDurationChanged so the visual matches the completion latch.
-        // 0 means "modulator owns its own periodicity" (oscillator-based
-        // subclasses), so we disable the slider in that case rather than
-        // silently clamping.
-        float dur = anim.GetDuration();
-        ImGui::SetNextItemWidth(160.0f);
-        if (dur > 0.0f)
-        {
-            float editable = dur;
-            if (SliderWithInput("Duration", editable, 0.05f, 10.0f, "%.2fs"))
-            {
-                anim.SetDuration(editable);
-            }
-        }
-        else
-        {
-            ImGui::BeginDisabled();
-            float placeholder = 0.0f;
-            ImGui::SliderFloat("Duration", &placeholder, 0.0f, 1.0f,
-                               "modulator-owned");
-            ImGui::EndDisabled();
-        }
-
-        // --- Elapsed status line ---
-        const float elapsed = static_cast<float>(anim.GetElapsed());
-        if (anim.GetPlaybackMode() == EdgeLighting::PlaybackMode::LOOP)
-        {
-            if (dur > 0.0f)
-            {
-                ImGui::TextDisabled("t=%.2fs / cycle=%.2fs (looping)", elapsed, dur);
-            }
-            else
-            {
-                ImGui::TextDisabled("t=%.2fs (looping)", elapsed);
-            }
-        }
-        else
-        {
-            const char *status = anim.IsPlaying() ? "running" : "stopped";
-            ImGui::TextDisabled("t=%.2fs / dur=%.2fs (%s)", elapsed, dur, status);
-        }
-
-        ImGui::PopID();
-        return wantRemove;
+        AnimationAdapter adapter(anim, cfg);
+        return DemoCommon::DrawAnimationRow(label, adapter, allowRemove);
     }
 
     // Recursively render an AnimationGroup's children as indented sub-rows.
@@ -702,13 +230,23 @@ void DebugUI::Build(EdgeLighting::Config &cfg, EdgeLighting::EdgeLightingEffect 
     // The active config carries every animation's current overlay values
     const EdgeLighting::Config &active = effect.GetActiveConfig();
     buildNeonRectsSection(cfg);
-    buildGeometrySection(cfg);
     buildLayerOrderSection(effect);
-    buildNeonSection(cfg, active);
-    buildDebugSection(cfg);
-    buildDropletsSection(cfg);
-    buildLensFlareSection(cfg);
-    buildSpotlightSection(cfg);
+
+    // Every Config field, drawn by walking the field table.
+    int fbW = 0;
+    int fbH = 0;
+    glfwGetFramebufferSize(mMainWindow, &fbW, &fbH);
+    if (!mHooksInstalled)
+    {
+        DemoCommon::InstallPanelHooks(mFieldPanel, [this]() { return mNeonTarget; });
+        mHooksInstalled = true;
+    }
+    mFieldBackend.Bind(&cfg, &active, static_cast<float>(fbW), static_cast<float>(fbH));
+    mFieldPanel.Draw(mFieldBackend);
+
+    // The panel's Remove button can shrink the rect list under the target.
+    mNeonTarget = std::min(std::max(mNeonTarget, 0), static_cast<int>(cfg.neon.rects.size()) - 1);
+    DemoCommon::DrawSpotlightTools(mFieldBackend, mNeonTarget);
     buildColorPickerSection(cfg);
     buildAnimationSection(cfg, effect.GetAnimationManager());
     buildBackgroundSection();
@@ -795,727 +333,56 @@ void DebugUI::Render()
 
 void DebugUI::buildNeonRectsSection(EdgeLighting::Config &cfg)
 {
-    // The demo keeps at least one rect so every per-rect section below has one
-    // to edit; the library itself allows an empty group.
+    // The demo keeps at least one rect so every per-rect tool below has one to
+    // address; the library itself allows an empty group.
     if (cfg.neon.rects.empty())
     {
         cfg.neon.rects.resize(1);
     }
-    if (!ImGui::CollapsingHeader("Neon Rects", ImGuiTreeNodeFlags_DefaultOpen))
+    const int count = static_cast<int>(cfg.neon.rects.size());
+    mNeonTarget = std::min(std::max(mNeonTarget, 0), count - 1);
+    if (!ImGui::CollapsingHeader("Target rect", ImGuiTreeNodeFlags_DefaultOpen))
     {
-        mNeonTarget = std::min(std::max(mNeonTarget, 0), static_cast<int>(cfg.neon.rects.size()) - 1);
         return;
     }
 
-    int count = static_cast<int>(cfg.neon.rects.size());
-    if (ImGui::SliderInt("Rect count", &count, 1, EdgeLighting::MAX_NEON_RECTS))
-    {
-        cfg.neon.rects.resize(static_cast<size_t>(count));
-    }
-    mNeonTarget = std::min(std::max(mNeonTarget, 0), count - 1);
-    ImGui::SliderInt("Edit instance", &mNeonTarget, 0, count - 1);
+    ImGui::SliderInt("Target rect", &mNeonTarget, 0, count - 1);
     if (ImGui::IsItemHovered())
     {
-        ImGui::SetTooltip("Every per-rect section below (Geometry, Neon, colour stops, segments,\n"
-                          "arcs, colour picker) edits this rect. 0 is drawn first (backmost).\n"
-                          "Animations added from now on target it too.");
-    }
-    ImGui::Checkbox("Rect enabled##NeonRect", &cfg.neon.rects[mNeonTarget].enable);
-}
-
-void DebugUI::buildGeometrySection(EdgeLighting::Config &cfg)
-{
-    if (!ImGui::CollapsingHeader("Geometry", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        return;
-    }
-
-    SliderWithInput("Width", cfg.neon.rects[mNeonTarget].geometry.width, 100.0f, 1920.0f * 2, "%.0f");
-    SliderWithInput("Height", cfg.neon.rects[mNeonTarget].geometry.height, 100.0f, 1080.0f * 2, "%.0f");
-    SliderWithInput("Pos X", cfg.neon.rects[mNeonTarget].geometry.position.x, 0.0f, 1600.0f, "%.0f");
-    SliderWithInput("Pos Y", cfg.neon.rects[mNeonTarget].geometry.position.y, 0.0f, 1200.0f, "%.0f");
-    SliderWithInput("Corner Radius", cfg.neon.rects[mNeonTarget].geometry.cornerRadius, 0.0f, 1080.0f, "%.0f");
-
-    const char *windingItems[] = {"CW", "CCW"};
-    int windingIdx = static_cast<int>(cfg.neon.rects[mNeonTarget].geometry.winding);
-    if (ImGui::Combo("Winding", &windingIdx, windingItems, IM_ARRAYSIZE(windingItems)))
-    {
-        cfg.neon.rects[mNeonTarget].geometry.winding = static_cast<EdgeLighting::Winding>(windingIdx);
+        ImGui::SetTooltip("The rect the hand-written tools address: the colour picker, Match clip\n"
+                          "area to rect, and every animation added from now on. The fields\n"
+                          "below edit every rect, each under its own Rect node. 0 is drawn\n"
+                          "first (backmost).");
     }
 }
 
 void DebugUI::buildLayerOrderSection(EdgeLighting::EdgeLightingEffect &effect)
 {
-    if (!ImGui::CollapsingHeader("Layer order"))
+    std::vector<uint32_t> order;
+    for (EdgeLighting::RendererLayer layer : effect.GetLayerOrder())
     {
-        return;
+        order.push_back(static_cast<uint32_t>(layer));
     }
 
-    ImGui::TextDisabled("Top of the list draws last, over everything below it.");
-
-    std::vector<EdgeLighting::RendererLayer> order = effect.GetLayerOrder();
-    const int count = static_cast<int>(order.size());
-    int swapAt = -1;
-    int swapWith = -1;
-
-    // Listed TOP first, the way a layer stack reads; the effect's own order
-    // is bottom first, so row r shows index count - 1 - r.
-    for (int row = 0; row < count; row++)
+    // The library's default order, narrowed to what is registered here.
+    std::vector<uint32_t> defaults;
+    for (EdgeLighting::RendererLayer layer : EdgeLighting::EdgeLightingEffect::GetDefaultLayerOrder())
     {
-        const int i = count - 1 - row;
-        ImGui::PushID(i);
-        ImGui::BeginDisabled(i == count - 1);
-        if (ImGui::ArrowButton("##Up", ImGuiDir_Up))
+        if (std::find(order.begin(), order.end(), static_cast<uint32_t>(layer)) != order.end())
         {
-            swapAt = i;
-            swapWith = i + 1;
-        }
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        ImGui::BeginDisabled(i == 0);
-        if (ImGui::ArrowButton("##Down", ImGuiDir_Down))
-        {
-            swapAt = i;
-            swapWith = i - 1;
-        }
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        ImGui::Text("%d  %s%s", i, LayerName(order[static_cast<size_t>(i)]),
-                    i == 0 ? "  (bottom)" : (i == count - 1 ? "  (top)" : ""));
-        ImGui::PopID();
-    }
-
-    // Applied after the loop so the rows above all read the same order.
-    // Swapping two neighbours always leaves a valid order to hand back whole.
-    if (swapAt >= 0)
-    {
-        std::swap(order[static_cast<size_t>(swapAt)], order[static_cast<size_t>(swapWith)]);
-        effect.SetLayerOrder(order);
-    }
-
-    if (ImGui::Button("Default##LayerOrder"))
-    {
-        // The library's default order, narrowed to what is registered here.
-        std::vector<EdgeLighting::RendererLayer> defaults;
-        for (EdgeLighting::RendererLayer layer : EdgeLighting::EdgeLightingEffect::GetDefaultLayerOrder())
-        {
-            if (std::find(order.begin(), order.end(), layer) != order.end())
-            {
-                defaults.push_back(layer);
-            }
-        }
-        effect.SetLayerOrder(defaults);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Spotlight at bottom##LayerOrder"))
-    {
-        // The spotlight first, everything else in its current order. Nothing to
-        // do if the spotlight layer is not registered.
-        auto spot = std::find(order.begin(), order.end(), EdgeLighting::RendererLayer::SPOTLIGHT);
-        if (spot != order.end())
-        {
-            std::rotate(order.begin(), spot, spot + 1);
-            effect.SetLayerOrder(order);
-        }
-    }
-    if (ImGui::IsItemHovered())
-    {
-        ImGui::SetTooltip("Draws the cones first, so the neon composites over them by its own\n"
-                          "coverage instead of the cones adding onto the neon. The neon's opaque\n"
-                          "fill, if on, then covers any cone inside the rect.");
-    }
-}
-
-void DebugUI::buildNeonSection(EdgeLighting::Config &cfg,
-                               const EdgeLighting::Config &active)
-{
-    if (!ImGui::CollapsingHeader("Neon", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        return;
-    }
-
-    ImGui::Checkbox("Enable##Neon", &cfg.neon.enable);
-    if (!cfg.neon.enable)
-    {
-        return;
-    }
-
-    // --- Performance ------------------------------------------------------
-    // Was its own "Optimized Neon" section back when the half-res path was a
-    // second renderer. It is one renderer, one path, so these are just knobs
-    // on it: Res Scale is the size of the buffer the glow is shaded into
-    // before it is composited back (1.0 = full size; the default is 0.5).
-    if (ImGui::TreeNodeEx("Performance##Neon", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        SliderWithInput("Res Scale##Neon", cfg.neon.resolutionScale, 0.125f, 1.0f, "%.3f");
-        if (ImGui::IsItemHovered())
-        {
-            ImGui::SetTooltip("The glow renders into a buffer this fraction of the\n"
-                              "frame (1.0 = full size, default 0.5) and is\n"
-                              "bilinear-blitted back, with a thin ring around the edge\n"
-                              "re-shaded at full resolution - the line stays sharp.\n"
-                              "Pays mostly on frames whose config animates.");
-        }
-        SliderIntWithInput("Samples##Neon", cfg.neon.rects[mNeonTarget].numSamples, 8, NEON_MAX_LOOP_SAMPLES);
-        SliderIntWithInput("LUT Size##Neon", cfg.neon.rects[mNeonTarget].gradientLutSize, 32, MAX_GRADIENT_LUT_SIZE);
-        ImGui::TreePop();
-    }
-
-    const char *opaqueItems[] = {"None", "Outside", "Inside", "Both", "All"};
-    int opaqueIdx = static_cast<int>(cfg.neon.rects[mNeonTarget].opaqueMode);
-    if (ImGui::Combo("Opaque##Neon", &opaqueIdx, opaqueItems, IM_ARRAYSIZE(opaqueItems)))
-    {
-        cfg.neon.rects[mNeonTarget].opaqueMode = static_cast<EdgeLighting::OpaqueMode>(opaqueIdx);
-    }
-    if (cfg.neon.rects[mNeonTarget].opaqueMode != EdgeLighting::OpaqueMode::NONE)
-    {
-        ImGui::SameLine();
-        ImGui::ColorEdit4("Opaque Color##Neon", &cfg.neon.rects[mNeonTarget].opaqueColor.x,
-                          ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaPreview);
-        // The fill's OWN cutoffs, independent of the glow's below. Only the
-        // sides the current mode fills are shown - ALL has neither.
-        const EdgeLighting::OpaqueMode om = cfg.neon.rects[mNeonTarget].opaqueMode;
-        if (om == EdgeLighting::OpaqueMode::INSIDE || om == EdgeLighting::OpaqueMode::BOTH)
-        {
-            CutoffRow("Fill Inside Cutoff", "FillInside", cfg.neon.rects[mNeonTarget].opaqueInsideCutoff,
-                      active.GetNeonRectOrDefault(mNeonTarget).opaqueInsideCutoff, false);
-        }
-        if (om == EdgeLighting::OpaqueMode::OUTSIDE || om == EdgeLighting::OpaqueMode::BOTH)
-        {
-            CutoffRow("Fill Outside Cutoff", "FillOutside", cfg.neon.rects[mNeonTarget].opaqueOutsideCutoff,
-                      active.GetNeonRectOrDefault(mNeonTarget).opaqueOutsideCutoff, false);
-        }
-    }
-    AnimatedSlider("Line Width##Neon", cfg.neon.rects[mNeonTarget].lineWidth, active.GetNeonRectOrDefault(mNeonTarget).lineWidth, 0.0f, 20.0f, "%.0f");
-    AnimatedSlider("Filament Falloff##Neon", cfg.neon.rects[mNeonTarget].filamentFalloff, active.GetNeonRectOrDefault(mNeonTarget).filamentFalloff, 0.0f, 5.0f);
-    AnimatedSlider("Intensity##Neon", cfg.neon.rects[mNeonTarget].intensity, active.GetNeonRectOrDefault(mNeonTarget).intensity, 0.0f, 3.0f);
-    AnimatedSlider("Glow Radius##Neon", cfg.neon.rects[mNeonTarget].glowRadius, active.GetNeonRectOrDefault(mNeonTarget).glowRadius, 0.0f, 80.0f, "%.0f");
-    AnimatedSlider("Bloom Strength##Neon", cfg.neon.rects[mNeonTarget].bloomStrength, active.GetNeonRectOrDefault(mNeonTarget).bloomStrength, 0.0f, 2.0f);
-    AnimatedSlider("Hue Rotation Rate##Neon", cfg.neon.rects[mNeonTarget].hueRotationRate, active.GetNeonRectOrDefault(mNeonTarget).hueRotationRate, 0.0f, 2.0f);
-
-    const char *sideItems[] = {"Both", "Inside", "Outside"};
-    int sideIdx = static_cast<int>(cfg.neon.rects[mNeonTarget].glowSide);
-    if (ImGui::Combo("Glow Side##Neon", &sideIdx, sideItems, IM_ARRAYSIZE(sideItems)))
-    {
-        cfg.neon.rects[mNeonTarget].glowSide = static_cast<EdgeLighting::GlowSide>(sideIdx);
-    }
-    if (cfg.neon.rects[mNeonTarget].glowSide != EdgeLighting::GlowSide::BOTH)
-    {
-        SliderWithInput("Side Softness##Neon", cfg.neon.rects[mNeonTarget].glowSideSoftness, 0.0f, 20.0f, "%.1f");
-    }
-
-    // The GLOW's cutoffs. One on the side glowSide culls is ignored; neither
-    // reaches the opaque fill, which has its own pair above.
-    CutoffRow("Inside Cutoff", "NeonInside", cfg.neon.rects[mNeonTarget].insideCutoff, active.GetNeonRectOrDefault(mNeonTarget).insideCutoff,
-              cfg.neon.rects[mNeonTarget].glowSide == EdgeLighting::GlowSide::OUTSIDE);
-    CutoffRow("Outside Cutoff", "NeonOutside", cfg.neon.rects[mNeonTarget].outsideCutoff, active.GetNeonRectOrDefault(mNeonTarget).outsideCutoff,
-              cfg.neon.rects[mNeonTarget].glowSide == EdgeLighting::GlowSide::INSIDE);
-
-    // --- Travelling segments (independent additive lights on the perimeter) ---
-    ImGui::TextDisabled("Segment Lights (%zu / %d) - additive, independent of intensity",
-                        cfg.neon.rects[mNeonTarget].segmentBoosts.size(),
-                        EdgeLighting::NeonRectConfig::MAX_SEGMENT_BOOSTS_CAP);
-    for (size_t i = 0; i < cfg.neon.rects[mNeonTarget].segmentBoosts.size(); ++i)
-    {
-        ImGui::PushID(static_cast<int>(300 + i));
-        bool remove = DrawSegmentRow(cfg.neon.rects[mNeonTarget].segmentBoosts[i], i);
-        ImGui::PopID();
-        if (remove)
-        {
-            cfg.neon.rects[mNeonTarget].segmentBoosts.erase(cfg.neon.rects[mNeonTarget].segmentBoosts.begin() +
-                                         static_cast<ptrdiff_t>(i));
-            break;
-        }
-    }
-    if (static_cast<int>(cfg.neon.rects[mNeonTarget].segmentBoosts.size()) <
-        EdgeLighting::NeonRectConfig::MAX_SEGMENT_BOOSTS_CAP)
-    {
-        if (ImGui::Button("+ Add Segment##Neon"))
-        {
-            cfg.neon.rects[mNeonTarget].segmentBoosts.push_back({0.0f, 0.15f, 4.0f});
+            defaults.push_back(static_cast<uint32_t>(layer));
         }
     }
 
-    // --- Arcs (multiple lit slices; winner-take-all in overlap regions) ---
-    ImGui::TextDisabled("Arcs (%zu / %d) - overlap resolves winner-take-all",
-                        cfg.neon.rects[mNeonTarget].arcs.size(),
-                        EdgeLighting::NeonRectConfig::MAX_ARCS_CAP);
-    for (size_t i = 0; i < cfg.neon.rects[mNeonTarget].arcs.size(); ++i)
+    if (DemoCommon::DrawLayerOrderPanel(order, defaults))
     {
-        ImGui::PushID(static_cast<int>(500 + i));
-        bool remove = DrawArcRow(cfg.neon.rects[mNeonTarget].arcs[i], i);
-        ImGui::PopID();
-        if (remove)
+        std::vector<EdgeLighting::RendererLayer> layers;
+        for (uint32_t bit : order)
         {
-            cfg.neon.rects[mNeonTarget].arcs.erase(cfg.neon.rects[mNeonTarget].arcs.begin() +
-                                static_cast<ptrdiff_t>(i));
-            break;
+            layers.push_back(static_cast<EdgeLighting::RendererLayer>(bit));
         }
+        effect.SetLayerOrder(layers);
     }
-    if (static_cast<int>(cfg.neon.rects[mNeonTarget].arcs.size()) <
-        EdgeLighting::NeonRectConfig::MAX_ARCS_CAP)
-    {
-        if (ImGui::Button("+ Add Arc##Neon"))
-        {
-            cfg.neon.rects[mNeonTarget].arcs.push_back(EdgeLighting::Arc{});
-        }
-    }
-
-    const char *blendItems[] = {"RGB", "HSV", "HSL"};
-    int blendIdx = static_cast<int>(cfg.neon.rects[mNeonTarget].blendSpace);
-    if (ImGui::Combo("Blend Space##Neon", &blendIdx, blendItems, IM_ARRAYSIZE(blendItems)))
-    {
-        cfg.neon.rects[mNeonTarget].blendSpace = static_cast<EdgeLighting::BlendSpace>(blendIdx);
-    }
-
-    // Cross-fade time when the stop set / blend space changes (0 = instant).
-    SliderWithInput("Color Transition (s)##Neon", cfg.neon.rects[mNeonTarget].colorTransitionDuration,
-                    0.0f, 2.0f, "%.2f");
-
-    for (size_t i = 0; i < cfg.neon.rects[mNeonTarget].colorStops.size(); ++i)
-    {
-        ImGui::PushID(static_cast<int>(i));
-        float p = cfg.neon.rects[mNeonTarget].colorStops[i].position;
-        if (SliderWithInput("Pos##Neon", p, 0.0f, 1.0f, "%.2f"))
-        {
-            cfg.neon.rects[mNeonTarget].colorStops[i].position = p;
-        }
-        ImGui::SameLine();
-        glm::vec4 c = cfg.neon.rects[mNeonTarget].colorStops[i].color;
-        if (ImGui::ColorEdit4("Col##Neon", &c.x, ImGuiColorEditFlags_NoInputs))
-        {
-            cfg.neon.rects[mNeonTarget].colorStops[i].color = c;
-        }
-        ImGui::SameLine();
-        if (cfg.neon.rects[mNeonTarget].colorStops.size() > 1 && ImGui::SmallButton("X"))
-        {
-            cfg.neon.rects[mNeonTarget].colorStops.erase(cfg.neon.rects[mNeonTarget].colorStops.begin() + static_cast<ptrdiff_t>(i));
-        }
-        ImGui::PopID();
-    }
-
-    if (cfg.neon.rects[mNeonTarget].colorStops.size() < MAX_COLOR_STOPS)
-    {
-        if (ImGui::Button("+ Add Stop##Neon"))
-        {
-            float lastPos = cfg.neon.rects[mNeonTarget].colorStops.empty() ? 0.0f : cfg.neon.rects[mNeonTarget].colorStops.back().position;
-            cfg.neon.rects[mNeonTarget].colorStops.push_back(
-                {std::min(1.0f, lastPos + 0.1f), glm::vec4(1.0f, 1.0f, 1.0f, 1.0f)});
-        }
-    }
-}
-
-void DebugUI::buildDebugSection(EdgeLighting::Config &cfg)
-{
-    if (!ImGui::CollapsingHeader("Debug"))
-    {
-        return;
-    }
-
-    // Two kinds of thing live in DebugConfig and they are drawn as two groups,
-    // because `enable` governs only the first: the overlay layer is a renderer
-    // that can be muted, while Opaque Only is a mode of the NEON renderer that
-    // happens to be a debug control. Muting the overlays must not quietly
-    // change what the effect itself draws.
-
-    // --- The overlay layer (DebugRenderer) ---
-    ImGui::Checkbox("Enable Overlays##Debug", &cfg.debug.enable);
-    if (ImGui::IsItemHovered())
-    {
-        ImGui::SetTooltip("Master switch for the overlay layer (DebugRenderer).\n"
-                          "Nothing is drawn unless one of the toggles below is on.");
-    }
-    if (cfg.debug.enable)
-    {
-        ImGui::Indent();
-        ImGui::Checkbox("Show Gradient LUT##Debug", &cfg.debug.showGradientLUT);
-        if (ImGui::IsItemHovered())
-        {
-            ImGui::SetTooltip("Draw the baked colour ring as a strip across the rect,\n"
-                              "so what the shader samples can be checked by eye.");
-        }
-        ImGui::Checkbox("Show Color Stops##Debug", &cfg.debug.showColorStops);
-        if (ImGui::IsItemHovered())
-        {
-            ImGui::SetTooltip("Draw a disc in each stop's colour at its perimeter position.");
-        }
-        ImGui::Checkbox("Show Wireframe##Debug", &cfg.debug.showWireframe);
-        if (ImGui::IsItemHovered())
-        {
-            ImGui::SetTooltip("1 px bounding box at the configured extent - sharp even\n"
-                              "when cornerRadius is set, so the two can be compared.\n"
-                              "Drawn OVER the glow (it used to be under it).");
-        }
-        if (cfg.debug.showWireframe)
-        {
-            ImGui::SameLine();
-            ImGui::ColorEdit4("##WireColor", &cfg.debug.wireframeColor.x,
-                              ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaPreview);
-        }
-        ImGui::Checkbox("Show Shared Buffer##Debug", &cfg.debug.showSharedBuffer);
-        if (ImGui::IsItemHovered())
-        {
-            ImGui::SetTooltip("The neon's shared buffer (SharedBufferId::NEON), as the other renderers\n"
-                              "are handed it: an inset in the bottom-left corner, one block per texel,\n"
-                              "over black. The line and the glow over the whole window at the\n"
-                              "resolution scale - no opaque fill, no one-sided cut or cutoffs.");
-        }
-        if (cfg.debug.showSharedBuffer)
-        {
-            ImGui::Indent();
-            ImGui::SetNextItemWidth(160.0f);
-            ImGui::SliderFloat("Inset Size##Debug", &cfg.debug.sharedBufferInsetSize, 0.1f, 1.0f, "%.2f");
-            if (ImGui::IsItemHovered())
-            {
-                ImGui::SetTooltip("The inset's width as a share of the window's; 1 fills the window.");
-            }
-            ImGui::Unindent();
-        }
-
-        // The strip and the markers annotate the GLOW, so they follow its
-        // state - see DebugRenderer::Render, which skips both in either case.
-        // The box annotates the geometry and survives both, so the wording
-        // says which overlays are affected rather than implying all three.
-        if (!cfg.neon.enable)
-        {
-            ImGui::TextDisabled("Neon is off - LUT / stops / shared buffer have nothing to show.");
-        }
-        else if (cfg.debug.opaqueOnly)
-        {
-            ImGui::TextDisabled("Opaque Only is on - LUT / stops / shared buffer suppressed.");
-        }
-        ImGui::Unindent();
-    }
-
-    ImGui::Separator();
-
-    // --- Neon debug mode ---
-    // Deliberately OUTSIDE the `enable` block above: this one is read by
-    // NeonRenderer, not by the overlay layer, so the overlay mute has no
-    // business hiding it or turning it off.
-    OpaqueOnlyCheckbox("##DebugOpaqueOnly", cfg.debug.opaqueOnly,
-                       cfg.neon.rects[mNeonTarget].opaqueMode != EdgeLighting::OpaqueMode::NONE);
-}
-
-void DebugUI::buildDropletsSection(EdgeLighting::Config &cfg)
-{
-    if (!ImGui::CollapsingHeader("Droplets (rain on glass)", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        return;
-    }
-
-    ImGui::Checkbox("Enable##Droplets", &cfg.droplets.enable);
-    if (!cfg.droplets.enable)
-    {
-        return;
-    }
-
-    SliderWithInput("Band Width##Droplets", cfg.droplets.bandWidth, 4.0f, 200.0f);
-    SliderWithInput("Band Offset##Droplets", cfg.droplets.bandOffset, -50.0f, 50.0f);
-    SliderWithInput("Rain Amount##Droplets", cfg.droplets.amount, 0.0f, 1.0f);
-    SliderWithInput("Speed##Droplets", cfg.droplets.speed, 0.0f, 4.0f);
-    SliderIntWithInput("Lanes##Droplets", cfg.droplets.lanes, 1, 6);
-    ImGui::ColorEdit4("Tint##Droplets", &cfg.droplets.tint.x,
-                      ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreview);
-
-    ImGui::TextDisabled("Side follows Neon > Glow Side / Softness");
-}
-
-void DebugUI::buildLensFlareSection(EdgeLighting::Config &cfg)
-{
-    if (!ImGui::CollapsingHeader("Lens Flare", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        return;
-    }
-
-    // One flare layer at a resolution scale. There is no second renderer to
-    // enable any more, so the "both paths on, flare drawn twice" warning that
-    // used to live here has nothing left to warn about.
-    ImGui::Checkbox("Enable##Lens", &cfg.lensFlare.enable);
-
-    if (!cfg.lensFlare.enable)
-    {
-        return;
-    }
-
-    // 1.0 is the direct path (no offscreen buffer, no blit); below it the
-    // flare renders scaled and is blitted back.
-    SliderWithInput("Res Scale##Lens", cfg.lensFlare.resolutionScale,
-                    0.125f, 1.0f, "%.3f");
-
-    // Visual params.
-    SliderWithInput("Perimeter Pos##Lens", cfg.lensFlare.perimeterPosition, 0.0f, 1.0f, "%.3f");
-    SliderWithInput("Perimeter Offset##Lens", cfg.lensFlare.perimeterOffset, -500.0f, 500.0f, "%.1f px");
-    SliderWithInput("Size##Lens", cfg.lensFlare.size, 0.1f, 5.0f, "%.2f");
-    ImGui::ColorEdit4("Color##Lens", &cfg.lensFlare.color.x,
-                      ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_HDR |
-                          ImGuiColorEditFlags_Float);
-    SliderWithInput("Intensity##Lens", cfg.lensFlare.intensity, 0.0f, 4.0f, "%.2f");
-    SliderWithInput("Spread##Lens", cfg.lensFlare.spread, 0.0f, 3.0f, "%.2f");
-    SliderWithInput("Ghost Spacing##Lens", cfg.lensFlare.ghostSpacing, 0.1f, 4.0f, "%.2f");
-    SliderWithInput("Ghost Size##Lens", cfg.lensFlare.ghostSize, 1.0f, 5.0f, "%.2f");
-    SliderWithInput("Ghost Offset##Lens", cfg.lensFlare.ghostOffset, -4.0f, 3.0f, "%.2f");
-    ImGui::ColorEdit3("Ghost Color##Lens", &cfg.lensFlare.ghostColor.x);
-    SliderWithInput("Ghost Tint##Lens", cfg.lensFlare.ghostTint, 0.0f, 1.0f, "%.2f");
-    ImGui::SliderFloat2("Flare Center##Lens", &cfg.lensFlare.flareCenter.x, 0.0f, 1.0f, "%.2f");
-    SliderWithInput("Ray Density##Lens", cfg.lensFlare.rayDensity, 0.0f, 1.0f, "%.2f");
-    SliderWithInput("Rotation Rate##Lens", cfg.lensFlare.rotationRate, -2.0f, 2.0f, "%.3f rev/s");
-}
-
-void DebugUI::buildSpotlightSection(EdgeLighting::Config &cfg)
-{
-    if (!ImGui::CollapsingHeader("Spotlights", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        return;
-    }
-
-    ImGui::Checkbox("Enable##Spot", &cfg.spotlight.enable);
-    if (!cfg.spotlight.enable)
-    {
-        return;
-    }
-
-    // 1.0 is the direct path (no offscreen buffer, no blit). Unlike the neon
-    // and flare scales, lowering this is NOT automatically cheaper here - the
-    // strips are already bounded, so the blit is a fixed full-viewport cost
-    // that only pays above roughly six lamps.
-    SliderWithInput("Res Scale##Spot", cfg.spotlight.resolutionScale, 0.125f, 1.0f, "%.3f");
-    if (cfg.spotlight.resolutionScale < 1.0f)
-    {
-        // The library holds the scale at 1.0 while a clipped lamp is enabled,
-        // because the clip edge has to be resolved at full resolution. Say so
-        // here, or the slider reads as broken: it moves and the frame does not
-        // change. Mirrors SpotlightRenderer's own HasClippedLamp test - the
-        // lamps that DRAW, within the ceiling.
-        size_t drawnLamps = std::min(cfg.spotlight.lamps.size(), size_t(SPOT_MAX_LAMPS));
-        bool anyClippedLamp = false;
-        for (size_t i = 0; i < drawnLamps; i++)
-        {
-            const auto &lamp = cfg.spotlight.lamps[i];
-            if (lamp.clipped && lamp.enable && lamp.intensity > 0.0f)
-            {
-                anyClippedLamp = true;
-                break;
-            }
-        }
-
-        if (anyClippedLamp)
-        {
-            ImGui::TextDisabled("Held at 1.0: a clipped lamp is enabled.");
-        }
-        else if (cfg.spotlight.lamps.size() < 6)
-        {
-            ImGui::TextDisabled("Below 1.0 costs more than it saves at this lamp count.");
-        }
-    }
-
-    // --- Clip area: ONE region for the layer, opted into per lamp below. ---
-    //
-    // Always shown, never gated behind an enable: the area has none, and
-    // whether it bites is each lamp's own "Clip This Lamp". Hiding it behind a
-    // checkbox here would invent a second switch in the UI that does not exist
-    // in the config.
-    ImGui::SeparatorText("Clip Area");
-    auto &clipArea = cfg.spotlight.clipArea;
-    {
-        ImGui::Indent();
-
-        const char *clipItems[] = {"Keep Inside", "Keep Outside"};
-        int modeIdx = static_cast<int>(clipArea.mode);
-        if (ImGui::Combo("Mode##SpotClip", &modeIdx, clipItems, IM_ARRAYSIZE(clipItems)))
-        {
-            clipArea.mode = static_cast<EdgeLighting::ClipMode>(modeIdx);
-        }
-
-        // Same app coordinates as the lamp positions and Geometry > Position:
-        // top-left origin, +y down.
-        SliderWithInput("X##SpotClip", clipArea.position.x, -200.0f, 2400.0f, "%.0f px");
-        SliderWithInput("Y##SpotClip", clipArea.position.y, -200.0f, 1600.0f, "%.0f px");
-        SliderWithInput("Width##SpotClip", clipArea.width, 0.0f, 2400.0f, "%.0f px");
-        SliderWithInput("Height##SpotClip", clipArea.height, 0.0f, 1600.0f, "%.0f px");
-        SliderWithInput("Corner Radius##SpotClip", clipArea.cornerRadius, 0.0f, 400.0f, "%.0f px");
-        SliderWithInput("Edge Softness##SpotClip", clipArea.edgeSoftness, 0.0f, 40.0f, "%.1f px");
-
-        // The clip is NOT bound to Config::geometry - the spotlight layer
-        // reads nothing but its own sub-config, which is what keeps a rect
-        // move off this renderer's rebuild path. This button is the bridge:
-        // it copies the four numbers across once, on demand.
-        if (ImGui::SmallButton("Match Rect##SpotClip"))
-        {
-            clipArea.position = cfg.neon.rects[mNeonTarget].geometry.position;
-            clipArea.width = cfg.neon.rects[mNeonTarget].geometry.width;
-            clipArea.height = cfg.neon.rects[mNeonTarget].geometry.height;
-            clipArea.cornerRadius = cfg.neon.rects[mNeonTarget].geometry.cornerRadius;
-        }
-        ImGui::SameLine();
-        ImGui::TextDisabled("copy once - it does not follow the rect");
-
-        // The one trap left now that the area has no enable of its own: the
-        // defaults are 0 x 0, and a zero-size KEEP_INSIDE area keeps nothing.
-        // Only worth saying when a lamp has actually opted in, since otherwise
-        // the area is inert whatever it holds.
-        bool anyClipped = false;
-        for (const auto &lamp : cfg.spotlight.lamps)
-        {
-            if (lamp.clipped)
-            {
-                anyClipped = true;
-                break;
-            }
-        }
-        if (anyClipped &&
-            clipArea.mode == EdgeLighting::ClipMode::KEEP_INSIDE &&
-            (clipArea.width <= 0.0f || clipArea.height <= 0.0f))
-        {
-            ImGui::TextDisabled("Zero-size area: every clipped lamp draws nothing.");
-        }
-
-        ImGui::Unindent();
-    }
-    ImGui::Separator();
-
-    auto &lamps = cfg.spotlight.lamps;
-    const int maxLamps = SPOT_MAX_LAMPS;
-
-    ImGui::Text("%d / %d lamps", static_cast<int>(lamps.size()), maxLamps);
-    ImGui::SameLine();
-    if (ImGui::SmallButton("+ Add##Spot") && static_cast<int>(lamps.size()) < maxLamps)
-    {
-        // New lamps land above the rect pointing down, which is where a
-        // showcase rig starts, rather than at the origin where they would be
-        // half off screen.
-        EdgeLighting::SpotLight l;
-        l.position = glm::vec2(cfg.neon.rects[mNeonTarget].geometry.position.x + cfg.neon.rects[mNeonTarget].geometry.width * 0.5f,
-                               cfg.neon.rects[mNeonTarget].geometry.position.y - 60.0f);
-        l.angle = 90.0f;
-        lamps.push_back(l);
-        mSpotlightSelected = static_cast<int>(lamps.size()) - 1;
-    }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Clear##Spot"))
-    {
-        lamps.clear();
-        mSpotlightSelected = 0;
-    }
-
-    if (lamps.empty())
-    {
-        ImGui::TextDisabled("No lamps. Add one to light something.");
-        return;
-    }
-
-    if (mSpotlightSelected >= static_cast<int>(lamps.size()))
-    {
-        mSpotlightSelected = static_cast<int>(lamps.size()) - 1;
-    }
-    if (mSpotlightSelected < 0)
-    {
-        mSpotlightSelected = 0;
-    }
-
-    // Lamp picker: one row each, so the selected index (which any animation
-    // binding also addresses) is always visible.
-    for (int i = 0; i < static_cast<int>(lamps.size()); i++)
-    {
-        char label[64];
-        std::snprintf(label, sizeof(label), "lamp %d  %.0f deg##SpotPick%d",
-                      i, lamps[static_cast<size_t>(i)].angle, i);
-        if (ImGui::RadioButton(label, mSpotlightSelected == i))
-        {
-            mSpotlightSelected = i;
-        }
-        ImGui::SameLine();
-        char killLabel[32];
-        std::snprintf(killLabel, sizeof(killLabel), "x##SpotKill%d", i);
-        if (ImGui::SmallButton(killLabel))
-        {
-            lamps.erase(lamps.begin() + i);
-            if (mSpotlightSelected >= static_cast<int>(lamps.size()))
-            {
-                mSpotlightSelected = static_cast<int>(lamps.size()) - 1;
-            }
-            return;
-        }
-    }
-
-    if (lamps.empty())
-    {
-        return;
-    }
-
-    EdgeLighting::SpotLight &l = lamps[static_cast<size_t>(mSpotlightSelected)];
-
-    ImGui::Separator();
-    ImGui::Checkbox("Lamp Enabled##Spot", &l.enable);
-
-    ImGui::Checkbox("Clip This Lamp##Spot", &l.clipped);
-
-    // App coordinates, top-left origin, +y down - the same space as
-    // Geometry > Position, which is why the ranges here are viewport-sized
-    // rather than centred on zero.
-    SliderWithInput("Position X##Spot", l.position.x, -200.0f, 2400.0f, "%.0f px");
-    SliderWithInput("Position Y##Spot", l.position.y, -200.0f, 1600.0f, "%.0f px");
-    SliderWithInput("Direction##Spot", l.angle, -180.0f, 360.0f, "%.1f deg");
-
-    ImGui::Separator();
-    SliderWithInput("Beam Angle##Spot", l.beamAngle, 3.0f, 120.0f, "%.1f deg");
-    // Up to 3000, where the old top was 900. It reaches further without
-    // brightening the core, so it is the one to reach for before intensity -
-    // but it is NOT the only distance term, which an earlier version of this
-    // comment claimed. Past about 1000 px the beam's own spread
-    // (apertureWidth / halfW) is what has dimmed it, and no throw value
-    // touches that: at this lamp's defaults the throw term is still at 72% at
-    // 1000 px while the spread term is at 5%. That is what Spread Falloff
-    // below is for. Note this is also what the layer's cost is made of: the
-    // strip is bounded to what the lamp lights, and at 3000 that is ~6x the
-    // pixels it is at the default 215.
-    SliderWithInput("Throw##Spot", l.throwLength, 20.0f, 3000.0f, "%.0f px");
-    SliderWithInput("Aperture##Spot", l.apertureWidth, 2.0f, 120.0f, "%.1f px");
-    SliderWithInput("Softness##Spot", l.softness, 0.0f, 1.0f, "%.2f");
-
-    // The exponent on that spread term, and the real reach control. 1.0 is
-    // physical and the default; 0 removes the spread loss entirely and leaves
-    // Throw as the only thing dimming the beam. Measured on one lamp at
-    // 1920x1080 (throw 3000, intensity 8), 1000 px down the axis: 78/255 at
-    // 1.0, 183 at 0.5, 235 at 0.0.
-    SliderWithInput("Spread Falloff##Spot", l.spreadFalloff, 0.0f, 2.0f, "%.2f");
-    if (ImGui::IsItemHovered())
-    {
-        ImGui::SetTooltip("Exponent on the beam's spread loss.\n"
-                          "1.0 = physical (default), 0 = none, >1 = a tighter pool.\n"
-                          "Lowering it grows the strip the lamp draws, so it costs fill:\n"
-                          "that is the light travelling further.");
-    }
-
-    ImGui::Separator();
-    // 8.0, well past the 3.0 the other look sliders use, because the highlight
-    // shoulder changed what this control means. It used to blow the core out to
-    // white above about 0.7; now it compresses above SPOT_HIGHLIGHT_KNEE and
-    // stays linear below it, so turning it up adds light to the BEAM and
-    // almost none to the emitter - at 700 px out, 1.15 to 8 is 18 to 112 while
-    // the core moves 156 to 236, nothing clipped. Pair it with Throw above.
-    //
-    // The field itself is not clamped - the C ABI and animations can drive it
-    // past this - so this bounds the slider's feel, not the effect.
-    SliderWithInput("Intensity##Spot", l.intensity, 0.0f, 8.0f, "%.2f");
-    SliderWithInput("Bloom##Spot", l.bloom, 0.0f, 3.0f, "%.2f");
-    SliderWithInput("Bloom Radius##Spot", l.bloomRadius, 4.0f, 160.0f, "%.0f px");
-    SliderWithInput("Color Temp##Spot", l.colorTemp, 1800.0f, 8000.0f, "%.0f K");
-
-    // Multiplied onto the colour temperature above, not a replacement for it -
-    // blackbody cannot reach a saturated green or magenta at any Kelvin. Left
-    // unclamped on purpose: above 1 brightens, and the strip solve folds the
-    // brightest channel into its bound so the geometry follows.
-    ImGui::ColorEdit3("Tint##Spot", &l.tint.x,
-                      ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR);
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Reset##SpotTint"))
-    {
-        l.tint = glm::vec3(1.0f, 1.0f, 1.0f);
-    }
-
-    ImGui::TextDisabled("Positions are app coords (0,0 = top-left).");
-    ImGui::TextDisabled("Lamps do not follow the rect when it moves.");
 }
 
 void DebugUI::buildAnimationSection(EdgeLighting::Config &cfg,
@@ -1621,256 +488,108 @@ void DebugUI::buildAnimationSection(EdgeLighting::Config &cfg,
         "Animated fields revert to their base (slider) value on Stop.");
 }
 
-void DebugUI::buildBackgroundSection()
+// ---------------------------------------------------------------------------
+// Background and border colour picker (shared panels, demo-common)
+// ---------------------------------------------------------------------------
+
+namespace
 {
-    if (!ImGui::CollapsingHeader("Background (debug)", ImGuiTreeNodeFlags_DefaultOpen))
+    /// The C++ side of the border colour picker: the stb decoder and Texture2D
+    /// thumbnail, the target rect's geometry, and the config the stops land in.
+    class PickerHost : public DemoCommon::ColorPickerHost
     {
-        return;
-    }
-
-    ImGui::Checkbox("Show Checker##Bg", &mShowBackground);
-    ImGui::TextDisabled("Toggle Neon > 'Opaque' to see blend vs occlude.");
-    if (!mShowBackground)
-    {
-        return;
-    }
-
-    SliderWithInput("Checker Size##Bg", mBgCheckerSize, 4.0f, 128.0f, "%.0f");
-    ImGui::ColorEdit3("Color A##Bg", &mBgColorA.x, ImGuiColorEditFlags_NoInputs);
-    ImGui::ColorEdit3("Color B##Bg", &mBgColorB.x, ImGuiColorEditFlags_NoInputs);
-}
-
-void DebugUI::scanColorPickerFiles()
-{
-    static const std::vector<std::string> exts = {
-        ".png",
-        ".jpg",
-        ".jpeg",
-        ".bmp",
-        ".tga",
-    };
-    // Remember the currently selected filename so we can restore it after
-    // a refresh, in case its index shifted.
-    std::string prev;
-    if (mColorPickerSelectedIdx >= 0 &&
-        mColorPickerSelectedIdx < static_cast<int>(mColorPickerFiles.size()))
-    {
-        prev = mColorPickerFiles[mColorPickerSelectedIdx];
-    }
-    mColorPickerFiles.clear();
-
-    std::error_code ec;
-    for (auto &entry : std::filesystem::directory_iterator(RES_DIR, ec))
-    {
-        if (ec || !entry.is_regular_file())
+    public:
+        PickerHost(BorderColorPicker &picker, std::unique_ptr<EdgeLighting::Texture2D> &thumb,
+                   EdgeLighting::NeonRectConfig &rect)
+            : mPicker(picker), mThumb(thumb), mRect(rect)
         {
-            continue;
         }
-        std::string ext = entry.path().extension().string();
-        std::transform(ext.begin(), ext.end(), ext.begin(),
-                       [](unsigned char c)
-                       { return std::tolower(c); });
-        if (std::find(exts.begin(), exts.end(), ext) == exts.end())
+
+        bool LoadImage(const std::string &path) override
         {
-            continue;
-        }
-        mColorPickerFiles.push_back(entry.path().filename().string());
-    }
-    std::sort(mColorPickerFiles.begin(), mColorPickerFiles.end());
-
-    mColorPickerSelectedIdx = 0;
-    if (!prev.empty())
-    {
-        auto it = std::find(mColorPickerFiles.begin(), mColorPickerFiles.end(), prev);
-        if (it != mColorPickerFiles.end())
-        {
-            mColorPickerSelectedIdx =
-                static_cast<int>(std::distance(mColorPickerFiles.begin(), it));
-        }
-    }
-}
-
-void DebugUI::buildColorPickerSection(EdgeLighting::Config &cfg)
-{
-    if (!ImGui::CollapsingHeader("Border Color Picker", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        return;
-    }
-
-    ImGui::TextDisabled("Pick an image from res/; sample its border into color stops.");
-
-    if (mColorPickerFiles.empty())
-    {
-        scanColorPickerFiles();
-    }
-
-    // File dropdown + Refresh + Load, all on one line.
-    ImGui::SetNextItemWidth(-160.0f);
-    const char *current =
-        (mColorPickerSelectedIdx >= 0 &&
-         mColorPickerSelectedIdx < static_cast<int>(mColorPickerFiles.size()))
-            ? mColorPickerFiles[mColorPickerSelectedIdx].c_str()
-            : "(no images in res/)";
-    if (ImGui::BeginCombo("##CPFile", current))
-    {
-        for (int i = 0; i < static_cast<int>(mColorPickerFiles.size()); ++i)
-        {
-            bool selected = (i == mColorPickerSelectedIdx);
-            if (ImGui::Selectable(mColorPickerFiles[i].c_str(), selected))
+            if (!mPicker.Load(path))
             {
-                mColorPickerSelectedIdx = i;
+                return false;
             }
-            if (selected)
+            if (!mThumb)
             {
-                ImGui::SetItemDefaultFocus();
-            }
-        }
-        ImGui::EndCombo();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Refresh##CP"))
-    {
-        scanColorPickerFiles();
-    }
-    ImGui::SameLine();
-    const bool canLoad = mColorPickerSelectedIdx >= 0 &&
-                         mColorPickerSelectedIdx < static_cast<int>(mColorPickerFiles.size());
-    ImGui::BeginDisabled(!canLoad);
-    if (ImGui::Button("Load##CP") && canLoad)
-    {
-        std::string path = std::string(RES_DIR) + "/" +
-                           mColorPickerFiles[mColorPickerSelectedIdx];
-        if (mColorPicker.Load(path))
-        {
-            if (!mColorPickerThumb)
-            {
-                mColorPickerThumb = std::make_unique<EdgeLighting::Texture2D>();
-                mColorPickerThumb->SetParams(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
+                mThumb = std::make_unique<EdgeLighting::Texture2D>();
+                mThumb->SetParams(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
             }
             while (glGetError() != GL_NO_ERROR)
             {
             }
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-            mColorPickerThumb->SetData(mColorPicker.Pixels().data(),
-                                       mColorPicker.Width(),
-                                       mColorPicker.Height());
+            mThumb->SetData(mPicker.Pixels().data(), mPicker.Width(), mPicker.Height());
             glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-            GLenum err = glGetError();
+            const GLenum err = glGetError();
             if (err != GL_NO_ERROR)
             {
-                LOG_E("BorderColorPicker: glTexImage2D(%dx%d) failed: 0x%04x",
-                      mColorPicker.Width(), mColorPicker.Height(), err);
+                LOG_E("BorderColorPicker: glTexImage2D(%dx%d) failed: 0x%04x", mPicker.Width(), mPicker.Height(),
+                      err);
+            }
+            return true;
+        }
+
+        bool HasImage() const override { return mPicker.HasImage(); }
+        void GetImageSize(int &width, int &height) const override
+        {
+            width = mPicker.Width();
+            height = mPicker.Height();
+        }
+        uintptr_t GetThumbnailId() const override
+        {
+            return (mThumb && mThumb->IsValid()) ? static_cast<uintptr_t>(mThumb->GetId()) : 0;
+        }
+        int GetMaxStops() const override { return EdgeLighting::MAX_COLOR_STOPS; }
+
+        std::vector<DemoCommon::PickerStop> SampleBorder(int count) const override
+        {
+            const auto sampled = mPicker.SampleBorder(count, mRect.geometry.winding,
+                                                      static_cast<int>(mRect.geometry.width),
+                                                      static_cast<int>(mRect.geometry.height));
+            std::vector<DemoCommon::PickerStop> out;
+            out.reserve(sampled.size());
+            for (const EdgeLighting::ColorStop &stop : sampled)
+            {
+                out.push_back({stop.position, stop.color.r, stop.color.g, stop.color.b, stop.color.a});
+            }
+            return out;
+        }
+
+        void ApplyStops(const std::vector<DemoCommon::PickerStop> &stops, bool setIntensity,
+                        float intensity) override
+        {
+            mRect.colorStops.clear();
+            for (const DemoCommon::PickerStop &stop : stops)
+            {
+                EdgeLighting::ColorStop made;
+                made.position = stop.position;
+                made.color = glm::vec4(stop.r, stop.g, stop.b, stop.a);
+                mRect.colorStops.push_back(made);
+            }
+            // Picker colours are pinned to perimeter positions: a rotating hue would drift the halo away.
+            mRect.hueRotationRate = 0.0f;
+            if (setIntensity)
+            {
+                mRect.intensity = intensity;
             }
         }
-    }
-    ImGui::EndDisabled();
 
-    if (!mColorPicker.HasImage())
-    {
-        ImGui::TextDisabled("(no image loaded)");
-        return;
-    }
-
-    ImGui::Text("Loaded: %dx%d", mColorPicker.Width(), mColorPicker.Height());
-    ImGui::Checkbox("Show as backdrop##CP", &mShowImageBackdrop);
-
-    if (mColorPickerThumb && mColorPickerThumb->IsValid())
-    {
-        const float maxW = 200.0f;
-        const float aspect = static_cast<float>(mColorPicker.Height()) /
-                             static_cast<float>(mColorPicker.Width());
-        const ImVec2 size(maxW, maxW * aspect);
-        ImGui::Image(static_cast<ImTextureID>(
-                         static_cast<uintptr_t>(mColorPickerThumb->GetId())),
-                     size);
-    }
-
-    // Cap matches the file-scope MAX_COLOR_STOPS (which mirrors the C ABI's
-    // fixed-size array cap) so the picker can produce one stop per shader
-    // loop sample for near-1:1 image-to-neon colour reproduction.
-    SliderIntWithInput("Stop Count##CP", mColorPickerStopCount, 2,
-                       MAX_COLOR_STOPS);
-    ImGui::TextDisabled("(higher = closer image match)");
-
-    SliderWithInput("Contrast (gamma)##CP", mColorPickerGamma, 0.5f, 4.0f, "%.2f");
-    ImGui::SameLine();
-    ImGui::TextDisabled("(1 = linear, >1 darkens shadows)");
-
-    // Preview the sampled stops as a horizontal color strip so the user sees
-    // what will be applied before clicking Apply.
-    auto stops = mColorPicker.SampleBorder(mColorPickerStopCount,
-                                           cfg.neon.rects[mNeonTarget].geometry.winding,
-                                           static_cast<int>(cfg.neon.rects[mNeonTarget].geometry.width),
-                                           static_cast<int>(cfg.neon.rects[mNeonTarget].geometry.height));
-
-    // Contrast gamma: pow(c, gamma) - dark stops shrink toward 0 while bright
-    // stops stay near 1 (0.9^2 = 0.81, 0.06^2 = 0.0036). Applied before Apply
-    // so the LUT baked into the shader reflects the compressed range.
-    if (std::abs(mColorPickerGamma - 1.0f) > 1e-3f)
-    {
-        for (auto &s : stops)
-        {
-            s.color.r = std::pow(std::clamp(s.color.r, 0.0f, 1.0f), mColorPickerGamma);
-            s.color.g = std::pow(std::clamp(s.color.g, 0.0f, 1.0f), mColorPickerGamma);
-            s.color.b = std::pow(std::clamp(s.color.b, 0.0f, 1.0f), mColorPickerGamma);
-        }
-    }
-
-    if (!stops.empty())
-    {
-        ImDrawList *dl = ImGui::GetWindowDrawList();
-        ImVec2 p = ImGui::GetCursorScreenPos();
-        const float stripW = ImGui::GetContentRegionAvail().x;
-        const float stripH = 20.0f;
-        const float cellW = stripW / static_cast<float>(stops.size());
-        for (size_t i = 0; i < stops.size(); ++i)
-        {
-            const glm::vec4 &c = stops[i].color;
-            ImU32 col = ImGui::ColorConvertFloat4ToU32(ImVec4(c.r, c.g, c.b, c.a));
-            dl->AddRectFilled(ImVec2(p.x + cellW * i, p.y),
-                              ImVec2(p.x + cellW * (i + 1), p.y + stripH),
-                              col);
-        }
-        ImGui::Dummy(ImVec2(stripW, stripH));
-    }
-
-    // Compute an intensity that keeps the brightest sampled colour near the
-    // tone-map knee (pre-tonemap ~3.5, output ~0.85) so dark stops still show
-    // as dark. FILAMENT_GAIN in the shader is 12, and the tone map is
-    // x / (x + 0.6); solving for `output ≈ 0.85` at brightest gives
-    // intensity ≈ 3.5 / (12 * maxChan). Only applied when the auto toggle is
-    // on so users who want the classic HDR-neon look can opt out.
-    float maxChan = 0.0f;
-    for (const auto &s : stops)
-    {
-        maxChan = std::max(maxChan, std::max({s.color.r, s.color.g, s.color.b}));
-    }
-    const float autoIntensity = maxChan > 1e-3f
-                                    ? std::clamp(3.5f / (12.0f * maxChan), 0.05f, 1.0f)
-                                    : 1.0f;
-
-    ImGui::Checkbox("Auto-adjust intensity##CP", &mColorPickerAutoIntensity);
-    if (mColorPickerAutoIntensity)
-    {
-        ImGui::SameLine();
-        ImGui::TextDisabled("(→ %.2f)", autoIntensity);
-    }
-
-    auto applyStops = [&](std::vector<EdgeLighting::ColorStop> &target,
-                          float &hueRate, float &intensity)
-    {
-        target = stops;
-        // Applying picker-sampled colours pins each colour to a specific
-        // perimeter position, so hue-rotation would drift the halo away.
-        hueRate = 0.0f;
-        if (mColorPickerAutoIntensity)
-        {
-            intensity = autoIntensity;
-        }
+    private:
+        BorderColorPicker &mPicker;
+        std::unique_ptr<EdgeLighting::Texture2D> &mThumb;
+        EdgeLighting::NeonRectConfig &mRect;
     };
+} // namespace
 
-    if (ImGui::Button("Apply to Neon##CP"))
-    {
-        applyStops(cfg.neon.rects[mNeonTarget].colorStops, cfg.neon.rects[mNeonTarget].hueRotationRate, cfg.neon.rects[mNeonTarget].intensity);
-    }
+void DebugUI::buildBackgroundSection()
+{
+    DemoCommon::DrawBackgroundPanel(mBackground);
+}
+
+void DebugUI::buildColorPickerSection(EdgeLighting::Config &cfg)
+{
+    PickerHost host(mColorPicker, mColorPickerThumb, cfg.neon.rects[static_cast<size_t>(mNeonTarget)]);
+    mColorPickerPanel.Draw(host, RES_DIR);
 }

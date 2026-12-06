@@ -5,6 +5,10 @@
 #include <GLFW/glfw3.h>
 
 #include "border-color-picker.h"
+#include "capi-field-backend.h"
+#include "background-panel.h"
+#include "color-picker-panel.h"
+#include "field-panel.h"
 #include "edge-lighting-capi.h"
 
 #include <memory>
@@ -32,33 +36,24 @@ public:
 
     GLFWwindow *GetWindow() const { return mWindow; }
 
-    bool IsBackgroundEnabled() const { return mShowBackground; }
-    float GetBackgroundCheckerSize() const { return mBgCheckerSize; }
-    const float *GetBackgroundColorA() const { return mBgColorA; }
-    const float *GetBackgroundColorB() const { return mBgColorB; }
+    bool IsBackgroundEnabled() const { return mBackground.show; }
+    float GetBackgroundCheckerSize() const { return mBackground.checkerSize; }
+    const float *GetBackgroundColorA() const { return mBackground.colorA; }
+    const float *GetBackgroundColorB() const { return mBackground.colorB; }
 
     bool IsImageBackdropEnabled() const
     {
-        return mShowImageBackdrop && mColorPicker.HasImage() && mColorPickerTex != 0;
+        return mColorPickerPanel.WantsBackdrop() && mColorPicker.HasImage() && mColorPickerTex != 0;
     }
     GLuint GetImageBackdropTextureId() const { return mColorPickerTex; }
 
 private:
-    void buildGeometrySection(el_effect_handle_t effect);
     /// Compositing order of the registered layers, through
     /// el_effect_get_renderer_at / el_effect_set_renderer_order.
     void buildLayerOrderSection(el_effect_handle_t effect);
-    void buildNeonSection(el_effect_handle_t effect);
-    void buildDebugSection(el_effect_handle_t effect);
-    void buildDropletsSection(el_effect_handle_t effect);
-    void buildLensFlareSection(el_effect_handle_t effect);
-    void buildSpotlightSection(el_effect_handle_t effect);
     void buildColorPickerSection(el_effect_handle_t effect);
     void buildAnimationSection(el_effect_handle_t effect);
     void buildBackgroundSection();
-
-    void scanColorPickerFiles();
-    void uploadColorPickerTexture();
 
 private:
     GLFWwindow *mWindow = nullptr;
@@ -67,10 +62,10 @@ private:
 
     float mLastRenderTimeMs = 0.0f;
 
-    // --- Spotlights ---
-    /// Which lamp the Spotlights section is editing. Clamped to the live
-    /// count every frame, so removing a lamp cannot leave it dangling.
-    int mSpotlightSelected = 0;
+    // --- Every Config field: the table-driven panel (demo-common), over the C ABI ---
+    CapiFieldBackend mFieldBackend;
+    DemoCommon::FieldPanel mFieldPanel;
+    bool mHooksInstalled = false;
 
     // --- Animation state (demo-owned vector of capi handles) ---
     // Animations are attached to the effect; the effect owns their update cycle,
@@ -88,22 +83,12 @@ private:
     /// Layer order section sees it, so "Default" can put it back.
     std::vector<uint32_t> mDefaultLayerOrder;
 
-    // --- Background quad (demo-side) ---
-    bool mShowBackground = false;
-    float mBgCheckerSize = 24.0f;
-    float mBgColorA[3] = {0.55f, 0.55f, 0.58f};
-    float mBgColorB[3] = {0.20f, 0.20f, 0.23f};
-
-    // --- Border color picker ---
+    // --- Background quad (demo-side), border colour picker ---
+    DemoCommon::BackgroundSettings mBackground;
+    DemoCommon::ColorPickerPanel mColorPickerPanel;
     EdgeLightingCapiDemo::BorderColorPicker mColorPicker;
     // Thumbnail GL texture (demo owns; created lazily after first successful load).
     GLuint mColorPickerTex = 0;
-    int mColorPickerStopCount = 20;
-    std::vector<std::string> mColorPickerFiles;
-    int mColorPickerSelectedIdx = 0;
-    bool mShowImageBackdrop = false;
-    bool mColorPickerAutoIntensity = true;
-    float mColorPickerGamma = 1.0f;
 };
 
 #endif

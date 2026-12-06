@@ -1,0 +1,64 @@
+#ifndef _EDGE_LIGHTING_DEMO_COMMON_FIELD_BACKEND_H_
+#define _EDGE_LIGHTING_DEMO_COMMON_FIELD_BACKEND_H_
+
+#include "panel-field.h"
+
+namespace DemoCommon
+{
+    /// What the shared panel needs from a demo: the table, typed access to the
+    /// config the demo edits, and collection sizes. The C++ demo implements it
+    /// over the C++ field table, demo-capi over el_field_info and the generic
+    /// el_effect_get_* / set_* calls, so the panel never sees either library.
+    class FieldBackend
+    {
+    public:
+        virtual ~FieldBackend() = default;
+
+        /// Number of fields; GetField(i) are in table order, stable for the
+        /// backend's lifetime (the panel keeps pointers into them).
+        virtual int GetFieldCount() const = 0;
+        virtual const PanelField &GetField(int i) const = 0;
+
+        /// False when the collection is unknown to the backend.
+        virtual bool GetCollection(PanelCollectionId id, PanelCollection &out) const = 0;
+
+        /// Read the value the edit controls hold. False when the read was refused
+        /// (the panel then draws nothing for the field this frame).
+        virtual bool GetValue(const PanelField &field, const PanelIndex &index, FieldValue &out) = 0;
+        /// The value to SHOW: the animated one where the demo has one, else the
+        /// edited one. A drag still edits (and is pinned to) the edited value.
+        virtual bool GetDisplayValue(const PanelField &field, const PanelIndex &index, FieldValue &out)
+        {
+            return GetValue(field, index, out);
+        }
+        /// Write a value. The panel has already clamped it to the field's
+        /// [min, max], so a backend is never handed one the table refuses.
+        virtual bool SetValue(const PanelField &field, const PanelIndex &index, const FieldValue &value) = 0;
+
+        /// Elements of a collection under @p parent, or -1 when it cannot be read.
+        virtual int GetCount(PanelCollectionId id, const PanelIndex &parent) = 0;
+        /// False for a collection the demo does not resize here (the preserved
+        /// pool, a host that addresses one rect).
+        virtual bool CanResize(PanelCollectionId id) const = 0;
+        virtual bool Resize(PanelCollectionId id, const PanelIndex &parent, int n) = 0;
+
+        /// The size of the viewport the effect draws into, in the config's units
+        /// (framebuffer pixels): the range an APP_POSITION slides over.
+        virtual void GetViewportSize(float &width, float &height) const = 0;
+
+        /// The field of table id @p id, or nullptr.
+        const PanelField *FindField(int id) const
+        {
+            for (int i = 0; i < GetFieldCount(); ++i)
+            {
+                if (GetField(i).id == id)
+                {
+                    return &GetField(i);
+                }
+            }
+            return nullptr;
+        }
+    };
+} // namespace DemoCommon
+
+#endif // _EDGE_LIGHTING_DEMO_COMMON_FIELD_BACKEND_H_
