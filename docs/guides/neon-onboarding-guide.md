@@ -2590,8 +2590,12 @@ scaled path ships to.
    `scale` if it is in px). Do not add it to `uploadShapeUniforms`, unless the
    gather needs it - in which case it is declared in `neon-common.glsl`, not
    `neon.frag`, so `neon-gather.frag` sees it too.
-5. `demo/src/debug-ui.cpp` and its `demo-capi/` counterpart: a widget.
-6. C ABI: a setter in `lib/capi/el-effect.h` / `.cpp`.
+5. The demos: nothing to write. Both draw every field from the table
+   (`demo-common/src/field-panel.cpp`), so the descriptor of step 1 is the widget:
+   its range, soft range, `help` line and hint decide it.
+6. C ABI: an `EL_CFG_` enumerator for the new `FieldId` and its `static_assert`
+   in `lib/capi/capi-internal.h`. There is no setter to write: `el_effect_set_*`
+   reaches every field through the table.
 7. If it should animate: an `AnimatableField` entry and its `writeScalar` case.
 8. Run `neon-scale-check check`. A change at 1.0 fails the 1.0 column by
    design: regenerate the comparison page's images if the change is intended.

@@ -149,6 +149,10 @@ demo/
   src/background-quad.h     checker background
   src/ui-controls.h         terminal readout + hotkey list
 
+demo-common/src/            what both demos share (ImGui and the standard
+                            library only): the table-driven field panel, the
+                            animation row, colour picker, background section,
+                            layer-order and spotlight tools
 demo-capi/                  the same UI, compiled against only the C ABI
                             (its include path excludes lib/include/, which is
                             what proves the ABI is self-sufficient)

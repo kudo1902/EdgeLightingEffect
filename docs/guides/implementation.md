@@ -146,8 +146,10 @@ the only place its loop lives; `neon.frag` reads what that pass stored.) See
 `docs/design/neon-unification-plan.md`, which also records how both merges were verified.
 
 To add a renderer: subclass `BaseRenderer`, add a sub-config struct to `Config`
-with `operator==`, register it in [`demo/src/main.cpp`](../../demo/src/main.cpp),
-add an ImGui section in `DebugUI`.
+with `operator==` and its `FieldDescriptor` rows (`config-fields.cpp`, a `FieldId`),
+register it in [`demo/src/main.cpp`](../../demo/src/main.cpp), and add its name to
+`demo-common/src/layer-order-panel.cpp`. There is no ImGui section to write: both
+demos draw every field from the table (section 12).
 
 ## 5. Change detection
 
@@ -382,7 +384,8 @@ surface. `edge-lighting-capi.h` is the single public include, aggregating
 
 `demo-capi/`'s include path deliberately excludes `lib/include/`, so it can only
 compile against the flat ABI. That is the guard proving the ABI is sufficient
-for a real UI-shaped host. It is a hand-maintained fork of `demo/`.
+for a real UI-shaped host. Its field panels are not a fork: both demos draw them
+from `demo-common/` (section 12).
 
 ## 10. GL resource handling
 
@@ -449,10 +452,29 @@ into colour stops placed on the rect's own perimeter parameterisation.
 `demo-capi/` is the same UI against the C ABI alone: its include path omits
 `lib/include/`, so an accidental `#include "core/..."` fails to build. Its
 `gl-mini.h`, `background-quad.h` and `image-quad.h` are raw-GLAD ports of the
-C++ demo's helpers, since the RAII wrappers live under `lib/include/gl/`, and its
-debug UI reads every widget through a getter and writes through a setter. It is
-a hand-maintained fork: a change to one demo usually needs the same change in
-the other.
+C++ demo's helpers, since the RAII wrappers live under `lib/include/gl/`.
+
+**Both demos draw every `Config` field from the field table** (B4b).
+`demo-common/src/` is compiled into each target and includes only ImGui and the
+standard library, so it builds under `demo-capi`'s guard: `FieldPanel` walks a
+`FieldBackend` in table order (a header per top-level path component, a node per
+struct, each collection a list with Add / Remove last), takes labels from the
+path, tooltips from `help` and widgets from type, range, `enumNames` and `hint`,
+clamps every typed value to `[min, max]` before a set and writes only on an edit.
+`demo/src/config-field-backend.cpp` backs it with the C++ table;
+`demo-capi/src/capi-field-backend.cpp` with `el_field_info` and the generic
+`el_effect_get_*` / `set_*` calls. A new `Config` field needs no demo change. What
+stays hand-written is a compound tool: the rect-target selector, the shared layer
+order and spotlight tools, the colour picker, animations, the background and the
+hotkeys; the two `debug-ui.cpp` files are 595 and 468 lines where they were 1876
+and 1780 (all of `demo/src`, `demo-capi/src` and `demo-common/src` is 7161
+lines against 6735 before, the shared code included). The animation row, the
+border colour picker and the background section are shared too
+(`animation-row`, `color-picker-panel`, `background-panel` in `demo-common/src`,
+each behind a small interface the demo implements: the animation handle, the
+image decoder and GL upload, the stops' write-back). What is still forked is
+only the code that talks to the effect (`main.cpp`, the adapters, the GL
+helpers).
 
 ## 13. Where to change what
 
@@ -461,11 +483,11 @@ the other.
 | Tune neon appearance | `neon-tuning.h` and `neon.frag` - one copy, every scale |
 | Change the gather loop | `neon-gather.frag` (`gatherPerimeter`) - the loop and its encode; the decode in `neon.frag` changes with it |
 | Change what the gather bakes | `neon-emission.frag` **and** `neon-gather.frag` - keep the pre-pass invariant (§6) |
-| Add a config field | `config.h` (field **and** `operator==`), the renderer that reads it, `DebugUI`, and the C ABI mirror if exposed |
+| Add a config field | `config.h`, its row in `config-fields.cpp` (and a `FieldId`, the C ABI `el_field_e` mirror); the renderer that reads it. The demos draw it from the row |
 | Add a shader | `lib/CMakeLists.txt` (two lists) and `shaders.h.in` |
-| Add a renderer | `BaseRenderer` subclass, `Config` sub-struct, `main.cpp` registration, `DebugUI` section, `el_renderer_flags_e` bit |
+| Add a renderer | `BaseRenderer` subclass, `Config` sub-struct and its table rows, `main.cpp` registration, `el_renderer_flags_e` bit, a name in `layer-order-panel.cpp` |
 | Reorder a mirrored enum | the `static_assert` wall in `capi-internal.h` |
-| Change the demo UI | `demo/src/debug-ui.cpp` **and** its `demo-capi/` counterpart |
+| Change how a field is drawn | `demo-common/src/field-panel.cpp` (both demos); a compound tool in `demo/src/debug-ui.cpp` **and** its `demo-capi/` counterpart |
 
 Conventions (naming, bracing, the no-em-dash rule) are in
 [`AGENTS.md`](../../AGENTS.md) and enforced by hand. There is no formatter config.

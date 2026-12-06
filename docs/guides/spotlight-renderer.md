@@ -524,10 +524,12 @@ composites - see the alpha note in section 1.
 
 **The area is deliberately NOT `Config::geometry`.** This renderer reads nothing
 but `Config::spotlight`, and that is what keeps a rect move off its rebuild
-path. Both demo UIs have a **Match Rect** button that copies the four numbers
-across once; there is no binding, so a later rect move does not follow. Over the
-C ABI that button is five reads and five writes of the `EL_CFG_NEON_RECT_GEOMETRY_*`
-and `EL_CFG_SPOTLIGHT_CLIP_AREA_*` fields (`demo-capi` does exactly that).
+path. Both demo UIs have a **Match clip area to rect** button (under Spotlight tools,
+shared in `demo-common/src/spotlight-tools.cpp`) that copies the rect's position,
+width, height and corner radius across once; there is no binding, so a later rect
+move does not follow. Over the C ABI that button is four reads and four writes of
+the `EL_CFG_NEON_RECT_GEOMETRY_*` and `EL_CFG_SPOTLIGHT_CLIP_AREA_*` fields
+(`demo-capi` does exactly that, through the same shared code).
 
 **Cost.** Under `KEEP_INSIDE` the solve intersects each clipped lamp's strip
 with the area's box *in that lamp's frame*, so the clip buys fragments back

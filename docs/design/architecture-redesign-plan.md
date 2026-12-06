@@ -353,6 +353,22 @@ already shows -2..2), `colorTransitionDuration` (demos 0..2, table 0..10), and
 `demo-capi`'s geometry (width 100..1600, height 100..1200, corner radius 0..200
 against the table's 3840, 2160, 1080, which the C++ demo uses).
 
+(B4b built, 2026-12-06.) `demo-common/src/` (compiled into both demos, ImGui and
+the standard library only) holds `FieldPanel`, which walks a `FieldBackend` in
+table order: a header per top-level path component, a node per struct, each
+collection a list with Add / Remove last, labels from the path, tooltips from
+`help`, widgets from type, range, `enumNames` and `hint`, typed values clamped
+to `[min, max]` before any set. `demo/` backs it with the C++ table (every value is
+shown from the active config), `demo-capi/` with `el_field_info` and the generic
+get / set calls on rect 0. Coverage is a self-check that logs a field neither
+drawable nor skipped (the skip list is empty). `debug-ui.cpp` went from 1876 to
+849 lines (C++) and 1780 to 651 (C ABI); all demo sources (`demo/src`,
+`demo-capi/src`, `demo-common/src`) from 6735 to 6414 before the follow-up. Follow-up (adds panel-hooks.cpp, 149 lines with its header; the shared animation row, colour picker and background section; `debug-ui.cpp` files end at 595 and 468 lines, the three demo dirs at 7161 against 6735 before B4b): a per-element
+Remove (arcs, segments, lamps, stop lists), `panel-hooks.cpp` (Add seeds and the
+three trap notes through `SetAddSeed` / `SetNote`), upper-case acronyms in labels. The arc seed is 0.25 of the perimeter in BOTH demos: a change from the C++ demo's old full-ring arc (the library default length is 1.0); the C ABI demo already used 0.25. The panel's runtime record (`GetDrawnFieldIds`) and `tests/field-panel-test.cpp` back the static self-check. Soft-range decisions
+the panel made: `filamentFalloff` slides from the table's 0.001 (the demo's 0 was
+below the field's floor), positions slide each axis over the viewport.
+
 **B5. Animations over the table.** `FieldBoundAnimation` binds by
 descriptor id; the 17 preset subclasses become recipes (a function returning
 a configured `FieldBoundAnimation` or group). `Animation::Apply` writes
