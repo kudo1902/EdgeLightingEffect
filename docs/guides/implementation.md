@@ -332,6 +332,14 @@ surface. `edge-lighting-capi.h` is the single public include, aggregating
   calls (renderer enable, resolution scale) address the group. A C host draws
   one rect. The rect count and target calls were taken out on 2026-12-05 until
   the C++ feature settles.
+- **Generic field surface.** `el-field.h` adds typed get / set of every `Config`
+  leaf by `el_field_e` and an `el_field_index_t {rect, item, stop}`
+  (`el_effect_set/get_bool|i32|f32|vec2|vec3|vec4`), `el_effect_get_count` /
+  `el_effect_resize` for the collections, and `el_field_*` / `el_collection_info`
+  introspection. It works on the staging config, needs no GL (so it runs before
+  `el_effect_init*`), validates from the C++ field table's descriptors in one
+  place, addresses rect 0 only, and sits beside the per-field functions, which
+  step B3b removes.
 - Enum ABI parity is enforced by a wall of `static_assert`s at the top of
   `capi-internal.h`. **Reordering or renumbering a mirrored C++ enum means
   adjusting those asserts** - append new values at the end.

@@ -261,18 +261,57 @@ calls. Done when `demo-capi` runs on the new surface and a regenerated
 headless, linking only `libedge-lighting-c`) round-trips every
 field. Expect ~185 entry points to become ~15.
 
+(B3a built.) The additive half: `lib/capi/el-field.{h,cpp}`, no export removed or
+changed. Typed `el_effect_set_` / `get_` `bool`, `i32` (INT, UINT
+and ENUM), `f32`, `vec2`, `vec3`, `vec4` (12 exports), `el_effect_get_count`,
+`el_effect_resize`, `el_field_count`, `el_field_at`, `el_field_info`,
+`el_collection_info` (the last added so a host can read a cap) - 18 new exports in all; the
+enumerators are `EL_CFG_<FieldId name>` (the `EL_FIELD_*` names are the animation
+fields'), with `el_field_type_e` and `el_collection_e` mirrors, one parity
+`static_assert` each and `tests/capi-field-parity-test.cpp` for the counts. Review fixes: `FIELD_UNBOUNDED` is exactly FLT_MAX;
+`FieldDescriptor::readOnly` (only the preserved id); `field` and `collection`
+are plain `int32_t` parameters; a NULL index is refused on a field in a
+collection; refusals log at ERROR for caller errors and WARN for an
+out-of-range value or size; the introspection structs have a documented,
+asserted layout (`usesRect` / `usesItem`, `readOnly`). Result
+codes appended: `EL_ERROR_TYPE_MISMATCH` (-7), `EL_ERROR_OUT_OF_RANGE` (-8),
+`EL_ERROR_NOT_SUPPORTED` (-9: rect != 0, resizing the rect group or the preserved
+pool). The collections live in the C++ table as `CollectionInfo` (count, resize,
+cap; unit-tested): `MAX_NEON_RECTS`, `MAX_ARCS`, `MAX_SEGMENT_BOOSTS`,
+`SPOT_MAX_LAMPS`, and `MAX_COLOR_STOPS` = 32 for the four stop vectors (nothing
+in the library bounds them, so the cap is a chosen C-boundary limit); grown
+elements are the collection's default element: value-initialised, except a
+colour stop, which is position 0 and colour (1, 1, 1, 1) in all four stop
+collections (the old ABI's seed; a zero stop renders as dark).
+`tools/capi-check` is back, links only `libedge-lighting-c`, headless (the staging
+calls touch no GL, so no window is made and they work before `el_effect_init*`),
+and is a ctest: every field set and read back at its first and last element, and
+every refusal. B3b (port `demo-capi`, remove the per-field functions and
+`el-deprecated.*`) is open.
+
 B3 also adds what B1 left out: the collections' sizes and caps (`MAX_ARCS`,
-`MAX_SEGMENT_BOOSTS`, `MAX_NEON_RECTS`, `SPOT_MAX_LAMPS`) as part of the
-collection description. And it makes the C ABI REFUSE values it accepts today,
-because validation now comes from the descriptors' `min` / `max`: neon or
-lens-flare `resolutionScale` above 1 or below 0.001; `numSamples` 0 or above
-128; `lanes` below 1; `bandWidth` below 1; `throwLength`, `apertureWidth` and
-`bloomRadius` below 1; `colorTemp` outside 1800..8000; `beamAngle` above 170;
-`spreadFalloff` above 2; lamp `softness` outside 0..1; `rayDensity` above 1;
-`Arc.length` above 1; `ColorStop.color` outside [0, 1]. The refusal applies
-only at the C boundary, never to C++ writers (animations, presets); no shipped
-preset, demo slider or tool sets such a value (grepped when B1 was reviewed),
-but a C host that does gets an error where it got a clamp.
+`MAX_SEGMENT_BOOSTS`, `MAX_NEON_RECTS`, `SPOT_MAX_LAMPS`, and 32 for colour stops)
+as part of the collection description. And it makes the C ABI REFUSE values it
+accepts today, because validation now comes from the descriptors' `min` / `max`.
+The old ABI did not clamp these: it stored any finite value, and the renderers
+clamped, floored or broke on it. Now refused: neon or lens-flare `resolutionScale`
+above 1 or below 0.001; `spotlight.resolutionScale` outside 0.125..1;
+`debug.sharedBufferInsetSize` outside 0.1..1; `numSamples` 0 or above 128;
+`gradientLutSize` below 4; `lanes` below 1; `bandWidth` below 1; `droplets.amount`
+outside 0..1; geometry `width` / `height` below 1; `cornerRadius` below 0;
+`filamentFalloff` below 0.001; `throwLength`, `apertureWidth` and `bloomRadius`
+below 1; `colorTemp` outside 1800..8000; `beamAngle` above 170; `spreadFalloff`
+above 2; lamp `softness` outside 0..1; `rayDensity` above 1; `Arc.length` above 1;
+`ColorStop.color` outside [0, 1] in every component, alpha included (the stops
+are baked into an RGBA8 LUT); `ghostTint`, `opaqueColor` and `wireframeColor`
+components outside [0, 1]; and the preserved segment `id`, now read-only
+identity (every set is `EL_ERROR_NOT_SUPPORTED`, range 1..INT32_MAX). The new
+count caps are refusals too, all uncapped before: more than `MAX_ARCS` arcs,
+`MAX_SEGMENT_BOOSTS` segments, `SPOT_MAX_LAMPS` lamps or 32 stops in a vector. The
+refusal applies only at the C boundary, never to C++ writers (animations,
+presets); no shipped preset, demo slider or tool sets such a value (grepped when
+B1 was reviewed), but a C host that does gets an error where it got the value
+stored.
 
 **B4. One demo UI.** Both demos draw their widgets by walking the table
 (sliders from type and range, collections as lists); hand-written panels
