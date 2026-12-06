@@ -53,3 +53,23 @@ if(Python3_FOUND AND EDGE_LIGHTING_CLANG)
 else()
     message(STATUS "config-fields-completeness skipped: needs Python 3 and clang")
 endif()
+
+# The demo's table-driven field panel, run headless (no GL context): ImGui's core
+# sources are compiled in, the panel and the C++ backend come from the demo.
+add_executable(field-panel-test
+    field-panel-test.cpp
+    ${DEMO_COMMON_DIR}/field-panel.cpp
+    ${DEMO_COMMON_DIR}/panel-labels.cpp
+    ${DEMO_COMMON_DIR}/panel-widgets.cpp
+    ${PROJECT_SOURCE_DIR}/demo/src/config-field-backend.cpp
+    ${PROJECT_SOURCE_DIR}/external/include/imgui/imgui.cpp
+    ${PROJECT_SOURCE_DIR}/external/include/imgui/imgui_draw.cpp
+    ${PROJECT_SOURCE_DIR}/external/include/imgui/imgui_tables.cpp
+    ${PROJECT_SOURCE_DIR}/external/include/imgui/imgui_widgets.cpp
+)
+target_include_directories(field-panel-test PRIVATE
+    ${DEMO_COMMON_DIR}
+    ${PROJECT_SOURCE_DIR}/demo/src
+    ${PROJECT_SOURCE_DIR}/external/include/imgui)
+target_link_libraries(field-panel-test PRIVATE edge-lighting GTest::gtest_main)
+gtest_discover_tests(field-panel-test)

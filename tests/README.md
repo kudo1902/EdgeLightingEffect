@@ -34,6 +34,7 @@ One file per unit, `*-test.cpp`:
 - `neon-geometry-test.cpp` - the neon's region / window / UV helpers, annulus covers, ring and lit extents, gather scale, clamps, field / unread predicates
 - `neon-glow-cover-layout-test.cpp` - glow coverage table width, split, piece spans, and the arc / segment dirty-piece masks
 - `neon-ring-field-layout-test.cpp` - the edge ring field's four-strip packing: one hand-computed layout, and invariants over a sweep (box, hole, strip texel count, atlas, the conservative-hole contract)
+- `field-panel-test.cpp` - the demos' table-driven panel run headless (its own `field-panel-test` binary: ImGui's core sources, no GL; ImGui context with a font atlas, no window): every collection populated, every node forced open, every enable on, and every field id of the table must have been drawn (`FieldPanel::GetDrawnFieldIds`); plus `MergeEdit` and the label helpers
 (`neon-test-helpers.h` holds the config builders both neon files share.)
 
 `lib/src` is on the test target's private include path, which is how the two
