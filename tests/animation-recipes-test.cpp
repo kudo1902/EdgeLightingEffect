@@ -1,0 +1,503 @@
+// Animation recipes (B5c) and what they are built from: the collection
+// requirement of FieldBoundAnimation, the explicit composer, the modulators the
+// recipes needed. Expected values are worked out by hand in the comments, not
+// computed with the code's own formulas. CPU only, no GL.
+
+#include "animation/animation-manager.h"
+#include "animation/animation-recipes.h"
+#include "animation/channel-compose.h"
+#include "animation/field-bound-animation.h"
+#include "animation/modulator.h"
+#include "animation/recipe-modulators.h"
+#include "core/config.h"
+
+#include <gtest/gtest.h>
+
+#include <memory>
+#include <vector>
+
+using namespace EdgeLighting;
+
+namespace
+{
+    ModulatorPtr K(float value)
+    {
+        return std::make_shared<Constant>(value);
+    }
+
+    // Playing, with the clock at @p seconds.
+    template <typename A>
+    std::shared_ptr<A> At(std::shared_ptr<A> a, float seconds)
+    {
+        a->Play();
+        a->Update(seconds);
+        return a;
+    }
+
+    Config Empty()
+    {
+        Config c;
+        c.neon.rects[0].arcs.clear();
+        c.neon.rects[0].segmentBoosts.clear();
+        c.neon.rects[0].intensity = 1.0f;
+        return c;
+    }
+
+    Config Applied(const AnimationPtr &a, const Config &base)
+    {
+        Config c = base;
+        a->Apply(c);
+        return c;
+    }
+
+    // One element of every count: a requirement that adds @p count segments, each
+    // seeded with a boost, as an animation that has nothing else to do.
+    std::shared_ptr<FieldBoundAnimation> Requiring(int count, float boost)
+    {
+        auto a = std::make_shared<FieldBoundAnimation>();
+        EXPECT_TRUE(a->RequireElements(FieldCollection::SEGMENTS, FieldIndex(), count,
+                                       {{FieldId::NEON_RECT_SEGMENT_BOOST, 0, boost}}));
+        return a;
+    }
+} // namespace
+
+// --- The collection requirement ------------------------------------------
+
+TEST(RequireElementsTest, GrowsToTheCountAndSeedsOnlyTheNewElements)
+{
+    // Arrange: one segment the host made, boost 7
+    Config base = Empty();
+    base.neon.rects[0].segmentBoosts.resize(1);
+    base.neon.rects[0].segmentBoosts[0].boost = 7.0f;
+    auto a = Requiring(3, 2.5f);
+
+    // Act
+    const Config c = Applied(At(a, 0.1f), base);
+
+    // Assert: 3 segments; the old one untouched, the two new ones seeded
+    ASSERT_EQ(c.neon.rects[0].segmentBoosts.size(), 3u);
+    EXPECT_EQ(c.neon.rects[0].segmentBoosts[0].boost, 7.0f);
+    EXPECT_EQ(c.neon.rects[0].segmentBoosts[1].boost, 2.5f);
+    EXPECT_EQ(c.neon.rects[0].segmentBoosts[2].boost, 2.5f);
+}
+
+TEST(RequireElementsTest, NeverShrinksALongerVectorOrTouchesItsElements)
+{
+    // Arrange: five arcs, each with its own length
+    Config base = Empty();
+    base.neon.rects[0].arcs.resize(5);
+    for (int i = 0; i < 5; ++i)
+    {
+        base.neon.rects[0].arcs[i].length = 0.1f * static_cast<float>(i + 1);
+    }
+    auto a = std::make_shared<FieldBoundAnimation>();
+    ASSERT_TRUE(a->RequireElements(FieldCollection::ARCS, FieldIndex(), 2,
+                                   {{FieldId::NEON_RECT_ARC_LENGTH, 0, 0.9f}}));
+
+    // Act
+    const Config c = Applied(At(a, 0.1f), base);
+
+    // Assert
+    EXPECT_EQ(c.neon.rects[0].arcs, base.neon.rects[0].arcs);
+}
+
+TEST(RequireElementsTest, TwoRequirementsOnOneCollectionInAManagerLeaveTheLargerAndSeedTheirOwn)
+{
+    // Arrange: A needs 2 segments (boost 1), B needs 4 (boost 9)
+    AnimationPtr a = At(Requiring(2, 1.0f), 0.1f);
+    AnimationPtr b = At(Requiring(4, 9.0f), 0.1f);
+
+    // Act: A first
+    AnimationManager aFirst;
+    aFirst.Attach(a);
+    aFirst.Attach(b);
+    Config c1 = Empty();
+    aFirst.Apply(c1);
+
+    // Act: B first
+    AnimationManager bFirst;
+    bFirst.Attach(b);
+    bFirst.Attach(a);
+    Config c2 = Empty();
+    bFirst.Apply(c2);
+
+    // Assert: A seeded the two it added, B the two it added past them
+    const auto &s1 = c1.neon.rects[0].segmentBoosts;
+    ASSERT_EQ(s1.size(), 4u);
+    EXPECT_EQ(s1[0].boost, 1.0f);
+    EXPECT_EQ(s1[1].boost, 1.0f);
+    EXPECT_EQ(s1[2].boost, 9.0f);
+    EXPECT_EQ(s1[3].boost, 9.0f);
+    // B first adds all four; A has nothing left to add
+    const auto &s2 = c2.neon.rects[0].segmentBoosts;
+    ASSERT_EQ(s2.size(), 4u);
+    for (const SegmentBoost &s : s2)
+    {
+        EXPECT_EQ(s.boost, 9.0f);
+    }
+}
+
+TEST(RequireElementsTest, RestoreRestoresTheWholeVectorNotJustTheBoundChannels)
+{
+    // Arrange: one segment at capture; the recipe drives segment 2 (adds two)
+    Config base = Empty();
+    base.neon.rects[0].segmentBoosts.resize(1);
+    base.neon.rects[0].segmentBoosts[0].boost = 3.0f;
+    auto a = MakeSegmentTravel(3.0f, 0.15f, 4.0f, 2);
+    a->SetEndAction(EndAction::RESTORE);
+    a->CaptureBaseline(base);
+    At(a, 1.0f);
+    const Config playing = Applied(a, base);
+    ASSERT_EQ(playing.neon.rects[0].segmentBoosts.size(), 3u);
+    a->Stop();
+
+    // Act: stopped, on a config the host has since edited to two other segments
+    Config later = Empty();
+    later.neon.rects[0].segmentBoosts.resize(2);
+    later.neon.rects[0].segmentBoosts[1].boost = 11.0f;
+    a->Apply(later);
+
+    // Assert: the vector is the captured one, size and all
+    EXPECT_EQ(later.neon.rects[0].segmentBoosts, base.neon.rects[0].segmentBoosts);
+}
+
+TEST(RequireElementsTest, HoldEndKeepsTheGrownVector)
+{
+    // Arrange: a one-shot tracer on a config with no arcs
+    auto a = MakeOutlineTracer(1.0f, EasingFunction::Linear, 0.8f);
+    a->SetEndAction(EndAction::HOLD_END);
+    a->Play();
+    a->Update(2.0f);
+    ASSERT_EQ(a->GetState(), AnimationState::STOPPED);
+
+    // Act
+    const Config c = Applied(a, Empty());
+
+    // Assert: the arc the requirement added, held at the sweep's end
+    ASSERT_EQ(c.neon.rects[0].arcs.size(), 1u);
+    EXPECT_FLOAT_EQ(c.neon.rects[0].arcs[0].length, 0.8f);
+}
+
+TEST(RequireElementsTest, ARectPastTheGroupAndAGrowPastTheCapAreNoOps)
+{
+    // Arrange
+    auto pastRect = Requiring(2, 1.0f);
+    pastRect->SetNeonTarget(5);
+    auto pastCap = std::make_shared<FieldBoundAnimation>();
+    ASSERT_TRUE(pastCap->RequireElements(FieldCollection::ARCS, FieldIndex(), MAX_ARCS + 1));
+    Config base = Empty();
+
+    // Act
+    const Config a = Applied(At(pastRect, 0.1f), base);
+    const Config b = Applied(At(pastCap, 0.1f), base);
+
+    // Assert
+    EXPECT_EQ(a.neon.rects[0], base.neon.rects[0]);
+    EXPECT_TRUE(b.neon.rects[0].arcs.empty());
+}
+
+TEST(RequireElementsTest, RefusesWhatAnAnimationMayNotGrowAndASeedThatDoesNotFit)
+{
+    // Arrange
+    FieldBoundAnimation a;
+
+    // Act / Assert
+    EXPECT_FALSE(a.RequireElements(FieldCollection::NEON_RECTS, FieldIndex(), 2));
+    EXPECT_FALSE(a.RequireElements(FieldCollection::PRESERVED_SEGMENTS, FieldIndex(), 2));
+    EXPECT_FALSE(a.RequireElements(FieldCollection::NONE, FieldIndex(), 2));
+    EXPECT_FALSE(a.RequireElements(FieldCollection::ARCS, FieldIndex(), -1));
+    EXPECT_FALSE(a.RequireElements(FieldCollection::ARCS, FieldIndex(), 2,
+                                   {{FieldId::NEON_RECT_SEGMENT_BOOST, 0, 1.0f}}));
+    EXPECT_FALSE(a.RequireElements(FieldCollection::ARCS, FieldIndex(), 2,
+                                   {{FieldId::NEON_RECT_ARC_LENGTH, 1, 1.0f}}));
+}
+
+// --- The explicit composer ------------------------------------------------
+
+namespace
+{
+    std::shared_ptr<FieldBoundAnimation> Add(float v)
+    {
+        auto a = std::make_shared<FieldBoundAnimation>();
+        a->Bind(FieldId::NEON_RECT_INTENSITY, K(v), ComposeMode::ADD);
+        return At(a, 0.1f);
+    }
+} // namespace
+
+TEST(ExplicitComposerTest, NullptrAppliesAtOnceAndAComposerDefersToResolve)
+{
+    // Arrange
+    AnimationPtr a = Add(0.5f);
+
+    // Act: nullptr
+    Config now = Empty();
+    a->Apply(now, nullptr);
+
+    // Act: a composer
+    Config deferred = Empty();
+    ChannelComposer composer;
+    a->Apply(deferred, &composer);
+    const float beforeResolve = deferred.neon.rects[0].intensity;
+    composer.Resolve(deferred);
+
+    // Assert
+    EXPECT_EQ(now.neon.rects[0].intensity, 1.5f);
+    EXPECT_EQ(beforeResolve, 1.0f);
+    EXPECT_EQ(deferred.neon.rects[0].intensity, 1.5f);
+}
+
+TEST(ExplicitComposerTest, AGroupForwardsItsComposerToEveryChild)
+{
+    // Arrange: two ADD children in a group
+    auto group = std::make_shared<AnimationGroup>();
+    group->Add(Add(0.5f));
+    group->Add(Add(0.25f));
+
+    // Act
+    Config c = Empty();
+    ChannelComposer composer;
+    group->Apply(c, &composer);
+
+    // Assert: collected, not applied; one channel, resolved to 1 + 0.75
+    EXPECT_EQ(c.neon.rects[0].intensity, 1.0f);
+    EXPECT_EQ(composer.GetChannelCount(), 1u);
+    composer.Resolve(c);
+    EXPECT_EQ(c.neon.rects[0].intensity, 1.75f);
+}
+
+TEST(ExplicitComposerTest, AManagerCollectsAGroupsTermsAndResolvesThemOnce)
+{
+    // Arrange: a group of two ADDs beside a direct OVERRIDE attached AFTER it
+    auto group = std::make_shared<AnimationGroup>();
+    group->Add(Add(0.5f));
+    group->Add(Add(0.25f));
+    auto override_ = std::make_shared<FieldBoundAnimation>();
+    override_->Bind(FieldId::NEON_RECT_INTENSITY, K(2.0f));
+    AnimationManager manager;
+    manager.Attach(group);
+    manager.Attach(At(override_, 0.1f));
+
+    // Act
+    Config c = Empty();
+    manager.Apply(c);
+
+    // Assert: (2 + 0.5 + 0.25), the override having run after the group's terms
+    // were collected
+    EXPECT_EQ(c.neon.rects[0].intensity, 2.75f);
+}
+
+// --- Recipes, against hand-computed values --------------------------------
+
+TEST(RecipesTest, IntensityPulseIsASineBetweenItsBounds)
+{
+    // Arrange: 1 s period, 0.4 .. 1.0: phase 0 is the midpoint 0.7, a quarter 1.0, three quarters 0.4
+
+    // Act / Assert
+    for (const auto &[t, expected] : std::vector<std::pair<float, float>>{{0.0f, 0.7f}, {0.25f, 1.0f}, {0.75f, 0.4f}})
+    {
+        auto pulse = At(MakeIntensityPulse(1.0f, 0.4f, 1.0f), t);
+        EXPECT_NEAR(Applied(pulse, Empty()).neon.rects[0].intensity, expected, 1e-5f) << "t=" << t;
+    }
+}
+
+TEST(RecipesTest, SetDurationRetimesAPulseAsTheSubclassDid)
+{
+    // Arrange: a 1 s pulse retimed to 2 s; at 0.5 s a 2 s sine is at its peak
+    auto a = MakeIntensityPulse(1.0f, 0.4f, 1.0f);
+    a->SetDuration(2.0f);
+    At(a, 0.5f);
+
+    // Act
+    const Config c = Applied(a, Empty());
+
+    // Assert
+    EXPECT_NEAR(c.neon.rects[0].intensity, 1.0f, 1e-5f);
+}
+
+TEST(RecipesTest, StrobeAndFadeInHoldTheirValues)
+{
+    // Arrange / Act / Assert: 0.25 s period, off 0 / on 1: phase 0.2 is off, 0.6 is on
+    EXPECT_EQ(Applied(At(MakeIntensityStrobe(0.25f, 0.0f, 1.0f), 0.05f), Empty()).neon.rects[0].intensity, 0.0f);
+    EXPECT_EQ(Applied(At(MakeIntensityStrobe(0.25f, 0.0f, 1.0f), 0.15f), Empty()).neon.rects[0].intensity, 1.0f);
+
+    // A 0.4 s linear fade to 1.8: halfway is 0.9, and it holds 1.8 once done
+    auto fade = MakeIntensityFadeIn(1.8f, 0.4f, EasingFunction::Linear);
+    At(fade, 0.2f);
+    EXPECT_NEAR(Applied(fade, Empty()).neon.rects[0].intensity, 0.9f, 1e-5f);
+    fade->Update(1.0f);
+    EXPECT_EQ(Applied(fade, Empty()).neon.rects[0].intensity, 1.8f);
+}
+
+TEST(RecipesTest, HueReverseFlipsAtEveryHalfPeriodBoundary)
+{
+    // Arrange: rate 0.5, 8 s cycle, so the sign flips at 4, 8, 12 ...
+    // Act / Assert: [0,4) +, [4,8) -, a cycle is 8 s so 9 s wraps to 1 s: +; the boundary itself belongs to the later half
+    const std::vector<std::pair<float, float>> expected = {{1.0f, 0.5f}, {3.9f, 0.5f}, {4.0f, -0.5f}, {5.0f, -0.5f}, {9.0f, 0.5f}};
+    for (const auto &[t, rate] : expected)
+    {
+        auto a = MakeHueRotationReverse(0.5f, 8.0f);
+        At(a, t);
+        EXPECT_EQ(Applied(a, Empty()).neon.rects[0].hueRotationRate, rate) << "t=" << t;
+    }
+}
+
+TEST(RecipesTest, SegmentTravelGrowsTheVectorAndSweepsTheDrivenSlot)
+{
+    // Arrange: drive slot 2 of an empty vector; a sawtooth over 3 s is at 1/3 after 1 s
+    auto a = At(MakeSegmentTravel(3.0f, 0.15f, 4.0f, 2), 1.0f);
+
+    // Act
+    const Config c = Applied(a, Empty());
+
+    // Assert: slots 0 and 1 are lit like the driven one, parked at position 0
+    const auto &s = c.neon.rects[0].segmentBoosts;
+    ASSERT_EQ(s.size(), 3u);
+    for (int i = 0; i < 3; ++i)
+    {
+        EXPECT_FLOAT_EQ(s[i].length, 0.15f);
+        EXPECT_FLOAT_EQ(s[i].boost, 4.0f);
+    }
+    EXPECT_EQ(s[0].position, 0.0f);
+    EXPECT_EQ(s[1].position, 0.0f);
+    EXPECT_NEAR(s[2].position, 1.0f / 3.0f, 1e-5f);
+}
+
+TEST(RecipesTest, SegmentBounceIsATriangle)
+{
+    // Arrange: 4 s period: up to 1 at 2 s, back to 0 at 4 s; 1 s is 0.5, 3 s is 0.5
+    // Act / Assert
+    EXPECT_NEAR(Applied(At(MakeSegmentBounce(4.0f, 0.2f, 3.5f), 1.0f), Empty()).neon.rects[0].segmentBoosts[0].position, 0.5f, 1e-5f);
+    EXPECT_NEAR(Applied(At(MakeSegmentBounce(4.0f, 0.2f, 3.5f), 2.0f), Empty()).neon.rects[0].segmentBoosts[0].position, 1.0f, 1e-5f);
+}
+
+TEST(RecipesTest, OutlineTracerAndCollapseSweepTheFirstArcsLength)
+{
+    // Arrange / Act / Assert: tracer 0 -> 1.4 over 1 s linear: 0.7 at the middle
+    auto tracer = At(MakeOutlineTracer(1.0f, EasingFunction::Linear, 1.4f), 0.5f);
+    const Config t = Applied(tracer, Empty());
+    ASSERT_EQ(t.neon.rects[0].arcs.size(), 1u);
+    EXPECT_NEAR(t.neon.rects[0].arcs[0].length, 0.7f, 1e-5f);
+
+    // Collapse 1 -> 0: 0.25 of the way is 0.75; it never touches the start
+    Config base = Empty();
+    base.neon.rects[0].arcs.resize(1);
+    base.neon.rects[0].arcs[0].start = 0.6f;
+    const Config k = Applied(At(MakeOutlineCollapse(2.0f, EasingFunction::Linear), 0.5f), base);
+    EXPECT_NEAR(k.neon.rects[0].arcs[0].length, 0.75f, 1e-5f);
+    EXPECT_EQ(k.neon.rects[0].arcs[0].start, 0.6f);
+}
+
+TEST(RecipesTest, ArcWipeGrowsChasesAndShrinks)
+{
+    // Arrange: 3 s, a full loop from 0, arc 0.5 long. totalDist 1, speed
+    // (1 + 0.5) / 3 = 0.5, so each of grow and shrink takes 1 s and the chase 1 s.
+    // Act / Assert: grow at 0.5 s: start 0, length 0.25
+    const Config grow = Applied(At(MakeArcWipe(3.0f, 0.0f, 0.0f, 0.5f, EasingFunction::Linear), 0.5f), Empty());
+    ASSERT_EQ(grow.neon.rects[0].arcs.size(), 1u);
+    EXPECT_NEAR(grow.neon.rects[0].arcs[0].start, 0.0f, 1e-5f);
+    EXPECT_NEAR(grow.neon.rects[0].arcs[0].length, 0.25f, 1e-5f);
+
+    // chase at 1.5 s: halfway, the tail has moved half of (1 - 0.5)
+    const Config chase = Applied(At(MakeArcWipe(3.0f, 0.0f, 0.0f, 0.5f, EasingFunction::Linear), 1.5f), Empty());
+    EXPECT_NEAR(chase.neon.rects[0].arcs[0].start, 0.25f, 1e-5f);
+    EXPECT_NEAR(chase.neon.rects[0].arcs[0].length, 0.5f, 1e-5f);
+
+    // shrink at 2.5 s: length 0.25, the tail at 1 - 0.25 = 0.75
+    const Config shrink = Applied(At(MakeArcWipe(3.0f, 0.0f, 0.0f, 0.5f, EasingFunction::Linear), 2.5f), Empty());
+    EXPECT_NEAR(shrink.neon.rects[0].arcs[0].start, 0.75f, 1e-5f);
+    EXPECT_NEAR(shrink.neon.rects[0].arcs[0].length, 0.25f, 1e-5f);
+}
+
+TEST(RecipesTest, ACurveRecipeDrivesItsOneField)
+{
+    // Arrange / Act / Assert: each of the four writes only its own field
+    Config c = Applied(At(MakeBloomStrengthCurve(K(0.33f)), 0.1f), Empty());
+    EXPECT_EQ(c.neon.rects[0].bloomStrength, 0.33f);
+    c = Applied(At(MakeHueRotationRateCurve(K(-0.4f)), 0.1f), Empty());
+    EXPECT_EQ(c.neon.rects[0].hueRotationRate, -0.4f);
+    c = Applied(At(MakeGlowRadiusCurve(K(17.0f), 2.0f), 0.1f), Empty());
+    EXPECT_EQ(c.neon.rects[0].glowRadius, 17.0f);
+    EXPECT_EQ(MakeGlowRadiusCurve(K(17.0f), 2.0f)->GetPlaybackMode(), PlaybackMode::ONE_SHOT);
+    EXPECT_EQ(MakeIntensityCurve(K(1.0f))->GetPlaybackMode(), PlaybackMode::LOOP);
+}
+
+TEST(RecipesTest, RestoreOfAScalarRecipePutsTheCapturedValueBack)
+{
+    // Arrange
+    Config base = Empty();
+    base.neon.rects[0].intensity = 0.8f;
+    auto a = MakeIntensityPulse();
+    a->SetEndAction(EndAction::RESTORE);
+    a->CaptureBaseline(base);
+    At(a, 0.3f);
+    a->Stop();
+
+    // Act: a config whose intensity has moved on
+    Config later = Empty();
+    later.neon.rects[0].intensity = 0.1f;
+    a->Apply(later);
+
+    // Assert
+    EXPECT_EQ(later.neon.rects[0].intensity, 0.8f);
+}
+
+TEST(RecipesTest, ClearBindingsAlsoDropsTheDurationRebuildThatAddressedThem)
+{
+    // Arrange: a pulse stripped of its binding and given one of the host's own
+    auto a = MakeIntensityPulse(1.0f, 0.4f, 1.0f);
+    a->ClearBindings();
+    ASSERT_TRUE(a->Bind(FieldId::NEON_RECT_GLOW_RADIUS, K(9.0f)));
+
+    // Act: a retime must not rebuild "binding 0" into a sine
+    a->SetDuration(2.0f);
+    const Config c = Applied(At(a, 0.1f), Empty());
+
+    // Assert
+    EXPECT_EQ(c.neon.rects[0].glowRadius, 9.0f);
+    EXPECT_EQ(c.neon.rects[0].intensity, 1.0f);
+}
+
+TEST(AlternatingSignTest, TakesTheHalfPeriodCountInDoubleNotInFloat)
+{
+    // Arrange: 2^24 + 1 seconds is not a float; with a 1 s half period its count is
+    // odd in double (16777217) and even in float (16777216)
+    AlternatingSign flip(0.5f, 1.0f);
+
+    // Act / Assert
+    EXPECT_EQ(flip.Evaluate(16777217.0), -0.5f);
+    EXPECT_EQ(flip.Evaluate(16777216.0), 0.5f);
+}
+
+TEST(RecipesTest, SetDurationRetimesEveryDurationDependentRecipe)
+{
+    // HueRotationReverse 8 s -> 4 s: the sign flips every 2 s now; at 3 s that is the
+    // second half, negative (still the first half, +0.5, if the half period were 4 s)
+    auto hue = MakeHueRotationReverse(0.5f, 8.0f);
+    hue->SetDuration(4.0f);
+    EXPECT_EQ(Applied(At(hue, 3.0f), Empty()).neon.rects[0].hueRotationRate, -0.5f);
+
+    // Strobe 0.25 s -> 1 s: at 0.6 s the phase is 0.6, on (the 0.25 s one would be at 0.4, off)
+    auto strobe = MakeIntensityStrobe(0.25f, 0.0f, 1.0f);
+    strobe->SetDuration(1.0f);
+    EXPECT_EQ(Applied(At(strobe, 0.6f), Empty()).neon.rects[0].intensity, 1.0f);
+
+    // GlowRadiusBreath 2 s -> 4 s, 4 .. 12: at 1 s a quarter cycle, the peak 12 (8 at the old period)
+    auto breath = MakeGlowRadiusBreath(2.0f, 4.0f, 12.0f);
+    breath->SetDuration(4.0f);
+    EXPECT_NEAR(Applied(At(breath, 1.0f), Empty()).neon.rects[0].glowRadius, 12.0f, 1e-4f);
+
+    // SegmentBounce 4 s -> 8 s: a triangle at a quarter cycle is 0.5 (1.0 at the old period)
+    auto bounce = MakeSegmentBounce(4.0f, 0.2f, 3.5f);
+    bounce->SetDuration(8.0f);
+    EXPECT_NEAR(Applied(At(bounce, 2.0f), Empty()).neon.rects[0].segmentBoosts[0].position, 0.5f, 1e-5f);
+
+    // OutlineCollapse 2 s -> 4 s, linear: a quarter of the way is 0.75 (0.5 at the old length)
+    auto collapse = MakeOutlineCollapse(2.0f, EasingFunction::Linear);
+    collapse->SetDuration(4.0f);
+    EXPECT_NEAR(Applied(At(collapse, 1.0f), Empty()).neon.rects[0].arcs[0].length, 0.75f, 1e-5f);
+
+    // OutlineTracer 2 s -> 4 s, linear to 1: a quarter of the way is 0.25 (0.5 before)
+    auto tracer = MakeOutlineTracer(2.0f, EasingFunction::Linear, 1.0f);
+    tracer->SetDuration(4.0f);
+    EXPECT_NEAR(Applied(At(tracer, 1.0f), Empty()).neon.rects[0].arcs[0].length, 0.25f, 1e-5f);
+}
