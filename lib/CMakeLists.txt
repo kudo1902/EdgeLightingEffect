@@ -210,6 +210,7 @@ target_link_libraries(edge-lighting PUBLIC glad)
 # everything else is hidden so the C++ ABI never leaks.
 add_library(edge-lighting-c SHARED
     capi/el-effect.cpp
+    capi/el-field.cpp
     capi/el-animation.cpp
     capi/el-modulator.cpp
     capi/el-deprecated.cpp

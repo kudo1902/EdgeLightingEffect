@@ -4,9 +4,11 @@
 #include "edge-lighting-capi.h"
 
 #include <cmath>
+#include <cstddef>
 #include <initializer_list>
 
 #include "core/edge-lighting.h"
+#include "core/config-fields.h"
 #include "animation/animation-manager.h"
 #include "renderer/neon-renderer.h"
 #include "renderer/debug-renderer.h"
@@ -108,6 +110,147 @@ static_assert(static_cast<int>(EdgeLighting::ColorStopField::R) == EL_STOP_FIELD
 static_assert(static_cast<int>(EdgeLighting::ColorStopField::G) == EL_STOP_FIELD_G);
 static_assert(static_cast<int>(EdgeLighting::ColorStopField::B) == EL_STOP_FIELD_B);
 static_assert(static_cast<int>(EdgeLighting::ColorStopField::A) == EL_STOP_FIELD_A);
+
+// ==========================================================================
+// Field surface parity (el-field.h): el_field_e IS FieldId, one assert per
+// enumerator. The enumerator COUNT is held by tests/capi-field-parity-test.cpp
+// (el_field_count against the table) and by tools/capi-check.
+// ==========================================================================
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_ENABLE) == EL_CFG_NEON_ENABLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RESOLUTION_SCALE) == EL_CFG_NEON_RESOLUTION_SCALE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GEOMETRY_WIDTH) == EL_CFG_NEON_RECT_GEOMETRY_WIDTH);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GEOMETRY_HEIGHT) == EL_CFG_NEON_RECT_GEOMETRY_HEIGHT);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GEOMETRY_POSITION) == EL_CFG_NEON_RECT_GEOMETRY_POSITION);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GEOMETRY_CORNER_RADIUS) == EL_CFG_NEON_RECT_GEOMETRY_CORNER_RADIUS);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GEOMETRY_WINDING) == EL_CFG_NEON_RECT_GEOMETRY_WINDING);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ENABLE) == EL_CFG_NEON_RECT_ENABLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_NUM_SAMPLES) == EL_CFG_NEON_RECT_NUM_SAMPLES);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GRADIENT_LUT_SIZE) == EL_CFG_NEON_RECT_GRADIENT_LUT_SIZE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_OPAQUE_MODE) == EL_CFG_NEON_RECT_OPAQUE_MODE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_OPAQUE_COLOR) == EL_CFG_NEON_RECT_OPAQUE_COLOR);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_OPAQUE_INSIDE_CUTOFF_ENABLE) == EL_CFG_NEON_RECT_OPAQUE_INSIDE_CUTOFF_ENABLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_OPAQUE_INSIDE_CUTOFF_SIZE) == EL_CFG_NEON_RECT_OPAQUE_INSIDE_CUTOFF_SIZE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_OPAQUE_INSIDE_CUTOFF_SOFTNESS) == EL_CFG_NEON_RECT_OPAQUE_INSIDE_CUTOFF_SOFTNESS);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_OPAQUE_OUTSIDE_CUTOFF_ENABLE) == EL_CFG_NEON_RECT_OPAQUE_OUTSIDE_CUTOFF_ENABLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_OPAQUE_OUTSIDE_CUTOFF_SIZE) == EL_CFG_NEON_RECT_OPAQUE_OUTSIDE_CUTOFF_SIZE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_OPAQUE_OUTSIDE_CUTOFF_SOFTNESS) == EL_CFG_NEON_RECT_OPAQUE_OUTSIDE_CUTOFF_SOFTNESS);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_LINE_WIDTH) == EL_CFG_NEON_RECT_LINE_WIDTH);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_FILAMENT_FALLOFF) == EL_CFG_NEON_RECT_FILAMENT_FALLOFF);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_INTENSITY) == EL_CFG_NEON_RECT_INTENSITY);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GLOW_RADIUS) == EL_CFG_NEON_RECT_GLOW_RADIUS);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_BLOOM_STRENGTH) == EL_CFG_NEON_RECT_BLOOM_STRENGTH);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GLOW_SIDE) == EL_CFG_NEON_RECT_GLOW_SIDE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GLOW_SIDE_SOFTNESS) == EL_CFG_NEON_RECT_GLOW_SIDE_SOFTNESS);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_INSIDE_CUTOFF_ENABLE) == EL_CFG_NEON_RECT_INSIDE_CUTOFF_ENABLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_INSIDE_CUTOFF_SIZE) == EL_CFG_NEON_RECT_INSIDE_CUTOFF_SIZE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_INSIDE_CUTOFF_SOFTNESS) == EL_CFG_NEON_RECT_INSIDE_CUTOFF_SOFTNESS);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_OUTSIDE_CUTOFF_ENABLE) == EL_CFG_NEON_RECT_OUTSIDE_CUTOFF_ENABLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_OUTSIDE_CUTOFF_SIZE) == EL_CFG_NEON_RECT_OUTSIDE_CUTOFF_SIZE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_OUTSIDE_CUTOFF_SOFTNESS) == EL_CFG_NEON_RECT_OUTSIDE_CUTOFF_SOFTNESS);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_BLEND_SPACE) == EL_CFG_NEON_RECT_BLEND_SPACE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_HUE_ROTATION_RATE) == EL_CFG_NEON_RECT_HUE_ROTATION_RATE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_COLOR_TRANSITION_DURATION) == EL_CFG_NEON_RECT_COLOR_TRANSITION_DURATION);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_STOP_POSITION) == EL_CFG_NEON_RECT_STOP_POSITION);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_STOP_COLOR) == EL_CFG_NEON_RECT_STOP_COLOR);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ARC_START) == EL_CFG_NEON_RECT_ARC_START);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ARC_LENGTH) == EL_CFG_NEON_RECT_ARC_LENGTH);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ARC_INTENSITY) == EL_CFG_NEON_RECT_ARC_INTENSITY);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ARC_BLEND_SPACE) == EL_CFG_NEON_RECT_ARC_BLEND_SPACE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ARC_STOP_POSITION) == EL_CFG_NEON_RECT_ARC_STOP_POSITION);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ARC_STOP_COLOR) == EL_CFG_NEON_RECT_ARC_STOP_COLOR);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_POSITION) == EL_CFG_NEON_RECT_SEGMENT_POSITION);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_LENGTH) == EL_CFG_NEON_RECT_SEGMENT_LENGTH);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_BOOST) == EL_CFG_NEON_RECT_SEGMENT_BOOST);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_BLEND_SPACE) == EL_CFG_NEON_RECT_SEGMENT_BLEND_SPACE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_STOP_POSITION) == EL_CFG_NEON_RECT_SEGMENT_STOP_POSITION);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_STOP_COLOR) == EL_CFG_NEON_RECT_SEGMENT_STOP_COLOR);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_ID) == EL_CFG_NEON_RECT_PRESERVED_ID);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_POSITION) == EL_CFG_NEON_RECT_PRESERVED_POSITION);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_LENGTH) == EL_CFG_NEON_RECT_PRESERVED_LENGTH);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_BOOST) == EL_CFG_NEON_RECT_PRESERVED_BOOST);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_BLEND_SPACE) == EL_CFG_NEON_RECT_PRESERVED_BLEND_SPACE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_STOP_POSITION) == EL_CFG_NEON_RECT_PRESERVED_STOP_POSITION);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_STOP_COLOR) == EL_CFG_NEON_RECT_PRESERVED_STOP_COLOR);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_ENABLE) == EL_CFG_DEBUG_ENABLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_SHOW_GRADIENT_LUT) == EL_CFG_DEBUG_SHOW_GRADIENT_LUT);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_SHOW_COLOR_STOPS) == EL_CFG_DEBUG_SHOW_COLOR_STOPS);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_SHOW_WIREFRAME) == EL_CFG_DEBUG_SHOW_WIREFRAME);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_WIREFRAME_COLOR) == EL_CFG_DEBUG_WIREFRAME_COLOR);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_SHOW_SHARED_BUFFER) == EL_CFG_DEBUG_SHOW_SHARED_BUFFER);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_SHARED_BUFFER_INSET_SIZE) == EL_CFG_DEBUG_SHARED_BUFFER_INSET_SIZE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_OPAQUE_ONLY) == EL_CFG_DEBUG_OPAQUE_ONLY);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_ENABLE) == EL_CFG_DROPLETS_ENABLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_AMOUNT) == EL_CFG_DROPLETS_AMOUNT);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_SPEED) == EL_CFG_DROPLETS_SPEED);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_LANES) == EL_CFG_DROPLETS_LANES);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_BAND_WIDTH) == EL_CFG_DROPLETS_BAND_WIDTH);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_BAND_OFFSET) == EL_CFG_DROPLETS_BAND_OFFSET);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_TINT) == EL_CFG_DROPLETS_TINT);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_ENABLE) == EL_CFG_LENS_FLARE_ENABLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_PERIMETER_POSITION) == EL_CFG_LENS_FLARE_PERIMETER_POSITION);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_PERIMETER_OFFSET) == EL_CFG_LENS_FLARE_PERIMETER_OFFSET);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_SIZE) == EL_CFG_LENS_FLARE_SIZE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_COLOR) == EL_CFG_LENS_FLARE_COLOR);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_INTENSITY) == EL_CFG_LENS_FLARE_INTENSITY);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_SPREAD) == EL_CFG_LENS_FLARE_SPREAD);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_GHOST_SPACING) == EL_CFG_LENS_FLARE_GHOST_SPACING);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_GHOST_SIZE) == EL_CFG_LENS_FLARE_GHOST_SIZE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_GHOST_OFFSET) == EL_CFG_LENS_FLARE_GHOST_OFFSET);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_GHOST_COLOR) == EL_CFG_LENS_FLARE_GHOST_COLOR);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_GHOST_TINT) == EL_CFG_LENS_FLARE_GHOST_TINT);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_FLARE_CENTER) == EL_CFG_LENS_FLARE_FLARE_CENTER);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_RAY_DENSITY) == EL_CFG_LENS_FLARE_RAY_DENSITY);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_ROTATION_RATE) == EL_CFG_LENS_FLARE_ROTATION_RATE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_RESOLUTION_SCALE) == EL_CFG_LENS_FLARE_RESOLUTION_SCALE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_ENABLE) == EL_CFG_SPOTLIGHT_ENABLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_RESOLUTION_SCALE) == EL_CFG_SPOTLIGHT_RESOLUTION_SCALE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_CLIP_AREA_POSITION) == EL_CFG_SPOTLIGHT_CLIP_AREA_POSITION);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_CLIP_AREA_WIDTH) == EL_CFG_SPOTLIGHT_CLIP_AREA_WIDTH);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_CLIP_AREA_HEIGHT) == EL_CFG_SPOTLIGHT_CLIP_AREA_HEIGHT);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_CLIP_AREA_CORNER_RADIUS) == EL_CFG_SPOTLIGHT_CLIP_AREA_CORNER_RADIUS);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_CLIP_AREA_EDGE_SOFTNESS) == EL_CFG_SPOTLIGHT_CLIP_AREA_EDGE_SOFTNESS);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_CLIP_AREA_MODE) == EL_CFG_SPOTLIGHT_CLIP_AREA_MODE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_POSITION) == EL_CFG_SPOTLIGHT_LAMP_POSITION);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_ANGLE) == EL_CFG_SPOTLIGHT_LAMP_ANGLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_BEAM_ANGLE) == EL_CFG_SPOTLIGHT_LAMP_BEAM_ANGLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_THROW_LENGTH) == EL_CFG_SPOTLIGHT_LAMP_THROW_LENGTH);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_SPREAD_FALLOFF) == EL_CFG_SPOTLIGHT_LAMP_SPREAD_FALLOFF);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_APERTURE_WIDTH) == EL_CFG_SPOTLIGHT_LAMP_APERTURE_WIDTH);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_SOFTNESS) == EL_CFG_SPOTLIGHT_LAMP_SOFTNESS);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_INTENSITY) == EL_CFG_SPOTLIGHT_LAMP_INTENSITY);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_BLOOM) == EL_CFG_SPOTLIGHT_LAMP_BLOOM);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_BLOOM_RADIUS) == EL_CFG_SPOTLIGHT_LAMP_BLOOM_RADIUS);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_COLOR_TEMP) == EL_CFG_SPOTLIGHT_LAMP_COLOR_TEMP);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_TINT) == EL_CFG_SPOTLIGHT_LAMP_TINT);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_ENABLE) == EL_CFG_SPOTLIGHT_LAMP_ENABLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_LAMP_CLIPPED) == EL_CFG_SPOTLIGHT_LAMP_CLIPPED);
+
+static_assert(static_cast<int>(EdgeLighting::FieldType::BOOL) == EL_FIELD_TYPE_BOOL);
+static_assert(static_cast<int>(EdgeLighting::FieldType::INT) == EL_FIELD_TYPE_INT);
+static_assert(static_cast<int>(EdgeLighting::FieldType::UINT) == EL_FIELD_TYPE_UINT);
+static_assert(static_cast<int>(EdgeLighting::FieldType::FLOAT) == EL_FIELD_TYPE_FLOAT);
+static_assert(static_cast<int>(EdgeLighting::FieldType::VEC2) == EL_FIELD_TYPE_VEC2);
+static_assert(static_cast<int>(EdgeLighting::FieldType::VEC3) == EL_FIELD_TYPE_VEC3);
+static_assert(static_cast<int>(EdgeLighting::FieldType::VEC4) == EL_FIELD_TYPE_VEC4);
+static_assert(static_cast<int>(EdgeLighting::FieldType::ENUM) == EL_FIELD_TYPE_ENUM);
+
+static_assert(static_cast<int>(EdgeLighting::FieldCollection::NONE) == EL_COLLECTION_NONE);
+static_assert(static_cast<int>(EdgeLighting::FieldCollection::NEON_RECTS) == EL_COLLECTION_NEON_RECTS);
+static_assert(static_cast<int>(EdgeLighting::FieldCollection::ARCS) == EL_COLLECTION_ARCS);
+static_assert(static_cast<int>(EdgeLighting::FieldCollection::SEGMENTS) == EL_COLLECTION_SEGMENTS);
+static_assert(static_cast<int>(EdgeLighting::FieldCollection::PRESERVED_SEGMENTS) == EL_COLLECTION_PRESERVED_SEGMENTS);
+static_assert(static_cast<int>(EdgeLighting::FieldCollection::RECT_STOPS) == EL_COLLECTION_RECT_STOPS);
+static_assert(static_cast<int>(EdgeLighting::FieldCollection::ARC_STOPS) == EL_COLLECTION_ARC_STOPS);
+static_assert(static_cast<int>(EdgeLighting::FieldCollection::SEGMENT_STOPS) == EL_COLLECTION_SEGMENT_STOPS);
+static_assert(static_cast<int>(EdgeLighting::FieldCollection::PRESERVED_STOPS) == EL_COLLECTION_PRESERVED_STOPS);
+static_assert(static_cast<int>(EdgeLighting::FieldCollection::LAMPS) == EL_COLLECTION_LAMPS);
+static_assert(EdgeLighting::FIELD_COLLECTION_COUNT == EL_COLLECTION_LAMPS + 1);
+
+// The two introspection structs are read by P-Invoke hosts (layout documented in
+// el-field.h): sizes on a 64-bit target, where the pointer is 8 bytes.
+static_assert(sizeof(void *) != 8 || sizeof(el_field_info_t) == 56, "el_field_info_t layout changed");
+static_assert(sizeof(void *) != 8 || sizeof(el_collection_info_t) == 24, "el_collection_info_t layout changed");
+static_assert(offsetof(el_field_info_t, readOnly) == 52 || sizeof(void *) != 8, "el_field_info_t layout changed");
 
 // el_renderer_flags_e's layer bits ARE RendererLayer's values, so a flag
 // converts to a layer by a cast once it is known to name exactly one layer.

@@ -89,6 +89,7 @@
 
 #include "el-types.h"
 #include "el-effect.h"
+#include "el-field.h"
 #include "el-animation.h"
 #include "el-modulator.h"
 
