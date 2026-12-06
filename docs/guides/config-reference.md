@@ -30,6 +30,16 @@ Related docs:
   `OnConfigChanged` when the composited config is equal. A new field needs
   its descriptor (or `FieldChild` row), and the `config-fields-completeness`
   ctest fails until it has one, so equality cannot miss it.
+* **Help, hint and enum names (B4a)**: besides type and range, each field in the
+  table carries a one-sentence `help` (what it does and its unit; the tables
+  below are the long form of the same text), a widget `hint` where the type and
+  range alone pick the wrong control (`COLOR` for a [0, 1] colour, `COLOR_HDR`
+  for the lens flare colour, the ghost colour and a lamp's tint, `APP_POSITION` for a position in
+  app pixels, whose x and y a UI ranges over the viewport separately) and, for an
+  enum, the display `enumNames` ("Clockwise", "Keep inside"). A generic UI draws
+  its controls and tooltips from them; the C ABI hands them out through
+  `el_field_info` (`help`, `hint`) and `el_field_enum_name`. They are
+  descriptions only: nothing here changes what a value does.
 * **Neon field paths**: the neon is a group. A field named `neon.X` or
   `NeonConfig::X` below is a per-rect field at `neon.rects[i].X`
   (`NeonRectConfig::X`); only `enable` and `resolutionScale` live on

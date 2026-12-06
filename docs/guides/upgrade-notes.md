@@ -489,3 +489,28 @@ the rect group or the preserved pool).
 setters did (a refusal still logs: ERROR for a caller error, WARN for an
 out-of-range value or size). Unchanged: staging semantics (nothing reaches the
 effect until `el_effect_update`), and the C ABI addressing `rects[0]` only.
+
+### 11.1 What a UI can ask a field (B4a)
+
+For a table-driven panel (step B4) the field description grew, and this is a
+layout change for a P-Invoke / FFI host that mirrors `el_field_info_t`:
+
+- `el_field_info_t` is now 72 bytes (was 56 on a 64-bit target): `help` at
+  offset 56 (a pointer to one ASCII sentence, static storage, never empty) and
+  `hint` at 64 (an `el_field_hint_e` as int32, then 4 bytes of tail padding).
+  Every earlier offset is unchanged, so a host that only reads the old members
+  keeps working, but one that allocates the struct by its old size must grow it.
+- `el_field_hint_e`: `EL_FIELD_HINT_NONE` (draw from type and range),
+  `_COLOR` (a VEC3 / VEC4 colour in [0, 1]), `_COLOR_HDR` (a colour that may
+  exceed 1: the lens flare colour, the ghost colour and a lamp's tint) and `_APP_POSITION` (a VEC2
+  in app pixels; the field has one soft range, so range x over the viewport's
+  width and y over its height yourself).
+- New export `el_field_enum_name(field, value, &name)`: the display name of one
+  value of an ENUM field. `EL_ERROR_TYPE_MISMATCH` for a field that is not an
+  enum (the same code a typed call of the wrong type gets),
+  `EL_ERROR_OUT_OF_RANGE` for a value outside `0 .. enumCount - 1`,
+  `EL_ERROR_INVALID_PARAMETER` for a null out or an unknown field; the output is
+  untouched on a refusal. The exported `el_*` symbols are now 97.
+- Soft ranges (`el_field_info`'s `softMin`) moved for `neon.resolutionScale`
+  and `lensFlare.resolutionScale` (0.25 -> 0.125) and `lensFlare.size` (0 ->
+  0.1). Never enforced, so nothing a host sends changes.

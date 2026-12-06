@@ -261,7 +261,7 @@ calls. Done when `demo-capi` runs on the new surface and a regenerated
 headless, linking only `libedge-lighting-c`) round-trips every
 field. Expect ~185 entry points to become ~15.
 
-(Built.) B3a added the generic surface, B3b ported `demo-capi` to it and removed the per-field functions and `el-deprecated.*`; the exported `el_*` symbols went from 282 to 96 (165 per-field functions and 22 shims gone; the 96 left are `el-field.h`'s 18, the 22 lifecycle / clock / layer-order / animation-attachment / preserved-pool calls of `el-effect.h` (the pool's lookup, `el_effect_find_preserved_segment`, was added after the first review), and the animation and modulator calls). See `upgrade-notes.md` section 11.
+(Built.) B3a added the generic surface, B3b ported `demo-capi` to it and removed the per-field functions and `el-deprecated.*`; the exported `el_*` symbols went from 282 to 96, and B4a added `el_field_enum_name` (97) (165 per-field functions and 22 shims gone; the 96 left at B3b were `el-field.h`'s 18, the 22 lifecycle / clock / layer-order / animation-attachment / preserved-pool calls of `el-effect.h` (the pool's lookup, `el_effect_find_preserved_segment`, was added after the first review), and the animation and modulator calls). See `upgrade-notes.md` section 11.
 
 (B3a built.) The additive half: `lib/capi/el-field.{h,cpp}`, no export removed or
 changed. Typed `el_effect_set_` / `get_` `bool`, `i32` (INT, UINT
@@ -325,6 +325,33 @@ table's soft ranges and the demos' sliders differ: `resolutionScale` soft min
 0.25 against the demo's 0.125, `filamentFalloff` 0.001 against 0, the rect and
 lamp `position` (one range for x and y in the table, per-axis in the demo), and
 `lensFlare.size` soft min 0 against 0.1.
+
+(B4a built, 2026-12-06.) The table now carries what a generic UI needs and the
+C ABI exposes it; the panel itself is B4b. Each `FieldDescriptor` gained
+`help` (one ASCII sentence with the unit, from config.h's doc comment; the C++
+demo's tooltips folded in), `hint` (a `FieldHint`: `NONE`, `COLOR` for a
+colour in [0, 1], `COLOR_HDR` for the three colours that may exceed 1 - the lens
+flare colour, the ghost colour (its values above 1 brighten the ghosts) and a
+lamp's tint -
+and `APP_POSITION` for the three app-pixel positions) and `enumNames` (the five
+enums' display names, lengths pinned by `static_assert`). No `APP_LENGTH` or
+`ANGLE_DEGREES`: the demos draw a width, a height or an angle with the same
+slider as any other float, so no widget needs telling. `el_field_info_t` grew
+`help` and `hint` (size 56 -> 72, offsets in el-field.h) and
+`el_field_enum_name` is the one new export. Soft-range decisions, by the rule
+"a demo's range wins when narrower AND deliberate (a comment, a measured reason
+or the hard limit), else the table's stands": `neon.resolutionScale` and
+`lensFlare.resolutionScale` soft min 0.25 -> 0.125 (the comparison page
+measures to 0.125; both demos slide there; `spotlight` already did);
+`lensFlare.size` soft min 0 -> 0.1 (below about 0.1 the sun's core and glow vanish while the haze and rays remain, so 0.1 is the demos' useful floor); `filamentFalloff`
+stays 0.001 (the demo's 0 floor is B4b's change); positions keep one range and
+`APP_POSITION` tells the UI to range each axis itself. Mismatches where the
+table stands (no demo comment or measurement for the narrower range):
+`hueRotationRate` and `droplets.speed` (demos 0..2 and 0..4, table -2..2 and
+-4..4: a negative rate reverses the motion and both are legal, `lensFlare.rotationRate`
+already shows -2..2), `colorTransitionDuration` (demos 0..2, table 0..10), and
+`demo-capi`'s geometry (width 100..1600, height 100..1200, corner radius 0..200
+against the table's 3840, 2160, 1080, which the C++ demo uses).
 
 **B5. Animations over the table.** `FieldBoundAnimation` binds by
 descriptor id; the 17 preset subclasses become recipes (a function returning
