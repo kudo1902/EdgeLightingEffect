@@ -22,10 +22,14 @@ Related docs:
   origin top-left, y-down.
 * **Color**: linear RGB(A) in `[0, 1]`. `ColorStop.color.a` is an emission
   scale, not a blend opacity (see below).
-* **Change detection**: `Config` and every sub-struct define `operator==`.
+* **Change detection**: `Config` and every sub-struct define `operator==`,
+  derived from the field table (`core/config-fields.h`, defined in
+  `lib/src/core/config-equality.cpp`): every leaf descriptor, then every
+  non-leaf member (a struct or a vector, one `FieldChild` row each).
   `EdgeLightingEffect::SetConfig` and `refreshActiveConfig` skip
-  `OnConfigChanged` when the composited config is equal. Adding a field
-  without adding it to `operator==` silently breaks rebuilds.
+  `OnConfigChanged` when the composited config is equal. A new field needs
+  its descriptor (or `FieldChild` row), and the `config-fields-completeness`
+  ctest fails until it has one, so equality cannot miss it.
 * **Neon field paths**: the neon is a group. A field named `neon.X` or
   `NeonConfig::X` below is a per-rect field at `neon.rects[i].X`
   (`NeonRectConfig::X`); only `enable` and `resolutionScale` live on

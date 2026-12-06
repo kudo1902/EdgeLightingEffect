@@ -481,7 +481,7 @@
       <p>Every section below is one of these applied to a particular piece. They are not aspirations; each one is in the code because breaking it was measured or caused a defect.</p>
       <ul class="principles">
         <li><b>The orchestrator owns state; plug-ins own drawing.</b> <code>EdgeLightingEffect</code> holds the configuration, the clock and the animations and draws nothing. Each visual layer is a <code>BaseRenderer</code> that draws one thing and knows nothing of the others.</li>
-        <li><b>Configuration is a value, compared whole.</b> A <code>Config</code> is plain data with <code>operator==</code> on every struct. The effect notifies renderers only when the composite actually changed, and renderers rebuild only what the changed fields feed.</li>
+        <li><b>Configuration is a value, compared whole.</b> A <code>Config</code> is plain data with <code>operator==</code> on every struct, derived from the field table (<code>config-equality.cpp</code>). The effect notifies renderers only when the composite actually changed, and renderers rebuild only what the changed fields feed.</li>
         <li><b>Skip by key, not by guess.</b> A pass runs only when something it reads moved, and "what it reads" is taken from what the pass binds - version numbers on the GL objects - wherever a hand-written field list could fall out of step with a shader.</li>
         <li><b>Build late, release early.</b> A program is compiled on the first frame that draws with it; a buffer is allocated on the first frame that writes it and given back when the layer is off or the buffer goes unread. A host that never uses a feature never pays for it.</li>
         <li><b>Leave the host's GL state as found.</b> Every pass that retargets restores the framebuffer and viewport it was handed - never framebuffer 0 - and every layer leaves one known blend state. What the library does not set, the host supplies.</li>
@@ -856,7 +856,7 @@
       <h3>Adding a renderer</h3>
       <ol class="body">
         <li>Subclass <code>BaseRenderer</code>; implement the five pure virtuals, and <code>RenderOffscreen</code> if it draws offscreen at all.</li>
-        <li>Add a sub-config to <code>Config</code>, with <code>operator==</code> over every field, and add it to <code>Config::operator==</code>.</li>
+        <li>Add a sub-config to <code>Config</code>, declare its <code>operator==</code>, add a <code>FieldDescriptor</code> per leaf and a <code>FieldChild</code> row per struct or vector member (equality is derived from them; the completeness ctest fails until they exist), and a <code>FieldChild</code> row for it under <code>Config</code>.</li>
         <li>Add a <code>RendererLayer</code> bit, a case in <code>CreateRenderer</code>, an entry in <code>GetDefaultLayerOrder</code>; mirror the bit in <code>el_renderer_flags_e</code> with its <code>static_assert</code>.</li>
         <li>Register it in <code>demo/src/main.cpp</code> and give it a section in <code>DebugUI</code> (and in <code>demo-capi/</code>, through C ABI setters, if it is exposed there).</li>
       </ol>
@@ -866,7 +866,7 @@
     <section id="s6">
       <h2 class="sec"><span class="num">06</span> Configuration and change detection</h2>
 
-      <p><code>Config</code> (<code>lib/include/core/config.h</code>) is six sub-structs - <code>geometry</code>, <code>neon</code>, <code>debug</code>, <code>droplets</code>, <code>lensFlare</code>, <code>spotlight</code> - each a plain value with <code>operator==</code> and <code>operator!=</code> covering every field, down through the nested types (<code>Cutoff</code>, <code>ColorStop</code>, <code>SegmentBoost</code>, <code>Arc</code>, <code>SpotLight</code>, <code>ClipArea</code>, ...). Two mechanisms rest on those operators: the effect's decision to notify at all, and every renderer's decision about what to rebuild. <strong>A field missing from its <code>operator==</code> breaks both silently</strong> - the most common way to introduce a bug here, and nothing but review catches it.</p>
+      <p><code>Config</code> (<code>lib/include/core/config.h</code>) is five sub-structs - <code>neon</code> (the group of rects), <code>debug</code>, <code>droplets</code>, <code>lensFlare</code>, <code>spotlight</code> - each a plain value with <code>operator==</code> and <code>operator!=</code> covering every field, down through the nested types (<code>Cutoff</code>, <code>ColorStop</code>, <code>SegmentBoost</code>, <code>Arc</code>, <code>SpotLight</code>, <code>ClipArea</code>, ...). Two mechanisms rest on those operators: the effect's decision to notify at all, and every renderer's decision about what to rebuild. <strong>A field missing from its <code>operator==</code> breaks both silently</strong> - the most common way to introduce a bug here, and nothing but review catches it.</p>
 
       <p>Inside the renderers, three styles of gate decide what work a change causes. They trade differently between precision and the risk of going stale, and the code chooses deliberately between them:</p>
 
@@ -1400,7 +1400,7 @@ if (neon &amp;&amp; neon-&gt;IsReady())
         <table>
           <thead><tr><th>Rule</th><th>What breaks without it</th><th>Checked by</th></tr></thead>
           <tbody>
-            <tr><td>Every <code>Config</code> field is in its struct's <code>operator==</code>.</td><td>No notification, no rebuild: the change is silently ignored.</td><td>review</td></tr>
+            <tr><td>Every <code>Config</code> member has a descriptor or a <code>FieldChild</code> row (equality is derived from them).</td><td>No notification, no rebuild: the change is silently ignored.</td><td>the <code>config-fields-completeness</code> ctest</td></tr>
             <tr><td>An input added to a pass joins its key - <code>getEmissionInputs</code>, <code>getGatherInputs</code>, the <code>OnConfigChanged</code> gates, the coverage dirty gate - and a new skip gets a <code>NeonBypass</code> bit.</td><td>The pass is skipped on a frame that input moved: a stale image.</td><td><code>neon-scale-check sequence</code></td></tr>
             <tr><td>Dirty state set in <code>OnConfigChanged</code> accumulates; it is consumed by the frame.</td><td>A change lost when the call comes twice in one frame.</td><td><code>neon-scale-check sequence</code></td></tr>
             <tr><td>Offscreen work only in <code>RenderOffscreen</code>; composites only in <code>Render</code>.</td><td>A tiler stores and reloads the target mid-frame; a reader sees last frame's shared image.</td><td><code>neon-scale-check shared-buffer</code></td></tr>

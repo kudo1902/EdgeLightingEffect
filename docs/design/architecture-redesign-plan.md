@@ -224,6 +224,29 @@ the table (a fold over its descriptors), so a field with a descriptor cannot
 be missing from equality. Done when the field-coverage test passes and
 `sequence` is byte-identical.
 
+(Built.) `operator==` of each of the 15 structs is declared in `config.h` and
+defined once in `lib/src/core/config-equality.cpp` as `FieldsEqual(owner, a, b)`:
+the leaf descriptors owned by the struct (a member named by several rows, as a
+`Cutoff`'s or a `ColorStop`'s, once), then its `FieldChild` rows. The table
+gained those rows (`GetFieldChildren`; 20 of them: Config's five layers,
+`rects`, a rect's geometry / four cutoffs / four vectors, the arc, segment and
+preserved segment's stops and segment, the spotlight's lamps and clip area) and
+`FieldOwner::CONFIG`. Leaves are compared by their C++ type's own `==` (a float
+or glm vector as floats, so NaN != NaN and -0 == +0; bool, int, uint and enum
+as bytes) over runs of adjacent leaves found once per owner (offsets read from
+a probe `Config` through `locateIn`). Completeness now also fails on any
+direct member of any struct in `config.h` that is neither a leaf descriptor of
+that struct nor a `FieldChild` (checked with a planted leaf, struct member,
+vector member and a dropped child row). `tests/config-equality-test.cpp` holds
+it to the hand-written operators frozen at 5166b2c: 24 seeds x 2000 random
+config pairs (1.68M struct pairs, every struct type, NaN / -0 / reassigned
+values, vector resizes, drops, swaps and reversals), no difference, plus the
+explicit cases. Cost, Release, one comparison: a default `Config` 34 -> ~170 ns,
+a populated one (4 rects, 8 arcs, 8 segments, stops, 8 lamps) equal 289 ns ->
+~1.5 us (5x; a first version calling `locateIn` per leaf was 3.9 us). Per
+frame that is 0.01% of a 60 fps budget; the cost is in per-run dispatch, not
+the compare.
+
 **B3. A generic C ABI.** Replace the per-field functions with
 `el_effect_set_f32 / get_f32`, `_i32`, `_bool`, `_vec4` taking an
 `el_field_e` and, for indexed paths, the indices (`rect`, `arc`, `segment`,

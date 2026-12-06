@@ -567,7 +567,7 @@ Points that matter for the neon:
   the *active* config, which is what renderers see. `GetActiveConfig()` reads
   it back (the demo's sliders show it).
 - **`OnConfigChanged` is not per-frame.** It fires only when the active config
-  actually changed (every sub-struct has an `operator==` covering all fields).
+  actually changed (every sub-struct has an `operator==` derived from the field table, so it covers all fields).
   An idle effect never calls it; a running animation calls it nearly every
   frame. The renderer then rebuilds only what the changed fields feed.
 - **`Update` receives the raw host `dt`**, even while the effect's clock is
@@ -2535,8 +2535,11 @@ scaled path ships to.
 
 ### 9.4 Pitfalls, in the order people hit them
 
-1. **Adding a `Config` field without adding it to `operator==`.** Change
-   detection silently misses it, and nothing rebuilds.
+1. **Adding a `Config` field without a descriptor.** `operator==` is derived
+   from the field table (`config-fields.cpp`; a struct or vector member needs
+   a `FieldChild` row), so a field the table lacks is missing from change
+   detection and nothing rebuilds. The `config-fields-completeness` ctest
+   fails until it is added.
 2. **Declaring a bare uniform array.** Works on desktop, fails on the target.
    Use a std140 block (Part 1.5).
 3. **Mixing units.** A new px uniform must be multiplied by the scale on
@@ -2578,7 +2581,8 @@ scaled path ships to.
 **Add a new visual parameter to the neon** (say, a "flicker" amount):
 
 1. `config.h`: add the field to `NeonConfig` with a default and a doc comment,
-   **and to `NeonConfig::operator==`**.
+   **and its `FieldDescriptor` in `config-fields.cpp`** (equality derives
+   from it).
 2. If it changes how far light reaches, add it to `geometryDirty` in
    `NeonRenderer::OnConfigChanged` and to `GetGlowMargin`.
 3. `neon.frag`: declare `uniform float uFlicker;` and use it.
