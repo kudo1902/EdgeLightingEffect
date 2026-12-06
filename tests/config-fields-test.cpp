@@ -143,7 +143,7 @@ namespace
 
     /// Writes a leaf to a value that differs from the one it holds and lies in
     /// the field's valid domain.
-    void ChangeLeaf(const FieldDescriptor &field, void *leaf)
+    void ChangeLeaf(const FieldDescriptor &field, void *leaf, int onlyComponent = -1)
     {
         switch (field.type)
         {
@@ -179,12 +179,15 @@ namespace
         default:
         {
             float *components = static_cast<float *>(leaf);
-            const float candidate = (components[0] != static_cast<float>(field.softMax))
+            const float candidate = (components[onlyComponent < 0 ? 0 : onlyComponent] != static_cast<float>(field.softMax))
                                         ? static_cast<float>(field.softMax)
                                         : static_cast<float>(field.softMin);
             for (int i = 0; i < ComponentCount(field.type); ++i)
             {
-                components[i] = candidate;
+                if (onlyComponent < 0 || i == onlyComponent)
+                {
+                    components[i] = candidate;
+                }
             }
             break;
         }
@@ -349,6 +352,10 @@ namespace
         case FieldOwner::SPOT_LIGHT:
         {
             return *static_cast<const SpotLight *>(a) != *static_cast<const SpotLight *>(b);
+        }
+        case FieldOwner::CONFIG:
+        {
+            return *static_cast<const Config *>(a) != *static_cast<const Config *>(b);
         }
         }
         return false;
@@ -656,29 +663,89 @@ TEST(ConfigFieldsTest, ChangingAnyFieldIsSeenByEqualityOfTheConfigAndOfItsHolder
 
     for (const FieldDescriptor &field : AllFields())
     {
+        const bool isFloats = field.type == FieldType::FLOAT || field.type == FieldType::VEC2 ||
+                              field.type == FieldType::VEC3 || field.type == FieldType::VEC4;
+        // A float or vector leaf is changed one component at a time: equality
+        // must see every component (a vec3 compared as two floats must fail).
+        const int variants = isFloats ? ComponentCount(field.type) : 1;
         for (const FieldIndex &idx : {first, second})
         {
-            SCOPED_TRACE(std::string(field.path) + " at rect " + std::to_string(idx.rect) +
-                         " item " + std::to_string(idx.item) + " stop " +
-                         std::to_string(idx.stop));
-            Config changed = base;
-            void *leaf = field.locate(changed, idx);
-            ASSERT_NE(leaf, nullptr);
-            const std::vector<float> before = ReadLeaf(field, leaf);
+            for (int component = 0; component < variants; ++component)
+            {
+                SCOPED_TRACE(std::string(field.path) + " at rect " + std::to_string(idx.rect) +
+                             " item " + std::to_string(idx.item) + " stop " +
+                             std::to_string(idx.stop) + " component " + std::to_string(component));
+                Config changed = base;
+                void *leaf = field.locate(changed, idx);
+                ASSERT_NE(leaf, nullptr);
+                const std::vector<float> before = ReadLeaf(field, leaf);
 
-            // Act
-            ChangeLeaf(field, leaf);
+                // Act
+                ChangeLeaf(field, leaf, isFloats ? component : -1);
 
-            // Assert
-            ASSERT_NE(ReadLeaf(field, leaf), before) << "the test did not change the leaf";
-            EXPECT_TRUE(changed != base)
-                << "operator== does not see " << field.path
-                << ": a field is missing from an operator== (B2 derives equality from the table)";
-            EXPECT_TRUE(OwnersDiffer(field.owner, OwnerObject(base, field.path, idx),
-                                     OwnerObject(changed, field.path, idx)))
-                << "the sub-struct that holds " << field.path
-                << " compares equal after the change: a field is missing from its operator==";
+                // Assert
+                ASSERT_NE(ReadLeaf(field, leaf), before) << "the test did not change the leaf";
+                EXPECT_TRUE(changed != base)
+                    << "operator== does not see " << field.path
+                    << ": a field is missing from an operator== (B2 derives equality from the table)";
+                EXPECT_TRUE(OwnersDiffer(field.owner, OwnerObject(base, field.path, idx),
+                                         OwnerObject(changed, field.path, idx)))
+                    << "the sub-struct that holds " << field.path
+                    << " compares equal after the change: a field is missing from its operator==";
+            }
         }
+    }
+}
+
+TEST(ConfigFieldsTest, EveryFieldTypeHasTheSizeOfItsMember)
+{
+    // The size equality compares for a leaf of each type (GetFieldTypeSize) must
+    // be that of the C++ member, and never 0, which would drop the field.
+    for (const FieldDescriptor &field : AllFields())
+    {
+        SCOPED_TRACE(field.path);
+        size_t expected = 0;
+        switch (field.type)
+        {
+        case FieldType::BOOL:
+        {
+            expected = sizeof(bool);
+            break;
+        }
+        case FieldType::INT:
+        case FieldType::ENUM:
+        {
+            expected = sizeof(int);
+            break;
+        }
+        case FieldType::UINT:
+        {
+            expected = sizeof(uint32_t);
+            break;
+        }
+        case FieldType::FLOAT:
+        {
+            expected = sizeof(float);
+            break;
+        }
+        case FieldType::VEC2:
+        {
+            expected = sizeof(glm::vec2);
+            break;
+        }
+        case FieldType::VEC3:
+        {
+            expected = sizeof(glm::vec3);
+            break;
+        }
+        case FieldType::VEC4:
+        {
+            expected = sizeof(glm::vec4);
+            break;
+        }
+        }
+        EXPECT_GT(GetFieldTypeSize(field.type), 0u);
+        EXPECT_EQ(GetFieldTypeSize(field.type), expected);
     }
 }
 

@@ -339,6 +339,64 @@ namespace EdgeLighting
         constexpr size_t FIELD_TABLE_SIZE = sizeof(FIELD_TABLE) / sizeof(FIELD_TABLE[0]);
     } // namespace
 
+    namespace
+    {
+#define CHILD(parent, ParentT, member)                                                               \
+    {                                                                                                \
+        FieldOwner::parent, #member,                                                                 \
+            [](const void *a, const void *b) -> bool                                                 \
+        {                                                                                            \
+            return static_cast<const ParentT *>(a)->member == static_cast<const ParentT *>(b)->member; \
+        }                                                                                            \
+    }
+        // One row per member of a Config struct that is not a leaf (a struct or
+        // a vector). The completeness ctest fails on a member that is neither a
+        // leaf descriptor nor a row here.
+        const FieldChild CHILD_TABLE[] = {
+            CHILD(CONFIG, Config, neon),
+            CHILD(CONFIG, Config, debug),
+            CHILD(CONFIG, Config, droplets),
+            CHILD(CONFIG, Config, lensFlare),
+            CHILD(CONFIG, Config, spotlight),
+            CHILD(NEON, NeonConfig, rects),
+            CHILD(NEON_RECT, NeonRectConfig, geometry),
+            CHILD(NEON_RECT, NeonRectConfig, opaqueInsideCutoff),
+            CHILD(NEON_RECT, NeonRectConfig, opaqueOutsideCutoff),
+            CHILD(NEON_RECT, NeonRectConfig, insideCutoff),
+            CHILD(NEON_RECT, NeonRectConfig, outsideCutoff),
+            CHILD(NEON_RECT, NeonRectConfig, colorStops),
+            CHILD(NEON_RECT, NeonRectConfig, segmentBoosts),
+            CHILD(NEON_RECT, NeonRectConfig, preservedSegmentBoosts),
+            CHILD(NEON_RECT, NeonRectConfig, arcs),
+            CHILD(ARC, Arc, colorStops),
+            CHILD(SEGMENT_BOOST, SegmentBoost, colorStops),
+            CHILD(PRESERVED_SEGMENT, PreservedSegment, segment),
+            CHILD(SPOTLIGHT, SpotlightConfig, lamps),
+            CHILD(SPOTLIGHT, SpotlightConfig, clipArea)
+        };
+#undef CHILD
+
+        constexpr size_t CHILD_TABLE_SIZE = sizeof(CHILD_TABLE) / sizeof(CHILD_TABLE[0]);
+
+        const char *const OWNER_NAMES[FIELD_OWNER_COUNT] = {
+            "NeonConfig", "NeonRectConfig", "RectGeometry", "Cutoff", "ColorStop", "Arc",
+            "SegmentBoost", "PreservedSegment", "DebugConfig", "DropletsConfig",
+            "LensFlareConfig", "SpotlightConfig", "ClipArea", "SpotLight", "Config"};
+        static_assert(static_cast<int>(FieldOwner::CONFIG) == 14, "FieldOwner changed: update OWNER_NAMES");
+    } // namespace
+
+    const FieldChild *GetFieldChildren(size_t &count)
+    {
+        count = CHILD_TABLE_SIZE;
+        return CHILD_TABLE;
+    }
+
+    const char *GetFieldOwnerName(FieldOwner owner)
+    {
+        const int index = static_cast<int>(owner);
+        return (index >= 0 && index < FIELD_OWNER_COUNT) ? OWNER_NAMES[index] : nullptr;
+    }
+
     const FieldDescriptor *GetFieldDescriptors(size_t &count)
     {
         count = FIELD_TABLE_SIZE;

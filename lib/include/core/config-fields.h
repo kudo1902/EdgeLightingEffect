@@ -224,8 +224,12 @@ namespace EdgeLighting
         LENS_FLARE,       ///< LensFlareConfig
         SPOTLIGHT,        ///< SpotlightConfig
         CLIP_AREA,        ///< ClipArea
-        SPOT_LIGHT        ///< SpotLight
+        SPOT_LIGHT,       ///< SpotLight
+        CONFIG            ///< Config itself: it has no leaves, only the five layer structs as children
     } FieldOwner;
+
+    /// Number of FieldOwner values (CONFIG is the last).
+    constexpr int FIELD_OWNER_COUNT = static_cast<int>(FieldOwner::CONFIG) + 1;
 
     /// Marks a side of min / max as unbounded. Finite on purpose (+/- FLT_MAX,
     /// not infinity; an INT field's unbounded side is INT_MAX and the uint32 id's is
@@ -293,6 +297,39 @@ namespace EdgeLighting
         /// and must not be null. What B2's per-struct operator== is written over.
         const void *(*locateIn)(const void *owner);
     } FieldDescriptor;
+
+    /// One member of a Config struct that is NOT a leaf: a struct member
+    /// (geometry, a Cutoff, PreservedSegment::segment, SpotlightConfig::clipArea,
+    /// Config's five layers) or a vector (rects, colorStops, arcs, ...). Together
+    /// with the leaf descriptors, one row per such member makes the table cover
+    /// EVERY direct member of every struct in config.h, which is what B2's
+    /// derived operator== folds over and what the completeness ctest checks.
+    typedef struct FieldChild
+    {
+        FieldOwner parent; ///< The struct that directly holds the member
+        const char *name;  ///< The member's C++ name inside @c parent
+        /// Compares the member of two @c parent objects with the member type's
+        /// own operator== (a vector: size, order and each element). Both
+        /// arguments point at @c parent objects, never at the member.
+        bool (*equal)(const void *a, const void *b);
+    } FieldChild;
+
+    /// Every non-leaf member, grouped by parent in no particular order.
+    const FieldChild *GetFieldChildren(size_t &count);
+
+    /// The C++ struct a FieldOwner names ("NeonRectConfig", "Cutoff", ...).
+    const char *GetFieldOwnerName(FieldOwner owner);
+
+    /// operator== of the struct @p owner names, derived from the table: every
+    /// leaf descriptor owned by @p owner, compared by its typed value
+    /// (float ==, so NaN != NaN and -0 == +0), then every FieldChild of it. @p a and @p b
+    /// point at objects of that struct. The per-struct operator== in config.h
+    /// are one call to this.
+    bool FieldsEqual(FieldOwner owner, const void *a, const void *b);
+
+    /// Bytes a leaf of @p type occupies (an ENUM is an int). What the equality
+    /// fold compares per leaf; never 0 for a FieldType.
+    size_t GetFieldTypeSize(FieldType type);
 
     /// The whole table, in FieldId order. @p count receives its length.
     const FieldDescriptor *GetFieldDescriptors(size_t &count);

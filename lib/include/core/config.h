@@ -108,10 +108,8 @@ namespace EdgeLighting
         float size = 32.0f;
         float softness = 4.0f;
 
-        bool operator==(const Cutoff &o) const
-        {
-            return enable == o.enable && size == o.size && softness == o.softness;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const Cutoff &o) const;
         bool operator!=(const Cutoff &o) const { return !(*this == o); }
     } Cutoff;
 
@@ -219,15 +217,8 @@ namespace EdgeLighting
         /// Whether the inside of the area survives, or the outside.
         ClipMode mode = ClipMode::KEEP_INSIDE;
 
-        bool operator==(const ClipArea &o) const
-        {
-            return position == o.position &&
-                   width == o.width &&
-                   height == o.height &&
-                   cornerRadius == o.cornerRadius &&
-                   edgeSoftness == o.edgeSoftness &&
-                   mode == o.mode;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const ClipArea &o) const;
         bool operator!=(const ClipArea &o) const { return !(*this == o); }
     } ClipArea;
 
@@ -247,10 +238,8 @@ namespace EdgeLighting
         float position;  ///< Normalised position along the perimeter [0-1].
         glm::vec4 color; ///< RGB colour + alpha emission scale at this stop.
 
-        bool operator==(const ColorStop &o) const
-        {
-            return position == o.position && color == o.color;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const ColorStop &o) const;
         bool operator!=(const ColorStop &o) const { return !(*this == o); }
     } ColorStop;
 
@@ -280,14 +269,8 @@ namespace EdgeLighting
         /// @c colorStops is empty (the base gradient's blend space applies).
         BlendSpace blendSpace = BlendSpace::RGB;
 
-        bool operator==(const SegmentBoost &o) const
-        {
-            return position == o.position &&
-                   length == o.length &&
-                   boost == o.boost &&
-                   colorStops == o.colorStops &&
-                   blendSpace == o.blendSpace;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const SegmentBoost &o) const;
         bool operator!=(const SegmentBoost &o) const { return !(*this == o); }
     } SegmentBoost;
 
@@ -308,10 +291,8 @@ namespace EdgeLighting
         uint32_t id = 0;      ///< Stable for the entry's lifetime (>= 1 when live).
         SegmentBoost segment; ///< The hotspot's render parameters.
 
-        bool operator==(const PreservedSegment &o) const
-        {
-            return id == o.id && segment == o.segment;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const PreservedSegment &o) const;
         bool operator!=(const PreservedSegment &o) const { return !(*this == o); }
     } PreservedSegment;
 
@@ -339,14 +320,8 @@ namespace EdgeLighting
         /// @c colorStops is empty (the base gradient's blend space applies).
         BlendSpace blendSpace = BlendSpace::RGB;
 
-        bool operator==(const Arc &o) const
-        {
-            return start == o.start &&
-                   length == o.length &&
-                   intensity == o.intensity &&
-                   colorStops == o.colorStops &&
-                   blendSpace == o.blendSpace;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const Arc &o) const;
         bool operator!=(const Arc &o) const { return !(*this == o); }
     } Arc;
 
@@ -366,14 +341,8 @@ namespace EdgeLighting
         /// CCW starts at top-left and goes left → bottom → right → top (counter-clockwise).
         Winding winding = Winding::COUNTER_CLOCKWISE;
 
-        bool operator==(const RectGeometry &o) const
-        {
-            return width == o.width &&
-                   height == o.height &&
-                   position == o.position &&
-                   cornerRadius == o.cornerRadius &&
-                   winding == o.winding;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const RectGeometry &o) const;
         bool operator!=(const RectGeometry &o) const { return !(*this == o); }
     } RectGeometry;
 
@@ -621,33 +590,8 @@ namespace EdgeLighting
         /// it works even when the two stop sets differ in count or position.
         float colorTransitionDuration = 0.3f;
 
-        bool operator==(const NeonRectConfig &o) const
-        {
-            return geometry == o.geometry &&
-                   enable == o.enable &&
-                   numSamples == o.numSamples &&
-                   gradientLutSize == o.gradientLutSize &&
-                   opaqueMode == o.opaqueMode &&
-                   opaqueColor == o.opaqueColor &&
-                   opaqueInsideCutoff == o.opaqueInsideCutoff &&
-                   opaqueOutsideCutoff == o.opaqueOutsideCutoff &&
-                   lineWidth == o.lineWidth &&
-                   filamentFalloff == o.filamentFalloff &&
-                   intensity == o.intensity &&
-                   glowRadius == o.glowRadius &&
-                   bloomStrength == o.bloomStrength &&
-                   glowSide == o.glowSide &&
-                   glowSideSoftness == o.glowSideSoftness &&
-                   insideCutoff == o.insideCutoff &&
-                   outsideCutoff == o.outsideCutoff &&
-                   blendSpace == o.blendSpace &&
-                   colorStops == o.colorStops &&
-                   hueRotationRate == o.hueRotationRate &&
-                   segmentBoosts == o.segmentBoosts &&
-                   preservedSegmentBoosts == o.preservedSegmentBoosts &&
-                   arcs == o.arcs &&
-                   colorTransitionDuration == o.colorTransitionDuration;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const NeonRectConfig &o) const;
         bool operator!=(const NeonRectConfig &o) const { return !(*this == o); }
     } NeonRectConfig;
 
@@ -748,12 +692,8 @@ namespace EdgeLighting
         /// The rects, back to front. See the type's comment for the empty case.
         std::vector<NeonRectConfig> rects = std::vector<NeonRectConfig>(1);
 
-        bool operator==(const NeonConfig &o) const
-        {
-            return enable == o.enable &&
-                   resolutionScale == o.resolutionScale &&
-                   rects == o.rects;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const NeonConfig &o) const;
         bool operator!=(const NeonConfig &o) const { return !(*this == o); }
     } NeonConfig;
 
@@ -855,17 +795,8 @@ namespace EdgeLighting
         /// exposed through the C API.
         bool opaqueOnly = false;
 
-        bool operator==(const DebugConfig &o) const
-        {
-            return enable == o.enable &&
-                   showGradientLUT == o.showGradientLUT &&
-                   showColorStops == o.showColorStops &&
-                   showWireframe == o.showWireframe &&
-                   wireframeColor == o.wireframeColor &&
-                   showSharedBuffer == o.showSharedBuffer &&
-                   sharedBufferInsetSize == o.sharedBufferInsetSize &&
-                   opaqueOnly == o.opaqueOnly;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const DebugConfig &o) const;
         bool operator!=(const DebugConfig &o) const { return !(*this == o); }
     } DebugConfig;
 
@@ -914,16 +845,8 @@ namespace EdgeLighting
         /// white so drops read against any glow colour.
         glm::vec4 tint = glm::vec4(0.85f, 0.90f, 1.0f, 1.0f);
 
-        bool operator==(const DropletsConfig &o) const
-        {
-            return enable == o.enable &&
-                   amount == o.amount &&
-                   speed == o.speed &&
-                   lanes == o.lanes &&
-                   bandWidth == o.bandWidth &&
-                   bandOffset == o.bandOffset &&
-                   tint == o.tint;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const DropletsConfig &o) const;
         bool operator!=(const DropletsConfig &o) const { return !(*this == o); }
     } DropletsConfig;
 
@@ -1029,25 +952,8 @@ namespace EdgeLighting
         /// supersampled: the point of the knob is to shade FEWER fragments,
         /// and honouring 2.0 would quietly allocate four times the viewport.
         float resolutionScale = 1.0f;
-        bool operator==(const LensFlareConfig &o) const
-        {
-            return enable == o.enable &&
-                   perimeterPosition == o.perimeterPosition &&
-                   perimeterOffset == o.perimeterOffset &&
-                   size == o.size &&
-                   color == o.color &&
-                   intensity == o.intensity &&
-                   spread == o.spread &&
-                   ghostSpacing == o.ghostSpacing &&
-                   ghostSize == o.ghostSize &&
-                   ghostOffset == o.ghostOffset &&
-                   ghostColor == o.ghostColor &&
-                   ghostTint == o.ghostTint &&
-                   flareCenter == o.flareCenter &&
-                   rayDensity == o.rayDensity &&
-                   rotationRate == o.rotationRate &&
-                   resolutionScale == o.resolutionScale;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const LensFlareConfig &o) const;
         bool operator!=(const LensFlareConfig &o) const { return !(*this == o); }
     } LensFlareConfig;
 
@@ -1194,23 +1100,8 @@ namespace EdgeLighting
         /// blanks the lamp. Set the rectangle first.
         bool clipped = false;
 
-        bool operator==(const SpotLight &o) const
-        {
-            return position == o.position &&
-                   angle == o.angle &&
-                   beamAngle == o.beamAngle &&
-                   throwLength == o.throwLength &&
-                   spreadFalloff == o.spreadFalloff &&
-                   apertureWidth == o.apertureWidth &&
-                   softness == o.softness &&
-                   intensity == o.intensity &&
-                   bloom == o.bloom &&
-                   bloomRadius == o.bloomRadius &&
-                   colorTemp == o.colorTemp &&
-                   tint == o.tint &&
-                   enable == o.enable &&
-                   clipped == o.clipped;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const SpotLight &o) const;
         bool operator!=(const SpotLight &o) const { return !(*this == o); }
     } SpotLight;
 
@@ -1282,12 +1173,8 @@ namespace EdgeLighting
         /// so the override is never silent.
         float resolutionScale = 1.0f;
 
-        bool operator==(const SpotlightConfig &o) const
-        {
-            return enable == o.enable && lamps == o.lamps &&
-                   clipArea == o.clipArea &&
-                   resolutionScale == o.resolutionScale;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const SpotlightConfig &o) const;
         bool operator!=(const SpotlightConfig &o) const { return !(*this == o); }
     } SpotlightConfig;
 
@@ -1368,14 +1255,8 @@ namespace EdgeLighting
             return false;
         }
 
-        bool operator==(const Config &o) const
-        {
-            return neon == o.neon &&
-                   debug == o.debug &&
-                   droplets == o.droplets &&
-                   lensFlare == o.lensFlare &&
-                   spotlight == o.spotlight;
-        }
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const Config &o) const;
         bool operator!=(const Config &o) const { return !(*this == o); }
     } Config;
 

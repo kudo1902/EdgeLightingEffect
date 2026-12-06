@@ -174,6 +174,7 @@ add_library(edge-lighting STATIC
     src/animation/animation-manager.cpp
     src/animation/easing-function.cpp
     src/animation/field-bound-animation.cpp
+    src/core/config-equality.cpp
     src/core/config-fields.cpp
     src/core/edge-lighting.cpp
     src/core/shared-buffer-registry.cpp

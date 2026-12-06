@@ -1,5 +1,6 @@
-// Prints the field table, one "path TYPE" line per descriptor, for
-// tools/check-config-fields.py (the completeness ctest). No GL.
+// Prints the field table for tools/check-config-fields.py (the completeness
+// ctest): "leaf PATH TYPE OWNER" per descriptor (OWNER is the C++ struct that
+// directly holds the leaf) and "child OWNER MEMBER" per FieldChild. No GL.
 #include "core/config-fields.h"
 
 #include <cstdio>
@@ -55,7 +56,13 @@ int main()
     const FieldDescriptor *fields = GetFieldDescriptors(count);
     for (size_t i = 0; i < count; ++i)
     {
-        std::printf("%s %s\n", fields[i].path, TypeName(fields[i].type));
+        std::printf("leaf %s %s %s\n", fields[i].path, TypeName(fields[i].type), GetFieldOwnerName(fields[i].owner));
+    }
+    size_t childCount = 0;
+    const FieldChild *children = GetFieldChildren(childCount);
+    for (size_t i = 0; i < childCount; ++i)
+    {
+        std::printf("child %s %s\n", GetFieldOwnerName(children[i].parent), children[i].name);
     }
     return 0;
 }
