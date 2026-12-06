@@ -1,0 +1,511 @@
+#include "presets.h"
+#include "presets-cases.h"
+
+#include "harness.h"
+
+#include "core/config-fields.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <dirent.h>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <string>
+#include <sys/stat.h>
+#include <vector>
+
+namespace NeonScaleCheck
+{
+    namespace
+    {
+        using namespace EdgeLighting;
+
+        const int HASH_WIDTH = 480;
+        const int HASH_HEIGHT = 270;
+        const char *const HASH_PREFIX = "hash ";
+        const char *const FRAME_PREFIX = "frame ";
+
+        typedef std::map<std::string, std::string> Dump;
+
+        std::string Hex32(uint32_t v)
+        {
+            char buf[16];
+            std::snprintf(buf, sizeof(buf), "%08x", v);
+            return buf;
+        }
+
+        std::string FloatText(float f)
+        {
+            uint32_t bits = 0;
+            std::memcpy(&bits, &f, sizeof(bits));
+            char buf[48];
+            std::snprintf(buf, sizeof(buf), "%08x(%.9g)", bits, static_cast<double>(f));
+            return buf;
+        }
+
+        std::string ValueText(const FieldDescriptor &d, const void *p)
+        {
+            const int components = d.type == FieldType::VEC2 ? 2 : d.type == FieldType::VEC3 ? 3 : d.type == FieldType::VEC4 ? 4 : 1;
+            switch (d.type)
+            {
+            case FieldType::BOOL:
+            {
+                return *static_cast<const bool *>(p) ? "true" : "false";
+            }
+            case FieldType::INT:
+            case FieldType::ENUM:
+            {
+                int32_t v = 0;
+                std::memcpy(&v, p, sizeof(v));
+                return std::to_string(v);
+            }
+            case FieldType::UINT:
+            {
+                uint32_t v = 0;
+                std::memcpy(&v, p, sizeof(v));
+                return std::to_string(v);
+            }
+            default:
+            {
+                break;
+            }
+            }
+            std::string out;
+            for (int i = 0; i < components; ++i)
+            {
+                float f = 0.0f;
+                std::memcpy(&f, static_cast<const char *>(p) + i * sizeof(float), sizeof(f));
+                out += (i ? " " : "") + FloatText(f);
+            }
+            return out;
+        }
+
+        std::string IndexText(const FieldIndex &i)
+        {
+            return "[" + std::to_string(i.rect) + "," + std::to_string(i.item) + "," + std::to_string(i.stop) + "]";
+        }
+
+        /// The collection whose element a stop collection's parent index names.
+        FieldCollection ParentItems(FieldCollection c)
+        {
+            switch (c)
+            {
+            case FieldCollection::ARC_STOPS:
+            {
+                return FieldCollection::ARCS;
+            }
+            case FieldCollection::SEGMENT_STOPS:
+            {
+                return FieldCollection::SEGMENTS;
+            }
+            default:
+            {
+                return FieldCollection::PRESERVED_SEGMENTS;
+            }
+            }
+        }
+
+        int Count(const Config &config, FieldCollection c, const FieldIndex &parent)
+        {
+            const CollectionInfo *info = GetCollectionInfo(c);
+            return info ? std::max(0, info->count(config, parent)) : 0;
+        }
+
+        /// Calls @p f with the index of every element that exists of @p c.
+        template <typename F>
+        void ForEachElement(const Config &config, FieldCollection c, F f)
+        {
+            FieldIndex idx;
+            switch (c)
+            {
+            case FieldCollection::NONE:
+            {
+                f(idx);
+                break;
+            }
+            case FieldCollection::NEON_RECTS:
+            {
+                for (idx.rect = 0; idx.rect < Count(config, c, idx); ++idx.rect)
+                {
+                    f(idx);
+                }
+                break;
+            }
+            case FieldCollection::LAMPS:
+            {
+                for (idx.item = 0; idx.item < Count(config, c, idx); ++idx.item)
+                {
+                    f(idx);
+                }
+                break;
+            }
+            case FieldCollection::ARCS:
+            case FieldCollection::SEGMENTS:
+            case FieldCollection::PRESERVED_SEGMENTS:
+            {
+                for (idx.rect = 0; idx.rect < Count(config, FieldCollection::NEON_RECTS, FieldIndex()); ++idx.rect)
+                {
+                    FieldIndex parent;
+                    parent.rect = idx.rect;
+                    for (idx.item = 0; idx.item < Count(config, c, parent); ++idx.item)
+                    {
+                        f(idx);
+                    }
+                }
+                break;
+            }
+            case FieldCollection::RECT_STOPS:
+            {
+                for (idx.rect = 0; idx.rect < Count(config, FieldCollection::NEON_RECTS, FieldIndex()); ++idx.rect)
+                {
+                    FieldIndex parent;
+                    parent.rect = idx.rect;
+                    for (idx.stop = 0; idx.stop < Count(config, c, parent); ++idx.stop)
+                    {
+                        f(idx);
+                    }
+                }
+                break;
+            }
+            default:
+            {
+                const FieldCollection items = ParentItems(c);
+                for (idx.rect = 0; idx.rect < Count(config, FieldCollection::NEON_RECTS, FieldIndex()); ++idx.rect)
+                {
+                    FieldIndex rectParent;
+                    rectParent.rect = idx.rect;
+                    for (idx.item = 0; idx.item < Count(config, items, rectParent); ++idx.item)
+                    {
+                        FieldIndex parent = idx;
+                        for (idx.stop = 0; idx.stop < Count(config, c, parent); ++idx.stop)
+                        {
+                            f(idx);
+                        }
+                        idx.stop = 0;
+                    }
+                }
+                break;
+            }
+            }
+        }
+
+        /// Every leaf of every element of @p config, and every collection's
+        /// size, keyed by path and index.
+        Dump DumpConfig(const Config &config)
+        {
+            Dump out;
+            size_t count = 0;
+            const FieldDescriptor *fields = GetFieldDescriptors(count);
+            for (size_t i = 0; i < count; ++i)
+            {
+                const FieldDescriptor &d = fields[i];
+                ForEachElement(config, d.collection, [&](const FieldIndex &idx) {
+                    const void *p = d.locateConst(config, idx);
+                    out[std::string(d.path) + IndexText(idx)] = p ? ValueText(d, p) : "(null)";
+                });
+            }
+            for (int c = 1; c < FIELD_COLLECTION_COUNT; ++c)
+            {
+                const FieldCollection coll = static_cast<FieldCollection>(c);
+                const CollectionInfo *info = GetCollectionInfo(coll);
+                if (!info)
+                {
+                    continue;
+                }
+                // The size of the vector each PARENT element holds: one entry per parent.
+                FieldCollection parents = FieldCollection::NONE;
+                if (info->usesItem)
+                {
+                    parents = ParentItems(coll);
+                }
+                else if (info->usesRect)
+                {
+                    parents = FieldCollection::NEON_RECTS;
+                }
+                ForEachElement(config, parents, [&](const FieldIndex &idx) {
+                    out[std::string("#") + info->name + IndexText(idx)] = std::to_string(info->count(config, idx));
+                });
+            }
+            return out;
+        }
+
+        std::string HashText(const std::vector<unsigned char> &pixels)
+        {
+            uint64_t h = 1469598103934665603ULL;
+            for (unsigned char b : pixels)
+            {
+                h ^= b;
+                h *= 1099511628211ULL;
+            }
+            char buf[24];
+            std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(h));
+            return buf;
+        }
+
+        /// Appends the lines that turn @p prev into @p now ("key = value", or
+        /// "-key" for a key that is gone).
+        void WriteDelta(std::ostream &os, const Dump &prev, const Dump &now)
+        {
+            for (const auto &kv : now)
+            {
+                auto it = prev.find(kv.first);
+                if (it == prev.end() || it->second != kv.second)
+                {
+                    os << kv.first << " = " << kv.second << "\n";
+                }
+            }
+            for (const auto &kv : prev)
+            {
+                if (now.find(kv.first) == now.end())
+                {
+                    os << "-" << kv.first << "\n";
+                }
+            }
+        }
+
+        void RunCase(const PresetCaseEntry &entry, const std::string &path)
+        {
+            PresetCase spec = entry.build();
+            EdgeLightingEffect effect;
+            CreateEffect(effect);
+            effect.AddRenderer(RendererLayer::LENS_FLARE);
+            effect.AddRenderer(RendererLayer::SPOTLIGHT);
+            effect.SetConfig(spec.start);
+            for (const AnimationPtr &a : spec.animations)
+            {
+                if (spec.captureBaseline)
+                {
+                    a->CaptureBaseline(spec.start);
+                }
+                effect.Attach(a);
+                if (spec.playAtStart)
+                {
+                    a->Play();
+                }
+            }
+
+            std::ofstream os(path);
+            os << "case " << entry.name << "\n";
+            Dump prev;
+            for (int frame = 0; frame < PRESET_FRAMES; ++frame)
+            {
+                if (spec.hook)
+                {
+                    spec.hook(frame, effect, spec.animations);
+                }
+                effect.Update(spec.dts[static_cast<size_t>(frame) % spec.dts.size()]);
+                const Dump now = DumpConfig(effect.GetActiveConfig());
+                os << FRAME_PREFIX << frame << "\n";
+                WriteDelta(os, prev, now);
+                prev = now;
+                os << HASH_PREFIX << HashText(RenderOnce(effect, HASH_WIDTH, HASH_HEIGHT)) << "\n";
+            }
+        }
+
+        std::vector<std::string> ReadLines(const std::string &path, bool &ok)
+        {
+            std::ifstream is(path);
+            ok = is.good();
+            std::vector<std::string> lines;
+            std::string line;
+            while (std::getline(is, line))
+            {
+                lines.push_back(line);
+            }
+            return lines;
+        }
+
+        std::vector<std::string> ListTxt(const std::string &dir)
+        {
+            std::vector<std::string> names;
+            if (DIR *d = opendir(dir.c_str()))
+            {
+                while (dirent *e = readdir(d))
+                {
+                    const std::string n = e->d_name;
+                    if (n.size() > 4 && n.compare(n.size() - 4, 4, ".txt") == 0)
+                    {
+                        names.push_back(n);
+                    }
+                }
+                closedir(d);
+            }
+            std::sort(names.begin(), names.end());
+            return names;
+        }
+
+        bool IsHash(const std::string &line)
+        {
+            return line.compare(0, std::strlen(HASH_PREFIX), HASH_PREFIX) == 0;
+        }
+
+        /// Splits a file's lines into the config lines (frame headers and
+        /// deltas, with the frame each belongs to) and the hash per frame.
+        void Split(const std::vector<std::string> &lines, std::vector<std::pair<int, std::string>> &config,
+                   std::vector<std::string> &hashes)
+        {
+            int frame = -1;
+            for (const std::string &line : lines)
+            {
+                if (line.compare(0, std::strlen(FRAME_PREFIX), FRAME_PREFIX) == 0)
+                {
+                    frame = std::atoi(line.c_str() + std::strlen(FRAME_PREFIX));
+                    config.push_back({frame, line});
+                }
+                else if (IsHash(line))
+                {
+                    hashes.push_back(line.substr(std::strlen(HASH_PREFIX)));
+                }
+                else
+                {
+                    config.push_back({frame, line});
+                }
+            }
+        }
+
+        /// Compares one case; prints what differs. Returns true when equal.
+        bool DiffCase(const std::string &name, const std::string &fileA, const std::string &fileB)
+        {
+            bool okA = false;
+            bool okB = false;
+            const std::vector<std::string> a = ReadLines(fileA, okA);
+            const std::vector<std::string> b = ReadLines(fileB, okB);
+            if (!okA || !okB)
+            {
+                std::printf("DIFF %s: cannot read %s\n", name.c_str(), okA ? fileB.c_str() : fileA.c_str());
+                return false;
+            }
+            std::vector<std::pair<int, std::string>> ca;
+            std::vector<std::pair<int, std::string>> cb;
+            std::vector<std::string> ha;
+            std::vector<std::string> hb;
+            Split(a, ca, ha);
+            Split(b, cb, hb);
+            bool same = true;
+            const size_t n = std::min(ca.size(), cb.size());
+            for (size_t i = 0; i < n && same; ++i)
+            {
+                if (ca[i].second != cb[i].second)
+                {
+                    same = false;
+                    std::printf("DIFF %s: frame %d, config: A \"%s\" vs B \"%s\"\n", name.c_str(), ca[i].first,
+                                ca[i].second.c_str(), cb[i].second.c_str());
+                }
+            }
+            if (same && ca.size() != cb.size())
+            {
+                same = false;
+                const bool aLonger = ca.size() > cb.size();
+                const auto &extra = aLonger ? ca[n] : cb[n];
+                std::printf("DIFF %s: frame %d, config: %s has extra line \"%s\"\n", name.c_str(), extra.first,
+                            aLonger ? "A" : "B", extra.second.c_str());
+            }
+            for (size_t i = 0; i < std::min(ha.size(), hb.size()); ++i)
+            {
+                if (ha[i] != hb[i])
+                {
+                    same = false;
+                    std::printf("DIFF %s: frame %zu, frame hash: A %s vs B %s\n", name.c_str(), i, ha[i].c_str(), hb[i].c_str());
+                    break;
+                }
+            }
+            if (ha.size() != hb.size())
+            {
+                same = false;
+                std::printf("DIFF %s: frame hash count A %zu vs B %zu\n", name.c_str(), ha.size(), hb.size());
+            }
+            return same;
+        }
+
+        int Generate(int argc, char **argv)
+        {
+            if (argc < 4)
+            {
+                std::fprintf(stderr, "usage: neon-scale-check presets generate DIR [--only SUBSTRING]\n");
+                return 2;
+            }
+            const std::string dir = argv[3];
+            std::string only;
+            for (int i = 4; i + 1 < argc; ++i)
+            {
+                if (std::strcmp(argv[i], "--only") == 0)
+                {
+                    only = argv[i + 1];
+                }
+            }
+            mkdir(dir.c_str(), 0755);
+            GLSession gl;
+            const auto start = std::chrono::steady_clock::now();
+            int cases = 0;
+            for (const PresetCaseEntry &entry : GetPresetCases())
+            {
+                if (!only.empty() && std::string(entry.name).find(only) == std::string::npos)
+                {
+                    continue;
+                }
+                RunCase(entry, dir + "/" + entry.name + ".txt");
+                ++cases;
+            }
+            const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            std::printf("presets: %d cases x %d frames written to %s in %.1f s\n", cases, PRESET_FRAMES, dir.c_str(), seconds);
+            return 0;
+        }
+
+        int Diff(int argc, char **argv)
+        {
+            if (argc < 5)
+            {
+                std::fprintf(stderr, "usage: neon-scale-check presets diff DIR_A DIR_B\n");
+                return 2;
+            }
+            const std::string dirA = argv[3];
+            const std::string dirB = argv[4];
+            const std::vector<std::string> na = ListTxt(dirA);
+            const std::vector<std::string> nb = ListTxt(dirB);
+            int differing = 0;
+            for (const std::string &n : na)
+            {
+                if (!std::binary_search(nb.begin(), nb.end(), n))
+                {
+                    std::printf("DIFF %s: only in A\n", n.c_str());
+                    ++differing;
+                    continue;
+                }
+                if (!DiffCase(n.substr(0, n.size() - 4), dirA + "/" + n, dirB + "/" + n))
+                {
+                    ++differing;
+                }
+            }
+            for (const std::string &n : nb)
+            {
+                if (!std::binary_search(na.begin(), na.end(), n))
+                {
+                    std::printf("DIFF %s: only in B\n", n.c_str());
+                    ++differing;
+                }
+            }
+            std::printf("presets diff: %zu case(s) in A, %zu in B, %d differ - %s\n", na.size(), nb.size(), differing,
+                        differing == 0 ? "PASS" : "FAIL");
+            return differing == 0 ? 0 : 1;
+        }
+    }
+
+    int PresetsCheck(int argc, char **argv)
+    {
+        if (argc >= 3 && std::strcmp(argv[2], "generate") == 0)
+        {
+            return Generate(argc, argv);
+        }
+        if (argc >= 3 && std::strcmp(argv[2], "diff") == 0)
+        {
+            return Diff(argc, argv);
+        }
+        std::fprintf(stderr, "usage: neon-scale-check presets generate DIR [--only SUBSTRING]\n"
+                             "       neon-scale-check presets diff DIR_A DIR_B\n");
+        return 2;
+    }
+}

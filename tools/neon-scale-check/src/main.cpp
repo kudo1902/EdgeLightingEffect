@@ -86,6 +86,9 @@
 #include "instances.h"
 #include "animation-target.h"
 #endif
+#ifdef NEON_SCALE_CHECK_PRESETS
+#include "presets.h"
+#endif
 #include "shared-buffer.h"
 #include "scenes.h"
 #include "pass-recorder.h"
@@ -1055,6 +1058,12 @@ int main(int argc, char **argv)
         return AnimationTargetCheck(argc, argv);
     }
 #endif
+#ifdef NEON_SCALE_CHECK_PRESETS
+    if (argc >= 2 && std::strcmp(argv[1], "presets") == 0)
+    {
+        return PresetsCheck(argc, argv);
+    }
+#endif
 #ifdef NEON_SCALE_CHECK_FLARE_REUSE
     if (argc >= 2 && std::strcmp(argv[1], "flare-reuse") == 0)
     {
@@ -1077,6 +1086,7 @@ int main(int argc, char **argv)
                  "  neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--dither] [--memory] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check clock [--frames K] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check flare-reuse [--no-time] [--dump DIR] [--verbose]\n"
-                 "  neon-scale-check animation-target [--verbose]\n");
+                 "  neon-scale-check animation-target [--verbose]\n"
+                 "  neon-scale-check presets generate DIR [--only SUBSTRING] | presets diff DIR_A DIR_B\n");
     return 2;
 }

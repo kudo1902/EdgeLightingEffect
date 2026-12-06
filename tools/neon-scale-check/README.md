@@ -561,6 +561,57 @@ added later keeps its own; `Config::GetNeonRect` returns `nullptr` past the
 group. Exit code is non-zero on any failed assertion. Planted defect: make
 `IntensityPulse::ApplyAt` read `GetNeonRect(0)` and 6 assertions fail.
 
+## `presets`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check presets generate DIR [--only SUBSTRING]
+./build/tools/neon-scale-check/neon-scale-check presets diff DIR_A DIR_B
+```
+
+The gate B5 of `docs/design/architecture-redesign-plan.md` (animations over
+the field table) is held to: every preset, and every way the library composes
+animations today, must produce the same frames after the rebuild. `generate`
+runs the cases of `src/presets-cases.cpp` - every class of
+`neon-animations.h` (default and non-default), every preset of
+`demo/src/animation-presets.h` (the demo-only `EdgeExpand` is copied into the
+tool), `FieldBoundAnimation` bindings (scalar, segment, arc, colour stop,
+preserved segment, spotlight, two bindings phase-locked), an
+`AnimationGroup`, composition as the library does it (two animations on one
+field - later attached wins - and on different fields), every end action
+(LOOP stopped mid-run, ONE_SHOT completing, including RESTORE of structural
+presets), Pause / resume, `SetElapsed` / `SetProgress` seeks, speed 0 / 0.5 /
+2, a mid-flight `SetDuration`, late `Play`, `Detach`, an irregular dt
+sequence, neon targets 0, 1, past the group and negative with two rects, and
+the structural presets (`SegmentTravel` growing `segmentBoosts`,
+`OutlineTracer` / `OutlineCollapse` / `ArcWipe` / `EdgeExpand` pushing arcs)
+started from configs with fewer and with more elements than they need. Each
+case attaches its animations to a fresh effect (neon, lens flare and
+spotlight layers), runs 120 frames, and writes `DIR/<case>.txt`. Per frame:
+
+- the ACTIVE config, every leaf of every element walked from the field table
+  (`GetFieldDescriptors`, `GetCollectionInfo`) as exact float bits in hex with
+  the decimal beside it, and every collection's size - in full for frame 0, as
+  a delta from the previous frame after that (`key = value`, `-key` for a key
+  that is gone);
+- an FNV-1a 64 hash of the frame at 480 x 270, neon scale 0.5, read back
+  through `CaptureUtil`.
+
+The config dump is the primary signal: exact and independent of the GPU. The
+hash only compares between runs on the same GPU and driver. `diff` exits
+non-zero on any difference and names the case, the frame and the first
+differing field path (`DIFF case: frame 17, config: A "..." vs B "..."`) or
+`frame hash`. How B5 uses it: B5a captured the baseline from the library
+before B5; B5c swaps each subclass for its recipe in the `Make*` factories at
+the top of `presets-cases.cpp` (one place per construction) and runs `generate`
+into a second directory and `diff`; the recipe is byte-identical or it does
+not ship. A case that cannot match on purpose (a documented change in how
+animations compose) is changed in the table in the same commit, with the
+reason. Against another checkout's library, build the tool standalone
+(`-DEL_ROOT=...`) - it needs `config-fields.h` and `Animation::SetNeonTarget`.
+Self-test: planting a 1-ulp change in `IntensityPulse`'s amplitude makes
+`diff` name `lib.IntensityPulse.default`, the frame and
+`neon.rects[].intensity[0,0,0]`.
+
 ## `flare-reuse`
 
 ```bash

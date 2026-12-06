@@ -116,6 +116,17 @@ if(_el_has_neon_target)
     target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_ANIMATION_TARGET=1)
 endif()
 
+# `presets` needs the field table (config-fields.h) to dump every leaf of the active config.
+if(EL_ROOT)
+    set(_el_fields_header "${EL_ROOT}/lib/include/core/config-fields.h")
+else()
+    set(_el_fields_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/core/config-fields.h")
+endif()
+if(EXISTS "${_el_fields_header}" AND _el_has_neon_target)
+    target_sources(neon-scale-check PRIVATE src/presets.cpp src/presets-cases.cpp)
+    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_PRESETS=1)
+endif()
+
 # `flare-reuse` needs LensFlareRenderer::SetBypass, likewise.
 if(EL_ROOT)
     set(_el_flare_header "${EL_ROOT}/lib/include/renderer/lens-flare-renderer.h")
