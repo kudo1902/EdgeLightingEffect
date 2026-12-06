@@ -6,6 +6,7 @@
 #include "background-quad.h"
 #include "image-quad.h"
 #include "ui-controls.h"
+#include "field-access.h"
 
 #include <cstdio>
 #include <memory>
@@ -23,32 +24,36 @@ namespace
         {
             return;
         }
+        // A minimised window reports a 0 x 0 (or 1 x 1) framebuffer, and the
+        // geometry's width and height are refused below 1 (half of 1 is 0.5).
+        // Keep the last good rect until the window comes back.
+        if (width < 2 || height < 2)
+        {
+            return;
+        }
         // Match the demo/ behaviour: rect fills the middle half of the frame.
-        float curW = 0, curH = 0, curX = 0, curY = 0, curR = 0;
-        el_effect_get_geometry(gEffect, &curW, &curH, &curX, &curY, &curR);
-        el_effect_set_geometry(gEffect,
-                               static_cast<float>(width) / 2.0f,
-                               static_cast<float>(height) / 2.0f,
-                               static_cast<float>(width) / 4.0f,
-                               static_cast<float>(height) / 4.0f,
-                               curR);
+        EdgeLightingCapiDemo::Field::Geometry g = EdgeLightingCapiDemo::Field::GetGeometry(gEffect);
+        g.width = static_cast<float>(width) / 2.0f;
+        g.height = static_cast<float>(height) / 2.0f;
+        g.x = static_cast<float>(width) / 4.0f;
+        g.y = static_cast<float>(height) / 4.0f;
+        EdgeLightingCapiDemo::Field::SetGeometry(gEffect, g);
     }
 
-    // Small helper: `nudge(getter, setter, delta, lo, hi)` reads the current
-    // scalar via getter, clamps `value + delta` into [lo, hi], and writes it
-    // back through setter. Keeps the OnKey switch legible.
-    template <typename Getter, typename Setter>
-    void Nudge(Getter get, Setter set, float delta, float lo, float hi)
+    // Small helper: `Nudge(field, delta, lo, hi)` reads the current scalar,
+    // clamps `value + delta` into [lo, hi], and writes it back. Keeps the
+    // OnKey switch legible.
+    void Nudge(int32_t field, float delta, float lo, float hi)
     {
         float v = 0.0f;
-        if (get(gEffect, &v) != EL_SUCCESS)
+        if (!EdgeLightingCapiDemo::Field::TryGetFloat(gEffect, field, &v))
         {
             return;
         }
         v += delta;
         if (v < lo) v = lo;
         if (v > hi) v = hi;
-        set(gEffect, v);
+        EdgeLightingCapiDemo::Field::SetFloat(gEffect, field, v);
     }
 
     void OnKey(GLFWwindow *window, int key, int /*sc*/, int action, int mods)
@@ -71,37 +76,37 @@ namespace
         {
         case GLFW_KEY_R:
         {
-            Nudge(el_effect_get_line_width, el_effect_set_line_width, +1.0f, 1.0f, 20.0f);
+            Nudge(EL_CFG_NEON_RECT_LINE_WIDTH, +1.0f, 1.0f, 20.0f);
             break;
         }
         case GLFW_KEY_F:
         {
-            Nudge(el_effect_get_line_width, el_effect_set_line_width, -1.0f, 1.0f, 20.0f);
+            Nudge(EL_CFG_NEON_RECT_LINE_WIDTH, -1.0f, 1.0f, 20.0f);
             break;
         }
         case GLFW_KEY_I:
         {
-            Nudge(el_effect_get_intensity, el_effect_set_intensity, +0.1f, 0.0f, 3.0f);
+            Nudge(EL_CFG_NEON_RECT_INTENSITY, +0.1f, 0.0f, 3.0f);
             break;
         }
         case GLFW_KEY_LEFT_BRACKET:
         {
-            Nudge(el_effect_get_glow_radius, el_effect_set_glow_radius, -1.0f, 1.0f, 80.0f);
+            Nudge(EL_CFG_NEON_RECT_GLOW_RADIUS, -1.0f, 1.0f, 80.0f);
             break;
         }
         case GLFW_KEY_RIGHT_BRACKET:
         {
-            Nudge(el_effect_get_glow_radius, el_effect_set_glow_radius, +1.0f, 1.0f, 80.0f);
+            Nudge(EL_CFG_NEON_RECT_GLOW_RADIUS, +1.0f, 1.0f, 80.0f);
             break;
         }
         case GLFW_KEY_P:
         {
-            Nudge(el_effect_get_hue_rotation_rate, el_effect_set_hue_rotation_rate, +0.1f, 0.0f, 5.0f);
+            Nudge(EL_CFG_NEON_RECT_HUE_ROTATION_RATE, +0.1f, 0.0f, 5.0f);
             break;
         }
         case GLFW_KEY_L:
         {
-            Nudge(el_effect_get_hue_rotation_rate, el_effect_set_hue_rotation_rate, -0.1f, 0.0f, 5.0f);
+            Nudge(EL_CFG_NEON_RECT_HUE_ROTATION_RATE, -0.1f, 0.0f, 5.0f);
             break;
         }
         case GLFW_KEY_SPACE:
@@ -120,16 +125,14 @@ namespace
         }
         case GLFW_KEY_N:
         {
-            el_bool_t on = 0;
-            el_effect_get_neon_renderer_enabled(gEffect, &on);
-            el_effect_set_neon_renderer_enabled(gEffect, on ? 0 : 1);
+            using namespace EdgeLightingCapiDemo::Field;
+            SetBool(gEffect, EL_CFG_NEON_ENABLE, !GetBool(gEffect, EL_CFG_NEON_ENABLE));
             break;
         }
         case GLFW_KEY_G:
         {
-            el_bool_t on = 0;
-            el_effect_get_debug_show_wireframe(gEffect, &on);
-            el_effect_set_debug_show_wireframe(gEffect, on ? 0 : 1);
+            using namespace EdgeLightingCapiDemo::Field;
+            SetBool(gEffect, EL_CFG_DEBUG_SHOW_WIREFRAME, !GetBool(gEffect, EL_CFG_DEBUG_SHOW_WIREFRAME));
             break;
         }
         case GLFW_KEY_O:
@@ -140,22 +143,22 @@ namespace
                 // There is no second renderer to switch to any more - this IS
                 // the old "optimized on/off", expressed as the scale it always
                 // was. Mirrors the same hotkey in demo/src/main.cpp.
-                float scale = 1.0f;
-                el_effect_get_neon_resolution_scale(gEffect, &scale);
-                el_effect_set_neon_resolution_scale(gEffect, (scale < 1.0f) ? 1.0f : 0.5f);
+                using namespace EdgeLightingCapiDemo::Field;
+                const float scale = GetFloat(gEffect, EL_CFG_NEON_RESOLUTION_SCALE);
+                SetFloat(gEffect, EL_CFG_NEON_RESOLUTION_SCALE, (scale < 1.0f) ? 1.0f : 0.5f);
             }
             else
             {
-                Nudge(el_effect_get_intensity, el_effect_set_intensity, -0.1f, 0.0f, 3.0f);
+                Nudge(EL_CFG_NEON_RECT_INTENSITY, -0.1f, 0.0f, 3.0f);
             }
             break;
         }
         case GLFW_KEY_W:
         {
-            el_winding_e w = EL_WINDING_CLOCKWISE;
-            el_effect_get_winding(gEffect, &w);
-            el_effect_set_winding(gEffect,
-                                  w == EL_WINDING_CLOCKWISE ? EL_WINDING_COUNTER_CLOCKWISE : EL_WINDING_CLOCKWISE);
+            using namespace EdgeLightingCapiDemo::Field;
+            const int32_t w = GetInt(gEffect, EL_CFG_NEON_RECT_GEOMETRY_WINDING);
+            SetInt(gEffect, EL_CFG_NEON_RECT_GEOMETRY_WINDING,
+                   w == EL_WINDING_CLOCKWISE ? EL_WINDING_COUNTER_CLOCKWISE : EL_WINDING_CLOCKWISE);
             break;
         }
         default:
@@ -251,15 +254,20 @@ int main()
         return -1;
     }
 
-    el_effect_set_geometry(gEffect,
-                           static_cast<float>(displayW) / 2.0f,
-                           static_cast<float>(displayH) / 2.0f,
-                           static_cast<float>(displayW) / 4.0f,
-                           static_cast<float>(displayH) / 4.0f,
-                           0.0f);
-    el_effect_set_neon_renderer_enabled(gEffect, 1);
-    el_effect_set_debug_show_wireframe(gEffect, 1);
-    el_effect_set_debug_wireframe_color(gEffect, 0.0f, 1.0f, 0.0f, 1.0f);
+    {
+        using namespace EdgeLightingCapiDemo::Field;
+        Geometry g;
+        g.width = static_cast<float>(displayW) / 2.0f;
+        g.height = static_cast<float>(displayH) / 2.0f;
+        g.x = static_cast<float>(displayW) / 4.0f;
+        g.y = static_cast<float>(displayH) / 4.0f;
+        g.cornerRadius = 0.0f;
+        SetGeometry(gEffect, g);
+        SetBool(gEffect, EL_CFG_NEON_ENABLE, true);
+        SetBool(gEffect, EL_CFG_DEBUG_SHOW_WIREFRAME, true);
+        const float wireColor[4] = {0.0f, 1.0f, 0.0f, 1.0f};
+        SetVec4(gEffect, EL_CFG_DEBUG_WIREFRAME_COLOR, wireColor);
+    }
 
     EdgeLightingCapiDemo::BackgroundQuad background;
     if (!background.Init())
@@ -303,9 +311,9 @@ int main()
             }
             if (debugUI.IsImageBackdropEnabled())
             {
-                float geoW = 0, geoH = 0, geoX = 0, geoY = 0, geoR = 0;
-                el_effect_get_geometry(gEffect, &geoW, &geoH, &geoX, &geoY, &geoR);
-                imageQuad.Draw(fbW, fbH, geoX, geoY, geoW, geoH,
+                const EdgeLightingCapiDemo::Field::Geometry geo =
+                    EdgeLightingCapiDemo::Field::GetGeometry(gEffect);
+                imageQuad.Draw(fbW, fbH, geo.x, geo.y, geo.width, geo.height,
                                debugUI.GetImageBackdropTextureId());
             }
 

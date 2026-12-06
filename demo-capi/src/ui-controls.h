@@ -2,6 +2,7 @@
 #define _EDGE_LIGHTING_CAPI_DEMO_UI_CONTROLS_H_
 
 #include "edge-lighting-capi.h"
+#include "field-access.h"
 
 #include <cstdio>
 
@@ -32,20 +33,18 @@ namespace EdgeLightingCapiDemo
         {
             return;
         }
-        float lineW = 0, intensity = 0, glowR = 0, bloom = 0, hueRate = 0;
-        el_effect_get_line_width(effect, &lineW);
-        el_effect_get_intensity(effect, &intensity);
-        el_effect_get_glow_radius(effect, &glowR);
-        el_effect_get_bloom_strength(effect, &bloom);
-        el_effect_get_hue_rotation_rate(effect, &hueRate);
-        el_winding_e winding = EL_WINDING_CLOCKWISE;
-        el_effect_get_winding(effect, &winding);
-        el_bool_t neonOn = 0, wireOn = 0, playing = 0;
-        el_effect_get_neon_renderer_enabled(effect, &neonOn);
-        el_effect_get_debug_show_wireframe(effect, &wireOn);
+        using namespace Field;
+        const float lineW = GetFloat(effect, EL_CFG_NEON_RECT_LINE_WIDTH);
+        const float intensity = GetFloat(effect, EL_CFG_NEON_RECT_INTENSITY);
+        const float glowR = GetFloat(effect, EL_CFG_NEON_RECT_GLOW_RADIUS);
+        const float bloom = GetFloat(effect, EL_CFG_NEON_RECT_BLOOM_STRENGTH);
+        const float hueRate = GetFloat(effect, EL_CFG_NEON_RECT_HUE_ROTATION_RATE);
+        const int32_t winding = GetInt(effect, EL_CFG_NEON_RECT_GEOMETRY_WINDING);
+        const bool neonOn = GetBool(effect, EL_CFG_NEON_ENABLE);
+        const bool wireOn = GetBool(effect, EL_CFG_DEBUG_SHOW_WIREFRAME);
+        el_bool_t playing = 0;
         el_effect_clock_is_playing(effect, &playing);
-        el_blend_space_e blend = EL_BLEND_SPACE_RGB;
-        el_effect_get_blend_space(effect, &blend);
+        const int32_t blend = GetInt(effect, EL_CFG_NEON_RECT_BLEND_SPACE);
 
         const char *blendNames[] = {"RGB", "HSV", "HSL"};
         std::printf("\r[Neon] LW: %.0f | En: %s | Int: %.2f | GR: %.0f | Bl: %.2f | HR: %.2f | %s | %s | %s | Wire: %s      ",

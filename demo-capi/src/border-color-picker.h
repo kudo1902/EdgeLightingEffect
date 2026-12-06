@@ -16,7 +16,7 @@ namespace EdgeLightingCapiDemo
     };
 
     // Samples colours from the border of an image and produces stops that
-    // can be pushed into the effect via el_effect_set_color_stop_*.
+    // can be pushed into the effect via el_effect_set_vec4 / set_f32 on the colour stop fields.
     //
     // Sampling walks the target rectangle's perimeter (not the image's), so
     // aspect mismatches don't cause the picker and the shader to disagree.

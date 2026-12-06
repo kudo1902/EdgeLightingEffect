@@ -22,8 +22,9 @@ public:
     bool Init(GLFWwindow *mainWindow, int mainW, int mainH);
     void Shutdown();
 
-    // Build one frame of widgets. Each widget reads its current value via
-    // el_effect_get_*, and writes back via el_effect_set_* only when changed.
+    // Build one frame of widgets. Each widget reads its current value via the
+    // generic el_effect_get_* / set_* field calls (see field-access.h) and
+    // writes back only when changed.
     void Build(el_effect_handle_t effect);
 
     void SetLastRenderTimeMs(float ms) { mLastRenderTimeMs = ms; }

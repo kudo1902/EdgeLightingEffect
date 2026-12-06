@@ -1,5 +1,6 @@
 #include "debug-ui.h"
 #include "animation-presets.h"
+#include "field-access.h"
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -10,11 +11,27 @@
 #include <cstdio>
 #include <filesystem>
 
+namespace F = EdgeLightingCapiDemo::Field;
+
 namespace
 {
-    constexpr int MAX_COLOR_STOPS = 128;
-    constexpr int MAX_SEGMENT_BOOSTS = 8;
-    constexpr int MAX_ARCS = 8;
+    // The collections' caps are the library's (el_collection_info), read once
+    // rather than kept in step by hand.
+    // A cap that reads 0 means el_collection_info refused the call; say so
+    // once, since the Add buttons it gates would otherwise vanish silently.
+    int CapOrWarn(int32_t collection, const char *name)
+    {
+        const int cap = F::Cap(collection);
+        if (cap <= 0)
+        {
+            std::fprintf(stderr, "debug-ui: el_collection_info gave no cap for %s; its Add buttons stay disabled\n", name);
+        }
+        return cap;
+    }
+
+    const int MAX_COLOR_STOPS = CapOrWarn(EL_COLLECTION_RECT_STOPS, "colour stops");
+    const int MAX_SEGMENT_BOOSTS = CapOrWarn(EL_COLLECTION_SEGMENTS, "segments");
+    const int MAX_ARCS = CapOrWarn(EL_COLLECTION_ARCS, "arcs");
     constexpr int MAX_GRADIENT_LUT_SIZE = 256;
     constexpr int MAX_LOOP_SAMPLES = 128;
 
@@ -85,19 +102,15 @@ namespace
 
     // One row per cutoff: enable checkbox, then size + softness sliders
     // indented under it and greyed out while it is off. Serves both the glow's
-    // pair and the opaque fill's own pair - getFn / setFn take the
-    // (effect, enable, size, softness) shape of el_effect_*_inside_cutoff; the
-    // fill's side-addressed pair is bound to that shape by the caller.
+    // pair and the opaque fill's own pair - @p fields names the three fields.
     // @p subsumed - glowSide already culls this side, so the renderer ignores
     // this GLOW cutoff. Always false for a fill cutoff.
-    template <typename GetFn, typename SetFn>
     void DrawCutoffRow(el_effect_handle_t effect, const char *base, const char *idSuffix,
-                       GetFn getFn, SetFn setFn, bool subsumed)
+                       const F::CutoffFields &fields, bool subsumed)
     {
-        el_bool_t enable = 0;
+        bool en = false;
         float size = 0.0f, soft = 0.0f;
-        getFn(effect, &enable, &size, &soft);
-        bool en = enable != 0;
+        F::GetCutoff(effect, fields, &en, &size, &soft);
         char enableLabel[64], sizeLabel[64], softLabel[64];
         std::snprintf(enableLabel, sizeof(enableLabel), "%s##%s", base, idSuffix);
         std::snprintf(sizeLabel, sizeof(sizeLabel), "%s size##%s", base, idSuffix);
@@ -121,7 +134,7 @@ namespace
         ImGui::Unindent();
         if (changed)
         {
-            setFn(effect, en ? 1 : 0, size, soft);
+            F::SetCutoff(effect, fields, en, size, soft);
         }
     }
 
@@ -129,48 +142,46 @@ namespace
     // via getters and writes via setters. Suffix distinguishes ID scopes.
     void DrawSharedNeonSliders(el_effect_handle_t effect, const char *idSuffix)
     {
-        auto slider = [&](const char *base, auto getFn, auto setFn,
+        auto slider = [&](const char *base, int32_t field,
                           float lo, float hi, const char *fmt = "%.2f")
         {
             char label[64];
             std::snprintf(label, sizeof(label), "%s##%s", base, idSuffix);
-            float v = 0.0f;
-            getFn(effect, &v);
+            float v = F::GetFloat(effect, field);
             if (ImGui::SliderFloat(label, &v, lo, hi, fmt))
             {
-                setFn(effect, v);
+                F::SetFloat(effect, field, v);
             }
         };
 
-        slider("Line Width", el_effect_get_line_width, el_effect_set_line_width, 0.0f, 20.0f, "%.0f");
-        slider("Filament Falloff", el_effect_get_filament_falloff, el_effect_set_filament_falloff, 0.0f, 5.0f);
-        slider("Intensity", el_effect_get_intensity, el_effect_set_intensity, 0.0f, 3.0f);
-        slider("Glow Radius", el_effect_get_glow_radius, el_effect_set_glow_radius, 0.0f, 80.0f, "%.0f");
-        slider("Bloom Strength", el_effect_get_bloom_strength, el_effect_set_bloom_strength, 0.0f, 2.0f);
-        slider("Hue Rotation Rate", el_effect_get_hue_rotation_rate, el_effect_set_hue_rotation_rate, 0.0f, 2.0f);
+        slider("Line Width", EL_CFG_NEON_RECT_LINE_WIDTH, 0.0f, 20.0f, "%.0f");
+        // The floor is the field's own minimum (0.001); a lower value is refused.
+        slider("Filament Falloff", EL_CFG_NEON_RECT_FILAMENT_FALLOFF, 0.001f, 5.0f);
+        slider("Intensity", EL_CFG_NEON_RECT_INTENSITY, 0.0f, 3.0f);
+        slider("Glow Radius", EL_CFG_NEON_RECT_GLOW_RADIUS, 0.0f, 80.0f, "%.0f");
+        slider("Bloom Strength", EL_CFG_NEON_RECT_BLOOM_STRENGTH, 0.0f, 2.0f);
+        slider("Hue Rotation Rate", EL_CFG_NEON_RECT_HUE_ROTATION_RATE, 0.0f, 2.0f);
 
-        el_glow_side_e side = EL_GLOW_SIDE_BOTH;
-        el_effect_get_glow_side(effect, &side);
+        const el_glow_side_e side = static_cast<el_glow_side_e>(F::GetInt(effect, EL_CFG_NEON_RECT_GLOW_SIDE));
         const char *sideItems[] = {"Both", "Inside", "Outside"};
         int sideIdx = static_cast<int>(side);
         char sideLabel[64];
         std::snprintf(sideLabel, sizeof(sideLabel), "Glow Side##%s", idSuffix);
         if (ImGui::Combo(sideLabel, &sideIdx, sideItems, IM_ARRAYSIZE(sideItems)))
         {
-            el_effect_set_glow_side(effect, static_cast<el_glow_side_e>(sideIdx));
+            F::SetInt(effect, EL_CFG_NEON_RECT_GLOW_SIDE, sideIdx);
         }
         // Hidden at BOTH, where the field is ignored - matching demo/, which
         // has always gated it. The two UIs are hand-maintained forks and this
         // one had drifted: the slider was live here and moved nothing.
         if (side != EL_GLOW_SIDE_BOTH)
         {
-            float softness = 0.0f;
-            el_effect_get_glow_side_softness(effect, &softness);
+            float softness = F::GetFloat(effect, EL_CFG_NEON_RECT_GLOW_SIDE_SOFTNESS);
             char softLabel[64];
             std::snprintf(softLabel, sizeof(softLabel), "Side Softness##%s", idSuffix);
             if (ImGui::SliderFloat(softLabel, &softness, 0.0f, 20.0f, "%.1f"))
             {
-                el_effect_set_glow_side_softness(effect, softness);
+                F::SetFloat(effect, EL_CFG_NEON_RECT_GLOW_SIDE_SOFTNESS, softness);
             }
         }
 
@@ -178,19 +189,74 @@ namespace
         // neon.frag's band-distance block and docs/design/glow-side-comparison.md
         // section 4.3); neither reaches the opaque fill, which has its own
         // pair in the opaque section.
-        DrawCutoffRow(effect, "Inside Cutoff", idSuffix, el_effect_get_inside_cutoff,
-                      el_effect_set_inside_cutoff, side == EL_GLOW_SIDE_OUTSIDE);
-        DrawCutoffRow(effect, "Outside Cutoff", idSuffix, el_effect_get_outside_cutoff,
-                      el_effect_set_outside_cutoff, side == EL_GLOW_SIDE_INSIDE);
+        DrawCutoffRow(effect, "Inside Cutoff", idSuffix, F::GLOW_INSIDE_CUTOFF,
+                      side == EL_GLOW_SIDE_OUTSIDE);
+        DrawCutoffRow(effect, "Outside Cutoff", idSuffix, F::GLOW_OUTSIDE_CUTOFF,
+                      side == EL_GLOW_SIDE_INSIDE);
     }
 
-    // Segment boost row: reads/writes one segment through capi accessors.
+    // The stop editor shared by a segment's and an arc's own stops: one row per
+    // stop (position slider, colour, remove) and an Add button. @p tag names
+    // the ImGui ids ("Seg" / "Arc").
+    void DrawOwnStops(el_effect_handle_t effect, F::StopList list, int32_t item,
+                      const char *tag, const char *idSuffix, int32_t stopCount)
+    {
+        char posLabel[32], colLabel[32];
+        std::snprintf(posLabel, sizeof(posLabel), "Pos##%sStop", tag);
+        std::snprintf(colLabel, sizeof(colLabel), "Col##%sStop", tag);
+        for (int32_t j = 0; j < stopCount; ++j)
+        {
+            ImGui::PushID(j);
+            F::Stop st = F::GetStop(effect, list, item, j);
+            bool sc = false;
+            ImGui::SetNextItemWidth(90.0f);
+            sc |= ImGui::SliderFloat(posLabel, &st.position, 0.0f, 1.0f, "%.2f");
+            ImGui::SameLine();
+            sc |= ImGui::ColorEdit4(colLabel, st.rgba, ImGuiColorEditFlags_NoInputs);
+            if (sc)
+            {
+                F::SetStop(effect, list, item, j, st);
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("X"))
+            {
+                // Shift-down + shrink for one entry.
+                for (int32_t k = j; k < stopCount - 1; ++k)
+                {
+                    F::SetStop(effect, list, item, k, F::GetStop(effect, list, item, k + 1));
+                }
+                F::ResizeStops(effect, list, item, stopCount - 1);
+                ImGui::PopID();
+                break;
+            }
+            ImGui::PopID();
+        }
+        char addLabel[64];
+        std::snprintf(addLabel, sizeof(addLabel), "+ Add Stop##%sAdd%s%d", tag, idSuffix, item);
+        if (stopCount < MAX_COLOR_STOPS && ImGui::Button(addLabel))
+        {
+            float lastPos = 0.0f;
+            if (stopCount > 0)
+            {
+                lastPos = F::GetStop(effect, list, item, stopCount - 1).position;
+            }
+            F::ResizeStops(effect, list, item, stopCount + 1);
+            F::Stop added;
+            added.position = std::min(1.0f, lastPos + 0.25f);
+            added.rgba[0] = added.rgba[1] = added.rgba[2] = added.rgba[3] = 1.0f;
+            F::SetStop(effect, list, item, stopCount, added);
+        }
+    }
+
+    // Segment boost row: reads/writes one segment through the field surface.
     // Returns true if the row's Remove button was clicked (caller handles the
     // shift-down + count-shrink).
     bool DrawSegmentRow(el_effect_handle_t effect, int32_t segIdx, const char *idSuffix)
     {
-        float p = 0, l = 0, b = 0;
-        el_effect_get_segment_boost(effect, segIdx, &p, &l, &b);
+        const el_field_index_t at = F::At(segIdx);
+        float p = F::GetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_POSITION, at);
+        float l = F::GetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_LENGTH, at);
+        float b = F::GetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_BOOST, at);
 
         char id[32];
         std::snprintf(id, sizeof(id), "##Seg%s%d", idSuffix, segIdx);
@@ -209,13 +275,14 @@ namespace
 
         if (changed)
         {
-            el_effect_set_segment_boost(effect, segIdx, p, l, b);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_POSITION, p, at);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_LENGTH, l, at);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_BOOST, b, at);
         }
 
         // Per-segment stops + blend space
         char header[64];
-        int32_t stopCount = 0;
-        el_effect_get_segment_color_stop_count(effect, segIdx, &stopCount);
+        const int32_t stopCount = F::StopCount(effect, F::StopList::SEGMENT, segIdx);
         std::snprintf(header, sizeof(header),
                       "Stops (%d)%s##SegHdr%s%d",
                       stopCount, stopCount == 0 ? " - inherits base" : "", idSuffix, segIdx);
@@ -223,62 +290,16 @@ namespace
         ImGui::Indent();
         if (ImGui::CollapsingHeader(header))
         {
-            el_blend_space_e blend = EL_BLEND_SPACE_RGB;
-            el_effect_get_segment_blend_space(effect, segIdx, &blend);
+            el_blend_space_e blend = static_cast<el_blend_space_e>(
+                F::GetInt(effect, EL_CFG_NEON_RECT_SEGMENT_BLEND_SPACE, at));
             ImGui::SetNextItemWidth(120.0f);
             char blendLabel[64];
             std::snprintf(blendLabel, sizeof(blendLabel), "Blend##SegBlend%s%d", idSuffix, segIdx);
             if (BlendCombo(blendLabel, blend))
             {
-                el_effect_set_segment_blend_space(effect, segIdx, blend);
+                F::SetInt(effect, EL_CFG_NEON_RECT_SEGMENT_BLEND_SPACE, static_cast<int32_t>(blend), at);
             }
-            for (int32_t j = 0; j < stopCount; ++j)
-            {
-                ImGui::PushID(j);
-                float sp = 0, sr = 0, sg = 0, sb = 0, sa = 0;
-                el_effect_get_segment_color_stop(effect, segIdx, j, &sp, &sr, &sg, &sb, &sa);
-                bool sc = false;
-                ImGui::SetNextItemWidth(90.0f);
-                sc |= ImGui::SliderFloat("Pos##SegStop", &sp, 0.0f, 1.0f, "%.2f");
-                ImGui::SameLine();
-                float col[4] = {sr, sg, sb, sa};
-                sc |= ImGui::ColorEdit4("Col##SegStop", col, ImGuiColorEditFlags_NoInputs);
-                if (sc)
-                {
-                    el_effect_set_segment_color_stop(effect, segIdx, j, sp, col[0], col[1], col[2], col[3]);
-                }
-                ImGui::SameLine();
-                if (ImGui::SmallButton("X"))
-                {
-                    // Shift-down + shrink for one entry.
-                    for (int32_t k = j; k < stopCount - 1; ++k)
-                    {
-                        float p2 = 0, r2 = 0, g2 = 0, b2 = 0, a2 = 0;
-                        el_effect_get_segment_color_stop(effect, segIdx, k + 1, &p2, &r2, &g2, &b2, &a2);
-                        el_effect_set_segment_color_stop(effect, segIdx, k, p2, r2, g2, b2, a2);
-                    }
-                    el_effect_set_segment_color_stop_count(effect, segIdx, stopCount - 1);
-                    ImGui::PopID();
-                    break;
-                }
-                ImGui::PopID();
-            }
-            char addLabel[64];
-            std::snprintf(addLabel, sizeof(addLabel), "+ Add Stop##SegAdd%s%d", idSuffix, segIdx);
-            if (stopCount < MAX_COLOR_STOPS && ImGui::Button(addLabel))
-            {
-                float lastPos = 0.0f;
-                if (stopCount > 0)
-                {
-                    float lp = 0, lr = 0, lg = 0, lb = 0, la = 0;
-                    el_effect_get_segment_color_stop(effect, segIdx, stopCount - 1, &lp, &lr, &lg, &lb, &la);
-                    lastPos = lp;
-                }
-                el_effect_set_segment_color_stop_count(effect, segIdx, stopCount + 1);
-                el_effect_set_segment_color_stop(effect, segIdx, stopCount,
-                                                 std::min(1.0f, lastPos + 0.25f),
-                                                 1.0f, 1.0f, 1.0f, 1.0f);
-            }
+            DrawOwnStops(effect, F::StopList::SEGMENT, segIdx, "Seg", idSuffix, stopCount);
         }
         ImGui::Unindent();
         ImGui::PopID();
@@ -287,9 +308,10 @@ namespace
 
     bool DrawArcRow(el_effect_handle_t effect, int32_t arcIdx, const char *idSuffix)
     {
-        float st = 0, ln = 0, in = 0;
-        el_blend_space_e blend = EL_BLEND_SPACE_RGB;
-        el_effect_get_arc(effect, arcIdx, &st, &ln, &in, &blend);
+        const el_field_index_t at = F::At(arcIdx);
+        float st = F::GetFloat(effect, EL_CFG_NEON_RECT_ARC_START, at);
+        float ln = F::GetFloat(effect, EL_CFG_NEON_RECT_ARC_LENGTH, at);
+        float in = F::GetFloat(effect, EL_CFG_NEON_RECT_ARC_INTENSITY, at);
 
         char id[32];
         std::snprintf(id, sizeof(id), "##Arc%s%d", idSuffix, arcIdx);
@@ -308,11 +330,12 @@ namespace
 
         if (changed)
         {
-            el_effect_set_arc(effect, arcIdx, st, ln, in, blend);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_ARC_START, st, at);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_ARC_LENGTH, ln, at);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_ARC_INTENSITY, in, at);
         }
 
-        int32_t stopCount = 0;
-        el_effect_get_arc_color_stop_count(effect, arcIdx, &stopCount);
+        const int32_t stopCount = F::StopCount(effect, F::StopList::ARC, arcIdx);
         char header[64];
         std::snprintf(header, sizeof(header),
                       "Stops (%d)%s##ArcHdr%s%d",
@@ -321,59 +344,16 @@ namespace
         ImGui::Indent();
         if (ImGui::CollapsingHeader(header))
         {
+            el_blend_space_e blend = static_cast<el_blend_space_e>(
+                F::GetInt(effect, EL_CFG_NEON_RECT_ARC_BLEND_SPACE, at));
             ImGui::SetNextItemWidth(120.0f);
             char blendLabel[64];
             std::snprintf(blendLabel, sizeof(blendLabel), "Blend##ArcBlend%s%d", idSuffix, arcIdx);
             if (BlendCombo(blendLabel, blend))
             {
-                el_effect_set_arc(effect, arcIdx, st, ln, in, blend);
+                F::SetInt(effect, EL_CFG_NEON_RECT_ARC_BLEND_SPACE, static_cast<int32_t>(blend), at);
             }
-            for (int32_t j = 0; j < stopCount; ++j)
-            {
-                ImGui::PushID(j);
-                float sp = 0, sr = 0, sg = 0, sb = 0, sa = 0;
-                el_effect_get_arc_color_stop(effect, arcIdx, j, &sp, &sr, &sg, &sb, &sa);
-                bool sc = false;
-                ImGui::SetNextItemWidth(90.0f);
-                sc |= ImGui::SliderFloat("Pos##ArcStop", &sp, 0.0f, 1.0f, "%.2f");
-                ImGui::SameLine();
-                float col[4] = {sr, sg, sb, sa};
-                sc |= ImGui::ColorEdit4("Col##ArcStop", col, ImGuiColorEditFlags_NoInputs);
-                if (sc)
-                {
-                    el_effect_set_arc_color_stop(effect, arcIdx, j, sp, col[0], col[1], col[2], col[3]);
-                }
-                ImGui::SameLine();
-                if (ImGui::SmallButton("X"))
-                {
-                    for (int32_t k = j; k < stopCount - 1; ++k)
-                    {
-                        float p2 = 0, r2 = 0, g2 = 0, b2 = 0, a2 = 0;
-                        el_effect_get_arc_color_stop(effect, arcIdx, k + 1, &p2, &r2, &g2, &b2, &a2);
-                        el_effect_set_arc_color_stop(effect, arcIdx, k, p2, r2, g2, b2, a2);
-                    }
-                    el_effect_set_arc_color_stop_count(effect, arcIdx, stopCount - 1);
-                    ImGui::PopID();
-                    break;
-                }
-                ImGui::PopID();
-            }
-            char addLabel[64];
-            std::snprintf(addLabel, sizeof(addLabel), "+ Add Stop##ArcAdd%s%d", idSuffix, arcIdx);
-            if (stopCount < MAX_COLOR_STOPS && ImGui::Button(addLabel))
-            {
-                float lastPos = 0.0f;
-                if (stopCount > 0)
-                {
-                    float lp = 0, lr = 0, lg = 0, lb = 0, la = 0;
-                    el_effect_get_arc_color_stop(effect, arcIdx, stopCount - 1, &lp, &lr, &lg, &lb, &la);
-                    lastPos = lp;
-                }
-                el_effect_set_arc_color_stop_count(effect, arcIdx, stopCount + 1);
-                el_effect_set_arc_color_stop(effect, arcIdx, stopCount,
-                                             std::min(1.0f, lastPos + 0.25f),
-                                             1.0f, 1.0f, 1.0f, 1.0f);
-            }
+            DrawOwnStops(effect, F::StopList::ARC, arcIdx, "Arc", idSuffix, stopCount);
         }
         ImGui::Unindent();
         ImGui::PopID();
@@ -381,33 +361,45 @@ namespace
     }
 
     // Removes segment @p removeIdx by shifting later entries down then shrinking count.
+    // The shift copies the segment's own fields; its stops and blend space stay
+    // with the slot, as they did through the per-field calls.
     void RemoveSegment(el_effect_handle_t effect, int32_t removeIdx, int32_t count)
     {
         for (int32_t k = removeIdx; k < count - 1; ++k)
         {
-            float p = 0, l = 0, b = 0;
-            el_effect_get_segment_boost(effect, k + 1, &p, &l, &b);
-            el_effect_set_segment_boost(effect, k, p, l, b);
+            const el_field_index_t from = F::At(k + 1);
+            const el_field_index_t to = F::At(k);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_POSITION,
+                        F::GetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_POSITION, from), to);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_LENGTH,
+                        F::GetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_LENGTH, from), to);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_BOOST,
+                        F::GetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_BOOST, from), to);
         }
-        el_effect_set_segment_boost_count(effect, count - 1);
+        F::Resize(effect, EL_COLLECTION_SEGMENTS, count - 1);
     }
 
     void RemoveArc(el_effect_handle_t effect, int32_t removeIdx, int32_t count)
     {
         for (int32_t k = removeIdx; k < count - 1; ++k)
         {
-            float st = 0, ln = 0, in = 0;
-            el_blend_space_e bl = EL_BLEND_SPACE_RGB;
-            el_effect_get_arc(effect, k + 1, &st, &ln, &in, &bl);
-            el_effect_set_arc(effect, k, st, ln, in, bl);
+            const el_field_index_t from = F::At(k + 1);
+            const el_field_index_t to = F::At(k);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_ARC_START,
+                        F::GetFloat(effect, EL_CFG_NEON_RECT_ARC_START, from), to);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_ARC_LENGTH,
+                        F::GetFloat(effect, EL_CFG_NEON_RECT_ARC_LENGTH, from), to);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_ARC_INTENSITY,
+                        F::GetFloat(effect, EL_CFG_NEON_RECT_ARC_INTENSITY, from), to);
+            F::SetInt(effect, EL_CFG_NEON_RECT_ARC_BLEND_SPACE,
+                      F::GetInt(effect, EL_CFG_NEON_RECT_ARC_BLEND_SPACE, from), to);
         }
-        el_effect_set_arc_count(effect, count - 1);
+        F::Resize(effect, EL_COLLECTION_ARCS, count - 1);
     }
 
     void DrawSegmentAndArcRows(el_effect_handle_t effect, const char *idSuffix)
     {
-        int32_t segCount = 0;
-        el_effect_get_segment_boost_count(effect, &segCount);
+        const int32_t segCount = F::Count(effect, EL_COLLECTION_SEGMENTS);
         ImGui::TextDisabled("Segment Lights (%d / %d) - additive",
                             segCount, MAX_SEGMENT_BOOSTS);
         for (int32_t i = 0; i < segCount; ++i)
@@ -422,12 +414,14 @@ namespace
         std::snprintf(addSegLabel, sizeof(addSegLabel), "+ Add Segment##%s", idSuffix);
         if (segCount < MAX_SEGMENT_BOOSTS && ImGui::Button(addSegLabel))
         {
-            el_effect_set_segment_boost_count(effect, segCount + 1);
-            el_effect_set_segment_boost(effect, segCount, 0.0f, 0.15f, 4.0f);
+            const el_field_index_t at = F::At(segCount);
+            F::Resize(effect, EL_COLLECTION_SEGMENTS, segCount + 1);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_POSITION, 0.0f, at);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_LENGTH, 0.15f, at);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_SEGMENT_BOOST, 4.0f, at);
         }
 
-        int32_t arcCount = 0;
-        el_effect_get_arc_count(effect, &arcCount);
+        const int32_t arcCount = F::Count(effect, EL_COLLECTION_ARCS);
         ImGui::TextDisabled("Arcs (%d / %d) - winner-take-all", arcCount, MAX_ARCS);
         for (int32_t i = 0; i < arcCount; ++i)
         {
@@ -441,43 +435,43 @@ namespace
         std::snprintf(addArcLabel, sizeof(addArcLabel), "+ Add Arc##%s", idSuffix);
         if (arcCount < MAX_ARCS && ImGui::Button(addArcLabel))
         {
-            el_effect_set_arc_count(effect, arcCount + 1);
-            el_effect_set_arc(effect, arcCount, 0.0f, 0.25f, 1.0f, EL_BLEND_SPACE_RGB);
+            const el_field_index_t at = F::At(arcCount);
+            F::Resize(effect, EL_COLLECTION_ARCS, arcCount + 1);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_ARC_START, 0.0f, at);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_ARC_LENGTH, 0.25f, at);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_ARC_INTENSITY, 1.0f, at);
+            F::SetInt(effect, EL_CFG_NEON_RECT_ARC_BLEND_SPACE, EL_BLEND_SPACE_RGB, at);
         }
     }
 
     void DrawColorStopsList(el_effect_handle_t effect, const char *idSuffix)
     {
-        int32_t stopCount = 0;
-        el_effect_get_color_stop_count(effect, &stopCount);
+        const F::StopList list = F::StopList::RECT;
+        const int32_t stopCount = F::StopCount(effect, list);
         for (int32_t i = 0; i < stopCount; ++i)
         {
             ImGui::PushID(i);
-            float p = 0, r = 0, g = 0, b = 0, a = 0;
-            el_effect_get_color_stop(effect, i, &p, &r, &g, &b, &a);
+            F::Stop st = F::GetStop(effect, list, 0, i);
             bool changed = false;
             char posLabel[64];
             std::snprintf(posLabel, sizeof(posLabel), "Pos##%s", idSuffix);
-            changed |= ImGui::SliderFloat(posLabel, &p, 0.0f, 1.0f, "%.2f");
+            changed |= ImGui::SliderFloat(posLabel, &st.position, 0.0f, 1.0f, "%.2f");
             ImGui::SameLine();
-            float col[4] = {r, g, b, a};
             char colLabel[64];
             std::snprintf(colLabel, sizeof(colLabel), "Col##%s", idSuffix);
-            changed |= ImGui::ColorEdit4(colLabel, col, ImGuiColorEditFlags_NoInputs);
+            changed |= ImGui::ColorEdit4(colLabel, st.rgba, ImGuiColorEditFlags_NoInputs);
             if (changed)
             {
-                el_effect_set_color_stop(effect, i, p, col[0], col[1], col[2], col[3]);
+                F::SetStop(effect, list, 0, i, st);
             }
             ImGui::SameLine();
             if (stopCount > 1 && ImGui::SmallButton("X"))
             {
                 for (int32_t k = i; k < stopCount - 1; ++k)
                 {
-                    float p2 = 0, r2 = 0, g2 = 0, b2 = 0, a2 = 0;
-                    el_effect_get_color_stop(effect, k + 1, &p2, &r2, &g2, &b2, &a2);
-                    el_effect_set_color_stop(effect, k, p2, r2, g2, b2, a2);
+                    F::SetStop(effect, list, 0, k, F::GetStop(effect, list, 0, k + 1));
                 }
-                el_effect_set_color_stop_count(effect, stopCount - 1);
+                F::ResizeStops(effect, list, 0, stopCount - 1);
                 ImGui::PopID();
                 break;
             }
@@ -490,14 +484,13 @@ namespace
             float lastPos = 0.0f;
             if (stopCount > 0)
             {
-                float lp = 0, lr = 0, lg = 0, lb = 0, la = 0;
-                el_effect_get_color_stop(effect, stopCount - 1, &lp, &lr, &lg, &lb, &la);
-                lastPos = lp;
+                lastPos = F::GetStop(effect, list, 0, stopCount - 1).position;
             }
-            el_effect_set_color_stop_count(effect, stopCount + 1);
-            el_effect_set_color_stop(effect, stopCount,
-                                     std::min(1.0f, lastPos + 0.1f),
-                                     1.0f, 1.0f, 1.0f, 1.0f);
+            F::ResizeStops(effect, list, 0, stopCount + 1);
+            F::Stop added;
+            added.position = std::min(1.0f, lastPos + 0.1f);
+            added.rgba[0] = added.rgba[1] = added.rgba[2] = added.rgba[3] = 1.0f;
+            F::SetStop(effect, list, 0, stopCount, added);
         }
     }
 
@@ -682,26 +675,24 @@ void DebugUI::buildGeometrySection(el_effect_handle_t effect)
         return;
     }
 
-    float w = 0, h = 0, x = 0, y = 0, r = 0;
-    el_effect_get_geometry(effect, &w, &h, &x, &y, &r);
+    F::Geometry g = F::GetGeometry(effect);
     bool changed = false;
-    changed |= ImGui::SliderFloat("Width", &w, 100.0f, 1600.0f, "%.0f");
-    changed |= ImGui::SliderFloat("Height", &h, 100.0f, 1200.0f, "%.0f");
-    changed |= ImGui::SliderFloat("Pos X", &x, 0.0f, 1600.0f, "%.0f");
-    changed |= ImGui::SliderFloat("Pos Y", &y, 0.0f, 1200.0f, "%.0f");
-    changed |= ImGui::SliderFloat("Corner Radius", &r, 0.0f, 200.0f, "%.0f");
+    changed |= ImGui::SliderFloat("Width", &g.width, 100.0f, 1600.0f, "%.0f");
+    changed |= ImGui::SliderFloat("Height", &g.height, 100.0f, 1200.0f, "%.0f");
+    changed |= ImGui::SliderFloat("Pos X", &g.x, 0.0f, 1600.0f, "%.0f");
+    changed |= ImGui::SliderFloat("Pos Y", &g.y, 0.0f, 1200.0f, "%.0f");
+    changed |= ImGui::SliderFloat("Corner Radius", &g.cornerRadius, 0.0f, 200.0f, "%.0f");
     if (changed)
     {
-        el_effect_set_geometry(effect, w, h, x, y, r);
+        F::SetGeometry(effect, g);
     }
 
-    el_winding_e winding = EL_WINDING_CLOCKWISE;
-    el_effect_get_winding(effect, &winding);
+    const el_winding_e winding = static_cast<el_winding_e>(F::GetInt(effect, EL_CFG_NEON_RECT_GEOMETRY_WINDING));
     const char *items[] = {"CW", "CCW"};
     int idx = static_cast<int>(winding);
     if (ImGui::Combo("Winding", &idx, items, IM_ARRAYSIZE(items)))
     {
-        el_effect_set_winding(effect, static_cast<el_winding_e>(idx));
+        F::SetInt(effect, EL_CFG_NEON_RECT_GEOMETRY_WINDING, idx);
     }
 }
 
@@ -799,12 +790,10 @@ void DebugUI::buildNeonSection(el_effect_handle_t effect)
         return;
     }
 
-    el_bool_t enable = 0;
-    el_effect_get_neon_renderer_enabled(effect, &enable);
-    bool en = enable;
+    bool en = F::GetBool(effect, EL_CFG_NEON_ENABLE);
     if (ImGui::Checkbox("Enable##Neon", &en))
     {
-        el_effect_set_neon_renderer_enabled(effect, en ? 1 : 0);
+        F::SetBool(effect, EL_CFG_NEON_ENABLE, en);
     }
     if (!en)
     {
@@ -812,91 +801,73 @@ void DebugUI::buildNeonSection(el_effect_handle_t effect)
     }
 
     // --- Performance ------------------------------------------------------
-    // These reach the one neon layer through the el_effect_*_optimized_*
-    // entry points, which are deprecated in name only - the half-res path is
-    // a resolution scale on this renderer now, not a second one. Res Scale is
-    // the size of the buffer the glow is shaded into (1.0 = full size).
+    // The half-res path is a resolution scale on the one neon renderer, not a
+    // second renderer. Res Scale is the size of the buffer the glow is shaded
+    // into (1.0 = full size).
     if (ImGui::TreeNodeEx("Performance##Neon", ImGuiTreeNodeFlags_DefaultOpen))
     {
-        float scale = 0.0f;
-        el_effect_get_neon_resolution_scale(effect, &scale);
+        float scale = F::GetFloat(effect, EL_CFG_NEON_RESOLUTION_SCALE);
         if (ImGui::SliderFloat("Res Scale##Neon", &scale, 0.125f, 1.0f, "%.3f"))
         {
-            el_effect_set_neon_resolution_scale(effect, scale);
+            F::SetFloat(effect, EL_CFG_NEON_RESOLUTION_SCALE, scale);
         }
 
-        int32_t samples = 0;
-        el_effect_get_neon_num_samples(effect, &samples);
+        int32_t samples = F::GetInt(effect, EL_CFG_NEON_RECT_NUM_SAMPLES);
         if (ImGui::SliderInt("Samples##Neon", &samples, 8, MAX_LOOP_SAMPLES))
         {
-            el_effect_set_neon_num_samples(effect, samples);
+            F::SetInt(effect, EL_CFG_NEON_RECT_NUM_SAMPLES, samples);
         }
 
-        int32_t lutSize = 0;
-        el_effect_get_neon_gradient_lut_size(effect, &lutSize);
+        int32_t lutSize = F::GetInt(effect, EL_CFG_NEON_RECT_GRADIENT_LUT_SIZE);
         if (ImGui::SliderInt("LUT Size##Neon", &lutSize, 32, MAX_GRADIENT_LUT_SIZE))
         {
-            el_effect_set_neon_gradient_lut_size(effect, lutSize);
+            F::SetInt(effect, EL_CFG_NEON_RECT_GRADIENT_LUT_SIZE, lutSize);
         }
         ImGui::TreePop();
     }
 
-    el_opaque_mode_e opaqueMode = EL_OPAQUE_MODE_NONE;
-    el_effect_get_opaque_mode(effect, &opaqueMode);
+    const el_opaque_mode_e opaqueMode = static_cast<el_opaque_mode_e>(F::GetInt(effect, EL_CFG_NEON_RECT_OPAQUE_MODE));
     const char *opaqueItems[] = {"None", "Outside", "Inside", "Both", "All"};
     int opaqueIdx = static_cast<int>(opaqueMode);
     if (ImGui::Combo("Opaque##Neon", &opaqueIdx, opaqueItems, IM_ARRAYSIZE(opaqueItems)))
     {
-        el_effect_set_opaque_mode(effect, static_cast<el_opaque_mode_e>(opaqueIdx));
+        F::SetInt(effect, EL_CFG_NEON_RECT_OPAQUE_MODE, opaqueIdx);
     }
     if (opaqueMode != EL_OPAQUE_MODE_NONE)
     {
-        float r = 0, g = 0, b = 0, a = 0;
-        el_effect_get_opaque_color(effect, &r, &g, &b, &a);
-        float col[4] = {r, g, b, a};
+        float col[4] = {0, 0, 0, 0};
+        F::GetVec4(effect, EL_CFG_NEON_RECT_OPAQUE_COLOR, col);
         ImGui::SameLine();
         if (ImGui::ColorEdit4("Opaque Color##Neon", col,
                               ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaPreview))
         {
-            el_effect_set_opaque_color(effect, col[0], col[1], col[2], col[3]);
+            F::SetVec4(effect, EL_CFG_NEON_RECT_OPAQUE_COLOR, col);
         }
         // The fill's OWN cutoffs, independent of the glow's. Only the sides
         // the current mode fills are shown - ALL has neither.
-        auto fillRow = [&](const char *base, el_cutoff_side_e cutSide)
-        {
-            DrawCutoffRow(
-                effect, base, "Neon",
-                [cutSide](el_effect_handle_t e, el_bool_t *en, float *size, float *soft)
-                { return el_effect_get_opaque_cutoff(e, cutSide, en, size, soft); },
-                [cutSide](el_effect_handle_t e, el_bool_t en, float size, float soft)
-                { return el_effect_set_opaque_cutoff(e, cutSide, en, size, soft); },
-                false);
-        };
         if (opaqueMode == EL_OPAQUE_MODE_INSIDE || opaqueMode == EL_OPAQUE_MODE_BOTH)
         {
-            fillRow("Fill Inside Cutoff", EL_CUTOFF_SIDE_INSIDE);
+            DrawCutoffRow(effect, "Fill Inside Cutoff", "Neon", F::FILL_INSIDE_CUTOFF, false);
         }
         if (opaqueMode == EL_OPAQUE_MODE_OUTSIDE || opaqueMode == EL_OPAQUE_MODE_BOTH)
         {
-            fillRow("Fill Outside Cutoff", EL_CUTOFF_SIDE_OUTSIDE);
+            DrawCutoffRow(effect, "Fill Outside Cutoff", "Neon", F::FILL_OUTSIDE_CUTOFF, false);
         }
     }
 
     DrawSharedNeonSliders(effect, "Neon");
     DrawSegmentAndArcRows(effect, "Neon");
 
-    el_blend_space_e blend = EL_BLEND_SPACE_RGB;
-    el_effect_get_blend_space(effect, &blend);
+    el_blend_space_e blend = static_cast<el_blend_space_e>(F::GetInt(effect, EL_CFG_NEON_RECT_BLEND_SPACE));
     if (BlendCombo("Blend Space##Neon", blend))
     {
-        el_effect_set_blend_space(effect, blend);
+        F::SetInt(effect, EL_CFG_NEON_RECT_BLEND_SPACE, static_cast<int32_t>(blend));
     }
 
-    float transDur = 0.0f;
-    el_effect_get_color_transition_duration(effect, &transDur);
+    float transDur = F::GetFloat(effect, EL_CFG_NEON_RECT_COLOR_TRANSITION_DURATION);
     if (ImGui::SliderFloat("Color Transition (s)##Neon", &transDur, 0.0f, 2.0f, "%.2f"))
     {
-        el_effect_set_color_transition_duration(effect, transDur);
+        F::SetFloat(effect, EL_CFG_NEON_RECT_COLOR_TRANSITION_DURATION, transDur);
     }
 
     DrawColorStopsList(effect, "Neon");
@@ -910,48 +881,38 @@ void DebugUI::buildDebugSection(el_effect_handle_t effect)
     }
 
     // Drawn by DebugRenderer, which the C ABI registers under
-    // EL_RENDERER_DEBUG (included in EL_RENDERER_ALL). There is no master
-    // enable through the ABI - the two flags are the whole surface.
-    el_bool_t showLut = 0;
-    el_effect_get_debug_show_gradient_lut(effect, &showLut);
-    bool sl = showLut;
+    // EL_RENDERER_DEBUG (included in EL_RENDERER_ALL). The three flags below
+    // are the whole surface this panel uses.
+    bool sl = F::GetBool(effect, EL_CFG_DEBUG_SHOW_GRADIENT_LUT);
     if (ImGui::Checkbox("Show Gradient LUT##Debug", &sl))
     {
-        el_effect_set_debug_show_gradient_lut(effect, sl ? 1 : 0);
+        F::SetBool(effect, EL_CFG_DEBUG_SHOW_GRADIENT_LUT, sl);
     }
-    el_bool_t showStops = 0;
-    el_effect_get_debug_show_color_stops(effect, &showStops);
-    bool ss = showStops;
+    bool ss = F::GetBool(effect, EL_CFG_DEBUG_SHOW_COLOR_STOPS);
     if (ImGui::Checkbox("Show Color Stops##Debug", &ss))
     {
-        el_effect_set_debug_show_color_stops(effect, ss ? 1 : 0);
+        F::SetBool(effect, EL_CFG_DEBUG_SHOW_COLOR_STOPS, ss);
     }
 
-    // The bounding box - one of this layer's overlays now, not its own
-    // renderer. Reached through the unchanged el_effect_*_wireframe_* calls.
-    el_bool_t wire = 0;
-    el_effect_get_debug_show_wireframe(effect, &wire);
-    bool w = wire;
+    // The bounding box - one of this layer's overlays.
+    bool w = F::GetBool(effect, EL_CFG_DEBUG_SHOW_WIREFRAME);
     if (ImGui::Checkbox("Show Wireframe##Debug", &w))
     {
-        el_effect_set_debug_show_wireframe(effect, w ? 1 : 0);
+        F::SetBool(effect, EL_CFG_DEBUG_SHOW_WIREFRAME, w);
     }
     if (w)
     {
-        float r = 0, g = 0, b = 0, a = 0;
-        el_effect_get_debug_wireframe_color(effect, &r, &g, &b, &a);
-        float col[4] = {r, g, b, a};
+        float col[4] = {0, 0, 0, 0};
+        F::GetVec4(effect, EL_CFG_DEBUG_WIREFRAME_COLOR, col);
         ImGui::SameLine();
         if (ImGui::ColorEdit4("##WireColor", col,
                               ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaPreview))
         {
-            el_effect_set_debug_wireframe_color(effect, col[0], col[1], col[2], col[3]);
+            F::SetVec4(effect, EL_CFG_DEBUG_WIREFRAME_COLOR, col);
         }
     }
 
-    el_bool_t neonOn = 0;
-    el_effect_get_neon_renderer_enabled(effect, &neonOn);
-    if (!neonOn)
+    if (!F::GetBool(effect, EL_CFG_NEON_ENABLE))
     {
         ImGui::TextDisabled("Neon is off - LUT / stops have nothing to annotate.");
     }
@@ -968,43 +929,38 @@ void DebugUI::buildDropletsSection(el_effect_handle_t effect)
         return;
     }
 
-    el_bool_t on = 0;
-    el_effect_get_droplets_renderer_enabled(effect, &on);
-    bool en = on;
+    bool en = F::GetBool(effect, EL_CFG_DROPLETS_ENABLE);
     if (ImGui::Checkbox("Enable##Drop", &en))
     {
-        el_effect_set_droplets_renderer_enabled(effect, en ? 1 : 0);
+        F::SetBool(effect, EL_CFG_DROPLETS_ENABLE, en);
     }
     if (!en)
         return;
 
-    float amount = 0.0f;
-    el_effect_get_droplets_amount(effect, &amount);
+    float amount = F::GetFloat(effect, EL_CFG_DROPLETS_AMOUNT);
     if (ImGui::SliderFloat("Rain Amount##Drop", &amount, 0.0f, 1.0f))
     {
-        el_effect_set_droplets_amount(effect, amount);
+        F::SetFloat(effect, EL_CFG_DROPLETS_AMOUNT, amount);
     }
 
-    float speed = 0.0f;
-    el_effect_get_droplets_speed(effect, &speed);
+    float speed = F::GetFloat(effect, EL_CFG_DROPLETS_SPEED);
     if (ImGui::SliderFloat("Speed##Drop", &speed, 0.0f, 4.0f))
     {
-        el_effect_set_droplets_speed(effect, speed);
+        F::SetFloat(effect, EL_CFG_DROPLETS_SPEED, speed);
     }
 
-    int lanes = 1;
-    el_effect_get_droplets_lanes(effect, &lanes);
+    int lanes = F::GetInt(effect, EL_CFG_DROPLETS_LANES);
     if (ImGui::SliderInt("Lanes##Drop", &lanes, 1, 6))
     {
-        el_effect_set_droplets_lanes(effect, lanes);
+        F::SetInt(effect, EL_CFG_DROPLETS_LANES, lanes);
     }
 
     float tint[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    el_effect_get_droplets_tint(effect, &tint[0], &tint[1], &tint[2], &tint[3]);
+    F::GetVec4(effect, EL_CFG_DROPLETS_TINT, tint);
     if (ImGui::ColorEdit4("Tint##Drop", tint,
                           ImGuiColorEditFlags_AlphaBar | ImGuiColorEditFlags_AlphaPreview))
     {
-        el_effect_set_droplets_tint(effect, tint[0], tint[1], tint[2], tint[3]);
+        F::SetVec4(effect, EL_CFG_DROPLETS_TINT, tint);
     }
 
     ImGui::TextDisabled("Side follows Neon > Glow Side / Softness");
@@ -1021,33 +977,28 @@ void DebugUI::buildSpotlightSection(el_effect_handle_t effect)
         return;
     }
 
-    el_bool_t on = 0;
-    el_effect_get_spotlight_renderer_enabled(effect, &on);
-    bool en = on;
+    bool en = F::GetBool(effect, EL_CFG_SPOTLIGHT_ENABLE);
     if (ImGui::Checkbox("Enable##Spot", &en))
     {
-        el_effect_set_spotlight_renderer_enabled(effect, en ? 1 : 0);
+        F::SetBool(effect, EL_CFG_SPOTLIGHT_ENABLE, en);
     }
     if (!en)
         return;
 
-    float resScale = 1.0f;
-    el_effect_get_spotlight_resolution_scale(effect, &resScale);
+    float resScale = F::GetFloat(effect, EL_CFG_SPOTLIGHT_RESOLUTION_SCALE);
     if (ImGui::SliderFloat("Res Scale##Spot", &resScale, 0.125f, 1.0f, "%.3f"))
     {
-        el_effect_set_spotlight_resolution_scale(effect, resScale);
+        F::SetFloat(effect, EL_CFG_SPOTLIGHT_RESOLUTION_SCALE, resScale);
     }
 
-    // The ceiling is the library's, not this demo's - and this file cannot see
-    // spotlight-tuning.h, which is the point of the fork. Kept in step by hand,
-    // and only used to grey out the Add button.
-    const int MAX_LAMPS = 8;
+    // The ceiling is the library's (el_collection_info), read rather than
+    // kept in step by hand; only used to grey out the Add button.
+    const int MAX_LAMPS = CapOrWarn(EL_COLLECTION_LAMPS, "lamps");
 
     // Fetched here rather than after the clip block because two hints need it:
     // the res-scale note just below and the zero-size note after the clip
     // block, both of which have to ask whether any lamp opted in.
-    int count = 0;
-    el_effect_get_spotlight_count(effect, &count);
+    int count = F::Count(effect, EL_COLLECTION_LAMPS);
 
     if (resScale < 1.0f)
     {
@@ -1060,17 +1011,9 @@ void DebugUI::buildSpotlightSection(el_effect_handle_t effect)
         bool anyClippedLamp = false;
         for (int i = 0; i < drawnLamps; i++)
         {
-            el_bool_t lampClipped = 0;
-            el_bool_t lampEnabled = 0;
-            el_effect_get_spotlight_clipped(effect, i, &lampClipped);
-            el_effect_get_spotlight_enabled(effect, i, &lampEnabled);
-            // Intensity arrives with the rest of the look - there is no getter
-            // for it alone, and adding one to read a hint would be the wrong
-            // way round.
-            float lampIntensity = 0.0f, ignoredBloom = 0.0f;
-            float ignoredBloomRadius = 0.0f, ignoredColorTemp = 0.0f;
-            el_effect_get_spotlight_look(effect, i, &lampIntensity, &ignoredBloom,
-                                         &ignoredBloomRadius, &ignoredColorTemp);
+            const bool lampClipped = F::GetBool(effect, EL_CFG_SPOTLIGHT_LAMP_CLIPPED, F::At(i));
+            const bool lampEnabled = F::GetBool(effect, EL_CFG_SPOTLIGHT_LAMP_ENABLE, F::At(i));
+            const float lampIntensity = F::GetFloat(effect, EL_CFG_SPOTLIGHT_LAMP_INTENSITY, F::At(i));
             if (lampClipped && lampEnabled && lampIntensity > 0.0f)
             {
                 anyClippedLamp = true;
@@ -1098,19 +1041,22 @@ void DebugUI::buildSpotlightSection(el_effect_handle_t effect)
     {
         ImGui::Indent();
 
-        el_clip_mode_e mode = EL_CLIP_KEEP_INSIDE;
-        el_effect_get_spotlight_clip_mode(effect, &mode);
+        const el_clip_mode_e mode = static_cast<el_clip_mode_e>(F::GetInt(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_MODE));
         const char *clipItems[] = {"Keep Inside", "Keep Outside"};
         int modeIdx = static_cast<int>(mode);
         if (ImGui::Combo("Mode##SpotClip", &modeIdx, clipItems, IM_ARRAYSIZE(clipItems)))
         {
-            el_effect_set_spotlight_clip_mode(effect, static_cast<el_clip_mode_e>(modeIdx));
+            F::SetInt(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_MODE, modeIdx);
         }
 
         // Same app coordinates as the lamp positions: top-left origin, +y down.
-        // Parameter order follows el_effect_set_geometry: w, h, x, y, radius.
-        float cw = 0.0f, ch = 0.0f, cx = 0.0f, cy = 0.0f, cr = 0.0f;
-        el_effect_get_spotlight_clip_rect(effect, &cw, &ch, &cx, &cy, &cr);
+        float cw = F::GetFloat(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_WIDTH);
+        float ch = F::GetFloat(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_HEIGHT);
+        float cr = F::GetFloat(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_CORNER_RADIUS);
+        float cpos[2] = {0.0f, 0.0f};
+        F::GetVec2(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_POSITION, cpos);
+        float &cx = cpos[0];
+        float &cy = cpos[1];
         bool rectDirty = false;
         rectDirty |= ImGui::SliderFloat("X##SpotClip", &cx, -200.0f, 2400.0f, "%.0f px");
         rectDirty |= ImGui::SliderFloat("Y##SpotClip", &cy, -200.0f, 1600.0f, "%.0f px");
@@ -1119,25 +1065,29 @@ void DebugUI::buildSpotlightSection(el_effect_handle_t effect)
         rectDirty |= ImGui::SliderFloat("Corner Radius##SpotClip", &cr, 0.0f, 400.0f, "%.0f px");
         if (rectDirty)
         {
-            el_effect_set_spotlight_clip_rect(effect, cw, ch, cx, cy, cr);
+            F::SetFloat(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_WIDTH, cw);
+            F::SetFloat(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_HEIGHT, ch);
+            F::SetFloat(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_CORNER_RADIUS, cr);
+            F::SetVec2(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_POSITION, cpos);
         }
 
-        float edgeSoft = 1.0f;
-        el_effect_get_spotlight_clip_softness(effect, &edgeSoft);
+        float edgeSoft = F::GetFloat(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_EDGE_SOFTNESS);
         if (ImGui::SliderFloat("Edge Softness##SpotClip", &edgeSoft, 0.0f, 40.0f, "%.1f px"))
         {
-            el_effect_set_spotlight_clip_softness(effect, edgeSoft);
+            F::SetFloat(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_EDGE_SOFTNESS, edgeSoft);
         }
 
         // The clip is NOT bound to the effect's geometry - the spotlight layer
         // reads nothing but its own sub-config. This button copies the rect
-        // across once, on demand; the two calls take the same five parameters
-        // in the same order, so it is a straight forward.
+        // across once, on demand.
         if (ImGui::SmallButton("Match Rect##SpotClip"))
         {
-            float rw = 0.0f, rh = 0.0f, rx = 0.0f, ry = 0.0f, radius = 0.0f;
-            el_effect_get_geometry(effect, &rw, &rh, &rx, &ry, &radius);
-            el_effect_set_spotlight_clip_rect(effect, rw, rh, rx, ry, radius);
+            const F::Geometry geo = F::GetGeometry(effect);
+            const float pos[2] = {geo.x, geo.y};
+            F::SetFloat(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_WIDTH, geo.width);
+            F::SetFloat(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_HEIGHT, geo.height);
+            F::SetFloat(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_CORNER_RADIUS, geo.cornerRadius);
+            F::SetVec2(effect, EL_CFG_SPOTLIGHT_CLIP_AREA_POSITION, pos);
         }
         ImGui::SameLine();
         ImGui::TextDisabled("copy once - it does not follow the rect");
@@ -1149,9 +1099,7 @@ void DebugUI::buildSpotlightSection(el_effect_handle_t effect)
         bool anyClipped = false;
         for (int i = 0; i < count && !anyClipped; i++)
         {
-            el_bool_t lampClipped = 0;
-            el_effect_get_spotlight_clipped(effect, i, &lampClipped);
-            anyClipped = (lampClipped != 0);
+            anyClipped = F::GetBool(effect, EL_CFG_SPOTLIGHT_LAMP_CLIPPED, F::At(i));
         }
         if (anyClipped &&
             modeIdx == static_cast<int>(EL_CLIP_KEEP_INSIDE) &&
@@ -1168,19 +1116,27 @@ void DebugUI::buildSpotlightSection(el_effect_handle_t effect)
     ImGui::SameLine();
     if (ImGui::SmallButton("+ Add##Spot") && count < MAX_LAMPS)
     {
-        float rw = 0.0f, rh = 0.0f, rx = 0.0f, ry = 0.0f, radius = 0.0f;
-        el_effect_get_geometry(effect, &rw, &rh, &rx, &ry, &radius);
-        el_effect_set_spotlight_count(effect, count + 1);
-        el_effect_set_spotlight_placement(effect, count, rx + rw * 0.5f, ry - 60.0f, 90.0f);
-        el_effect_set_spotlight_beam(effect, count, 26.0f, 215.0f, 13.0f, 0.55f);
-        el_effect_set_spotlight_look(effect, count, 1.15f, 0.4f, 20.0f, 5600.0f);
+        const F::Geometry geo = F::GetGeometry(effect);
+        const el_field_index_t at = F::At(count);
+        const float lampPos[2] = {geo.x + geo.width * 0.5f, geo.y - 60.0f};
+        F::Resize(effect, EL_COLLECTION_LAMPS, count + 1);
+        F::SetVec2(effect, EL_CFG_SPOTLIGHT_LAMP_POSITION, lampPos, at);
+        F::SetFloat(effect, EL_CFG_SPOTLIGHT_LAMP_ANGLE, 90.0f, at);
+        F::SetFloat(effect, EL_CFG_SPOTLIGHT_LAMP_BEAM_ANGLE, 26.0f, at);
+        F::SetFloat(effect, EL_CFG_SPOTLIGHT_LAMP_THROW_LENGTH, 215.0f, at);
+        F::SetFloat(effect, EL_CFG_SPOTLIGHT_LAMP_APERTURE_WIDTH, 13.0f, at);
+        F::SetFloat(effect, EL_CFG_SPOTLIGHT_LAMP_SOFTNESS, 0.55f, at);
+        F::SetFloat(effect, EL_CFG_SPOTLIGHT_LAMP_INTENSITY, 1.15f, at);
+        F::SetFloat(effect, EL_CFG_SPOTLIGHT_LAMP_BLOOM, 0.4f, at);
+        F::SetFloat(effect, EL_CFG_SPOTLIGHT_LAMP_BLOOM_RADIUS, 20.0f, at);
+        F::SetFloat(effect, EL_CFG_SPOTLIGHT_LAMP_COLOR_TEMP, 5600.0f, at);
         mSpotlightSelected = count;
         count += 1;
     }
     ImGui::SameLine();
     if (ImGui::SmallButton("Clear##Spot"))
     {
-        el_effect_clear_spotlights(effect);
+        F::Resize(effect, EL_COLLECTION_LAMPS, 0);
         mSpotlightSelected = 0;
         count = 0;
     }
@@ -1202,8 +1158,7 @@ void DebugUI::buildSpotlightSection(el_effect_handle_t effect)
 
     for (int i = 0; i < count; i++)
     {
-        float x = 0.0f, y = 0.0f, angle = 0.0f;
-        el_effect_get_spotlight_placement(effect, i, &x, &y, &angle);
+        const float angle = F::GetFloat(effect, EL_CFG_SPOTLIGHT_LAMP_ANGLE, F::At(i));
         char label[64];
         std::snprintf(label, sizeof(label), "lamp %d  %.0f deg##SpotPick%d", i, angle, i);
         if (ImGui::RadioButton(label, mSpotlightSelected == i))
@@ -1218,7 +1173,7 @@ void DebugUI::buildSpotlightSection(el_effect_handle_t effect)
     ImGui::SameLine();
     if (ImGui::SmallButton("Drop Last##Spot"))
     {
-        el_effect_set_spotlight_count(effect, count - 1);
+        F::Resize(effect, EL_COLLECTION_LAMPS, count - 1);
         if (mSpotlightSelected >= count - 1)
         {
             mSpotlightSelected = count - 2;
@@ -1229,86 +1184,81 @@ void DebugUI::buildSpotlightSection(el_effect_handle_t effect)
     const int sel = mSpotlightSelected;
 
     ImGui::Separator();
-    el_bool_t lampOn = 0;
-    el_effect_get_spotlight_enabled(effect, sel, &lampOn);
-    bool lampEn = lampOn;
+    const el_field_index_t lamp = F::At(sel);
+    bool lampEn = F::GetBool(effect, EL_CFG_SPOTLIGHT_LAMP_ENABLE, lamp);
     if (ImGui::Checkbox("Lamp Enabled##Spot", &lampEn))
     {
-        el_effect_set_spotlight_enabled(effect, sel, lampEn ? 1 : 0);
+        F::SetBool(effect, EL_CFG_SPOTLIGHT_LAMP_ENABLE, lampEn, lamp);
     }
 
-    el_bool_t lampClipOn = 0;
-    el_effect_get_spotlight_clipped(effect, sel, &lampClipOn);
-    bool lampClipEn = lampClipOn;
+    bool lampClipEn = F::GetBool(effect, EL_CFG_SPOTLIGHT_LAMP_CLIPPED, lamp);
     if (ImGui::Checkbox("Clip This Lamp##Spot", &lampClipEn))
     {
-        el_effect_set_spotlight_clipped(effect, sel, lampClipEn ? 1 : 0);
+        F::SetBool(effect, EL_CFG_SPOTLIGHT_LAMP_CLIPPED, lampClipEn, lamp);
     }
 
-    float x = 0.0f, y = 0.0f, angle = 0.0f;
-    el_effect_get_spotlight_placement(effect, sel, &x, &y, &angle);
+    float lampPos[2] = {0.0f, 0.0f};
+    F::GetVec2(effect, EL_CFG_SPOTLIGHT_LAMP_POSITION, lampPos, lamp);
+    float angle = F::GetFloat(effect, EL_CFG_SPOTLIGHT_LAMP_ANGLE, lamp);
     bool placementDirty = false;
-    placementDirty |= ImGui::SliderFloat("Position X##Spot", &x, -200.0f, 2400.0f, "%.0f px");
-    placementDirty |= ImGui::SliderFloat("Position Y##Spot", &y, -200.0f, 1600.0f, "%.0f px");
+    placementDirty |= ImGui::SliderFloat("Position X##Spot", &lampPos[0], -200.0f, 2400.0f, "%.0f px");
+    placementDirty |= ImGui::SliderFloat("Position Y##Spot", &lampPos[1], -200.0f, 1600.0f, "%.0f px");
     placementDirty |= ImGui::SliderFloat("Direction##Spot", &angle, -180.0f, 360.0f, "%.1f deg");
     if (placementDirty)
     {
-        el_effect_set_spotlight_placement(effect, sel, x, y, angle);
+        F::SetVec2(effect, EL_CFG_SPOTLIGHT_LAMP_POSITION, lampPos, lamp);
+        F::SetFloat(effect, EL_CFG_SPOTLIGHT_LAMP_ANGLE, angle, lamp);
     }
 
     ImGui::Separator();
-    float beamAngle = 0.0f, throwLength = 0.0f, aperture = 0.0f, softness = 0.0f;
-    el_effect_get_spotlight_beam(effect, sel, &beamAngle, &throwLength, &aperture, &softness);
-    bool beamDirty = false;
-    beamDirty |= ImGui::SliderFloat("Beam Angle##Spot", &beamAngle, 3.0f, 120.0f, "%.1f deg");
-    // 3000 rather than the old 900 - see the same slider in demo/.
-    beamDirty |= ImGui::SliderFloat("Throw##Spot", &throwLength, 20.0f, 3000.0f, "%.0f px");
-    beamDirty |= ImGui::SliderFloat("Aperture##Spot", &aperture, 2.0f, 120.0f, "%.1f px");
-    beamDirty |= ImGui::SliderFloat("Softness##Spot", &softness, 0.0f, 1.0f, "%.2f");
-    if (beamDirty)
+    // A float slider over one lamp field; writes only when it moved.
+    auto lampSlider = [&](const char *label, int32_t field, float lo, float hi, const char *fmt)
     {
-        el_effect_set_spotlight_beam(effect, sel, beamAngle, throwLength, aperture, softness);
-    }
+        float v = F::GetFloat(effect, field, lamp);
+        if (ImGui::SliderFloat(label, &v, lo, hi, fmt))
+        {
+            F::SetFloat(effect, field, v, lamp);
+        }
+    };
+    lampSlider("Beam Angle##Spot", EL_CFG_SPOTLIGHT_LAMP_BEAM_ANGLE, 3.0f, 120.0f, "%.1f deg");
+    // 3000 rather than the old 900 - see the same slider in demo/.
+    lampSlider("Throw##Spot", EL_CFG_SPOTLIGHT_LAMP_THROW_LENGTH, 20.0f, 3000.0f, "%.0f px");
+    lampSlider("Aperture##Spot", EL_CFG_SPOTLIGHT_LAMP_APERTURE_WIDTH, 2.0f, 120.0f, "%.1f px");
+    lampSlider("Softness##Spot", EL_CFG_SPOTLIGHT_LAMP_SOFTNESS, 0.0f, 1.0f, "%.2f");
 
     // The exponent on the beam's spread loss, and the real reach control -
-    // see the same slider in demo/. Its own ABI call rather than a fifth
-    // parameter on el_effect_set_spotlight_beam, so it sets on its own.
-    float spreadFalloff = 1.0f;
-    el_effect_get_spotlight_spread_falloff(effect, sel, &spreadFalloff);
-    if (ImGui::SliderFloat("Spread Falloff##Spot", &spreadFalloff, 0.0f, 2.0f, "%.2f"))
-    {
-        el_effect_set_spotlight_spread_falloff(effect, sel, spreadFalloff);
-    }
+    // see the same slider in demo/.
+    lampSlider("Spread Falloff##Spot", EL_CFG_SPOTLIGHT_LAMP_SPREAD_FALLOFF, 0.0f, 2.0f, "%.2f");
 
     ImGui::Separator();
-    float intensity = 0.0f, bloom = 0.0f, bloomRadius = 0.0f, colorTemp = 0.0f;
-    el_effect_get_spotlight_look(effect, sel, &intensity, &bloom, &bloomRadius, &colorTemp);
-    bool lookDirty = false;
     // 8.0 rather than the 3.0 beside it - see the same slider in demo/.
-    lookDirty |= ImGui::SliderFloat("Intensity##Spot", &intensity, 0.0f, 8.0f, "%.2f");
-    lookDirty |= ImGui::SliderFloat("Bloom##Spot", &bloom, 0.0f, 3.0f, "%.2f");
-    lookDirty |= ImGui::SliderFloat("Bloom Radius##Spot", &bloomRadius, 4.0f, 160.0f, "%.0f px");
-    lookDirty |= ImGui::SliderFloat("Color Temp##Spot", &colorTemp, 1800.0f, 8000.0f, "%.0f K");
-    if (lookDirty)
-    {
-        el_effect_set_spotlight_look(effect, sel, intensity, bloom, bloomRadius, colorTemp);
-    }
+    lampSlider("Intensity##Spot", EL_CFG_SPOTLIGHT_LAMP_INTENSITY, 0.0f, 8.0f, "%.2f");
+    lampSlider("Bloom##Spot", EL_CFG_SPOTLIGHT_LAMP_BLOOM, 0.0f, 3.0f, "%.2f");
+    lampSlider("Bloom Radius##Spot", EL_CFG_SPOTLIGHT_LAMP_BLOOM_RADIUS, 4.0f, 160.0f, "%.0f px");
+    lampSlider("Color Temp##Spot", EL_CFG_SPOTLIGHT_LAMP_COLOR_TEMP, 1800.0f, 8000.0f, "%.0f K");
 
     // Multiplied onto the colour temperature above rather than replacing it:
     // blackbody cannot reach a saturated green or magenta at any Kelvin.
     // Unclamped on purpose - above 1 brightens, and the renderer's strip solve
     // folds the brightest channel into its bound so the geometry follows.
     float tint[3] = {1.0f, 1.0f, 1.0f};
-    el_effect_get_spotlight_tint(effect, sel, &tint[0], &tint[1], &tint[2]);
+    F::GetVec3(effect, EL_CFG_SPOTLIGHT_LAMP_TINT, tint, lamp);
     if (ImGui::ColorEdit3("Tint##Spot", tint,
                           ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR))
     {
-        el_effect_set_spotlight_tint(effect, sel, tint[0], tint[1], tint[2]);
+        // The HDR editor can drag below 0, which the field refuses (a WARN per
+        // frame while dragging): clamp each component first.
+        for (float &component : tint)
+        {
+            component = std::max(component, 0.0f);
+        }
+        F::SetVec3(effect, EL_CFG_SPOTLIGHT_LAMP_TINT, tint, lamp);
     }
     ImGui::SameLine();
     if (ImGui::SmallButton("Reset##SpotTint"))
     {
-        el_effect_set_spotlight_tint(effect, sel, 1.0f, 1.0f, 1.0f);
+        const float white[3] = {1.0f, 1.0f, 1.0f};
+        F::SetVec3(effect, EL_CFG_SPOTLIGHT_LAMP_TINT, white, lamp);
     }
 
     ImGui::TextDisabled("Positions are app coords (0,0 = top-left).");
@@ -1326,114 +1276,106 @@ void DebugUI::buildLensFlareSection(el_effect_handle_t effect)
         return;
     }
 
-    el_bool_t on = 0;
-    el_effect_get_lens_flare_renderer_enabled(effect, &on);
-    bool en = on;
+    bool en = F::GetBool(effect, EL_CFG_LENS_FLARE_ENABLE);
     if (ImGui::Checkbox("Enable##Lens", &en))
     {
-        el_effect_set_lens_flare_renderer_enabled(effect, en ? 1 : 0);
+        F::SetBool(effect, EL_CFG_LENS_FLARE_ENABLE, en);
     }
     if (!en)
         return;
 
-    float pos = 0.0f;
-    el_effect_get_lens_flare_perimeter_position(effect, &pos);
+    float pos = F::GetFloat(effect, EL_CFG_LENS_FLARE_PERIMETER_POSITION);
     if (ImGui::SliderFloat("Perimeter Pos##Lens", &pos, 0.0f, 1.0f, "%.3f"))
     {
-        el_effect_set_lens_flare_perimeter_position(effect, pos);
+        F::SetFloat(effect, EL_CFG_LENS_FLARE_PERIMETER_POSITION, pos);
     }
 
-    float offset = 0.0f;
-    el_effect_get_lens_flare_perimeter_offset(effect, &offset);
+    float offset = F::GetFloat(effect, EL_CFG_LENS_FLARE_PERIMETER_OFFSET);
     if (ImGui::SliderFloat("Perimeter Offset##Lens", &offset, -500.0f, 500.0f, "%.1f px"))
     {
-        el_effect_set_lens_flare_perimeter_offset(effect, offset);
+        F::SetFloat(effect, EL_CFG_LENS_FLARE_PERIMETER_OFFSET, offset);
     }
 
-    float size = 1.0f;
-    el_effect_get_lens_flare_size(effect, &size);
+    float size = F::GetFloat(effect, EL_CFG_LENS_FLARE_SIZE);
     if (ImGui::SliderFloat("Size##Lens", &size, 0.1f, 5.0f, "%.2f"))
     {
-        el_effect_set_lens_flare_size(effect, size);
+        F::SetFloat(effect, EL_CFG_LENS_FLARE_SIZE, size);
     }
 
     float color[4] = {0, 0, 0, 0};
-    el_effect_get_lens_flare_color(effect, &color[0], &color[1], &color[2], &color[3]);
+    F::GetVec4(effect, EL_CFG_LENS_FLARE_COLOR, color);
     if (ImGui::ColorEdit4("Color##Lens", color,
                           ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_HDR |
                               ImGuiColorEditFlags_Float))
     {
-        el_effect_set_lens_flare_color(effect, color[0], color[1], color[2], color[3]);
+        // Same as the spotlight tint: the field is non-negative, the HDR editor is not.
+        for (float &component : color)
+        {
+            component = std::max(component, 0.0f);
+        }
+        F::SetVec4(effect, EL_CFG_LENS_FLARE_COLOR, color);
     }
 
-    float intensity = 1.0f;
-    el_effect_get_lens_flare_intensity(effect, &intensity);
+    float intensity = F::GetFloat(effect, EL_CFG_LENS_FLARE_INTENSITY);
     if (ImGui::SliderFloat("Intensity##Lens", &intensity, 0.0f, 4.0f, "%.2f"))
     {
-        el_effect_set_lens_flare_intensity(effect, intensity);
+        F::SetFloat(effect, EL_CFG_LENS_FLARE_INTENSITY, intensity);
     }
 
-    float spread = 1.0f;
-    el_effect_get_lens_flare_spread(effect, &spread);
+    float spread = F::GetFloat(effect, EL_CFG_LENS_FLARE_SPREAD);
     if (ImGui::SliderFloat("Spread##Lens", &spread, 0.0f, 3.0f, "%.2f"))
     {
-        el_effect_set_lens_flare_spread(effect, spread);
+        F::SetFloat(effect, EL_CFG_LENS_FLARE_SPREAD, spread);
     }
 
-    float ghostSpacing = 1.0f;
-    el_effect_get_lens_flare_ghost_spacing(effect, &ghostSpacing);
+    float ghostSpacing = F::GetFloat(effect, EL_CFG_LENS_FLARE_GHOST_SPACING);
     if (ImGui::SliderFloat("Ghost Spacing##Lens", &ghostSpacing, 0.1f, 4.0f, "%.2f"))
     {
-        el_effect_set_lens_flare_ghost_spacing(effect, ghostSpacing);
+        F::SetFloat(effect, EL_CFG_LENS_FLARE_GHOST_SPACING, ghostSpacing);
     }
 
-    float ghostSize = 2.2f;
-    el_effect_get_lens_flare_ghost_size(effect, &ghostSize);
+    float ghostSize = F::GetFloat(effect, EL_CFG_LENS_FLARE_GHOST_SIZE);
     if (ImGui::SliderFloat("Ghost Size##Lens", &ghostSize, 1.0f, 5.0f, "%.2f"))
     {
-        el_effect_set_lens_flare_ghost_size(effect, ghostSize);
+        F::SetFloat(effect, EL_CFG_LENS_FLARE_GHOST_SIZE, ghostSize);
     }
 
-    float ghostOffset = -1.5f;
-    el_effect_get_lens_flare_ghost_offset(effect, &ghostOffset);
+    float ghostOffset = F::GetFloat(effect, EL_CFG_LENS_FLARE_GHOST_OFFSET);
     if (ImGui::SliderFloat("Ghost Offset##Lens", &ghostOffset, -4.0f, 3.0f, "%.2f"))
     {
-        el_effect_set_lens_flare_ghost_offset(effect, ghostOffset);
+        F::SetFloat(effect, EL_CFG_LENS_FLARE_GHOST_OFFSET, ghostOffset);
     }
 
     float ghostColor[3] = {1.0f, 1.0f, 1.0f};
-    el_effect_get_lens_flare_ghost_color(effect, &ghostColor[0], &ghostColor[1], &ghostColor[2]);
+    F::GetVec3(effect, EL_CFG_LENS_FLARE_GHOST_COLOR, ghostColor);
     if (ImGui::ColorEdit3("Ghost Color##Lens", ghostColor))
     {
-        el_effect_set_lens_flare_ghost_color(effect, ghostColor[0], ghostColor[1], ghostColor[2]);
+        F::SetVec3(effect, EL_CFG_LENS_FLARE_GHOST_COLOR, ghostColor);
     }
 
-    float ghostTint = 0.0f;
-    el_effect_get_lens_flare_ghost_tint(effect, &ghostTint);
+    float ghostTint = F::GetFloat(effect, EL_CFG_LENS_FLARE_GHOST_TINT);
     if (ImGui::SliderFloat("Ghost Tint##Lens", &ghostTint, 0.0f, 1.0f, "%.2f"))
     {
-        el_effect_set_lens_flare_ghost_tint(effect, ghostTint);
+        F::SetFloat(effect, EL_CFG_LENS_FLARE_GHOST_TINT, ghostTint);
     }
 
     float flareCenter[2] = {0.5f, 0.5f};
-    el_effect_get_lens_flare_flare_center(effect, &flareCenter[0], &flareCenter[1]);
+    F::GetVec2(effect, EL_CFG_LENS_FLARE_FLARE_CENTER, flareCenter);
     if (ImGui::SliderFloat2("Flare Center##Lens", flareCenter, 0.0f, 1.0f, "%.2f"))
     {
-        el_effect_set_lens_flare_flare_center(effect, flareCenter[0], flareCenter[1]);
+        F::SetVec2(effect, EL_CFG_LENS_FLARE_FLARE_CENTER, flareCenter);
     }
 
-    float rayDensity = 0.25f;
-    el_effect_get_lens_flare_ray_density(effect, &rayDensity);
+    float rayDensity = F::GetFloat(effect, EL_CFG_LENS_FLARE_RAY_DENSITY);
     if (ImGui::SliderFloat("Ray Density##Lens", &rayDensity, 0.0f, 1.0f, "%.2f"))
     {
-        el_effect_set_lens_flare_ray_density(effect, rayDensity);
+        F::SetFloat(effect, EL_CFG_LENS_FLARE_RAY_DENSITY, rayDensity);
     }
 
-    float rotationRate = 0.0f;
-    el_effect_get_lens_flare_rotation_rate(effect, &rotationRate);
+    float rotationRate = F::GetFloat(effect, EL_CFG_LENS_FLARE_ROTATION_RATE);
     if (ImGui::SliderFloat("Rotation Rate##Lens", &rotationRate, -2.0f, 2.0f, "%.3f rev/s"))
     {
-        el_effect_set_lens_flare_rotation_rate(effect, rotationRate);
+        F::SetFloat(effect, EL_CFG_LENS_FLARE_ROTATION_RATE, rotationRate);
     }
 }
 
@@ -1763,14 +1705,12 @@ void DebugUI::buildColorPickerSection(el_effect_handle_t effect)
 
     // Sample stops for preview + apply. Reads rect w/h/winding via capi so the
     // sampler and shader stay in agreement.
-    float geoW = 0, geoH = 0, geoX = 0, geoY = 0, geoR = 0;
-    el_effect_get_geometry(effect, &geoW, &geoH, &geoX, &geoY, &geoR);
-    el_winding_e winding = EL_WINDING_CLOCKWISE;
-    el_effect_get_winding(effect, &winding);
+    const F::Geometry geo = F::GetGeometry(effect);
+    const el_winding_e winding = static_cast<el_winding_e>(F::GetInt(effect, EL_CFG_NEON_RECT_GEOMETRY_WINDING));
 
     auto stops = mColorPicker.SampleBorder(mColorPickerStopCount, winding,
-                                           static_cast<int>(geoW),
-                                           static_cast<int>(geoH));
+                                           static_cast<int>(geo.width),
+                                           static_cast<int>(geo.height));
 
     if (std::abs(mColorPickerGamma - 1.0f) > 1e-3f)
     {
@@ -1820,16 +1760,21 @@ void DebugUI::buildColorPickerSection(el_effect_handle_t effect)
         // Apply picker stops: push count + values, kill hue rotation (fixed
         // stop-to-position mapping breaks under rotation), optionally
         // renormalise intensity.
-        el_effect_set_color_stop_count(effect, static_cast<int32_t>(stops.size()));
+        F::ResizeStops(effect, F::StopList::RECT, 0, static_cast<int32_t>(stops.size()));
         for (size_t i = 0; i < stops.size(); ++i)
         {
-            el_effect_set_color_stop(effect, static_cast<int32_t>(i),
-                                     stops[i].position, stops[i].r, stops[i].g, stops[i].b, stops[i].a);
+            F::Stop st;
+            st.position = stops[i].position;
+            st.rgba[0] = stops[i].r;
+            st.rgba[1] = stops[i].g;
+            st.rgba[2] = stops[i].b;
+            st.rgba[3] = stops[i].a;
+            F::SetStop(effect, F::StopList::RECT, 0, static_cast<int32_t>(i), st);
         }
-        el_effect_set_hue_rotation_rate(effect, 0.0f);
+        F::SetFloat(effect, EL_CFG_NEON_RECT_HUE_ROTATION_RATE, 0.0f);
         if (mColorPickerAutoIntensity)
         {
-            el_effect_set_intensity(effect, autoIntensity);
+            F::SetFloat(effect, EL_CFG_NEON_RECT_INTENSITY, autoIntensity);
         }
     }
 }
