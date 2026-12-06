@@ -2,7 +2,8 @@
 #define _EDGE_LIGHTING_DEMO_ANIMATION_PRESETS_H_
 
 #include "animation/animation.h"
-#include "animation/neon-animations.h"
+#include "animation/animation-recipes.h"
+#include "animation/channel-compose.h"
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"
 #include <algorithm>
@@ -12,7 +13,7 @@
 
 namespace EdgeLightingDemo
 {
-    // Demo-only: not part of the library. Move it to animation/neon-animations.h on demand.
+    // Demo-only: not part of the library. It depends on the rect's geometry, which a recipe's modulators cannot see.
     /// @brief One-shot animation that grows four arcs, one per rect edge, out
     ///        from each edge's centre until every arc covers its own edge.
     /// @details Drives @c neon.arcs[0..3] (the vector is resized to four; the
@@ -36,7 +37,7 @@ namespace EdgeLightingDemo
                    EdgeLighting::EasingFunction::Curve curve = EdgeLighting::EasingFunction::OutCubic)
             : Animation(duration), mCurve(curve) {}
 
-        void ApplyAt(EdgeLighting::Config &cfg, double elapsed) const override
+        void ApplyAt(EdgeLighting::Config &cfg, double elapsed, EdgeLighting::ChannelComposer *) const override
         {
             float dur = GetDuration();
             // A one-shot: its elapsed time is bounded by the duration.
@@ -242,13 +243,13 @@ namespace EdgeLightingDemo
         case AnimationPreset::BREATHING:
         {
             // Calm ~1.67 s sine - about 36 BPM.
-            return std::make_shared<IntensityPulse>(1.0f / 0.6f, 0.4f, 1.0f);
+            return MakeIntensityPulse(1.0f / 0.6f, 0.4f, 1.0f);
         }
 
         case AnimationPreset::STROBE:
         {
             // 6 on+off cycles per second.
-            return std::make_shared<IntensityStrobe>(1.0f / 6.0f, 0.0f, 1.0f);
+            return MakeIntensityStrobe(1.0f / 6.0f, 0.0f, 1.0f);
         }
 
         case AnimationPreset::HEARTBEAT:
@@ -261,7 +262,7 @@ namespace EdgeLightingDemo
             seq->Append(std::make_shared<Ease>(1.00f, 0.30f, 0.20f, EasingFunction::InCubic), 0.20f);  // DUB fall
             seq->Append(std::make_shared<Constant>(0.30f), 0.54f);                                     // rest
             seq->SetLoop(true);
-            return std::make_shared<IntensityCurve>(seq);
+            return MakeIntensityCurve(seq);
         }
 
         case AnimationPreset::SHIMMER:
@@ -269,8 +270,8 @@ namespace EdgeLightingDemo
             // Intensity + glow radius pulse together every 0.5 s - gives the
             // line a fast "twinkle". Use AnimationGroup to stack.
             auto group = std::make_shared<AnimationGroup>();
-            group->Add(std::make_shared<IntensityPulse>(0.5f, 0.65f, 1.0f));
-            group->Add(std::make_shared<GlowRadiusBreath>(0.5f, 5.0f, 10.0f));
+            group->Add(MakeIntensityPulse(0.5f, 0.65f, 1.0f));
+            group->Add(MakeGlowRadiusBreath(0.5f, 5.0f, 10.0f));
             return group;
         }
 
@@ -279,58 +280,58 @@ namespace EdgeLightingDemo
             // Slow, atmospheric motion across three params at different
             // periods so they drift in and out of phase.
             auto group = std::make_shared<AnimationGroup>();
-            group->Add(std::make_shared<IntensityPulse>(10.0f, 0.75f, 1.00f));
-            group->Add(std::make_shared<GlowRadiusBreath>(1.0f / 0.15f, 8.0f, 24.0f));
-            group->Add(std::make_shared<BloomPulse>(5.0f, 0.20f, 0.70f));
+            group->Add(MakeIntensityPulse(10.0f, 0.75f, 1.00f));
+            group->Add(MakeGlowRadiusBreath(1.0f / 0.15f, 8.0f, 24.0f));
+            group->Add(MakeBloomPulse(5.0f, 0.20f, 0.70f));
             return group;
         }
 
         case AnimationPreset::REVERSE_SWEEP:
         {
             // Triangle wave between -0.8 and +0.8 over 6 s - smooth direction flip.
-            return std::make_shared<HueRotationEaseReverse>(0.8f, 6.0f);
+            return MakeHueRotationEaseReverse(0.8f, 6.0f);
         }
 
         case AnimationPreset::FADE_IN:
         {
-            return std::make_shared<IntensityFadeIn>(1.0f, 1.5f, EdgeLighting::EasingFunction::OutCubic);
+            return MakeIntensityFadeIn(1.0f, 1.5f, EdgeLighting::EasingFunction::OutCubic);
         }
 
         case AnimationPreset::SEGMENT_TRAVEL:
         {
             // Comfortable spot, one revolution every 3 s.
-            return std::make_shared<SegmentTravel>(3.0f, 0.15f, 4.0f);
+            return MakeSegmentTravel(3.0f, 0.15f, 4.0f);
         }
 
         case AnimationPreset::SEGMENT_BOUNCE:
         {
             // Wider spot swinging back and forth.
-            return std::make_shared<SegmentBounce>(4.0f, 0.20f, 3.5f);
+            return MakeSegmentBounce(4.0f, 0.20f, 3.5f);
         }
 
         case AnimationPreset::COMET:
         {
             // Tight, fast, bright spot - half a second per loop.
-            return std::make_shared<SegmentTravel>(0.6f, 0.05f, 6.0f);
+            return MakeSegmentTravel(0.6f, 0.05f, 6.0f);
         }
 
         case AnimationPreset::OUTLINE_TRACER:
         {
             // One-shot 2 s draw - rect goes from dark to fully lit.
-            return std::make_shared<OutlineTracer>(2.0f, EdgeLighting::EasingFunction::OutCubic);
+            return MakeOutlineTracer(2.0f, EdgeLighting::EasingFunction::OutCubic);
         }
 
         case AnimationPreset::OUTLINE_TRACER_WRAP:
         {
             // One-shot 2 s draw past full - length sweeps 0 -> 1.5 so the head
             // keeps wrapping past the tail once the whole outline is lit.
-            return std::make_shared<OutlineTracer>(2.0f, EdgeLighting::EasingFunction::OutCubic, 1.1f);
+            return MakeOutlineTracer(2.0f, EdgeLighting::EasingFunction::OutCubic, 1.1f);
         }
 
         case AnimationPreset::OUTLINE_COLLAPSE:
         {
             // One-shot 2 s erase - rect goes from fully lit to dark.
-            return std::make_shared<OutlineCollapse>(2.0f, EdgeLighting::EasingFunction::InCubic);
+            return MakeOutlineCollapse(2.0f, EdgeLighting::EasingFunction::InCubic);
         }
 
         case AnimationPreset::ARC_WIPE:
@@ -340,7 +341,7 @@ namespace EdgeLightingDemo
             // Phase timings (with default Linear ease) work out to grow≈0.6s /
             // chase≈1.8s / shrink≈0.6s (grow and shrink equal because the
             // head and tail move at the same speed throughout).
-            return std::make_shared<ArcWipe>(
+            return MakeArcWipe(
                 /*duration=*/3.0f,
                 /*startPos=*/0.0f,
                 /*endPos=*/0.0f,
@@ -356,13 +357,13 @@ namespace EdgeLightingDemo
         case AnimationPreset::FADE_OUT:
         {
             // One-shot fade-out from full intensity to 0 over 2 seconds.
-            return std::make_shared<IntensityFadeOut>(1.0f, 2.0f, EdgeLighting::EasingFunction::InCubic);
+            return MakeIntensityFadeOut(1.0f, 2.0f, EdgeLighting::EasingFunction::InCubic);
         }
 
         case AnimationPreset::HUE_REVERSE:
         {
             // Abrupt direction flip every 3 seconds (6s full cycle).
-            return std::make_shared<HueRotationReverse>(0.4f, 6.0f);
+            return MakeHueRotationReverse(0.4f, 6.0f);
         }
 
         case AnimationPreset::LENS_SUN_ORBIT:

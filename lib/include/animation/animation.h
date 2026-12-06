@@ -12,6 +12,8 @@
 
 namespace EdgeLighting
 {
+    class ChannelComposer; // animation/channel-compose.h
+
     /// @defgroup animations Animations
     /// @brief High-level wrappers that map modulator output onto @ref Config fields.
     ///
@@ -157,7 +159,7 @@ namespace EdgeLighting
     /// that is advancing it: both walk a snapshot of their list.
     ///
     /// @code
-    ///     auto pulse = std::make_shared<IntensityPulse>(0.5f);
+    ///     auto pulse = MakeIntensityPulse(0.5f);
     ///     pulse->Play();
     ///
     ///     // ... per frame:
@@ -252,7 +254,7 @@ namespace EdgeLighting
         {
             mElapsed = 0.0;
             mHasRun = false;
-            ApplyAt(cfg, 0.0);
+            ApplyAt(cfg, 0.0, nullptr);
         }
 
         // --- Drive -------------------------------------------------------
@@ -308,6 +310,10 @@ namespace EdgeLighting
             }
         }
 
+        /// @brief Write the animation's current value into @p cfg, applying any
+        ///        ADD / MULTIPLY channel at once (see @ref Apply with a composer).
+        void Apply(Config &cfg) const { Apply(cfg, nullptr); }
+
         /// @brief Write the animation's current value into @p cfg.
         /// @details While PLAYING / PAUSED, forwards to @ref ApplyAt with the
         ///          current elapsed. While STOPPED, dispatches on
@@ -316,15 +322,22 @@ namespace EdgeLighting
         ///          never-played animation is a no-op regardless of end
         ///          action, so freshly-attached hold animations don't snap
         ///          the field to a terminal value on attach.
+        /// @param composer Where the ADD / MULTIPLY channels of a
+        ///          @ref FieldBoundAnimation are collected (see @ref ChannelComposer),
+        ///          or nullptr to apply them at once to the value found. An
+        ///          @ref AnimationManager passes its own for the length of its
+        ///          Apply; a caller applying to a scratch Config passes nullptr,
+        ///          so nothing it writes there can reach another frame's
+        ///          composer (B5c: this replaced B5b's thread-local scope).
         /// @note Virtual so composite animations (@ref AnimationGroup) can
-        ///       bypass the Stopped dispatch and always forward to children;
-        ///       the group's own state is a broadcast label, not a gate on
-        ///       whether children execute.
-        virtual void Apply(Config &cfg) const
+        ///       bypass the Stopped dispatch and always forward to children
+        ///       (with the same composer); the group's own state is a broadcast
+        ///       label, not a gate on whether children execute.
+        virtual void Apply(Config &cfg, ChannelComposer *composer) const
         {
             if (mState != AnimationState::STOPPED)
             {
-                ApplyAt(cfg, mElapsed);
+                ApplyAt(cfg, mElapsed, composer);
                 return;
             }
             if (!mHasRun)
@@ -335,17 +348,17 @@ namespace EdgeLighting
             {
             case EndAction::HOLD_CURRENT:
             {
-                ApplyAt(cfg, mElapsed);
+                ApplyAt(cfg, mElapsed, composer);
                 return;
             }
             case EndAction::HOLD_END:
             {
-                ApplyAt(cfg, mDuration);
+                ApplyAt(cfg, mDuration, composer);
                 return;
             }
             case EndAction::HOLD_START:
             {
-                ApplyAt(cfg, 0.0);
+                ApplyAt(cfg, 0.0, composer);
                 return;
             }
             case EndAction::RESTORE:
@@ -506,8 +519,8 @@ namespace EdgeLighting
         // CaptureBaseline / RestoreBaseline silently degrades
         // EndAction::RESTORE to "no-op after Stop" for that field.
         // Implementing them is straightforward for any subclass that knows
-        // which config field(s) it writes - see the neon-animations.h
-        // subclasses for examples.
+        // which config field(s) it writes - see the animation-recipes.h
+        // recipes (the field-bound ones capture per channel) for examples.
         //
         // Callers must invoke CaptureBaseline(cfg) BEFORE Play so the
         // snapshot captures the pre-animation value. There's no auto-
@@ -542,7 +555,8 @@ namespace EdgeLighting
         ///                Hand it to a @ref Modulator as it is, which reduces
         ///                it in double; narrow it only where the animation's
         ///                own duration bounds it.
-        virtual void ApplyAt(Config &cfg, double elapsed) const = 0;
+        /// @param composer See @ref Apply; nullptr applies ADD / MULTIPLY at once.
+        virtual void ApplyAt(Config &cfg, double elapsed, ChannelComposer *composer) const = 0;
 
         /// @brief Hook for subclasses to rebuild duration-dependent state.
         /// @details Called by @ref SetDuration when the duration actually
@@ -756,11 +770,12 @@ namespace EdgeLighting
         ///          write to config, otherwise Play on the child does
         ///          nothing when the group defaults to Stopped. Each child's
         ///          own Apply performs its own state check.
-        void Apply(Config &cfg) const override
+        using Animation::Apply;
+        void Apply(Config &cfg, ChannelComposer *composer) const override
         {
             for (const auto &a : mAnimations)
             {
-                a->Apply(cfg);
+                a->Apply(cfg, composer);
             }
         }
 
@@ -797,11 +812,11 @@ namespace EdgeLighting
         /// @details Each child's @ref Apply performs its own state check
         ///          (Stopped children are handled inside Animation::Apply
         ///          per the child's own end action).
-        void ApplyAt(Config &cfg, double /*elapsed*/) const override
+        void ApplyAt(Config &cfg, double /*elapsed*/, ChannelComposer *composer) const override
         {
             for (const auto &a : mAnimations)
             {
-                a->Apply(cfg);
+                a->Apply(cfg, composer);
             }
         }
 

@@ -69,6 +69,132 @@ namespace EdgeLighting
         {
             return MakeChannelKey(*b.descriptor, b.index, neonTarget, b.component);
         }
+
+        // Whether a field lives under a neon rect (so a missing rect is why it
+        // cannot be found, and that is a no-op, not a mistake worth a log line).
+        bool underNeonRect(FieldCollection collection)
+        {
+            return collection != FieldCollection::NONE && collection != FieldCollection::LAMPS;
+        }
+
+        // The collections an animation may grow. The rect group is the host's,
+        // and the preserved pool is addressed by id, not by slot.
+        bool isGrowable(FieldCollection collection)
+        {
+            switch (collection)
+            {
+            case FieldCollection::ARCS:
+            case FieldCollection::SEGMENTS:
+            case FieldCollection::RECT_STOPS:
+            case FieldCollection::ARC_STOPS:
+            case FieldCollection::SEGMENT_STOPS:
+            case FieldCollection::LAMPS:
+            {
+                return true;
+            }
+            case FieldCollection::NONE:
+            case FieldCollection::NEON_RECTS:
+            case FieldCollection::PRESERVED_SEGMENTS:
+            case FieldCollection::PRESERVED_STOPS:
+            {
+                return false;
+            }
+            }
+            return false;
+        }
+
+        bool isStopCollection(FieldCollection collection)
+        {
+            return collection == FieldCollection::RECT_STOPS ||
+                   collection == FieldCollection::ARC_STOPS ||
+                   collection == FieldCollection::SEGMENT_STOPS;
+        }
+
+        // Whether the parent's @c item addresses the vector (the two stop
+        // collections under an arc or a segment).
+        bool usesParentItem(FieldCollection collection)
+        {
+            return collection == FieldCollection::ARC_STOPS ||
+                   collection == FieldCollection::SEGMENT_STOPS;
+        }
+
+        // The element at @p i of the vector @p items points to, or nullptr (no
+        // vector, or an index outside it). Works for const and non-const.
+        template <typename V>
+        auto elementOf(V *items, int i) -> decltype(&(*items)[0])
+        {
+            return (items && i >= 0 && static_cast<size_t>(i) < items->size()) ? &(*items)[i] : nullptr;
+        }
+
+        // A function that writes @p saved back into the vector @p locate finds in
+        // a Config (and does nothing when that vector is not there).
+        template <typename V, typename Locate>
+        std::function<void(Config &)> restorerOf(const V &saved, Locate locate)
+        {
+            return [saved, locate](Config &c)
+            {
+                if (V *vec = locate(c))
+                {
+                    *vec = saved;
+                }
+            };
+        }
+
+        // A function that writes a whole collection back as it was in @p cfg.
+        // The rect-based ones copy from the rect the config has or, like the
+        // subclasses these replace, from the default rect when it has none;
+        // the write-back needs the rect to exist.
+        std::function<void(Config &)> snapshotOf(const Config &cfg, FieldCollection collection,
+                                                 const FieldIndex &parent, int target)
+        {
+            const NeonRectConfig &rect = cfg.GetNeonRectOrDefault(target);
+            const int item = parent.item;
+            auto rectIn = [target](Config &c)
+            {
+                return c.GetNeonRect(target);
+            };
+            switch (collection)
+            {
+            case FieldCollection::ARCS:
+            {
+                return restorerOf(rect.arcs, [rectIn](Config &c) { NeonRectConfig *r = rectIn(c); return r ? &r->arcs : nullptr; });
+            }
+            case FieldCollection::SEGMENTS:
+            {
+                return restorerOf(rect.segmentBoosts, [rectIn](Config &c) { NeonRectConfig *r = rectIn(c); return r ? &r->segmentBoosts : nullptr; });
+            }
+            case FieldCollection::RECT_STOPS:
+            {
+                return restorerOf(rect.colorStops, [rectIn](Config &c) { NeonRectConfig *r = rectIn(c); return r ? &r->colorStops : nullptr; });
+            }
+            case FieldCollection::ARC_STOPS:
+            {
+                const Arc *arc = elementOf(&rect.arcs, item);
+                return arc ? restorerOf(arc->colorStops, [rectIn, item](Config &c)
+                                        { NeonRectConfig *r = rectIn(c); Arc *a = r ? elementOf(&r->arcs, item) : nullptr; return a ? &a->colorStops : nullptr; })
+                           : nullptr;
+            }
+            case FieldCollection::SEGMENT_STOPS:
+            {
+                const SegmentBoost *segment = elementOf(&rect.segmentBoosts, item);
+                return segment ? restorerOf(segment->colorStops, [rectIn, item](Config &c)
+                                            { NeonRectConfig *r = rectIn(c); SegmentBoost *sb = r ? elementOf(&r->segmentBoosts, item) : nullptr; return sb ? &sb->colorStops : nullptr; })
+                               : nullptr;
+            }
+            case FieldCollection::LAMPS:
+            {
+                return restorerOf(cfg.spotlight.lamps, [](Config &c) { return &c.spotlight.lamps; });
+            }
+            case FieldCollection::NONE:
+            case FieldCollection::NEON_RECTS:
+            case FieldCollection::PRESERVED_SEGMENTS:
+            case FieldCollection::PRESERVED_STOPS:
+            {
+                return nullptr;
+            }
+            }
+            return nullptr;
+        }
     } // namespace
 
     bool FieldBoundAnimation::Bind(FieldId field, const FieldIndex &index, int component,
@@ -120,22 +246,133 @@ namespace EdgeLighting
         return true;
     }
 
+    bool FieldBoundAnimation::RequireElements(FieldCollection collection, const FieldIndex &parent,
+                                              int minCount, std::vector<SeedValue> seed)
+    {
+        const CollectionInfo *info = GetCollectionInfo(collection);
+        if (!info || !isGrowable(collection))
+        {
+            LOG_E("FieldBoundAnimation::RequireElements: collection %d cannot be grown by an animation",
+                  static_cast<int>(collection));
+            return false;
+        }
+        if (minCount < 0)
+        {
+            LOG_E("FieldBoundAnimation::RequireElements: %s given a count of %d", info->name, minCount);
+            return false;
+        }
+        for (const SeedValue &v : seed)
+        {
+            const FieldDescriptor *d = FindField(v.field);
+            if (!d || d->collection != collection || v.component < 0 ||
+                v.component >= componentCount(d->type))
+            {
+                LOG_E("FieldBoundAnimation::RequireElements: a seed value does not fit %s", info->name);
+                return false;
+            }
+        }
+        ElementRequirement requirement;
+        requirement.collection = collection;
+        requirement.parent = parent;
+        requirement.minCount = minCount;
+        requirement.seed = std::move(seed);
+        mRequirements.push_back(std::move(requirement));
+        return true;
+    }
+
+    bool FieldBoundAnimation::SetBindingModulator(size_t binding, ModulatorPtr modulator)
+    {
+        if (binding >= mBindings.size() || !modulator)
+        {
+            return false;
+        }
+        mBindings[binding].modulator = std::move(modulator);
+        return true;
+    }
+
+    void FieldBoundAnimation::OnDurationChanged(float duration)
+    {
+        if (mDurationRebuild)
+        {
+            mDurationRebuild(*this, duration);
+        }
+    }
+
+    bool FieldBoundAnimation::isCovered(const FieldBinding &binding) const
+    {
+        const FieldCollection collection = binding.descriptor->collection;
+        for (const ElementRequirement &r : mRequirements)
+        {
+            if (r.collection == collection &&
+                (!usesParentItem(collection) || r.parent.item == binding.index.item))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void FieldBoundAnimation::applyRequirement(Config &cfg, const ElementRequirement &r) const
+    {
+        const CollectionInfo *info = GetCollectionInfo(r.collection);
+        FieldIndex parent = r.parent;
+        parent.rect = GetNeonTarget();
+        const int have = info->count(cfg, parent);
+        if (have < 0 || have >= r.minCount)
+        {
+            return; // no parent (a rect past the group), or nothing to add
+        }
+        if (!info->resize(cfg, parent, r.minCount))
+        {
+            if (!r.failedLogged)
+            {
+                r.failedLogged = true;
+                LOG_E("FieldBoundAnimation: %s cannot grow to %d (cap %d); skipping", info->name,
+                      r.minCount, info->cap);
+            }
+            return;
+        }
+        for (int i = have; i < r.minCount; ++i)
+        {
+            FieldIndex element = parent;
+            (isStopCollection(r.collection) ? element.stop : element.item) = i;
+            for (const SeedValue &v : r.seed)
+            {
+                const FieldDescriptor *d = FindField(v.field);
+                float *leaf = LocateChannel(cfg, *d, MakeChannelKey(*d, element, GetNeonTarget(), v.component));
+                if (leaf)
+                {
+                    *leaf = v.value;
+                }
+            }
+        }
+    }
+
     void FieldBoundAnimation::ClearBindings()
     {
         mBindings.clear();
         mSaved.clear();
+        mRequirements.clear();
+        mSavedCollections.clear();
+        // The hook addresses bindings by position, so it goes with them: left
+        // behind it would replace a binding added afterwards.
+        mDurationRebuild = nullptr;
     }
 
-    void FieldBoundAnimation::ApplyAt(Config &cfg, double elapsed) const
+    void FieldBoundAnimation::ApplyAt(Config &cfg, double elapsed, ChannelComposer *composer) const
     {
-        ChannelComposer *composer = ChannelComposer::GetActiveFor(cfg);
+        for (const ElementRequirement &requirement : mRequirements)
+        {
+            applyRequirement(cfg, requirement);
+        }
         for (const FieldBoundAnimation::FieldBinding &b : mBindings)
         {
             const ChannelKey key = keyOf(b, GetNeonTarget());
             float *leaf = LocateChannel(cfg, *b.descriptor, key);
             if (!leaf)
             {
-                if (!b.missingLogged && logsMissing(*b.descriptor))
+                if (!b.missingLogged && logsMissing(*b.descriptor) &&
+                    (!underNeonRect(b.descriptor->collection) || cfg.GetNeonRect(key.rect)))
                 {
                     b.missingLogged = true;
                     LOG_E("FieldBoundAnimation: no element for %s (rect=%d item=%d stop=%d); skipping",
@@ -192,11 +429,16 @@ namespace EdgeLighting
 
     void FieldBoundAnimation::CaptureBaseline(const Config &cfg)
     {
+        mSavedCollections.clear();
+        for (const ElementRequirement &r : mRequirements)
+        {
+            mSavedCollections.push_back(snapshotOf(cfg, r.collection, r.parent, GetNeonTarget()));
+        }
         mSaved.assign(mBindings.size(), SavedChannel());
         for (size_t i = 0; i < mBindings.size(); ++i)
         {
             const FieldBoundAnimation::FieldBinding &b = mBindings[i];
-            if (b.mode != ComposeMode::OVERRIDE)
+            if (b.mode != ComposeMode::OVERRIDE || isCovered(b))
             {
                 continue;
             }
@@ -211,11 +453,20 @@ namespace EdgeLighting
 
     void FieldBoundAnimation::RestoreBaseline(Config &cfg) const
     {
+        // The whole collections first: a binding inside one is covered and
+        // restores nothing of its own.
+        for (const std::function<void(Config &)> &restore : mSavedCollections)
+        {
+            if (restore)
+            {
+                restore(cfg);
+            }
+        }
         const size_t n = mSaved.size() < mBindings.size() ? mSaved.size() : mBindings.size();
         for (size_t i = 0; i < n; ++i)
         {
             const FieldBoundAnimation::FieldBinding &b = mBindings[i];
-            if (!mSaved[i].captured || b.mode != ComposeMode::OVERRIDE)
+            if (!mSaved[i].captured || b.mode != ComposeMode::OVERRIDE || isCovered(b))
             {
                 continue;
             }

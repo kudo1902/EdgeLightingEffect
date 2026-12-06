@@ -46,7 +46,7 @@ namespace EdgeLighting
     /// Two animations that move one channel need a rule. @ref Apply gives each
     /// kind of write the rule that suits it (B5b of
     /// docs/design/architecture-redesign-plan.md):
-    ///   - A direct write (the neon-animations.h subclasses) and a
+    ///   - A direct write (a custom Animation subclass) and a
     ///     @ref ComposeMode::OVERRIDE binding of a @ref FieldBoundAnimation are
     ///     applied at once, in attach order: the last writer wins. "Last wins"
     ///     is an order, so attach order is the right rule for it, and the

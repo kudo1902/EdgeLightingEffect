@@ -38,7 +38,8 @@ namespace EdgeLighting
     /// An animation applied outside a manager (@ref Animation::Apply on a Config
     /// directly, as the C ABI's @c el_animation_apply does) has nothing to
     /// collect into: it applies ADD and MULTIPLY at once to the value it finds.
-    /// So does one applied to a Config other than the manager's own target.
+    /// So does one applied with a nullptr composer to any Config (a scratch
+    /// copy inside an animation's own ApplyAt, say).
     ///
     /// A stopped animation whose end action is RESTORE restores only its
     /// OVERRIDE channels; an ADD / MULTIPLY channel simply stops contributing
@@ -83,10 +84,13 @@ namespace EdgeLighting
 
     /// @brief The ADD and MULTIPLY terms of one frame, per channel.
     /// @details An @ref AnimationManager makes one per Apply (a local, so the
-    ///          manager keeps no per-apply state), installs it for the length of
-    ///          the Apply (@ref Scope) and resolves it after the last animation:
-    ///          see @ref ComposeMode for the formula. A frame with no ADD /
-    ///          MULTIPLY term allocates nothing.
+    ///          manager keeps no per-apply state), hands it to every animation's
+    ///          @ref Animation::Apply as an explicit parameter and resolves it
+    ///          after the last one: see @ref ComposeMode for the formula. A frame
+    ///          with no ADD / MULTIPLY term allocates nothing. Nothing is
+    ///          ambient: an animation applied with a nullptr composer (a Config
+    ///          of its own, a preview) applies ADD / MULTIPLY at once and
+    ///          cannot reach another frame's composer.
     class ChannelComposer
     {
     public:
@@ -105,32 +109,6 @@ namespace EdgeLighting
 
         /// Number of channels with at least one term.
         size_t GetChannelCount() const { return mUsed; }
-
-        /// The composer a write to @p cfg should collect into: the one a live
-        /// @ref Scope installed on this thread FOR THAT CONFIG, else nullptr.
-        /// The target matters: an animation that applies a field-bound child to
-        /// a scratch Config of its own (a preview, a blend) must not leave the
-        /// child's ADD in the outer frame's composer, where it would land on the
-        /// outer config and never on the scratch one. A write to any other
-        /// Config applies at once, as outside a manager.
-        /// (B5c, which changes the subclasses' ApplyAt anyway, replaces this
-        /// thread-local with an explicit composer parameter.)
-        static ChannelComposer *GetActiveFor(const Config &cfg);
-
-        /// Installs @p composer as the thread's active one, for writes to
-        /// @p target, for its lifetime and restores the previous one after.
-        class Scope
-        {
-        public:
-            Scope(ChannelComposer &composer, const Config &target);
-            ~Scope();
-            Scope(const Scope &) = delete;
-            Scope &operator=(const Scope &) = delete;
-
-        private:
-            ChannelComposer *mPreviousComposer;
-            const Config *mPreviousTarget;
-        };
 
     private:
         typedef struct Entry

@@ -521,8 +521,8 @@ namespace EdgeLighting
         // Empty vector (default) means "no boost anywhere" - the feature costs
         // one skip in the gather loop and is otherwise free.
         //
-        // Drive an entry's `position` over time with @ref SegmentTravel or
-        // @ref SegmentBounce for a moving spot; keep another entry static for
+        // Drive an entry's `position` over time with @ref MakeSegmentTravel or
+        // @ref MakeSegmentBounce for a moving spot; keep another entry static for
         // a fixed hotspot, etc.
 
         /// Maximum number of active segment boosts (matches the shader array
@@ -533,7 +533,7 @@ namespace EdgeLighting
 
         /// Transient, index-addressed hotspots. This is the "freely overwritten"
         /// pool: @c set_segment_boost_count resizes it, @c clear_segment_boosts
-        /// empties it, and the index-based animations (@ref SegmentTravel etc.)
+        /// empties it, and the index-based animations (@ref MakeSegmentTravel etc.)
         /// write into it by slot. Because index *is* identity here, independent
         /// writers to the same slot clobber each other - by design, for callers
         /// that own the whole pool. Use @c preservedSegmentBoosts when you need
@@ -578,7 +578,7 @@ namespace EdgeLighting
         //   arcs = { {0, 0.3, 1},
         //            {0.5, 0.3, 0.5} }   → two independent slices, second dimmer
         //
-        // The @ref OutlineTracer / @ref ArcWipe animations drive @c arcs[0]
+        // The @ref MakeOutlineTracer / @ref MakeArcWipe animations drive @c arcs[0]
         // for backward-compat with the pre-multi-arc single-slice API.
         static constexpr int MAX_ARCS_CAP = MAX_ARCS;
         std::vector<Arc> arcs = {Arc{}};

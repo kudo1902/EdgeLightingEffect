@@ -35,9 +35,9 @@ namespace EdgeLighting
     /// Attach animations to the effect via @ref Attach - the manager owns
     /// the run loop, states, and end-action dispatch. Modulator composition
     /// (oscillators / easing / sequences) still lives outside in the
-    /// @ref Modulator family; the animation subclasses (@ref IntensityPulse,
-    /// @ref ArcWipe, @ref FieldBoundAnimation, ...) wrap those into @ref Config
-    /// writes.
+    /// @ref Modulator family; @ref FieldBoundAnimation binds them to channels
+    /// of the field table (the recipes of animation-recipes.h, @ref MakeIntensityPulse,
+    /// @ref MakeArcWipe, ..., return one) and writes them into @ref Config.
     ///
     /// ## Shared buffers
     ///

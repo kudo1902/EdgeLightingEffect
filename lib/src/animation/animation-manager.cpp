@@ -78,12 +78,9 @@ namespace EdgeLighting
         // two threads may apply one manager (it was read-only before B5b). It
         // allocates only when an ADD / MULTIPLY term arrives.
         ChannelComposer composer;
+        for (const AnimationPtr &a : mAnimations)
         {
-            ChannelComposer::Scope scope(composer, target);
-            for (const AnimationPtr &a : mAnimations)
-            {
-                a->Apply(target);
-            }
+            a->Apply(target, &composer);
         }
         composer.Resolve(target);
     }

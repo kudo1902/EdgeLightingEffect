@@ -15,7 +15,7 @@
 #include "renderer/droplets-renderer.h"
 #include "renderer/lens-flare-renderer.h"
 #include "renderer/spotlight-renderer.h"
-#include "animation/neon-animations.h"
+#include "animation/animation-recipes.h"
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"
 #include "util/log-util.h"

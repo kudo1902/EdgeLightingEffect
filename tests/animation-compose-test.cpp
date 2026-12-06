@@ -3,6 +3,7 @@
 
 #include "animation/animation-manager.h"
 #include "animation/animation.h"
+#include "animation/channel-compose.h"
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"
 #include "core/config.h"
@@ -47,14 +48,14 @@ namespace
         return Started(a);
     }
 
-    // A subclass-style writer: sets intensity directly, as the neon-animations.h presets do.
+    // A subclass-style writer: sets intensity directly, as the preset subclasses did before B5c.
     class DirectIntensity : public Animation
     {
     public:
         explicit DirectIntensity(float value) : mValue(value) {}
 
     protected:
-        void ApplyAt(Config &cfg, double) const override
+        void ApplyAt(Config &cfg, double, ChannelComposer *) const override
         {
             if (NeonRectConfig *rect = cfg.GetNeonRect(GetNeonTarget()))
             {
@@ -447,10 +448,12 @@ namespace
         explicit ScratchPreview(AnimationPtr child) : mChild(std::move(child)) {}
 
     protected:
-        void ApplyAt(Config &cfg, double) const override
+        void ApplyAt(Config &cfg, double, ChannelComposer *) const override
         {
             Config scratch = cfg;
-            mChild->Apply(scratch);
+            // Its own Config, so its own (absent) composer: the child's terms apply
+            // at once to the scratch copy and nothing is handed to the outer frame.
+            mChild->Apply(scratch, nullptr);
             cfg.neon.rects[0].glowRadius = scratch.neon.rects[0].intensity;
         }
 
@@ -466,7 +469,7 @@ namespace
         explicit ShrinkArcs(size_t count) : mCount(count) {}
 
     protected:
-        void ApplyAt(Config &cfg, double) const override
+        void ApplyAt(Config &cfg, double, ChannelComposer *) const override
         {
             cfg.neon.rects[0].arcs.resize(mCount);
         }

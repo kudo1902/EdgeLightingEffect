@@ -1,12 +1,13 @@
 #include "presets-cases.h"
 
+#include "presets-cases-common.h"
 #include "scenes.h"
 
 #include "animation/animation.h"
 #include "animation/easing-function.h"
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"
-#include "animation/neon-animations.h"
+#include "animation/animation-recipes.h"
 
 #include <algorithm>
 #include <cmath>
@@ -20,73 +21,73 @@ namespace NeonScaleCheck
         typedef EasingFunction::Curve CurveFn;
 
         // ---------------------------------------------------------------
-        // Preset factories: ONE construction per function. B5c swaps the
+        // Preset factories: ONE construction per function. B5c swapped the
         // subclass for its recipe here and nowhere else.
         // ---------------------------------------------------------------
 
-        AnimationPtr MakeIntensityPulseDefault() { return std::make_shared<IntensityPulse>(); }
-        AnimationPtr MakeIntensityPulseCustom() { return std::make_shared<IntensityPulse>(0.5f, 0.2f, 1.5f); }
-        AnimationPtr MakeIntensityStrobeDefault() { return std::make_shared<IntensityStrobe>(); }
-        AnimationPtr MakeIntensityStrobeCustom() { return std::make_shared<IntensityStrobe>(0.2f, 0.1f, 1.2f); }
-        AnimationPtr MakeIntensityFadeInDefault() { return std::make_shared<IntensityFadeIn>(); }
-        AnimationPtr MakeIntensityFadeInCustom() { return std::make_shared<IntensityFadeIn>(1.8f, 1.5f, EasingFunction::InOutSine); }
-        AnimationPtr MakeIntensityFadeOutDefault() { return std::make_shared<IntensityFadeOut>(); }
-        AnimationPtr MakeIntensityFadeOutCustom() { return std::make_shared<IntensityFadeOut>(1.4f, 1.2f, EasingFunction::Linear); }
-        AnimationPtr MakeGlowRadiusBreathDefault() { return std::make_shared<GlowRadiusBreath>(); }
-        AnimationPtr MakeGlowRadiusBreathCustom() { return std::make_shared<GlowRadiusBreath>(1.0f, 6.0f, 30.0f); }
-        AnimationPtr MakeBloomPulseDefault() { return std::make_shared<BloomPulse>(); }
-        AnimationPtr MakeBloomPulseCustom() { return std::make_shared<BloomPulse>(0.8f, 0.2f, 1.2f); }
-        AnimationPtr MakeHueReverseDefault() { return std::make_shared<HueRotationReverse>(); }
-        AnimationPtr MakeHueReverseCustom() { return std::make_shared<HueRotationReverse>(0.9f, 1.0f); }
-        AnimationPtr MakeHueEaseReverseDefault() { return std::make_shared<HueRotationEaseReverse>(); }
-        AnimationPtr MakeHueEaseReverseCustom() { return std::make_shared<HueRotationEaseReverse>(1.2f, 1.5f); }
-        AnimationPtr MakeSegmentTravelDefault() { return std::make_shared<SegmentTravel>(); }
-        AnimationPtr MakeSegmentTravelCustom() { return std::make_shared<SegmentTravel>(1.0f, 0.3f, 2.5f, 2); }
-        AnimationPtr MakeSegmentBounceDefault() { return std::make_shared<SegmentBounce>(); }
-        AnimationPtr MakeSegmentBounceCustom() { return std::make_shared<SegmentBounce>(1.0f, 0.3f, 2.0f, 1); }
-        AnimationPtr MakeOutlineTracerDefault() { return std::make_shared<OutlineTracer>(); }
-        AnimationPtr MakeOutlineTracerCustom() { return std::make_shared<OutlineTracer>(1.0f, EasingFunction::Linear, 1.4f); }
-        AnimationPtr MakeOutlineCollapseDefault() { return std::make_shared<OutlineCollapse>(); }
-        AnimationPtr MakeOutlineCollapseCustom() { return std::make_shared<OutlineCollapse>(1.0f, EasingFunction::OutCubic); }
-        AnimationPtr MakeArcWipeDefault() { return std::make_shared<ArcWipe>(); }
-        AnimationPtr MakeArcWipeCustom() { return std::make_shared<ArcWipe>(1.0f, 0.2f, 0.7f, 0.4f, EasingFunction::OutCubic); }
+        AnimationPtr MakeIntensityPulseDefault() { return MakeIntensityPulse(); }
+        AnimationPtr MakeIntensityPulseCustom() { return MakeIntensityPulse(0.5f, 0.2f, 1.5f); }
+        AnimationPtr MakeIntensityStrobeDefault() { return MakeIntensityStrobe(); }
+        AnimationPtr MakeIntensityStrobeCustom() { return MakeIntensityStrobe(0.2f, 0.1f, 1.2f); }
+        AnimationPtr MakeIntensityFadeInDefault() { return MakeIntensityFadeIn(); }
+        AnimationPtr MakeIntensityFadeInCustom() { return MakeIntensityFadeIn(1.8f, 1.5f, EasingFunction::InOutSine); }
+        AnimationPtr MakeIntensityFadeOutDefault() { return MakeIntensityFadeOut(); }
+        AnimationPtr MakeIntensityFadeOutCustom() { return MakeIntensityFadeOut(1.4f, 1.2f, EasingFunction::Linear); }
+        AnimationPtr MakeGlowRadiusBreathDefault() { return MakeGlowRadiusBreath(); }
+        AnimationPtr MakeGlowRadiusBreathCustom() { return MakeGlowRadiusBreath(1.0f, 6.0f, 30.0f); }
+        AnimationPtr MakeBloomPulseDefault() { return MakeBloomPulse(); }
+        AnimationPtr MakeBloomPulseCustom() { return MakeBloomPulse(0.8f, 0.2f, 1.2f); }
+        AnimationPtr MakeHueReverseDefault() { return MakeHueRotationReverse(); }
+        AnimationPtr MakeHueReverseCustom() { return MakeHueRotationReverse(0.9f, 1.0f); }
+        AnimationPtr MakeHueEaseReverseDefault() { return MakeHueRotationEaseReverse(); }
+        AnimationPtr MakeHueEaseReverseCustom() { return MakeHueRotationEaseReverse(1.2f, 1.5f); }
+        AnimationPtr MakeSegmentTravelDefault() { return MakeSegmentTravel(); }
+        AnimationPtr MakeSegmentTravelCustom() { return MakeSegmentTravel(1.0f, 0.3f, 2.5f, 2); }
+        AnimationPtr MakeSegmentBounceDefault() { return MakeSegmentBounce(); }
+        AnimationPtr MakeSegmentBounceCustom() { return MakeSegmentBounce(1.0f, 0.3f, 2.0f, 1); }
+        AnimationPtr MakeOutlineTracerDefault() { return MakeOutlineTracer(); }
+        AnimationPtr MakeOutlineTracerCustom() { return MakeOutlineTracer(1.0f, EasingFunction::Linear, 1.4f); }
+        AnimationPtr MakeOutlineCollapseDefault() { return MakeOutlineCollapse(); }
+        AnimationPtr MakeOutlineCollapseCustom() { return MakeOutlineCollapse(1.0f, EasingFunction::OutCubic); }
+        AnimationPtr MakeArcWipeDefault() { return MakeArcWipe(); }
+        AnimationPtr MakeArcWipeCustom() { return MakeArcWipe(1.0f, 0.2f, 0.7f, 0.4f, EasingFunction::OutCubic); }
         AnimationPtr MakeArcWipeLoop()
         {
-            auto a = std::make_shared<ArcWipe>(1.0f, 0.1f, 0.1f, 0.5f, EasingFunction::InOutQuad);
+            auto a = MakeArcWipe(1.0f, 0.1f, 0.1f, 0.5f, EasingFunction::InOutQuad);
             a->SetPlaybackMode(PlaybackMode::LOOP);
             return a;
         }
         AnimationPtr MakeIntensityCurveDefault()
         {
-            return std::make_shared<IntensityCurve>(std::make_shared<Oscillator>(1.3f, 0.3f, 1.4f));
+            return MakeIntensityCurve(std::make_shared<Oscillator>(1.3f, 0.3f, 1.4f));
         }
         AnimationPtr MakeIntensityCurveTimed()
         {
-            return std::make_shared<IntensityCurve>(std::make_shared<Ease>(0.2f, 1.6f, 1.0f, EasingFunction::OutCubic), 1.0f);
+            return MakeIntensityCurve(std::make_shared<Ease>(0.2f, 1.6f, 1.0f, EasingFunction::OutCubic), 1.0f);
         }
         AnimationPtr MakeGlowRadiusCurveDefault()
         {
-            return std::make_shared<GlowRadiusCurve>(std::make_shared<Oscillator>(0.7f, 5.0f, 25.0f, 0.25f, Waveform::TRIANGLE));
+            return MakeGlowRadiusCurve(std::make_shared<Oscillator>(0.7f, 5.0f, 25.0f, 0.25f, Waveform::TRIANGLE));
         }
         AnimationPtr MakeGlowRadiusCurveTimed()
         {
-            return std::make_shared<GlowRadiusCurve>(std::make_shared<Ease>(4.0f, 30.0f, 1.0f, EasingFunction::InCubic), 1.0f);
+            return MakeGlowRadiusCurve(std::make_shared<Ease>(4.0f, 30.0f, 1.0f, EasingFunction::InCubic), 1.0f);
         }
         AnimationPtr MakeBloomCurveDefault()
         {
-            return std::make_shared<BloomStrengthCurve>(std::make_shared<Oscillator>(0.9f, 0.1f, 1.1f));
+            return MakeBloomStrengthCurve(std::make_shared<Oscillator>(0.9f, 0.1f, 1.1f));
         }
         AnimationPtr MakeBloomCurveTimed()
         {
-            return std::make_shared<BloomStrengthCurve>(std::make_shared<Ease>(0.1f, 1.2f, 1.0f, EasingFunction::InOutCubic), 1.0f);
+            return MakeBloomStrengthCurve(std::make_shared<Ease>(0.1f, 1.2f, 1.0f, EasingFunction::InOutCubic), 1.0f);
         }
         AnimationPtr MakeHueRateCurveDefault()
         {
-            return std::make_shared<HueRotationRateCurve>(std::make_shared<Oscillator>(0.25f, -0.8f, 0.8f));
+            return MakeHueRotationRateCurve(std::make_shared<Oscillator>(0.25f, -0.8f, 0.8f));
         }
         AnimationPtr MakeHueRateCurveTimed()
         {
-            return std::make_shared<HueRotationRateCurve>(std::make_shared<Ease>(0.0f, 1.0f, 1.0f, EasingFunction::Linear), 1.0f);
+            return MakeHueRotationRateCurve(std::make_shared<Ease>(0.0f, 1.0f, 1.0f, EasingFunction::Linear), 1.0f);
         }
 
         /// The demo's own EdgeExpand (demo/src/animation-presets.h), copied:
@@ -97,7 +98,7 @@ namespace NeonScaleCheck
             EdgeExpand(float duration = 1.5f, EasingFunction::Curve curve = EasingFunction::OutCubic)
                 : Animation(duration), mCurve(curve) {}
 
-            void ApplyAt(Config &cfg, double elapsed) const override
+            void ApplyAt(Config &cfg, double elapsed, ChannelComposer *) const override
             {
                 float dur = GetDuration();
                 float p = dur > 0.0f ? std::min(std::max(static_cast<float>(elapsed) / dur, 0.0f), 1.0f) : 1.0f;
@@ -169,21 +170,21 @@ namespace NeonScaleCheck
             seq->Append(std::make_shared<Ease>(1.00f, 0.30f, 0.20f, EasingFunction::InCubic), 0.20f);
             seq->Append(std::make_shared<Constant>(0.30f), 0.54f);
             seq->SetLoop(true);
-            return std::make_shared<IntensityCurve>(seq);
+            return MakeIntensityCurve(seq);
         }
         AnimationPtr MakeDemoShimmer()
         {
             auto group = std::make_shared<AnimationGroup>();
-            group->Add(std::make_shared<IntensityPulse>(0.5f, 0.65f, 1.0f));
-            group->Add(std::make_shared<GlowRadiusBreath>(0.5f, 5.0f, 10.0f));
+            group->Add(MakeIntensityPulse(0.5f, 0.65f, 1.0f));
+            group->Add(MakeGlowRadiusBreath(0.5f, 5.0f, 10.0f));
             return group;
         }
         AnimationPtr MakeDemoAurora()
         {
             auto group = std::make_shared<AnimationGroup>();
-            group->Add(std::make_shared<IntensityPulse>(10.0f, 0.75f, 1.00f));
-            group->Add(std::make_shared<GlowRadiusBreath>(1.0f / 0.15f, 8.0f, 24.0f));
-            group->Add(std::make_shared<BloomPulse>(5.0f, 0.20f, 0.70f));
+            group->Add(MakeIntensityPulse(10.0f, 0.75f, 1.00f));
+            group->Add(MakeGlowRadiusBreath(1.0f / 0.15f, 8.0f, 24.0f));
+            group->Add(MakeBloomPulse(5.0f, 0.20f, 0.70f));
             return group;
         }
         AnimationPtr MakeDemoLensOrbit()
@@ -309,65 +310,6 @@ namespace NeonScaleCheck
         // Start configs.
         // ---------------------------------------------------------------
 
-        /// A 300 x 160 rect in the 480 x 270 frame, the hue turning.
-        Config StartBase()
-        {
-            Config c = BaseConfig();
-            NeonRectConfig &r = c.neon.rects[0];
-            r.geometry.width = 300.0f;
-            r.geometry.height = 160.0f;
-            r.geometry.position = glm::vec2(90.0f, 55.0f);
-            r.hueRotationRate = 0.2f;
-            r.intensity = 0.8f;
-            return c;
-        }
-
-        Arc MakeArc(float start, float length, bool stops)
-        {
-            Arc a;
-            a.start = start;
-            a.length = length;
-            if (stops)
-            {
-                a.colorStops = {Stop(0.0f, 0.2f, 0.9f, 1.0f), Stop(1.0f, 1.0f, 0.3f, 0.6f)};
-            }
-            return a;
-        }
-
-        SegmentBoost MakeSegment(float position, float length, bool stops)
-        {
-            SegmentBoost s;
-            s.position = position;
-            s.length = length;
-            s.boost = 2.0f;
-            if (stops)
-            {
-                s.colorStops = {Stop(0.0f, 1.0f, 1.0f, 0.2f), Stop(1.0f, 0.3f, 1.0f, 0.8f)};
-            }
-            return s;
-        }
-
-        Config StartArcs(int n, bool stops = false)
-        {
-            Config c = StartBase();
-            c.neon.rects[0].arcs.clear();
-            for (int i = 0; i < n; ++i)
-            {
-                c.neon.rects[0].arcs.push_back(MakeArc(0.1f + 0.3f * static_cast<float>(i), 0.2f, stops));
-            }
-            return c;
-        }
-
-        Config StartSegments(int n, bool stops = false)
-        {
-            Config c = StartBase();
-            for (int i = 0; i < n; ++i)
-            {
-                c.neon.rects[0].segmentBoosts.push_back(MakeSegment(0.15f + 0.3f * static_cast<float>(i), 0.08f, stops));
-            }
-            return c;
-        }
-
         Config StartTwoRects()
         {
             Config c = StartBase();
@@ -411,14 +353,6 @@ namespace NeonScaleCheck
             return c;
         }
 
-        PresetCase Simple(const Config &start, std::vector<AnimationPtr> animations)
-        {
-            PresetCase c;
-            c.start = start;
-            c.animations = std::move(animations);
-            return c;
-        }
-
         /// A case of one animation made by @p make, on @p start.
         template <AnimationPtr (*MAKE)()>
         PresetCase One(const Config &start)
@@ -429,34 +363,6 @@ namespace NeonScaleCheck
         // ---------------------------------------------------------------
         // Composition cases: the library's behaviour today.
         // ---------------------------------------------------------------
-
-        PresetCase EndActionCase(EndAction action, bool oneShot)
-        {
-            auto a = std::make_shared<IntensityPulse>(0.5f, 0.2f, 1.4f);
-            a->SetEndAction(action);
-            PresetCase c = Simple(StartBase(), {a});
-            if (oneShot)
-            {
-                a->SetPlaybackMode(PlaybackMode::ONE_SHOT);
-            }
-            else
-            {
-                c.hook = [](int frame, EdgeLightingEffect &, const std::vector<AnimationPtr> &anims) {
-                    if (frame == 40)
-                    {
-                        anims[0]->Stop();
-                    }
-                };
-            }
-            return c;
-        }
-
-        PresetCase StructuralEndAction(AnimationPtr anim, EndAction action, const Config &start)
-        {
-            anim->SetEndAction(action);
-            anim->SetPlaybackMode(PlaybackMode::ONE_SHOT);
-            return Simple(start, {anim});
-        }
 
         PresetCase PausedCase()
         {
@@ -588,7 +494,7 @@ namespace NeonScaleCheck
 
         PresetCase RestartCase()
         {
-            auto a = std::make_shared<OutlineTracer>(0.6f, EasingFunction::OutCubic, 1.0f);
+            auto a = MakeOutlineTracer(0.6f, EasingFunction::OutCubic, 1.0f);
             a->SetPlaybackMode(PlaybackMode::ONE_SHOT);
             PresetCase c = Simple(StartArcs(2), {a});
             c.hook = [](int frame, EdgeLightingEffect &, const std::vector<AnimationPtr> &anims) {
@@ -604,7 +510,7 @@ namespace NeonScaleCheck
         {
             std::vector<PresetCaseEntry> t;
 
-            // The 17 classes of neon-animations.h, default and non-default.
+            // The 17 recipes of animation-recipes.h (once classes), default and non-default.
             t.push_back({"lib.IntensityPulse.default", []() { return One<MakeIntensityPulseDefault>(StartBase()); }});
             t.push_back({"lib.IntensityPulse.custom", []() { return One<MakeIntensityPulseCustom>(StartBase()); }});
             t.push_back({"lib.IntensityStrobe.default", []() { return One<MakeIntensityStrobeDefault>(StartBase()); }});
@@ -661,19 +567,19 @@ namespace NeonScaleCheck
             t.push_back({"demo.Heartbeat", []() { return One<MakeDemoHeartbeat>(StartBase()); }});
             t.push_back({"demo.Shimmer", []() { return One<MakeDemoShimmer>(StartBase()); }});
             t.push_back({"demo.Aurora", []() { return One<MakeDemoAurora>(StartBase()); }});
-            t.push_back({"demo.Breathing", []() { return Simple(StartBase(), {std::make_shared<IntensityPulse>(1.0f / 0.6f, 0.4f, 1.0f)}); }});
-            t.push_back({"demo.Strobe", []() { return Simple(StartBase(), {std::make_shared<IntensityStrobe>(1.0f / 6.0f, 0.0f, 1.0f)}); }});
-            t.push_back({"demo.ReverseSweep", []() { return Simple(StartBase(), {std::make_shared<HueRotationEaseReverse>(0.8f, 6.0f)}); }});
-            t.push_back({"demo.FadeIn", []() { return Simple(StartBase(), {std::make_shared<IntensityFadeIn>(1.0f, 1.5f, EasingFunction::OutCubic)}); }});
-            t.push_back({"demo.SegmentTravel", []() { return Simple(StartSegments(1), {std::make_shared<SegmentTravel>(3.0f, 0.15f, 4.0f)}); }});
-            t.push_back({"demo.SegmentBounce", []() { return Simple(StartSegments(1), {std::make_shared<SegmentBounce>(4.0f, 0.20f, 3.5f)}); }});
-            t.push_back({"demo.Comet", []() { return Simple(StartSegments(1), {std::make_shared<SegmentTravel>(0.6f, 0.05f, 6.0f)}); }});
-            t.push_back({"demo.OutlineTracer", []() { return Simple(StartArcs(1), {std::make_shared<OutlineTracer>(2.0f, EasingFunction::OutCubic)}); }});
-            t.push_back({"demo.OutlineTracerWrap", []() { return Simple(StartArcs(1), {std::make_shared<OutlineTracer>(2.0f, EasingFunction::OutCubic, 1.1f)}); }});
-            t.push_back({"demo.OutlineCollapse", []() { return Simple(StartArcs(1), {std::make_shared<OutlineCollapse>(2.0f, EasingFunction::InCubic)}); }});
-            t.push_back({"demo.ArcWipe", []() { return Simple(StartArcs(1), {std::make_shared<ArcWipe>(3.0f, 0.0f, 0.0f, 0.5f, EasingFunction::Linear)}); }});
-            t.push_back({"demo.FadeOut", []() { return Simple(StartBase(), {std::make_shared<IntensityFadeOut>(1.0f, 2.0f, EasingFunction::InCubic)}); }});
-            t.push_back({"demo.HueReverse", []() { return Simple(StartBase(), {std::make_shared<HueRotationReverse>(0.4f, 6.0f)}); }});
+            t.push_back({"demo.Breathing", []() { return Simple(StartBase(), {MakeIntensityPulse(1.0f / 0.6f, 0.4f, 1.0f)}); }});
+            t.push_back({"demo.Strobe", []() { return Simple(StartBase(), {MakeIntensityStrobe(1.0f / 6.0f, 0.0f, 1.0f)}); }});
+            t.push_back({"demo.ReverseSweep", []() { return Simple(StartBase(), {MakeHueRotationEaseReverse(0.8f, 6.0f)}); }});
+            t.push_back({"demo.FadeIn", []() { return Simple(StartBase(), {MakeIntensityFadeIn(1.0f, 1.5f, EasingFunction::OutCubic)}); }});
+            t.push_back({"demo.SegmentTravel", []() { return Simple(StartSegments(1), {MakeSegmentTravel(3.0f, 0.15f, 4.0f)}); }});
+            t.push_back({"demo.SegmentBounce", []() { return Simple(StartSegments(1), {MakeSegmentBounce(4.0f, 0.20f, 3.5f)}); }});
+            t.push_back({"demo.Comet", []() { return Simple(StartSegments(1), {MakeSegmentTravel(0.6f, 0.05f, 6.0f)}); }});
+            t.push_back({"demo.OutlineTracer", []() { return Simple(StartArcs(1), {MakeOutlineTracer(2.0f, EasingFunction::OutCubic)}); }});
+            t.push_back({"demo.OutlineTracerWrap", []() { return Simple(StartArcs(1), {MakeOutlineTracer(2.0f, EasingFunction::OutCubic, 1.1f)}); }});
+            t.push_back({"demo.OutlineCollapse", []() { return Simple(StartArcs(1), {MakeOutlineCollapse(2.0f, EasingFunction::InCubic)}); }});
+            t.push_back({"demo.ArcWipe", []() { return Simple(StartArcs(1), {MakeArcWipe(3.0f, 0.0f, 0.0f, 0.5f, EasingFunction::Linear)}); }});
+            t.push_back({"demo.FadeOut", []() { return Simple(StartBase(), {MakeIntensityFadeOut(1.0f, 2.0f, EasingFunction::InCubic)}); }});
+            t.push_back({"demo.HueReverse", []() { return Simple(StartBase(), {MakeHueRotationReverse(0.4f, 6.0f)}); }});
             t.push_back({"demo.LensSunOrbit", []() { return One<MakeDemoLensOrbit>(StartFlare()); }});
             t.push_back({"demo.LensSunBounce", []() { return One<MakeDemoLensBounce>(StartFlare()); }});
             t.push_back({"demo.LensFlarePulse", []() { return One<MakeDemoLensPulse>(StartFlare()); }});
@@ -722,90 +628,26 @@ namespace NeonScaleCheck
                              return Simple(StartSegments(1), {MakeIntensityPulseCustom(), MakeGlowRadiusBreathCustom(), MakeBloomPulseCustom(),
                                                               MakeHueReverseCustom(), MakeSegmentTravelDefault()});
                          }});
+            // A group holding ADD and MULTIPLY children BEFORE an OVERRIDE of the same
+            // channel: the manager's composer must reach them through the group.
+            t.push_back({"compose.group.add_multiply", []() {
+                             auto addChild = std::make_shared<FieldBoundAnimation>();
+                             addChild->Bind(FieldId::NEON_RECT_INTENSITY, std::make_shared<Oscillator>(0.9f, 0.1f, 0.4f), ComposeMode::ADD);
+                             addChild->Bind(FieldId::NEON_RECT_GLOW_RADIUS, std::make_shared<Oscillator>(0.6f, 1.2f, 2.0f), ComposeMode::MULTIPLY);
+                             auto group = std::make_shared<AnimationGroup>();
+                             group->Add(addChild);
+                             group->Add(MakeIntensityPulseCustom());
+                             group->Add(MakeGlowRadiusBreathCustom());
+                             return Simple(StartBase(), {group});
+                         }});
             t.push_back({"compose.arcs_and_segments", []() {
                              return Simple(StartBase(), {MakeArcWipeLoop(), MakeSegmentBounceCustom(), MakeFieldTwoLocked()});
                          }});
 
-            t.push_back({"endaction.oneshot.hold_current", []() { return EndActionCase(EndAction::HOLD_CURRENT, true); }});
-            t.push_back({"endaction.oneshot.hold_end", []() { return EndActionCase(EndAction::HOLD_END, true); }});
-            t.push_back({"endaction.oneshot.hold_start", []() { return EndActionCase(EndAction::HOLD_START, true); }});
-            t.push_back({"endaction.oneshot.restore", []() { return EndActionCase(EndAction::RESTORE, true); }});
-            t.push_back({"endaction.loop_stop.hold_current", []() { return EndActionCase(EndAction::HOLD_CURRENT, false); }});
-            t.push_back({"endaction.loop_stop.hold_end", []() { return EndActionCase(EndAction::HOLD_END, false); }});
-            t.push_back({"endaction.loop_stop.hold_start", []() { return EndActionCase(EndAction::HOLD_START, false); }});
-            t.push_back({"endaction.loop_stop.restore", []() { return EndActionCase(EndAction::RESTORE, false); }});
-            t.push_back({"endaction.structural.arcwipe.restore", []() {
-                             return StructuralEndAction(std::make_shared<ArcWipe>(0.8f, 0.2f, 0.6f, 0.3f), EndAction::RESTORE, StartArcs(1));
-                         }});
-            t.push_back({"endaction.structural.arcwipe.hold_end", []() {
-                             return StructuralEndAction(std::make_shared<ArcWipe>(0.8f, 0.2f, 0.6f, 0.3f), EndAction::HOLD_END, StartArcs(0));
-                         }});
-            t.push_back({"endaction.structural.tracer.hold_start", []() {
-                             return StructuralEndAction(std::make_shared<OutlineTracer>(0.8f), EndAction::HOLD_START, StartArcs(3));
-                         }});
-            t.push_back({"endaction.structural.collapse.restore", []() {
-                             return StructuralEndAction(std::make_shared<OutlineCollapse>(0.8f), EndAction::RESTORE, StartArcs(2, true));
-                         }});
-            t.push_back({"endaction.structural.travel.restore", []() {
-                             return StructuralEndAction(std::make_shared<SegmentTravel>(0.8f, 0.2f, 3.0f, 2), EndAction::RESTORE, StartSegments(1));
-                         }});
-            t.push_back({"endaction.structural.travel.hold_end", []() {
-                             return StructuralEndAction(std::make_shared<SegmentTravel>(0.8f, 0.2f, 3.0f, 2), EndAction::HOLD_END, StartBase());
-                         }});
             t.push_back({"endaction.structural.expand.restore", []() {
                              return StructuralEndAction(std::make_shared<EdgeExpand>(0.8f, EasingFunction::OutCubic), EndAction::RESTORE, StartArcs(2));
                          }});
-            t.push_back({"endaction.field.restore", []() {
-                             auto a = std::make_shared<FieldBoundAnimation>(0.5f, PlaybackMode::ONE_SHOT);
-                             a->Bind(FieldId::NEON_RECT_INTENSITY, std::make_shared<Ease>(0.1f, 1.6f, 0.5f));
-                             a->Bind(FieldId::NEON_RECT_GLOW_RADIUS, std::make_shared<Constant>(30.0f));
-                             a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 2, 0}, std::make_shared<Constant>(4.0f));
-                             a->SetEndAction(EndAction::RESTORE);
-                             return Simple(StartSegments(1), {a});
-                         }});
-            // B5b cases: these record the RESTORE semantics B5b introduced ON PURPOSE
-            // (one saved float per OVERRIDE binding, not a whole-vector snapshot), so
-            // they have no pre-B5 baseline. B5c compares against b5b-base, which holds them.
-            t.push_back({"endaction.field.restore_after_arcwipe", []() {
-                             auto wipe = std::make_shared<ArcWipe>(0.8f, 0.2f, 0.6f, 0.3f);
-                             auto a = std::make_shared<FieldBoundAnimation>(0.5f, PlaybackMode::ONE_SHOT);
-                             a->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 0, 0}, std::make_shared<Ease>(0.1f, 0.9f, 0.5f));
-                             a->SetEndAction(EndAction::RESTORE);
-                             return Simple(StartArcs(1), {wipe, a});
-                         }});
-            t.push_back({"endaction.field.restore_arc_appended", []() {
-                             auto a = std::make_shared<FieldBoundAnimation>(0.5f, PlaybackMode::ONE_SHOT);
-                             a->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 0, 0}, std::make_shared<Ease>(0.1f, 0.9f, 0.5f));
-                             a->SetEndAction(EndAction::RESTORE);
-                             PresetCase c = Simple(StartArcs(1), {a});
-                             c.hook = [](int frame, EdgeLightingEffect &effect, const std::vector<AnimationPtr> &) {
-                                 if (frame == 15)
-                                 {
-                                     Config cfg = effect.GetConfig();
-                                     Arc extra;
-                                     extra.start = 0.5f;
-                                     extra.length = 0.3f;
-                                     cfg.neon.rects[0].arcs.push_back(extra);
-                                     effect.SetConfig(cfg);
-                                 }
-                             };
-                             return c;
-                         }});
-            t.push_back({"endaction.field.hold_end", []() {
-                             auto a = std::make_shared<FieldBoundAnimation>(0.5f, PlaybackMode::ONE_SHOT);
-                             a->Bind(FieldId::NEON_RECT_INTENSITY, std::make_shared<Ease>(0.1f, 1.6f, 0.5f));
-                             a->SetEndAction(EndAction::HOLD_END);
-                             return Simple(StartBase(), {a});
-                         }});
-            t.push_back({"endaction.group.oneshot", []() {
-                             auto g = std::make_shared<AnimationGroup>();
-                             auto a = std::make_shared<IntensityFadeOut>(1.0f, 0.5f, EasingFunction::Linear);
-                             auto b = std::make_shared<OutlineTracer>(0.9f);
-                             g->Add(a);
-                             g->Add(b);
-                             g->SetEndAction(EndAction::HOLD_END);
-                             return Simple(StartArcs(1), {g});
-                         }});
+            AppendRestoreCases(t);
 
             t.push_back({"playback.pause_resume", PausedCase});
             t.push_back({"playback.seek", SeekCase});

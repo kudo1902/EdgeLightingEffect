@@ -17,12 +17,12 @@ el_animation_handle_t el_animation_create(el_animation_preset_e preset)
     }
     case EL_ANIM_BREATHING:
     {
-        a = std::make_shared<IntensityPulse>(1.0f / 0.6f, 0.4f, 1.0f);
+        a = MakeIntensityPulse(1.0f / 0.6f, 0.4f, 1.0f);
         break;
     }
     case EL_ANIM_STROBE:
     {
-        a = std::make_shared<IntensityStrobe>(1.0f / 6.0f, 0.0f, 1.0f);
+        a = MakeIntensityStrobe(1.0f / 6.0f, 0.0f, 1.0f);
         break;
     }
     case EL_ANIM_HEARTBEAT:
@@ -34,69 +34,69 @@ el_animation_handle_t el_animation_create(el_animation_preset_e preset)
         seq->Append(std::make_shared<Ease>(1.00f, 0.30f, 0.20f, EasingFunction::InCubic), 0.20f);
         seq->Append(std::make_shared<Constant>(0.30f), 0.54f);
         seq->SetLoop(true);
-        a = std::make_shared<IntensityCurve>(seq);
+        a = MakeIntensityCurve(seq);
         break;
     }
     case EL_ANIM_SHIMMER:
     {
         auto group = std::make_shared<AnimationGroup>();
-        group->Add(std::make_shared<IntensityPulse>(0.5f, 0.65f, 1.0f));
-        group->Add(std::make_shared<GlowRadiusBreath>(0.5f, 5.0f, 10.0f));
+        group->Add(MakeIntensityPulse(0.5f, 0.65f, 1.0f));
+        group->Add(MakeGlowRadiusBreath(0.5f, 5.0f, 10.0f));
         a = group;
         break;
     }
     case EL_ANIM_AURORA:
     {
         auto group = std::make_shared<AnimationGroup>();
-        group->Add(std::make_shared<IntensityPulse>(10.0f, 0.75f, 1.00f));
-        group->Add(std::make_shared<GlowRadiusBreath>(1.0f / 0.15f, 8.0f, 24.0f));
-        group->Add(std::make_shared<BloomPulse>(5.0f, 0.20f, 0.70f));
+        group->Add(MakeIntensityPulse(10.0f, 0.75f, 1.00f));
+        group->Add(MakeGlowRadiusBreath(1.0f / 0.15f, 8.0f, 24.0f));
+        group->Add(MakeBloomPulse(5.0f, 0.20f, 0.70f));
         a = group;
         break;
     }
     case EL_ANIM_REVERSE_SWEEP:
     {
-        a = std::make_shared<HueRotationEaseReverse>(0.8f, 6.0f);
+        a = MakeHueRotationEaseReverse(0.8f, 6.0f);
         break;
     }
     case EL_ANIM_FADE_IN:
     {
-        a = std::make_shared<IntensityFadeIn>(1.0f, 1.5f, EasingFunction::OutCubic);
+        a = MakeIntensityFadeIn(1.0f, 1.5f, EasingFunction::OutCubic);
         break;
     }
     case EL_ANIM_SEGMENT_TRAVEL:
     {
-        a = std::make_shared<SegmentTravel>(3.0f, 0.15f, 4.0f);
+        a = MakeSegmentTravel(3.0f, 0.15f, 4.0f);
         break;
     }
     case EL_ANIM_SEGMENT_BOUNCE:
     {
-        a = std::make_shared<SegmentBounce>(4.0f, 0.20f, 3.5f);
+        a = MakeSegmentBounce(4.0f, 0.20f, 3.5f);
         break;
     }
     case EL_ANIM_COMET:
     {
-        a = std::make_shared<SegmentTravel>(0.6f, 0.05f, 6.0f);
+        a = MakeSegmentTravel(0.6f, 0.05f, 6.0f);
         break;
     }
     case EL_ANIM_OUTLINE_TRACER:
     {
-        a = std::make_shared<OutlineTracer>(2.0f, EasingFunction::OutCubic);
+        a = MakeOutlineTracer(2.0f, EasingFunction::OutCubic);
         break;
     }
     case EL_ANIM_FADE_OUT:
     {
-        a = std::make_shared<IntensityFadeOut>(1.0f, 2.0f, EasingFunction::InCubic);
+        a = MakeIntensityFadeOut(1.0f, 2.0f, EasingFunction::InCubic);
         break;
     }
     case EL_ANIM_HUE_REVERSE:
     {
-        a = std::make_shared<HueRotationReverse>(0.4f, 6.0f);
+        a = MakeHueRotationReverse(0.4f, 6.0f);
         break;
     }
     case EL_ANIM_ARC_WIPE:
     {
-        a = std::make_shared<ArcWipe>(3.0f, 0.1f, 0.1f, 0.5f, EasingFunction::Linear);
+        a = MakeArcWipe(3.0f, 0.1f, 0.1f, 0.5f, EasingFunction::Linear);
         break;
     }
     default:
@@ -148,7 +148,7 @@ el_animation_handle_t el_animation_create_intensity_pulse(float duration,
     REQUIRE_DURATION("el_animation_create_intensity_pulse", nullptr, duration, true);
     try
     {
-        auto *handle = new el_animation_handle_impl{std::make_shared<EdgeLighting::IntensityPulse>(duration, minIntensity, maxIntensity)};
+        auto *handle = new el_animation_handle_impl{EdgeLighting::MakeIntensityPulse(duration, minIntensity, maxIntensity)};
         LOG_I("anim=%p, duration=%f, minIntensity=%f, maxIntensity=%f", (void *)handle, duration, minIntensity, maxIntensity);
         return handle;
     }
@@ -166,7 +166,7 @@ el_animation_handle_t el_animation_create_intensity_strobe(float duration,
     REQUIRE_DURATION("el_animation_create_intensity_strobe", nullptr, duration, true);
     try
     {
-        auto *handle = new el_animation_handle_impl{std::make_shared<EdgeLighting::IntensityStrobe>(duration, offIntensity, onIntensity)};
+        auto *handle = new el_animation_handle_impl{EdgeLighting::MakeIntensityStrobe(duration, offIntensity, onIntensity)};
         LOG_I("anim=%p, duration=%f, offIntensity=%f, onIntensity=%f", (void *)handle, duration, offIntensity, onIntensity);
         return handle;
     }
@@ -184,7 +184,7 @@ el_animation_handle_t el_animation_create_intensity_fade_in(float targetIntensit
     REQUIRE_DURATION("el_animation_create_intensity_fade_in", nullptr, duration, true);
     try
     {
-        auto *handle = new el_animation_handle_impl{std::make_shared<EdgeLighting::IntensityFadeIn>(targetIntensity, duration, toEasing(easing))};
+        auto *handle = new el_animation_handle_impl{EdgeLighting::MakeIntensityFadeIn(targetIntensity, duration, toEasing(easing))};
         LOG_I("anim=%p, targetIntensity=%f, duration=%f, easing=%d", (void *)handle, targetIntensity, duration, (int)easing);
         return handle;
     }
@@ -202,7 +202,7 @@ el_animation_handle_t el_animation_create_intensity_fade_out(float startIntensit
     REQUIRE_DURATION("el_animation_create_intensity_fade_out", nullptr, duration, true);
     try
     {
-        auto *handle = new el_animation_handle_impl{std::make_shared<EdgeLighting::IntensityFadeOut>(startIntensity, duration, toEasing(easing))};
+        auto *handle = new el_animation_handle_impl{EdgeLighting::MakeIntensityFadeOut(startIntensity, duration, toEasing(easing))};
         LOG_I("anim=%p, startIntensity=%f, duration=%f, easing=%d", (void *)handle, startIntensity, duration, (int)easing);
         return handle;
     }
@@ -220,7 +220,7 @@ el_animation_handle_t el_animation_create_glow_radius_breath(float duration,
     REQUIRE_DURATION("el_animation_create_glow_radius_breath", nullptr, duration, true);
     try
     {
-        auto *handle = new el_animation_handle_impl{std::make_shared<EdgeLighting::GlowRadiusBreath>(duration, minRadius, maxRadius)};
+        auto *handle = new el_animation_handle_impl{EdgeLighting::MakeGlowRadiusBreath(duration, minRadius, maxRadius)};
         LOG_I("anim=%p, duration=%f, minRadius=%f, maxRadius=%f", (void *)handle, duration, minRadius, maxRadius);
         return handle;
     }
@@ -238,7 +238,7 @@ el_animation_handle_t el_animation_create_bloom_pulse(float duration,
     REQUIRE_DURATION("el_animation_create_bloom_pulse", nullptr, duration, true);
     try
     {
-        auto *handle = new el_animation_handle_impl{std::make_shared<EdgeLighting::BloomPulse>(duration, minStrength, maxStrength)};
+        auto *handle = new el_animation_handle_impl{EdgeLighting::MakeBloomPulse(duration, minStrength, maxStrength)};
         LOG_I("anim=%p, duration=%f, minStrength=%f, maxStrength=%f", (void *)handle, duration, minStrength, maxStrength);
         return handle;
     }
@@ -256,7 +256,7 @@ el_animation_handle_t el_animation_create_hue_rotation_reverse(float peakRate,
     REQUIRE_DURATION("el_animation_create_hue_rotation_reverse", nullptr, duration, true);
     try
     {
-        auto *handle = new el_animation_handle_impl{std::make_shared<EdgeLighting::HueRotationReverse>(peakRate, duration)};
+        auto *handle = new el_animation_handle_impl{EdgeLighting::MakeHueRotationReverse(peakRate, duration)};
         LOG_I("anim=%p, peakRate=%f, duration=%f", (void *)handle, peakRate, duration);
         return handle;
     }
@@ -274,7 +274,7 @@ el_animation_handle_t el_animation_create_hue_rotation_ease_reverse(float peakRa
     REQUIRE_DURATION("el_animation_create_hue_rotation_ease_reverse", nullptr, duration, true);
     try
     {
-        auto *handle = new el_animation_handle_impl{std::make_shared<EdgeLighting::HueRotationEaseReverse>(peakRate, duration)};
+        auto *handle = new el_animation_handle_impl{EdgeLighting::MakeHueRotationEaseReverse(peakRate, duration)};
         LOG_I("anim=%p, peakRate=%f, duration=%f", (void *)handle, peakRate, duration);
         return handle;
     }
@@ -292,7 +292,7 @@ el_animation_handle_t el_animation_create_segment_travel(float duration,
     REQUIRE_DURATION("el_animation_create_segment_travel", nullptr, duration, true);
     try
     {
-        auto *handle = new el_animation_handle_impl{std::make_shared<EdgeLighting::SegmentTravel>(duration, length, boost)};
+        auto *handle = new el_animation_handle_impl{EdgeLighting::MakeSegmentTravel(duration, length, boost)};
         LOG_I("anim=%p, duration=%f, length=%f, boost=%f", (void *)handle, duration, length, boost);
         return handle;
     }
@@ -310,7 +310,7 @@ el_animation_handle_t el_animation_create_segment_bounce(float duration,
     REQUIRE_DURATION("el_animation_create_segment_bounce", nullptr, duration, true);
     try
     {
-        auto *handle = new el_animation_handle_impl{std::make_shared<EdgeLighting::SegmentBounce>(duration, length, boost)};
+        auto *handle = new el_animation_handle_impl{EdgeLighting::MakeSegmentBounce(duration, length, boost)};
         LOG_I("anim=%p, duration=%f, length=%f, boost=%f", (void *)handle, duration, length, boost);
         return handle;
     }
@@ -329,7 +329,7 @@ el_animation_handle_t el_animation_create_outline_tracer(float duration,
     REQUIRE_DURATION("el_animation_create_outline_tracer", nullptr, duration, true);
     try
     {
-        auto *handle = new el_animation_handle_impl{std::make_shared<EdgeLighting::OutlineTracer>(duration, toEasing(easing), maxLength)};
+        auto *handle = new el_animation_handle_impl{EdgeLighting::MakeOutlineTracer(duration, toEasing(easing), maxLength)};
         LOG_I("anim=%p, duration=%f, easing=%d, maxLength=%f", (void *)handle, duration, (int)easing, maxLength);
         return handle;
     }
@@ -349,7 +349,7 @@ el_animation_handle_t el_animation_create_arc_wipe(float duration,
     LOG_I("duration=%f, startPosition=%f, endPosition=%f, maxLength=%f, easing=%d", duration, startPosition, endPosition, maxLength, (int)easing);
     try
     {
-        auto *handle = new el_animation_handle_impl{std::make_shared<EdgeLighting::ArcWipe>(
+        auto *handle = new el_animation_handle_impl{EdgeLighting::MakeArcWipe(
             duration, startPosition, endPosition, maxLength, toEasing(easing))};
         LOG_I("anim=%p, duration=%f, startPosition=%f, endPosition=%f, maxLength=%f, easing=%d", (void *)handle, duration, startPosition, endPosition, maxLength, (int)easing);
         return handle;

@@ -817,8 +817,13 @@ namespace
         ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_PRESERVED_ID, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_TYPE_MISMATCH, path, "the preserved id (a uint) is not a float");
         ExpectCode(el_animation_bind(anim, F, &r0, 0, m, 3), EL_ERROR_INVALID_PARAMETER, path, "mode 3");
         ExpectCode(el_animation_bind(anim, F, &r0, 0, m, -1), EL_ERROR_INVALID_PARAMETER, path, "mode -1");
+        // A group is not field-bound; a single preset is (B5c: a recipe returns a
+        // FieldBoundAnimation), so a host may bind one more channel to it.
+        el_animation_handle_t group = el_animation_create(EL_ANIM_SHIMMER);
+        ExpectCode(el_animation_bind(group, F, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_INVALID_PARAMETER, path, "an animation that is not field-bound");
+        el_animation_destroy(group);
         el_animation_handle_t preset = el_animation_create(EL_ANIM_BREATHING);
-        ExpectCode(el_animation_bind(preset, F, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_INVALID_PARAMETER, path, "an animation that is not field-bound");
+        ExpectCode(el_animation_bind(preset, F, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_SUCCESS, path, "a preset is field-bound");
         el_animation_destroy(preset);
         el_animation_destroy(anim);
 

@@ -123,7 +123,7 @@ else()
     set(_el_fields_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/core/config-fields.h")
 endif()
 if(EXISTS "${_el_fields_header}" AND _el_has_neon_target)
-    target_sources(neon-scale-check PRIVATE src/presets.cpp src/presets-cases.cpp)
+    target_sources(neon-scale-check PRIVATE src/presets.cpp src/presets-cases.cpp src/presets-cases-common.cpp src/presets-cases-restore.cpp)
     target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_PRESETS=1)
 endif()
 

@@ -3,7 +3,7 @@
 #include "animation/animation.h"
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"
-#include "animation/neon-animations.h"
+#include "animation/animation-recipes.h"
 #include "core/config.h"
 
 #include <cstdio>
@@ -70,7 +70,7 @@ namespace NeonScaleCheck
 
         AnimationPtr Pulse(int target)
         {
-            auto a = std::make_shared<IntensityPulse>(1.0f, 7.0f, 9.0f);
+            auto a = MakeIntensityPulse(1.0f, 7.0f, 9.0f);
             a->SetNeonTarget(target);
             a->Play();
             a->Update(0.25f);
@@ -89,9 +89,9 @@ namespace NeonScaleCheck
 
         void CheckPresetTargets()
         {
-            std::printf("preset animation (IntensityPulse) target\n");
+            std::printf("preset animation (MakeIntensityPulse) target\n");
             const Config base = ThreeRects();
-            Expect(Pulse(0)->GetNeonTarget() == 0 && IntensityPulse().GetNeonTarget() == 0, "default target is 0");
+            Expect(Pulse(0)->GetNeonTarget() == 0 && MakeIntensityPulse()->GetNeonTarget() == 0, "default target is 0");
             for (int t = 0; t < 3; ++t)
             {
                 Config c = base;

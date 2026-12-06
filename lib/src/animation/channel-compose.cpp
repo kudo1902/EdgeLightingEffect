@@ -8,9 +8,6 @@ namespace EdgeLighting
 {
     namespace
     {
-        thread_local ChannelComposer *gActiveComposer = nullptr;
-        thread_local const Config *gActiveTarget = nullptr;
-
         bool isPreserved(FieldCollection collection)
         {
             return collection == FieldCollection::PRESERVED_SEGMENTS ||
@@ -232,24 +229,6 @@ namespace EdgeLighting
             *leaf = value;
         }
         Clear();
-    }
-
-    ChannelComposer *ChannelComposer::GetActiveFor(const Config &cfg)
-    {
-        return gActiveTarget == &cfg ? gActiveComposer : nullptr;
-    }
-
-    ChannelComposer::Scope::Scope(ChannelComposer &composer, const Config &target)
-        : mPreviousComposer(gActiveComposer), mPreviousTarget(gActiveTarget)
-    {
-        gActiveComposer = &composer;
-        gActiveTarget = &target;
-    }
-
-    ChannelComposer::Scope::~Scope()
-    {
-        gActiveComposer = mPreviousComposer;
-        gActiveTarget = mPreviousTarget;
     }
 
 } // namespace EdgeLighting
