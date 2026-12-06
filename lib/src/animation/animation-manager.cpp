@@ -72,10 +72,20 @@ namespace EdgeLighting
         // Stopped animations no-op (Animation::Apply skips them), so their
         // field stays at the base value - except a hold-final-value one-shot
         // that has completed, which keeps writing its terminal value.
-        for (const AnimationPtr &a : mAnimations)
+        // The ADD / MULTIPLY channel writes are collected meanwhile and resolved
+        // once, after the last animation, so attach order cannot change them.
+        // The composer is a local, so the manager holds no per-apply state and
+        // two threads may apply one manager (it was read-only before B5b). It
+        // allocates only when an ADD / MULTIPLY term arrives.
+        ChannelComposer composer;
         {
-            a->Apply(target);
+            ChannelComposer::Scope scope(composer, target);
+            for (const AnimationPtr &a : mAnimations)
+            {
+                a->Apply(target);
+            }
         }
+        composer.Resolve(target);
     }
 
 } // namespace EdgeLighting

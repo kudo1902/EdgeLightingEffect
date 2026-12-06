@@ -686,35 +686,6 @@ el_result_e el_animation_set_on_state_changed_callback(el_animation_handle_t ani
 // Field-bound animation
 // ==========================================================================
 
-el_animation_handle_t el_animation_from_modulator(el_config_field_e field,
-                                                  el_modulator_handle_t mod)
-{
-    LOG_I("field=%d, mod=%p", (int)field, (void *)mod);
-    if (!mod)
-    {
-        LOG_E("el_animation_from_modulator: mod is null");
-        return nullptr;
-    }
-    if (!isValid(field))
-    {
-        LOG_E("el_animation_from_modulator: invalid el_config_field_e value %d", (int)field);
-        return nullptr;
-    }
-    try
-    {
-        auto a = std::make_shared<EdgeLighting::FieldBoundAnimation>(
-            toAnimatableField(field), mod->ptr);
-        auto *handle = new el_animation_handle_impl{std::move(a)};
-        LOG_I("anim=%p", (void *)handle);
-        return handle;
-    }
-    catch (const std::exception &e)
-    {
-        LOG_E("exception: %s", e.what());
-        return nullptr;
-    }
-}
-
 el_animation_handle_t el_animation_create_field_bound(void)
 {
     try
@@ -731,160 +702,122 @@ el_animation_handle_t el_animation_create_field_bound(void)
     }
 }
 
-el_result_e el_animation_add_field(el_animation_handle_t anim,
-                                   el_config_field_e field, el_modulator_handle_t mod)
+namespace
 {
-    LOG_I("anim=%p, field=%d, mod=%p", (void *)anim, (int)field, (void *)mod);
-    VALIDATE_ANIM_PTR(anim, "el_animation_add_field");
-    VALIDATE_MOD_PTR(mod, "el_animation_add_field");
-    VALIDATE_ENUM(el_config_field_e, field, "el_animation_add_field");
-    auto *fb = dynamic_cast<EdgeLighting::FieldBoundAnimation *>(anim->ptr.get());
-    if (!fb)
-    {
-        LOG_E("el_animation_add_field: animation is not a FieldBoundAnimation");
-        return EL_ERROR_INVALID_PARAMETER;
-    }
-    fb->AddField(toAnimatableField(field), mod->ptr);
-    return EL_SUCCESS;
-}
+    using EdgeLighting::FieldDescriptor;
+    using EdgeLighting::FieldType;
 
-el_result_e el_animation_add_segment_field(el_animation_handle_t anim,
-                                           int32_t index, el_segment_field_e field, el_modulator_handle_t mod)
-{
-    LOG_I("anim=%p, index=%d, field=%d, mod=%p", (void *)anim, index, (int)field, (void *)mod);
-    VALIDATE_ANIM_PTR(anim, "el_animation_add_segment_field");
-    VALIDATE_MOD_PTR(mod, "el_animation_add_segment_field");
-    VALIDATE_INDEX(index, "el_animation_add_segment_field");
-    VALIDATE_ENUM(el_segment_field_e, field, "el_animation_add_segment_field");
-    auto *fb = dynamic_cast<EdgeLighting::FieldBoundAnimation *>(anim->ptr.get());
-    if (!fb)
+    /// Floats in a value of @p type: 1..4 for the float types, 0 for the rest
+    /// (a bool, int, uint or enum cannot be animated).
+    int ComponentCountOf(FieldType type)
     {
-        LOG_E("el_animation_add_segment_field: animation is not a FieldBoundAnimation");
-        return EL_ERROR_INVALID_PARAMETER;
+        switch (type)
+        {
+        case FieldType::FLOAT:
+        {
+            return 1;
+        }
+        case FieldType::VEC2:
+        {
+            return 2;
+        }
+        case FieldType::VEC3:
+        {
+            return 3;
+        }
+        case FieldType::VEC4:
+        {
+            return 4;
+        }
+        case FieldType::BOOL:
+        case FieldType::INT:
+        case FieldType::UINT:
+        case FieldType::ENUM:
+        {
+            return 0;
+        }
+        }
+        return 0;
     }
-    fb->AddSegmentField(static_cast<size_t>(index),
-                        static_cast<EdgeLighting::SegmentField>(field), mod->ptr);
-    return EL_SUCCESS;
-}
 
-el_result_e el_animation_add_preserved_segment_field(el_animation_handle_t anim,
-                                                     uint32_t id, el_segment_field_e field, el_modulator_handle_t mod)
-{
-    LOG_I("anim=%p, id=%u, field=%d, mod=%p", (void *)anim, id, (int)field, (void *)mod);
-    VALIDATE_ANIM_PTR(anim, "el_animation_add_preserved_segment_field");
-    VALIDATE_MOD_PTR(mod, "el_animation_add_preserved_segment_field");
-    VALIDATE_ENUM(el_segment_field_e, field, "el_animation_add_preserved_segment_field");
-    auto *fb = dynamic_cast<EdgeLighting::FieldBoundAnimation *>(anim->ptr.get());
-    if (!fb)
+    const FieldDescriptor *DescriptorOf(int32_t field)
     {
-        LOG_E("el_animation_add_preserved_segment_field: animation is not a FieldBoundAnimation");
-        return EL_ERROR_INVALID_PARAMETER;
+        if (field < 0 || field > UINT16_MAX)
+        {
+            return nullptr;
+        }
+        return EdgeLighting::FindField(static_cast<EdgeLighting::FieldId>(field));
     }
-    fb->AddPreservedSegmentField(id, static_cast<EdgeLighting::SegmentField>(field), mod->ptr);
-    return EL_SUCCESS;
-}
 
-el_result_e el_animation_add_preserved_segment_stop_field(el_animation_handle_t anim,
-                                                          uint32_t id, int32_t stopIndex,
-                                                          el_color_stop_field_e field, el_modulator_handle_t mod)
-{
-    LOG_I("anim=%p, id=%u, stopIndex=%d, field=%d, mod=%p", (void *)anim, id, stopIndex, (int)field, (void *)mod);
-    VALIDATE_ANIM_PTR(anim, "el_animation_add_preserved_segment_stop_field");
-    VALIDATE_MOD_PTR(mod, "el_animation_add_preserved_segment_stop_field");
-    if (stopIndex < 0)
+    /// Everything el_animation_bind decides from the descriptor, in el-field.cpp's
+    /// order: the field, its type, the indices (the shared check), read-only,
+    /// the component, then the mode. EL_SUCCESS leaves @p descriptor set.
+    el_result_e CheckBindable(int32_t field, const el_field_index_t *index, int32_t component, int32_t mode,
+                              const FieldDescriptor *&descriptor)
     {
-        LOG_E("el_animation_add_preserved_segment_stop_field: negative stopIndex");
-        return EL_ERROR_INVALID_PARAMETER;
+        const char *fn = "el_animation_bind";
+        descriptor = DescriptorOf(field);
+        if (!descriptor)
+        {
+            LOG_E("%s: unknown field %d", fn, field);
+            return EL_ERROR_INVALID_PARAMETER;
+        }
+        const int components = ComponentCountOf(descriptor->type);
+        if (components == 0)
+        {
+            LOG_E("%s: %s is not a float field", fn, descriptor->path);
+            return EL_ERROR_TYPE_MISMATCH;
+        }
+        const el_result_e shape = el_field_check_index(*descriptor, index, fn);
+        if (shape != EL_SUCCESS)
+        {
+            return shape;
+        }
+        if (descriptor->readOnly)
+        {
+            LOG_E("%s: %s is identity the host never sets", fn, descriptor->path);
+            return EL_ERROR_NOT_SUPPORTED;
+        }
+        if (component < 0 || component >= components)
+        {
+            LOG_W("%s: component %d is outside %s (%d components)", fn, component, descriptor->path, components);
+            return EL_ERROR_OUT_OF_RANGE;
+        }
+        if (!isValid(static_cast<el_compose_mode_e>(mode)))
+        {
+            LOG_E("%s: invalid el_compose_mode_e value %d", fn, mode);
+            return EL_ERROR_INVALID_PARAMETER;
+        }
+        return EL_SUCCESS;
     }
-    VALIDATE_ENUM(el_color_stop_field_e, field, "el_animation_add_preserved_segment_stop_field");
-    auto *fb = dynamic_cast<EdgeLighting::FieldBoundAnimation *>(anim->ptr.get());
-    if (!fb)
-    {
-        LOG_E("el_animation_add_preserved_segment_stop_field: animation is not a FieldBoundAnimation");
-        return EL_ERROR_INVALID_PARAMETER;
-    }
-    fb->AddPreservedSegmentStopField(id, static_cast<size_t>(stopIndex),
-                                     static_cast<EdgeLighting::ColorStopField>(field), mod->ptr);
-    return EL_SUCCESS;
-}
+} // namespace
 
-el_result_e el_animation_add_arc_field(el_animation_handle_t anim,
-                                       int32_t index, el_arc_field_e field, el_modulator_handle_t mod)
+el_result_e el_animation_bind(el_animation_handle_t anim, int32_t field, const el_field_index_t *index,
+                              int32_t component, el_modulator_handle_t mod, int32_t mode)
 {
-    LOG_I("anim=%p, index=%d, field=%d, mod=%p", (void *)anim, index, (int)field, (void *)mod);
-    VALIDATE_ANIM_PTR(anim, "el_animation_add_arc_field");
-    VALIDATE_MOD_PTR(mod, "el_animation_add_arc_field");
-    VALIDATE_INDEX(index, "el_animation_add_arc_field");
-    VALIDATE_ENUM(el_arc_field_e, field, "el_animation_add_arc_field");
+    LOG_I("anim=%p, field=%d, component=%d, mod=%p, mode=%d", (void *)anim, field, component, (void *)mod, mode);
+    VALIDATE_ANIM_PTR(anim, "el_animation_bind");
+    VALIDATE_MOD_PTR(mod, "el_animation_bind");
     auto *fb = dynamic_cast<EdgeLighting::FieldBoundAnimation *>(anim->ptr.get());
     if (!fb)
     {
-        LOG_E("el_animation_add_arc_field: animation is not a FieldBoundAnimation");
+        LOG_E("el_animation_bind: animation is not a FieldBoundAnimation");
         return EL_ERROR_INVALID_PARAMETER;
     }
-    fb->AddArcField(static_cast<size_t>(index),
-                    static_cast<EdgeLighting::ArcField>(field), mod->ptr);
-    return EL_SUCCESS;
-}
-
-el_result_e el_animation_add_spotlight_field(el_animation_handle_t anim,
-                                             int32_t index, el_spotlight_field_e field,
-                                             el_modulator_handle_t mod)
-{
-    LOG_I("anim=%p, index=%d, field=%d, mod=%p", (void *)anim, index, (int)field, (void *)mod);
-    VALIDATE_ANIM_PTR(anim, "el_animation_add_spotlight_field");
-    VALIDATE_MOD_PTR(mod, "el_animation_add_spotlight_field");
-    VALIDATE_INDEX(index, "el_animation_add_spotlight_field");
-    VALIDATE_ENUM(el_spotlight_field_e, field, "el_animation_add_spotlight_field");
-    auto *fb = dynamic_cast<EdgeLighting::FieldBoundAnimation *>(anim->ptr.get());
-    if (!fb)
+    const FieldDescriptor *descriptor = nullptr;
+    const el_result_e checked = CheckBindable(field, index, component, mode, descriptor);
+    if (checked != EL_SUCCESS)
     {
-        LOG_E("el_animation_add_spotlight_field: animation is not a FieldBoundAnimation");
-        return EL_ERROR_INVALID_PARAMETER;
+        return checked;
     }
-    fb->AddSpotlightField(static_cast<size_t>(index),
-                          static_cast<EdgeLighting::SpotlightField>(field), mod->ptr);
-    return EL_SUCCESS;
-}
-
-el_result_e el_animation_add_arc_stop_field(el_animation_handle_t anim,
-                                            int32_t arcIndex, int32_t stopIndex, el_color_stop_field_e field,
-                                            el_modulator_handle_t mod)
-{
-    LOG_I("anim=%p, arcIndex=%d, stopIndex=%d, field=%d, mod=%p", (void *)anim, arcIndex, stopIndex, (int)field, (void *)mod);
-    VALIDATE_ANIM_PTR(anim, "el_animation_add_arc_stop_field");
-    VALIDATE_MOD_PTR(mod, "el_animation_add_arc_stop_field");
-    VALIDATE_INDEX(arcIndex, "el_animation_add_arc_stop_field");
-    VALIDATE_INDEX(stopIndex, "el_animation_add_arc_stop_field");
-    VALIDATE_ENUM(el_color_stop_field_e, field, "el_animation_add_arc_stop_field");
-    auto *fb = dynamic_cast<EdgeLighting::FieldBoundAnimation *>(anim->ptr.get());
-    if (!fb)
+    EdgeLighting::FieldIndex fieldIndex;
+    if (index)
     {
-        LOG_E("el_animation_add_arc_stop_field: animation is not a FieldBoundAnimation");
-        return EL_ERROR_INVALID_PARAMETER;
+        fieldIndex.rect = index->rect;
+        fieldIndex.item = index->item;
+        fieldIndex.stop = index->stop;
     }
-    fb->AddArcStopField(static_cast<size_t>(arcIndex), static_cast<size_t>(stopIndex),
-                        static_cast<EdgeLighting::ColorStopField>(field), mod->ptr);
-    return EL_SUCCESS;
-}
-
-el_result_e el_animation_add_segment_stop_field(el_animation_handle_t anim,
-                                                int32_t segmentIndex, int32_t stopIndex, el_color_stop_field_e field,
-                                                el_modulator_handle_t mod)
-{
-    LOG_I("anim=%p, segmentIndex=%d, stopIndex=%d, field=%d, mod=%p", (void *)anim, segmentIndex, stopIndex, (int)field, (void *)mod);
-    VALIDATE_ANIM_PTR(anim, "el_animation_add_segment_stop_field");
-    VALIDATE_MOD_PTR(mod, "el_animation_add_segment_stop_field");
-    VALIDATE_INDEX(segmentIndex, "el_animation_add_segment_stop_field");
-    VALIDATE_INDEX(stopIndex, "el_animation_add_segment_stop_field");
-    VALIDATE_ENUM(el_color_stop_field_e, field, "el_animation_add_segment_stop_field");
-    auto *fb = dynamic_cast<EdgeLighting::FieldBoundAnimation *>(anim->ptr.get());
-    if (!fb)
-    {
-        LOG_E("el_animation_add_segment_stop_field: animation is not a FieldBoundAnimation");
-        return EL_ERROR_INVALID_PARAMETER;
-    }
-    fb->AddStopField(static_cast<size_t>(segmentIndex), static_cast<size_t>(stopIndex),
-                     static_cast<EdgeLighting::ColorStopField>(field), mod->ptr);
-    return EL_SUCCESS;
+    return fb->Bind(descriptor->id, fieldIndex, component, mod->ptr, static_cast<EdgeLighting::ComposeMode>(mode))
+               ? EL_SUCCESS
+               : EL_ERROR_INVALID_PARAMETER;
 }

@@ -20,9 +20,8 @@ extern "C"
      *
      * Every leaf of the effect's Config has one el_field_e. The values are
      * those of the C++ FieldId, fixed and append-only: a value is never
-     * renumbered or reused. The enumerators are prefixed EL_CFG_ (not EL_FIELD_)
-     * because EL_FIELD_NEON_INTENSITY and its siblings already name the
-     * ANIMATION targets of @c el_config_field_e. A path such as
+     * renumbered or reused. The enumerators are prefixed EL_CFG_. They are also what
+     * @ref el_animation_bind takes to name a channel to animate. A path such as
      * "neon.rects[].arcs[].colorStops[].color" is in each enumerator's comment
      * and in @ref el_field_info.
      * ==================================================================== */
@@ -180,7 +179,9 @@ extern "C"
      *           accepted: the C ABI addresses the first rect, see the note on
      *           el_effect_set_bool), @c item an arc / segment / preserved
      *           segment / lamp, @c stop a colour stop of the rect, arc or
-     *           segment. Every function takes a @c const el_field_index_t * and
+     *           segment. For the PRESERVED collections @c item is the pool SLOT
+     *           in el_effect_set_* / get_*, but the entry's stable ID in
+     *           @ref el_animation_bind (until B6 merges the pools). Every function takes a @c const el_field_index_t * and
      *           treats NULL as all zero, so a field outside every collection
      *           passes NULL. Out of range is refused, never clamped. */
     typedef struct el_field_index_t

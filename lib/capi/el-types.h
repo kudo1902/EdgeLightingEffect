@@ -190,80 +190,19 @@ extern "C"
         EL_WAVE_SAWTOOTH = 3  /**< Linear ramp 0->1, snap back. */
     } el_waveform_e;
 
-    /** @brief Scalar @c NeonConfig leaves that a field-bound animation can drive.
-     *  @details Mirrors @c EdgeLighting::AnimatableField. Non-scalar fields
-     *           (segment/arc entries, colour stops) have their own enums
-     *           below - use them with the corresponding
-     *           @c el_animation_add_*_field function. */
-    typedef enum el_config_field_e
+    /** @brief How a bound channel combines with the value the config holds.
+     *  @details Mirrors @c EdgeLighting::ComposeMode 1:1; parity is pinned by
+     *           static_asserts in capi-internal.h. Under an effect, OVERRIDE
+     *           writes apply in attach order (the last wins); ADD and MULTIPLY
+     *           are collected and applied after every animation as
+     *           (v + sum of ADD) * product of MULTIPLY, so attach order cannot
+     *           change them. See @ref el_animation_bind. */
+    typedef enum el_compose_mode_e
     {
-        EL_FIELD_NEON_INTENSITY = 0,          /**< @c NeonRectConfig::intensity */
-        EL_FIELD_NEON_LINE_WIDTH = 1,         /**< @c NeonRectConfig::lineWidth */
-        EL_FIELD_NEON_GLOW_RADIUS = 2,        /**< @c NeonRectConfig::glowRadius */
-        EL_FIELD_NEON_BLOOM_STRENGTH = 3,     /**< @c NeonRectConfig::bloomStrength */
-        EL_FIELD_NEON_FILAMENT_FALLOFF = 4,   /**< @c NeonRectConfig::filamentFalloff */
-        EL_FIELD_NEON_GLOW_SIDE_SOFTNESS = 5, /**< @c NeonRectConfig::glowSideSoftness */
-        EL_FIELD_NEON_HUE_ROTATION_RATE = 6,  /**< @c NeonRectConfig::hueRotationRate */
-
-        /* Lens flare scalar leaves (LensFlareConfig). Drive whichever lens
-         * flare renderer is enabled (full-res or half-res optimized). Numbered
-         * from 100 to leave a gap after the neon block, so future neon fields
-         * can append at 7+ without disturbing these values. */
-        EL_FIELD_LENS_FLARE_PERIMETER_POSITION = 100, /**< @c LensFlareConfig::perimeterPosition */
-        EL_FIELD_LENS_FLARE_PERIMETER_OFFSET = 101,   /**< @c LensFlareConfig::perimeterOffset */
-        EL_FIELD_LENS_FLARE_SIZE = 102,               /**< @c LensFlareConfig::size */
-        EL_FIELD_LENS_FLARE_INTENSITY = 103,          /**< @c LensFlareConfig::intensity */
-        EL_FIELD_LENS_FLARE_SPREAD = 104,             /**< @c LensFlareConfig::spread */
-        EL_FIELD_LENS_FLARE_GHOST_SPACING = 105,      /**< @c LensFlareConfig::ghostSpacing */
-        EL_FIELD_LENS_FLARE_GHOST_SIZE = 106,         /**< @c LensFlareConfig::ghostSize */
-        EL_FIELD_LENS_FLARE_GHOST_OFFSET = 107,       /**< @c LensFlareConfig::ghostOffset */
-        EL_FIELD_LENS_FLARE_GHOST_TINT = 108,         /**< @c LensFlareConfig::ghostTint */
-        EL_FIELD_LENS_FLARE_RAY_DENSITY = 109,        /**< @c LensFlareConfig::rayDensity */
-        EL_FIELD_LENS_FLARE_ROTATION_RATE = 110       /**< @c LensFlareConfig::rotationRate */
-    } el_config_field_e;
-
-    /** @brief Scalar inside a @c NeonRectConfig::segmentBoosts entry.
-     *  @details Mirrors @c EdgeLighting::SegmentField. Paired with an index
-     *           at bind time via @ref el_animation_add_segment_field. */
-    typedef enum el_segment_field_e
-    {
-        EL_SEGMENT_FIELD_POSITION = 0, /**< Centre of the segment on the perimeter [0,1). */
-        EL_SEGMENT_FIELD_LENGTH = 1,   /**< Segment width as a perimeter fraction (~2sigma). */
-        EL_SEGMENT_FIELD_BOOST = 2     /**< Peak brightness (absolute, added to base arc). */
-    } el_segment_field_e;
-
-    /** @brief Scalar inside a @c NeonRectConfig::arcs entry.
-     *  @details Mirrors @c EdgeLighting::ArcField. Paired with an index at
-     *           bind time via @ref el_animation_add_arc_field. */
-    typedef enum el_arc_field_e
-    {
-        EL_ARC_FIELD_START = 0,    /**< Start of the arc on the perimeter [0,1). */
-        EL_ARC_FIELD_LENGTH = 1,   /**< Length of the arc as a perimeter fraction [0,1]. */
-        EL_ARC_FIELD_INTENSITY = 2 /**< Per-arc brightness multiplier. */
-    } el_arc_field_e;
-
-    /** @brief Which scalar to drive inside one @c spotlight lamp.
-     *  @details Mirrors @c EdgeLighting::SpotlightField 1:1; parity is pinned
-     *           by static_asserts in capi-internal.h. Paired with a lamp index
-     *           at bind time via @ref el_animation_add_spotlight_field. */
-    typedef enum el_spotlight_field_e
-    {
-        EL_SPOTLIGHT_FIELD_POSITION_X = 0,
-        EL_SPOTLIGHT_FIELD_POSITION_Y = 1,
-        EL_SPOTLIGHT_FIELD_ANGLE = 2,
-        EL_SPOTLIGHT_FIELD_BEAM_ANGLE = 3,
-        EL_SPOTLIGHT_FIELD_THROW_LENGTH = 4,
-        EL_SPOTLIGHT_FIELD_APERTURE_WIDTH = 5,
-        EL_SPOTLIGHT_FIELD_SOFTNESS = 6,
-        EL_SPOTLIGHT_FIELD_INTENSITY = 7,
-        EL_SPOTLIGHT_FIELD_BLOOM = 8,
-        EL_SPOTLIGHT_FIELD_BLOOM_RADIUS = 9,
-        EL_SPOTLIGHT_FIELD_COLOR_TEMP = 10,
-        EL_SPOTLIGHT_FIELD_TINT_R = 11,
-        EL_SPOTLIGHT_FIELD_TINT_G = 12,
-        EL_SPOTLIGHT_FIELD_TINT_B = 13,
-        EL_SPOTLIGHT_FIELD_SPREAD_FALLOFF = 14
-    } el_spotlight_field_e;
+        EL_COMPOSE_OVERRIDE = 0, /**< Write the value; the last writer wins. */
+        EL_COMPOSE_ADD = 1,      /**< Add the value to the channel. */
+        EL_COMPOSE_MULTIPLY = 2  /**< Multiply the channel by the value. */
+    } el_compose_mode_e;
 
     /** @brief Which side of a clip area survives the cut.
      *  @details Mirrors @c EdgeLighting::ClipMode 1:1; parity is pinned by
@@ -278,20 +217,6 @@ extern "C"
         EL_CLIP_KEEP_INSIDE = 0, /**< Output survives inside the area, cut off outside. */
         EL_CLIP_KEEP_OUTSIDE = 1 /**< Output survives outside the area; the area is a hole. */
     } el_clip_mode_e;
-
-    /** @brief Scalar inside a single colour stop.
-     *  @details Mirrors @c EdgeLighting::ColorStopField. Paired with the
-     *           containing entry's index at bind time via
-     *           @ref el_animation_add_arc_stop_field /
-     *           @ref el_animation_add_segment_stop_field. */
-    typedef enum el_color_stop_field_e
-    {
-        EL_STOP_FIELD_POSITION = 0, /**< Normalised offset within the segment/arc span. */
-        EL_STOP_FIELD_R = 1,        /**< Red channel. */
-        EL_STOP_FIELD_G = 2,        /**< Green channel. */
-        EL_STOP_FIELD_B = 3,        /**< Blue channel. */
-        EL_STOP_FIELD_A = 4         /**< Alpha channel. */
-    } el_color_stop_field_e;
 
     /** @brief Bitmask selecting which renderer layers @ref el_effect_init_with_renderers
      *         registers on the effect.

@@ -648,3 +648,15 @@ el_result_e el_collection_info(int32_t collection, el_collection_info_t *outInfo
     outInfo->cap = info->cap;
     return EL_SUCCESS;
 }
+
+el_result_e el_field_check_index(const EdgeLighting::FieldDescriptor &descriptor,
+                                 const el_field_index_t *index, const char *fn)
+{
+    if (!index && descriptor.collection != EdgeLighting::FieldCollection::NONE)
+    {
+        LOG_E("%s: a NULL index for %s, which sits in a collection", fn, descriptor.path);
+        return EL_ERROR_INVALID_PARAMETER;
+    }
+    const el_field_index_t zero = {0, 0, 0};
+    return CheckIndexShape(descriptor.collection, index ? *index : zero, fn);
+}

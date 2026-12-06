@@ -242,7 +242,7 @@ namespace EdgeLighting
         ///
         /// Ordering is not something a caller can be relied on to maintain:
         /// nothing in @ref NeonRectConfig enforces it, the debug UI lets a stop be
-        /// dragged past its neighbour, and a @c ColorStopField::POSITION
+        /// dragged past its neighbour, and a bound @c NEON_RECT_SEGMENT_STOP_POSITION
         /// animation can drive two stops through each other mid-playback. An
         /// unsorted ring does not fail loudly - it renders a silently wrong
         /// gradient (a 4-stop ring authored out of order disagreed with the

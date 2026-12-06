@@ -372,7 +372,7 @@ namespace EdgeLightingDemo
             // template for a custom lens-flare animation - bind any field to any
             // modulator; swap the field or the waveform to taste.
             auto anim = std::make_shared<FieldBoundAnimation>();
-            anim->AddField(AnimatableField::LENS_FLARE_PERIMETER_POSITION,
+            anim->Bind(FieldId::LENS_FLARE_PERIMETER_POSITION,
                            std::make_shared<Oscillator>(1.0f / 6.0f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
             return anim;
         }
@@ -381,7 +381,7 @@ namespace EdgeLightingDemo
         {
             // Triangle wave: the sun swings across the perimeter and back over 5 s.
             auto anim = std::make_shared<FieldBoundAnimation>();
-            anim->AddField(AnimatableField::LENS_FLARE_PERIMETER_POSITION,
+            anim->Bind(FieldId::LENS_FLARE_PERIMETER_POSITION,
                            std::make_shared<Oscillator>(1.0f / 5.0f, 0.0f, 1.0f, 0.0f, Waveform::TRIANGLE));
             return anim;
         }
@@ -390,7 +390,7 @@ namespace EdgeLightingDemo
         {
             // Sine on intensity: the whole flare breathes 0.5x..1.4x every 2 s.
             auto anim = std::make_shared<FieldBoundAnimation>();
-            anim->AddField(AnimatableField::LENS_FLARE_INTENSITY,
+            anim->Bind(FieldId::LENS_FLARE_INTENSITY,
                            std::make_shared<Oscillator>(1.0f / 2.0f, 0.5f, 1.4f));
             return anim;
         }
@@ -402,11 +402,11 @@ namespace EdgeLightingDemo
             // out of phase. Shows how a user composes a multi-field lens-flare
             // animation without any dedicated subclass.
             auto anim = std::make_shared<FieldBoundAnimation>();
-            anim->AddField(AnimatableField::LENS_FLARE_PERIMETER_POSITION,
+            anim->Bind(FieldId::LENS_FLARE_PERIMETER_POSITION,
                            std::make_shared<Oscillator>(1.0f / 8.0f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
-            anim->AddField(AnimatableField::LENS_FLARE_INTENSITY,
+            anim->Bind(FieldId::LENS_FLARE_INTENSITY,
                            std::make_shared<Oscillator>(1.0f / 2.5f, 0.6f, 1.3f));
-            anim->AddField(AnimatableField::LENS_FLARE_SIZE,
+            anim->Bind(FieldId::LENS_FLARE_SIZE,
                            std::make_shared<Oscillator>(1.0f / 3.5f, 0.85f, 1.4f));
             return anim;
         }

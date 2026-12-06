@@ -6,6 +6,7 @@
 #ifndef _EL_ANIMATION_H_
 #define _EL_ANIMATION_H_
 
+#include "el-field.h"
 #include "el-types.h"
 
 #ifdef __cplusplus
@@ -238,94 +239,76 @@ extern "C"
     /* ======================================================================
      * Field-bound animations
      *
-     * A field-bound animation carries a list of (field, modulator) bindings.
-     * Each frame, every binding's modulator is evaluated with the animation's
-     * elapsed and the result is written to the field. Use this for "one
-     * animation, several fields moving together" - phase-locked pulses on
-     * intensity + glow + bloom, coordinated segment motion, etc.
+     * A field-bound animation carries a list of channel bindings. A channel is
+     * one float of the effect's Config: a FLOAT leaf of the field table
+     * (@ref el_field_e), or one component of a VEC2 / VEC3 / VEC4 leaf, at the
+     * element an @ref el_field_index_t names. Each frame every binding's
+     * modulator is evaluated with the animation's elapsed and the result is
+     * combined into the channel by the binding's @ref el_compose_mode_e. Use
+     * this for "one animation, several fields moving together" - phase-locked
+     * pulses on intensity + glow + bloom, coordinated segment motion, etc.
+     *
+     * ONE call binds every animatable value (there used to be one per kind of
+     * value, each with its own enum, mirroring the field table by hand): what a
+     * field is, where it sits and what range it has is the field table's to say,
+     * and @ref el_field_info already reports it.
      * ==================================================================== */
 
     /** @name Field-bound animation construction
      *  @{ */
 
-    /** @brief One-binding shortcut: build a field-bound animation that drives
-     *         one scalar leaf with @p mod.
-     *  @param field Scalar field to drive.
-     *  @param mod   Modulator supplying the values. Passing @c NULL returns
-     *               @c NULL.
-     *  @returns A fresh animation handle on success, @c NULL on failure. */
-    EL_API el_animation_handle_t el_animation_from_modulator(el_config_field_e field,
-                                                             el_modulator_handle_t mod);
-
-    /** @brief Empty field-bound animation. Extend with the @c el_animation_add_*
-     *         family. Duration defaults to 0 (modulator owns periodicity)
-     *         and mode to LOOP. */
+    /** @brief Empty field-bound animation. Extend with @ref el_animation_bind.
+     *         Duration defaults to 0 (modulator owns periodicity) and mode to
+     *         LOOP. */
     EL_API el_animation_handle_t el_animation_create_field_bound(void);
 
-    /** @brief Add a scalar-leaf binding to a field-bound animation. */
-    EL_API el_result_e el_animation_add_field(el_animation_handle_t anim,
-                                              el_config_field_e field, el_modulator_handle_t mod);
-
-    /** @brief Add a segment-field binding.
-     *  @param index Segment slot. Must already exist in @c segmentBoosts (no
-     *               auto-grow; an out-of-range index is a logged no-op). */
-    EL_API el_result_e el_animation_add_segment_field(el_animation_handle_t anim,
-                                                      int32_t index, el_segment_field_e field, el_modulator_handle_t mod);
-
-    /** @brief Add a preserved-segment-field binding, addressed by stable id.
-     *  @details Drives a scalar of the preserved entry owning @p id (see
-     *  @ref el_effect_acquire_preserved_segment). Unlike
-     *  @ref el_animation_add_segment_field this never creates the entry - acquire
-     *  it first; a binding whose id is not live at apply time is skipped. Because
-     *  it targets the preserved pool by id, the animation is immune to overrides
-     *  of the transient @c segmentBoosts pool.
-     *  @param id Stable id from @ref el_effect_acquire_preserved_segment. */
-    EL_API el_result_e el_animation_add_preserved_segment_field(el_animation_handle_t anim,
-                                                                uint32_t id, el_segment_field_e field, el_modulator_handle_t mod);
-
-    /** @brief Add a binding into one channel of one colour stop inside the
-     *         preserved entry owning @p id.
-     *  @details By-id analogue of @ref el_animation_add_segment_stop_field.
-     *  Nothing auto-grows: acquire the entry and size its stops first (by resizing
-     *  EL_COLLECTION_PRESERVED_STOPS through @ref el_effect_resize). A binding whose id
-     *  is not live, or whose @p stopIndex is past the current stop count, is a
-     *  skipped no-op at apply time.
-     *  @param id        Stable id from @ref el_effect_acquire_preserved_segment.
-     *  @param stopIndex Stop slot within that entry's colour-stops list.
-     *  @param field     Which channel (position / R / G / B / A) to drive. */
-    EL_API el_result_e el_animation_add_preserved_segment_stop_field(el_animation_handle_t anim,
-                                                                     uint32_t id, int32_t stopIndex,
-                                                                     el_color_stop_field_e field, el_modulator_handle_t mod);
-
-    /** @brief Add an arc-field binding.
-     *  @param index Arc slot. Must already exist in @c arcs (no auto-grow; an
-     *               out-of-range index is a logged no-op). */
-    EL_API el_result_e el_animation_add_arc_field(el_animation_handle_t anim,
-                                                  int32_t index, el_arc_field_e field, el_modulator_handle_t mod);
-
-    /** @brief Add a spotlight-field binding.
-     *  @param index Lamp slot. Must already exist in @c spotlight.lamps (no
-     *               auto-grow; an out-of-range index is a logged no-op).
-     *  @note  Driving a field that changes a lamp's EXTENT - position, angle,
+    /** @brief Bind a channel of the effect's config to a modulator.
+     *  @param anim      A handle from @ref el_animation_create_field_bound.
+     *  @param field     An @ref el_field_e value naming a FLOAT, VEC2, VEC3 or
+     *                   VEC4 leaf (the same numbers @ref el_effect_set_f32 takes).
+     *  @param index     The element, for a field in a collection (NULL for a
+     *                   field that is in none): @c item for an arc, segment,
+     *                   preserved segment or lamp, @c stop for a colour stop.
+     *                   @c rect must be 0 (the C ABI addresses the first neon
+     *                   rect only); the rect an animation writes is its neon
+     *                   target, never @c rect. For EL_COLLECTION_PRESERVED_SEGMENTS
+     *                   and EL_COLLECTION_PRESERVED_STOPS fields @c item is the
+     *                   entry's stable id (@ref el_effect_acquire_preserved_segment),
+     *                   as the by-id bindings this replaces took one.
+     *  @param component 0 for a FLOAT; 0..n-1 for a vector of n components
+     *                   (a colour stop's colour is red 0, green 1, blue 2,
+     *                   alpha 3; a lamp's position is x 0, y 1; its tint is
+     *                   red 0, green 1, blue 2).
+     *  @param mod       Modulator supplying the values; shared across bindings
+     *                   it drives several channels from one signal.
+     *  @param mode      An @ref el_compose_mode_e. OVERRIDE writes the value (the
+     *                   last writer wins); ADD and MULTIPLY are applied after
+     *                   every animation of the effect has run, as
+     *                   (v + sum of ADD) * product of MULTIPLY, where v is the
+     *                   channel after every OVERRIDE write - so attach order
+     *                   cannot change them. @ref el_animation_apply, with no
+     *                   effect to collect into, applies them at once to the
+     *                   value it finds. A stopped animation whose end action is
+     *                   RESTORE restores only its OVERRIDE channels.
+     *  @return EL_SUCCESS; EL_ERROR_INVALID_HANDLE for a bad @p anim or @p mod;
+     *         EL_ERROR_INVALID_PARAMETER for an animation that is not
+     *         field-bound, an unknown @p field, a NULL @p index for a field in
+     *         a collection, a negative index or a bad @p mode;
+     *         EL_ERROR_TYPE_MISMATCH for a bool, int, uint or enum field;
+     *         EL_ERROR_NOT_SUPPORTED for a read-only field or a rect other than
+     *         0; EL_ERROR_OUT_OF_RANGE for a component the field does not
+     *         have. A refused call binds nothing.
+     *  @note  The element need not exist yet (there is no config to count
+     *         against): a binding whose arc, segment, stop or lamp is not there
+     *         at apply time writes nothing, logs once, and starts writing when
+     *         the element appears.
+     *  @note  Driving a lamp field that changes its EXTENT - position, angle,
      *         beam angle, throw, aperture, intensity - makes the spotlight
      *         layer rebuild its vertex buffer on every frame the value moves.
      *         Bounded and small, but not free the way a pure shader uniform is. */
-    EL_API el_result_e el_animation_add_spotlight_field(el_animation_handle_t anim,
-                                                        int32_t index, el_spotlight_field_e field,
-                                                        el_modulator_handle_t mod);
-
-    /** @brief Add a binding into one channel of one colour stop inside one arc.
-     *  @param arcIndex   Arc slot.
-     *  @param stopIndex  Stop slot within that arc.
-     *  @param field      Which channel (position / R / G / B / A) to drive. */
-    EL_API el_result_e el_animation_add_arc_stop_field(el_animation_handle_t anim,
-                                                       int32_t arcIndex, int32_t stopIndex, el_color_stop_field_e field,
-                                                       el_modulator_handle_t mod);
-
-    /** @brief Add a binding into one channel of one colour stop inside one segment. */
-    EL_API el_result_e el_animation_add_segment_stop_field(el_animation_handle_t anim,
-                                                           int32_t segmentIndex, int32_t stopIndex, el_color_stop_field_e field,
-                                                           el_modulator_handle_t mod);
+    EL_API el_result_e el_animation_bind(el_animation_handle_t anim, int32_t field,
+                                         const el_field_index_t *index, int32_t component,
+                                         el_modulator_handle_t mod, int32_t mode);
 
     /** @} */
 

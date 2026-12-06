@@ -205,7 +205,7 @@ namespace EdgeLighting
         /// @ref FrameState.
         FrameState mFrame;
         /// The rays' rotation in turns: LensFlareConfig::rotationRate - an
-        /// AnimatableField - integrated over the clock's time
+        /// animatable float - integrated over the clock's time
         /// (PhaseAccumulator). Advanced in @ref Update, read by @ref drawFlare.
         PhaseAccumulator mRotation;
         /// What @c mScaledBuffer was last drawn from - see @ref ScaledCache.

@@ -1,0 +1,255 @@
+#include "animation/channel-compose.h"
+#include "util/segment-utils.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace EdgeLighting
+{
+    namespace
+    {
+        thread_local ChannelComposer *gActiveComposer = nullptr;
+        thread_local const Config *gActiveTarget = nullptr;
+
+        bool isPreserved(FieldCollection collection)
+        {
+            return collection == FieldCollection::PRESERVED_SEGMENTS ||
+                   collection == FieldCollection::PRESERVED_STOPS;
+        }
+
+        // The FieldIndex that locates @p key. The preserved collections are
+        // addressed by stable id: it is turned into the entry's slot here, at
+        // apply time, so the binding survives a reindexing of the pool. False
+        // when the id (or the rect) is not there.
+        bool toFieldIndex(const Config &cfg, const FieldDescriptor &d, const ChannelKey &key, FieldIndex &out)
+        {
+            out.rect = key.rect;
+            out.item = key.item;
+            out.stop = key.stop;
+            if (!isPreserved(d.collection))
+            {
+                return true;
+            }
+            const NeonRectConfig *rect = cfg.GetNeonRect(key.rect);
+            if (!rect || key.item < 0)
+            {
+                return false;
+            }
+            const int slot = SegmentUtils::FindPreservedSegment(*rect, static_cast<uint32_t>(key.item));
+            if (slot < 0)
+            {
+                return false;
+            }
+            out.item = slot;
+            return true;
+        }
+
+        template <typename Vec>
+        float *component(void *leaf, int index)
+        {
+            return &(*static_cast<Vec *>(leaf))[index];
+        }
+
+        float *componentOf(void *leaf, FieldType type, int index)
+        {
+            switch (type)
+            {
+            case FieldType::FLOAT:
+            {
+                return index == 0 ? static_cast<float *>(leaf) : nullptr;
+            }
+            case FieldType::VEC2:
+            {
+                return index >= 0 && index < 2 ? component<glm::vec2>(leaf, index) : nullptr;
+            }
+            case FieldType::VEC3:
+            {
+                return index >= 0 && index < 3 ? component<glm::vec3>(leaf, index) : nullptr;
+            }
+            case FieldType::VEC4:
+            {
+                return index >= 0 && index < 4 ? component<glm::vec4>(leaf, index) : nullptr;
+            }
+            case FieldType::BOOL:
+            case FieldType::INT:
+            case FieldType::UINT:
+            case FieldType::ENUM:
+            {
+                return nullptr;
+            }
+            }
+            return nullptr;
+        }
+    } // namespace
+
+    bool operator==(const ChannelKey &a, const ChannelKey &b)
+    {
+        return a.field == b.field && a.rect == b.rect && a.item == b.item &&
+               a.stop == b.stop && a.component == b.component;
+    }
+
+    ChannelKey MakeChannelKey(const FieldDescriptor &d, const FieldIndex &index, int neonTarget, int comp)
+    {
+        ChannelKey key;
+        key.field = d.id;
+        key.component = comp;
+        switch (d.collection)
+        {
+        case FieldCollection::NONE:
+        {
+            break;
+        }
+        case FieldCollection::NEON_RECTS:
+        {
+            key.rect = neonTarget;
+            break;
+        }
+        case FieldCollection::ARCS:
+        case FieldCollection::SEGMENTS:
+        case FieldCollection::PRESERVED_SEGMENTS:
+        {
+            key.rect = neonTarget;
+            key.item = index.item;
+            break;
+        }
+        case FieldCollection::RECT_STOPS:
+        {
+            key.rect = neonTarget;
+            key.stop = index.stop;
+            break;
+        }
+        case FieldCollection::ARC_STOPS:
+        case FieldCollection::SEGMENT_STOPS:
+        case FieldCollection::PRESERVED_STOPS:
+        {
+            key.rect = neonTarget;
+            key.item = index.item;
+            key.stop = index.stop;
+            break;
+        }
+        case FieldCollection::LAMPS:
+        {
+            key.item = index.item;
+            break;
+        }
+        }
+        return key;
+    }
+
+    float *LocateChannel(Config &cfg, const FieldDescriptor &d, const ChannelKey &key)
+    {
+        FieldIndex index;
+        if (!toFieldIndex(cfg, d, key, index))
+        {
+            return nullptr;
+        }
+        void *leaf = d.locate(cfg, index);
+        return leaf ? componentOf(leaf, d.type, key.component) : nullptr;
+    }
+
+    const float *LocateChannel(const Config &cfg, const FieldDescriptor &d, const ChannelKey &key)
+    {
+        FieldIndex index;
+        if (!toFieldIndex(cfg, d, key, index))
+        {
+            return nullptr;
+        }
+        const void *leaf = d.locateConst(cfg, index);
+        return leaf ? componentOf(const_cast<void *>(leaf), d.type, key.component) : nullptr;
+    }
+
+    void ChannelComposer::Clear()
+    {
+        for (size_t i = 0; i < mUsed; ++i)
+        {
+            mEntries[i].adds.clear();
+            mEntries[i].muls.clear();
+        }
+        mUsed = 0;
+    }
+
+    void ChannelComposer::Accumulate(const ChannelKey &key, ComposeMode mode, float value)
+    {
+        if (mode == ComposeMode::OVERRIDE || !std::isfinite(value))
+        {
+            return;
+        }
+        Entry *entry = nullptr;
+        for (size_t i = 0; i < mUsed; ++i)
+        {
+            if (mEntries[i].key == key)
+            {
+                entry = &mEntries[i];
+                break;
+            }
+        }
+        if (!entry)
+        {
+            if (mUsed == mEntries.size())
+            {
+                mEntries.emplace_back();
+            }
+            entry = &mEntries[mUsed++];
+            entry->key = key;
+        }
+        (mode == ComposeMode::ADD ? entry->adds : entry->muls).push_back(value);
+    }
+
+    void ChannelComposer::Resolve(Config &cfg)
+    {
+        for (size_t i = 0; i < mUsed; ++i)
+        {
+            Entry &entry = mEntries[i];
+            const FieldDescriptor *descriptor = FindField(entry.key.field);
+            float *leaf = descriptor ? LocateChannel(cfg, *descriptor, entry.key) : nullptr;
+            if (!leaf)
+            {
+                continue;
+            }
+            // Ascending order, so the same terms give the same bits however they
+            // were attached: float addition and multiplication are not associative.
+            float value = *leaf;
+            if (!entry.adds.empty())
+            {
+                std::sort(entry.adds.begin(), entry.adds.end());
+                float sum = 0.0f;
+                for (float a : entry.adds)
+                {
+                    sum += a;
+                }
+                value += sum;
+            }
+            if (!entry.muls.empty())
+            {
+                std::sort(entry.muls.begin(), entry.muls.end());
+                float product = 1.0f;
+                for (float m : entry.muls)
+                {
+                    product *= m;
+                }
+                value *= product;
+            }
+            *leaf = value;
+        }
+        Clear();
+    }
+
+    ChannelComposer *ChannelComposer::GetActiveFor(const Config &cfg)
+    {
+        return gActiveTarget == &cfg ? gActiveComposer : nullptr;
+    }
+
+    ChannelComposer::Scope::Scope(ChannelComposer &composer, const Config &target)
+        : mPreviousComposer(gActiveComposer), mPreviousTarget(gActiveTarget)
+    {
+        gActiveComposer = &composer;
+        gActiveTarget = &target;
+    }
+
+    ChannelComposer::Scope::~Scope()
+    {
+        gActiveComposer = mPreviousComposer;
+        gActiveTarget = mPreviousTarget;
+    }
+
+} // namespace EdgeLighting

@@ -1029,7 +1029,7 @@ namespace EdgeLighting
         // (Render reads debug.opaqueOnly too, and returns before any of this).
         // This call comes whenever the COMPOSITED config changed, another
         // layer's fields included, and an animation of one - the lens flare's
-        // sun riding the perimeter, an AnimatableField - changes it every
+        // sun riding the perimeter, a bound lens-flare field - changes it every
         // frame. Cleared on that, the field never settled and the neon drew
         // pass 1 directly every frame: 4.9x with the hue rotating and 15x
         // still at 1.0, ~4x still at 0.5 (AMD Radeon Pro 5300M, 1920 x 1080),
@@ -1862,8 +1862,8 @@ namespace EdgeLighting
         //
         // The hint is the part that matters. This quad is rebuilt from
         // geometryDirty, whose inputs include intensity, lineWidth, glowRadius,
-        // bloomStrength and filamentFalloff - and every one of those is an
-        // AnimatableField. So an intensity pulse, the most ordinary animation
+        // bloomStrength and filamentFalloff - and every one of those is a
+        // float field an animation can bind. So an intensity pulse, the most ordinary animation
         // this library offers, respecifies this buffer EVERY FRAME. Telling
         // the driver GL_STATIC_DRAW ("specify once, use many") about a buffer
         // rewritten 60 times a second is the wrong hint, and invites exactly
@@ -2033,7 +2033,7 @@ namespace EdgeLighting
         // GL_DYNAMIC_DRAW and no SetAttribPointer, for the reasons spelled out
         // at the end of @ref setupGeometry. Latent here rather than live: the
         // ring's dirty set (geometry, opaqueMode, the fill's two cutoffs)
-        // contains no AnimatableField today, so this fires on host
+        // contains no animatable field today, so this fires on host
         // edits and not per frame. It is hinted correctly anyway, because the
         // day a cutoff or the geometry becomes animatable is not the day
         // anyone will think to come back and look at a usage flag.

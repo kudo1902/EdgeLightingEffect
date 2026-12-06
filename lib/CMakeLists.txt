@@ -172,6 +172,7 @@ configure_file(
 
 add_library(edge-lighting STATIC
     src/animation/animation-manager.cpp
+    src/animation/channel-compose.cpp
     src/animation/easing-function.cpp
     src/animation/field-bound-animation.cpp
     src/core/config-equality.cpp

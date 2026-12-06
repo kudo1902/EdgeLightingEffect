@@ -40,6 +40,9 @@ extern "C"
      *  finds its entry by scanning the pool for its id. A release removes the
      *  entry and shifts later entries down, so an item index is only valid
      *  until the next release; the id never changes for an entry's lifetime.
+     *  (An animation binding, @ref el_animation_bind, addresses a preserved
+     *  entry by its ID in @c item, not by slot, so a release cannot move it
+     *  to another entry; until B6 merges the pools, the two calls differ.)
      *  Ids are unique among live entries, but a released id may be reused by a
      *  later acquire. The renderer composites the preserved and transient
      *  pools together (preserved take shader-slot priority), capped at

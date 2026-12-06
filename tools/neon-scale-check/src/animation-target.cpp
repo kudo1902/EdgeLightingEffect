@@ -80,7 +80,7 @@ namespace NeonScaleCheck
         AnimationPtr FieldBound(int target)
         {
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->AddField(AnimatableField::NEON_GLOW_RADIUS, std::make_shared<Constant>(55.0f));
+            a->Bind(FieldId::NEON_RECT_GLOW_RADIUS, std::make_shared<Constant>(55.0f));
             a->SetNeonTarget(target);
             a->Play();
             a->Update(0.1f);
@@ -135,8 +135,8 @@ namespace NeonScaleCheck
 
             // Segment and arc bindings go through the same accessor.
             auto bound = std::make_shared<FieldBoundAnimation>();
-            bound->AddSegmentField(0, SegmentField::BOOST, std::make_shared<Constant>(3.5f));
-            bound->AddArcField(0, ArcField::LENGTH, std::make_shared<Constant>(0.25f));
+            bound->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 0, 0}, std::make_shared<Constant>(3.5f));
+            bound->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 0, 0}, std::make_shared<Constant>(0.25f));
             bound->SetNeonTarget(2);
             bound->Play();
             bound->Update(0.1f);
@@ -152,7 +152,7 @@ namespace NeonScaleCheck
             std::printf("baseline and RESTORE\n");
             const Config base = ThreeRects();
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->AddField(AnimatableField::NEON_GLOW_RADIUS, std::make_shared<Constant>(55.0f));
+            a->Bind(FieldId::NEON_RECT_GLOW_RADIUS, std::make_shared<Constant>(55.0f));
             a->SetNeonTarget(1);
             a->SetEndAction(EndAction::RESTORE);
             a->CaptureBaseline(base);

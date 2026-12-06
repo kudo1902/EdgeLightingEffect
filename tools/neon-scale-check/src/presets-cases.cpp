@@ -189,111 +189,111 @@ namespace NeonScaleCheck
         AnimationPtr MakeDemoLensOrbit()
         {
             auto anim = std::make_shared<FieldBoundAnimation>();
-            anim->AddField(AnimatableField::LENS_FLARE_PERIMETER_POSITION,
+            anim->Bind(FieldId::LENS_FLARE_PERIMETER_POSITION,
                            std::make_shared<Oscillator>(1.0f / 6.0f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
             return anim;
         }
         AnimationPtr MakeDemoLensBounce()
         {
             auto anim = std::make_shared<FieldBoundAnimation>();
-            anim->AddField(AnimatableField::LENS_FLARE_PERIMETER_POSITION,
+            anim->Bind(FieldId::LENS_FLARE_PERIMETER_POSITION,
                            std::make_shared<Oscillator>(1.0f / 5.0f, 0.0f, 1.0f, 0.0f, Waveform::TRIANGLE));
             return anim;
         }
         AnimationPtr MakeDemoLensPulse()
         {
             auto anim = std::make_shared<FieldBoundAnimation>();
-            anim->AddField(AnimatableField::LENS_FLARE_INTENSITY, std::make_shared<Oscillator>(1.0f / 2.0f, 0.5f, 1.4f));
+            anim->Bind(FieldId::LENS_FLARE_INTENSITY, std::make_shared<Oscillator>(1.0f / 2.0f, 0.5f, 1.4f));
             return anim;
         }
         AnimationPtr MakeDemoLensSweep()
         {
             auto anim = std::make_shared<FieldBoundAnimation>();
-            anim->AddField(AnimatableField::LENS_FLARE_PERIMETER_POSITION,
+            anim->Bind(FieldId::LENS_FLARE_PERIMETER_POSITION,
                            std::make_shared<Oscillator>(1.0f / 8.0f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
-            anim->AddField(AnimatableField::LENS_FLARE_INTENSITY, std::make_shared<Oscillator>(1.0f / 2.5f, 0.6f, 1.3f));
-            anim->AddField(AnimatableField::LENS_FLARE_SIZE, std::make_shared<Oscillator>(1.0f / 3.5f, 0.85f, 1.4f));
+            anim->Bind(FieldId::LENS_FLARE_INTENSITY, std::make_shared<Oscillator>(1.0f / 2.5f, 0.6f, 1.3f));
+            anim->Bind(FieldId::LENS_FLARE_SIZE, std::make_shared<Oscillator>(1.0f / 3.5f, 0.85f, 1.4f));
             return anim;
         }
 
         // FieldBoundAnimation cases.
         AnimationPtr MakeFieldScalar()
         {
-            return std::make_shared<FieldBoundAnimation>(AnimatableField::NEON_INTENSITY,
+            return std::make_shared<FieldBoundAnimation>(FieldId::NEON_RECT_INTENSITY,
                                                          std::make_shared<Oscillator>(0.8f, 0.3f, 1.6f));
         }
         AnimationPtr MakeFieldTwoLocked()
         {
             auto a = std::make_shared<FieldBoundAnimation>(1.5f, PlaybackMode::LOOP);
-            a->AddField(AnimatableField::NEON_GLOW_RADIUS, std::make_shared<Oscillator>(1.0f / 1.5f, 6.0f, 26.0f));
-            a->AddField(AnimatableField::NEON_BLOOM_STRENGTH, std::make_shared<Oscillator>(2.0f / 1.5f, 0.1f, 1.0f));
+            a->Bind(FieldId::NEON_RECT_GLOW_RADIUS, std::make_shared<Oscillator>(1.0f / 1.5f, 6.0f, 26.0f));
+            a->Bind(FieldId::NEON_RECT_BLOOM_STRENGTH, std::make_shared<Oscillator>(2.0f / 1.5f, 0.1f, 1.0f));
             return a;
         }
         AnimationPtr MakeFieldSegment()
         {
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->AddSegmentField(0, SegmentField::POSITION, std::make_shared<Oscillator>(0.4f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
-            a->AddSegmentField(0, SegmentField::BOOST, std::make_shared<Oscillator>(1.1f, 1.0f, 5.0f));
-            a->AddSegmentField(1, SegmentField::LENGTH, std::make_shared<Oscillator>(0.6f, 0.02f, 0.2f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_POSITION, FieldIndex{0, 0, 0}, std::make_shared<Oscillator>(0.4f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 0, 0}, std::make_shared<Oscillator>(1.1f, 1.0f, 5.0f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_LENGTH, FieldIndex{0, 1, 0}, std::make_shared<Oscillator>(0.6f, 0.02f, 0.2f));
             return a;
         }
         AnimationPtr MakeFieldSegmentPastCount()
         {
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->AddSegmentField(3, SegmentField::POSITION, std::make_shared<Constant>(0.5f));
-            a->AddSegmentField(3, SegmentField::BOOST, std::make_shared<Constant>(3.0f));
-            a->AddSegmentField(3, SegmentField::LENGTH, std::make_shared<Constant>(0.1f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_POSITION, FieldIndex{0, 3, 0}, std::make_shared<Constant>(0.5f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 3, 0}, std::make_shared<Constant>(3.0f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_LENGTH, FieldIndex{0, 3, 0}, std::make_shared<Constant>(0.1f));
             return a;
         }
         AnimationPtr MakeFieldArc()
         {
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->AddArcField(0, ArcField::START, std::make_shared<Oscillator>(0.3f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
-            a->AddArcField(1, ArcField::LENGTH, std::make_shared<Oscillator>(0.7f, 0.05f, 0.5f));
-            a->AddArcField(2, ArcField::INTENSITY, std::make_shared<Oscillator>(1.3f, 0.2f, 1.5f));
+            a->Bind(FieldId::NEON_RECT_ARC_START, FieldIndex{0, 0, 0}, std::make_shared<Oscillator>(0.3f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
+            a->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 1, 0}, std::make_shared<Oscillator>(0.7f, 0.05f, 0.5f));
+            a->Bind(FieldId::NEON_RECT_ARC_INTENSITY, FieldIndex{0, 2, 0}, std::make_shared<Oscillator>(1.3f, 0.2f, 1.5f));
             return a;
         }
         AnimationPtr MakeFieldStops()
         {
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->AddStopField(0, 0, ColorStopField::R, std::make_shared<Oscillator>(0.9f, 0.0f, 1.0f));
-            a->AddStopField(0, 1, ColorStopField::POSITION, std::make_shared<Oscillator>(0.5f, 0.3f, 0.9f));
-            a->AddArcStopField(0, 1, ColorStopField::G, std::make_shared<Oscillator>(0.7f, 0.1f, 1.0f));
-            a->AddArcStopField(0, 0, ColorStopField::A, std::make_shared<Oscillator>(1.1f, 0.4f, 1.0f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_STOP_COLOR, FieldIndex{0, 0, 0}, 0, std::make_shared<Oscillator>(0.9f, 0.0f, 1.0f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_STOP_POSITION, FieldIndex{0, 0, 1}, std::make_shared<Oscillator>(0.5f, 0.3f, 0.9f));
+            a->Bind(FieldId::NEON_RECT_ARC_STOP_COLOR, FieldIndex{0, 0, 1}, 1, std::make_shared<Oscillator>(0.7f, 0.1f, 1.0f));
+            a->Bind(FieldId::NEON_RECT_ARC_STOP_COLOR, FieldIndex{0, 0, 0}, 3, std::make_shared<Oscillator>(1.1f, 0.4f, 1.0f));
             return a;
         }
         AnimationPtr MakeFieldPreserved()
         {
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->AddPreservedSegmentField(7, SegmentField::POSITION, std::make_shared<Oscillator>(0.5f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
-            a->AddPreservedSegmentField(7, SegmentField::BOOST, std::make_shared<Oscillator>(1.0f, 1.0f, 4.0f));
-            a->AddPreservedSegmentStopField(7, 0, ColorStopField::B, std::make_shared<Oscillator>(0.8f, 0.0f, 1.0f));
-            a->AddPreservedSegmentField(99, SegmentField::BOOST, std::make_shared<Constant>(9.0f)); // no such id
+            a->Bind(FieldId::NEON_RECT_PRESERVED_POSITION, FieldIndex{0, 7, 0}, std::make_shared<Oscillator>(0.5f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
+            a->Bind(FieldId::NEON_RECT_PRESERVED_BOOST, FieldIndex{0, 7, 0}, std::make_shared<Oscillator>(1.0f, 1.0f, 4.0f));
+            a->Bind(FieldId::NEON_RECT_PRESERVED_STOP_COLOR, FieldIndex{0, 7, 0}, 2, std::make_shared<Oscillator>(0.8f, 0.0f, 1.0f));
+            a->Bind(FieldId::NEON_RECT_PRESERVED_BOOST, FieldIndex{0, 99, 0}, std::make_shared<Constant>(9.0f)); // no such id
             return a;
         }
         AnimationPtr MakeFieldSpotlight()
         {
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->AddSpotlightField(0, SpotlightField::ANGLE, std::make_shared<Oscillator>(0.25f, 20.0f, 160.0f));
-            a->AddSpotlightField(0, SpotlightField::INTENSITY, std::make_shared<Oscillator>(0.9f, 0.4f, 1.3f));
-            a->AddSpotlightField(1, SpotlightField::POSITION_X, std::make_shared<Oscillator>(0.2f, 100.0f, 380.0f));
-            a->AddSpotlightField(1, SpotlightField::TINT_R, std::make_shared<Oscillator>(0.6f, 0.3f, 1.0f));
-            a->AddSpotlightField(1, SpotlightField::BEAM_ANGLE, std::make_shared<Oscillator>(0.4f, 10.0f, 40.0f));
-            a->AddSpotlightField(5, SpotlightField::ANGLE, std::make_shared<Constant>(45.0f)); // no such lamp
+            a->Bind(FieldId::SPOTLIGHT_LAMP_ANGLE, FieldIndex{0, 0, 0}, std::make_shared<Oscillator>(0.25f, 20.0f, 160.0f));
+            a->Bind(FieldId::SPOTLIGHT_LAMP_INTENSITY, FieldIndex{0, 0, 0}, std::make_shared<Oscillator>(0.9f, 0.4f, 1.3f));
+            a->Bind(FieldId::SPOTLIGHT_LAMP_POSITION, FieldIndex{0, 1, 0}, 0, std::make_shared<Oscillator>(0.2f, 100.0f, 380.0f));
+            a->Bind(FieldId::SPOTLIGHT_LAMP_TINT, FieldIndex{0, 1, 0}, 0, std::make_shared<Oscillator>(0.6f, 0.3f, 1.0f));
+            a->Bind(FieldId::SPOTLIGHT_LAMP_BEAM_ANGLE, FieldIndex{0, 1, 0}, std::make_shared<Oscillator>(0.4f, 10.0f, 40.0f));
+            a->Bind(FieldId::SPOTLIGHT_LAMP_ANGLE, FieldIndex{0, 5, 0}, std::make_shared<Constant>(45.0f)); // no such lamp
             return a;
         }
         AnimationPtr MakeFieldOneShot()
         {
             auto a = std::make_shared<FieldBoundAnimation>(0.8f, PlaybackMode::ONE_SHOT);
-            a->AddField(AnimatableField::NEON_INTENSITY, std::make_shared<Ease>(0.2f, 1.7f, 0.8f, EasingFunction::OutCubic));
-            a->AddField(AnimatableField::NEON_LINE_WIDTH, std::make_shared<Ease>(1.0f, 6.0f, 0.8f, EasingFunction::Linear));
+            a->Bind(FieldId::NEON_RECT_INTENSITY, std::make_shared<Ease>(0.2f, 1.7f, 0.8f, EasingFunction::OutCubic));
+            a->Bind(FieldId::NEON_RECT_LINE_WIDTH, std::make_shared<Ease>(1.0f, 6.0f, 0.8f, EasingFunction::Linear));
             return a;
         }
         AnimationPtr MakeFieldHueRate()
         {
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->AddField(AnimatableField::NEON_HUE_ROTATION_RATE, std::make_shared<Oscillator>(0.3f, -0.6f, 0.9f));
-            a->AddField(AnimatableField::NEON_FILAMENT_FALLOFF, std::make_shared<Oscillator>(0.5f, 1.0f, 3.0f));
+            a->Bind(FieldId::NEON_RECT_HUE_ROTATION_RATE, std::make_shared<Oscillator>(0.3f, -0.6f, 0.9f));
+            a->Bind(FieldId::NEON_RECT_FILAMENT_FALLOFF, std::make_shared<Oscillator>(0.5f, 1.0f, 3.0f));
             return a;
         }
         AnimationPtr MakeGroupMixed()
@@ -757,15 +757,43 @@ namespace NeonScaleCheck
                          }});
             t.push_back({"endaction.field.restore", []() {
                              auto a = std::make_shared<FieldBoundAnimation>(0.5f, PlaybackMode::ONE_SHOT);
-                             a->AddField(AnimatableField::NEON_INTENSITY, std::make_shared<Ease>(0.1f, 1.6f, 0.5f));
-                             a->AddField(AnimatableField::NEON_GLOW_RADIUS, std::make_shared<Constant>(30.0f));
-                             a->AddSegmentField(2, SegmentField::BOOST, std::make_shared<Constant>(4.0f));
+                             a->Bind(FieldId::NEON_RECT_INTENSITY, std::make_shared<Ease>(0.1f, 1.6f, 0.5f));
+                             a->Bind(FieldId::NEON_RECT_GLOW_RADIUS, std::make_shared<Constant>(30.0f));
+                             a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 2, 0}, std::make_shared<Constant>(4.0f));
                              a->SetEndAction(EndAction::RESTORE);
                              return Simple(StartSegments(1), {a});
                          }});
+            // B5b cases: these record the RESTORE semantics B5b introduced ON PURPOSE
+            // (one saved float per OVERRIDE binding, not a whole-vector snapshot), so
+            // they have no pre-B5 baseline. B5c compares against b5b-base, which holds them.
+            t.push_back({"endaction.field.restore_after_arcwipe", []() {
+                             auto wipe = std::make_shared<ArcWipe>(0.8f, 0.2f, 0.6f, 0.3f);
+                             auto a = std::make_shared<FieldBoundAnimation>(0.5f, PlaybackMode::ONE_SHOT);
+                             a->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 0, 0}, std::make_shared<Ease>(0.1f, 0.9f, 0.5f));
+                             a->SetEndAction(EndAction::RESTORE);
+                             return Simple(StartArcs(1), {wipe, a});
+                         }});
+            t.push_back({"endaction.field.restore_arc_appended", []() {
+                             auto a = std::make_shared<FieldBoundAnimation>(0.5f, PlaybackMode::ONE_SHOT);
+                             a->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 0, 0}, std::make_shared<Ease>(0.1f, 0.9f, 0.5f));
+                             a->SetEndAction(EndAction::RESTORE);
+                             PresetCase c = Simple(StartArcs(1), {a});
+                             c.hook = [](int frame, EdgeLightingEffect &effect, const std::vector<AnimationPtr> &) {
+                                 if (frame == 15)
+                                 {
+                                     Config cfg = effect.GetConfig();
+                                     Arc extra;
+                                     extra.start = 0.5f;
+                                     extra.length = 0.3f;
+                                     cfg.neon.rects[0].arcs.push_back(extra);
+                                     effect.SetConfig(cfg);
+                                 }
+                             };
+                             return c;
+                         }});
             t.push_back({"endaction.field.hold_end", []() {
                              auto a = std::make_shared<FieldBoundAnimation>(0.5f, PlaybackMode::ONE_SHOT);
-                             a->AddField(AnimatableField::NEON_INTENSITY, std::make_shared<Ease>(0.1f, 1.6f, 0.5f));
+                             a->Bind(FieldId::NEON_RECT_INTENSITY, std::make_shared<Ease>(0.1f, 1.6f, 0.5f));
                              a->SetEndAction(EndAction::HOLD_END);
                              return Simple(StartBase(), {a});
                          }});

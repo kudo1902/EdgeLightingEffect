@@ -2,6 +2,7 @@
 #define _EDGE_LIGHTING_ANIMATION_MANAGER_H_
 
 #include "animation/animation.h"
+#include "animation/channel-compose.h"
 #include "core/config.h"
 #include <vector>
 
@@ -39,6 +40,28 @@ namespace EdgeLighting
     ///
     /// An @ref AnimationGroup is itself an @ref Animation, so a whole group can
     /// be @ref Attach ed as a single phase-locked unit.
+    ///
+    /// ## Composition: attach order for OVERRIDE, none for ADD / MULTIPLY
+    ///
+    /// Two animations that move one channel need a rule. @ref Apply gives each
+    /// kind of write the rule that suits it (B5b of
+    /// docs/design/architecture-redesign-plan.md):
+    ///   - A direct write (the neon-animations.h subclasses) and a
+    ///     @ref ComposeMode::OVERRIDE binding of a @ref FieldBoundAnimation are
+    ///     applied at once, in attach order: the last writer wins. "Last wins"
+    ///     is an order, so attach order is the right rule for it, and the
+    ///     result is what it was before B5.
+    ///   - ADD and MULTIPLY bindings do not write: they are collected per channel
+    ///     and applied after the last animation has run, as
+    ///     @code value = (v + sum(ADD)) * product(MULTIPLY) @endcode
+    ///     where @c v is the channel after every direct and OVERRIDE write. Sum
+    ///     and product are commutative, so attach order cannot change the
+    ///     result (the terms are summed in ascending order of value, so not even
+    ///     float rounding depends on it). A heartbeat attached before or after a
+    ///     breathing pulse gives the same frame; two ADD wobbles on one lamp's
+    ///     angle add up instead of one erasing the other.
+    /// An animation applied to a Config outside a manager has nothing to
+    /// collect into and applies ADD / MULTIPLY at once to the value it finds.
     ///
     /// ## Callbacks may change the list
     ///
@@ -101,8 +124,10 @@ namespace EdgeLighting
         void Update(float dt);
 
         /// @brief Apply every attached animation onto @p target in attach order
-        ///        (forwards to each @ref Animation::Apply). Stopped animations
-        ///        no-op, leaving @p target's field at its incoming (base) value.
+        ///        (forwards to each @ref Animation::Apply), then resolve the
+        ///        collected ADD / MULTIPLY terms (see the class note). Stopped
+        ///        animations no-op, leaving @p target's field at its incoming
+        ///        (base) value.
         void Apply(Config &target) const;
 
     private:
