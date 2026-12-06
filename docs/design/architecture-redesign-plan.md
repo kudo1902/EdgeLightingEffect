@@ -177,7 +177,7 @@ two survived the first sweep and got their own tests.
 
 ### Phase B - one field table (F1, F6)
 
-**B1. The descriptor table.** `scene-fields.h` declares one descriptor per
+**B1. The descriptor table (Built.)** `config-fields.h` (`lib/include/core/`, with the table in `lib/src/core/config-fields.cpp`; named for `Config`, which is not renamed to `Scene` until a later phase) declares one descriptor per
 leaf field (id, dotted path such as `neon.rects[].glowRadius`, type, min,
 max, default, dirty domain) and an accessor pair. Hand-written first. C++17
 cannot enumerate a struct's members, so no `static_assert` can prove the
@@ -186,6 +186,38 @@ through the table and checks `operator==` sees the change, and one that
 round-trips every field through the C ABI (B3). A member with no descriptor
 is still caught by review only - the cost R2 accepts. Done when every field of
 `Config` has a descriptor and both tests pass.
+
+Built: 108 descriptors over every leaf of `Config` (the 14 structs below it,
+from `NeonConfig` to `ClipArea`; a `Cutoff` or `ColorStop` is described once
+per place it sits), each with a `FieldId` (explicit numbers, a block per
+layer), dotted path, type (derived from the member's declared type by the row
+macro, never written), collection (which vector it sits under, so a path up to
+three deep is addressed by `FieldIndex{rect, item, stop}`), owner (the struct
+that directly holds the leaf, `FieldOwner`; there is no advisory "dirty
+domain" - D2 defines who reads what), valid range (`min` / `max`, doubles so
+an int and the uint32 id are exact), useful range (`softMin` / `softMax`) and
+three locators generated from the same row: `locate` / `locateConst` (the leaf
+inside a `Config`, `nullptr` for an index out of range) and `locateIn` (the
+leaf inside its owner object, what B2's per-struct `operator==` is written
+over). No default column: the default is what `locate` reads from a
+default-constructed `Config`. The preserved segments' colour stops needed a
+collection of their own (`PRESERVED_STOPS`) beyond the seven named above, and
+`enumCount` is written by hand beside a `static_assert` on each enum's last
+enumerator. `tests/config-fields-test.cpp` holds the table hygiene checks, the
+field-coverage test (every descriptor, first and second element of each
+collection, changed through `locate`, must make the `Config` and the struct
+that holds it compare unequal - it found no `operator==` gap), the
+default-in-range check, and the locator checks: distinct addresses, an address
+that depends on exactly the indices the collection uses, no cross-talk between
+fields, collection and owner agreeing with the path, `locateIn` agreeing with
+the whole-`Config` locators. Completeness (R2's accepted gap) has two layers:
+a `static_assert(sizeof(...))` per struct, which catches most additions but not
+one that fits in padding, and the `config-fields-completeness` ctest
+(`tools/check-config-fields.py`), which dumps `config.h`'s record layouts with
+clang, expands them to leaf paths and types and fails on any the table lacks
+or has extra - that one is the real check. The C ABI round-trip half of the
+coverage moves to B3: the C ABI's generic surface it would exercise does not
+exist yet.
 
 **B2. Generate equality.** `operator==` for each sub-struct is written over
 the table (a fold over its descriptors), so a field with a descriptor cannot
@@ -206,12 +238,29 @@ calls. Done when `demo-capi` runs on the new surface and a regenerated
 headless, linking only `libedge-lighting-c`) round-trips every
 field. Expect ~185 entry points to become ~15.
 
+B3 also adds what B1 left out: the collections' sizes and caps (`MAX_ARCS`,
+`MAX_SEGMENT_BOOSTS`, `MAX_NEON_RECTS`, `SPOT_MAX_LAMPS`) as part of the
+collection description. And it makes the C ABI REFUSE values it accepts today,
+because validation now comes from the descriptors' `min` / `max`: neon or
+lens-flare `resolutionScale` above 1 or below 0.001; `numSamples` 0 or above
+128; `lanes` below 1; `bandWidth` below 1; `throwLength`, `apertureWidth` and
+`bloomRadius` below 1; `colorTemp` outside 1800..8000; `beamAngle` above 170;
+`spreadFalloff` above 2; lamp `softness` outside 0..1; `rayDensity` above 1;
+`Arc.length` above 1; `ColorStop.color` outside [0, 1]. The refusal applies
+only at the C boundary, never to C++ writers (animations, presets); no shipped
+preset, demo slider or tool sets such a value (grepped when B1 was reviewed),
+but a C host that does gets an error where it got a clamp.
+
 **B4. One demo UI.** Both demos draw their widgets by walking the table
 (sliders from type and range, collections as lists); hand-written panels
 remain only for compound tools (the stop editor, presets). `demo-capi`
 reaches the table through `el_field_info(field, &info)` so it still cannot
 see `lib/include`. Done when both demos show every field and the two
-`debug-ui.cpp` files lose their duplicated panels.
+`debug-ui.cpp` files lose their duplicated panels. Decide there where the
+table's soft ranges and the demos' sliders differ: `resolutionScale` soft min
+0.25 against the demo's 0.125, `filamentFalloff` 0.001 against 0, the rect and
+lamp `position` (one range for x and y in the table, per-axis in the demo), and
+`lensFlare.size` soft min 0 against 0.1.
 
 **B5. Animations over the table.** `FieldBoundAnimation` binds by
 descriptor id; the 17 preset subclasses become recipes (a function returning

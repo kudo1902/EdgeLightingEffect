@@ -3,6 +3,8 @@
 Complete field-by-field reference for `lib/include/core/config.h`.
 Headers are the source of truth; when this document drifts from them, the headers win.
 
+The machine-readable list of every field below (path, type, valid range, useful range) is the table in `lib/include/core/config-fields.h`; this document is the explanation.
+
 Related docs:
 
 * `effect-reference.md` - neon visual model and recipes (neon-focused).
@@ -252,7 +254,7 @@ together. Also owns the opaque fill pass (`black-rect.frag`).
 | `glowRadius` | px | `5.0` | `>= 0`, no cap | Halo reach. Also seeds bloom and corner cross-fade widths. `0` = filament only (halo/bloom gated by `GLOW_GATE_FADE_PX`; negatives read as `0`). Sizes the draw quad as `glowRadius * 48 * (1 + bloomStrength * intensity)` px, so it also sets the distance past which a cutoff is a no-op |
 | `bloomStrength` | unitless | `0.30` | `0` and up, no cap. **Negatives break the output** | Wide spill on top of halo. `0` = halo only, `1+` = strong wash. Still changing at `1024` |
 | `glowSide` | enum | `BOTH` | - | Which side emits |
-| `glowSideSoftness` | px total, into lit side | `0.0` | `>= 1` | One-sided cut feather. Floored at 1 destination px: `0`, `0.5` and `1.0` are identical, `1.05` is the first that differs. Ignored when `BOTH`. Coverage on graded output |
+| `glowSideSoftness` | px total, into lit side | `0.0` | `>= 1` (the default is `0.0`, and the field table's `min` is 0) | One-sided cut feather. Floored at 1 destination px: `0`, `0.5` and `1.0` are identical, `1.05` is the first that differs. Ignored when `BOTH`. Coverage on graded output |
 | `insideCutoff` | `Cutoff` | `{false, 0, 0}` | see `Cutoff` | Glow interior cap. Does not shape the fill (see `opaqueInsideCutoff`). A complete no-op under `glowSide = OUTSIDE` - byte-identical at every size |
 | `outsideCutoff` | `Cutoff` | `{false, 0, 0}` | see `Cutoff` | Glow exterior cap. Also sizes the draw quad (far-exterior rasteriser cull). Does not shape the fill (see `opaqueOutsideCutoff`). No-op under `glowSide = INSIDE` |
 | `blendSpace` | enum | `RGB` | - | Base-ring interpolation space |
