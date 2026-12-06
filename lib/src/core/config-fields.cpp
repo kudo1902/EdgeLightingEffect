@@ -1,5 +1,7 @@
 #include "core/config-fields.h"
 
+#include "renderer/spotlight-tuning.h" // SPOT_MAX_LAMPS
+
 #include <climits>
 #include <cstring>
 #include <type_traits>
@@ -40,7 +42,6 @@ namespace EdgeLighting
         // --- Bounds ------------------------------------------------------------
         constexpr double UNBOUNDED = FIELD_UNBOUNDED;                      // float: +/- FLT_MAX
         constexpr double INT_UNBOUNDED = static_cast<double>(INT_MAX);     // int: up to INT_MAX
-        constexpr double UINT_UNBOUNDED = static_cast<double>(UINT32_MAX); // uint32: exactly 4294967295
 
         // --- Type by construction ---------------------------------------------
         // The row macro reads the member's declared type, so a row cannot name a
@@ -193,6 +194,13 @@ namespace EdgeLighting
             FieldOwner::own, mn, mx, smn, smx, NonEnumCount<decltype(OwnerT::member)>(),             \
             FIELD_LOCATORS(OwnerT, ownerFn, member)                                                  \
     }
+// An identity leaf (FieldDescriptor::readOnly): the host reads it, never sets it.
+#define FIELD_IDENTITY(id, path, own, OwnerT, ownerFn, member, coll, mn, mx, smn, smx)               \
+    {                                                                                                \
+        FieldId::id, path, TypeOf<decltype(OwnerT::member)>::value, FieldCollection::coll,           \
+            FieldOwner::own, mn, mx, smn, smx, NonEnumCount<decltype(OwnerT::member)>(),             \
+            FIELD_LOCATORS(OwnerT, ownerFn, member), true                                            \
+    }
 #define FIELD_BOOL(id, path, own, OwnerT, ownerFn, member, coll)                                     \
     {                                                                                                \
         FieldId::id, path, TypeOf<decltype(OwnerT::member)>::value, FieldCollection::coll,           \
@@ -269,7 +277,7 @@ namespace EdgeLighting
             FIELD_ENUM(NEON_RECT_SEGMENT_BLEND_SPACE, "neon.rects[].segmentBoosts[].blendSpace", SEGMENT_BOOST, SegmentBoost, SegOf, blendSpace, SEGMENTS, BLEND_SPACE_COUNT),
             FIELD(NEON_RECT_SEGMENT_STOP_POSITION, "neon.rects[].segmentBoosts[].colorStops[].position", COLOR_STOP, ColorStop, SegStopOf, position, SEGMENT_STOPS, -UNBOUNDED, UNBOUNDED, 0.0, 1.0),
             FIELD(NEON_RECT_SEGMENT_STOP_COLOR, "neon.rects[].segmentBoosts[].colorStops[].color", COLOR_STOP, ColorStop, SegStopOf, color, SEGMENT_STOPS, 0.0, 1.0, 0.0, 1.0),
-            FIELD(NEON_RECT_PRESERVED_ID, "neon.rects[].preservedSegmentBoosts[].id", PRESERVED_SEGMENT, PreservedSegment, PresOf, id, PRESERVED_SEGMENTS, 0.0, UINT_UNBOUNDED, 0.0, UINT_UNBOUNDED),
+            FIELD_IDENTITY(NEON_RECT_PRESERVED_ID, "neon.rects[].preservedSegmentBoosts[].id", PRESERVED_SEGMENT, PreservedSegment, PresOf, id, PRESERVED_SEGMENTS, 1.0, INT_UNBOUNDED, 1.0, INT_UNBOUNDED),
             FIELD(NEON_RECT_PRESERVED_POSITION, "neon.rects[].preservedSegmentBoosts[].segment.position", SEGMENT_BOOST, SegmentBoost, PresSegOf, position, PRESERVED_SEGMENTS, -UNBOUNDED, UNBOUNDED, 0.0, 1.0),
             FIELD(NEON_RECT_PRESERVED_LENGTH, "neon.rects[].preservedSegmentBoosts[].segment.length", SEGMENT_BOOST, SegmentBoost, PresSegOf, length, PRESERVED_SEGMENTS, 0.0, UNBOUNDED, 0.02, 0.5),
             FIELD(NEON_RECT_PRESERVED_BOOST, "neon.rects[].preservedSegmentBoosts[].segment.boost", SEGMENT_BOOST, SegmentBoost, PresSegOf, boost, PRESERVED_SEGMENTS, 0.0, UNBOUNDED, 0.0, 10.0),
@@ -332,6 +340,7 @@ namespace EdgeLighting
         };
 
 #undef FIELD_ENUM
+#undef FIELD_IDENTITY
 #undef FIELD_BOOL
 #undef FIELD
 #undef FIELD_LOCATORS
@@ -395,6 +404,81 @@ namespace EdgeLighting
     {
         const int index = static_cast<int>(owner);
         return (index >= 0 && index < FIELD_OWNER_COUNT) ? OWNER_NAMES[index] : nullptr;
+    }
+
+    namespace
+    {
+        // --- Collections ---------------------------------------------------
+        // One accessor per vector: the vector the parent indices address, or
+        // nullptr when one is out of range.
+        template <typename C>
+        auto RectsOf(C &c, const FieldIndex &) { return &c.neon.rects; }
+        template <typename C>
+        auto LampsOf(C &c, const FieldIndex &) { return &c.spotlight.lamps; }
+        template <typename C>
+        auto RectArcsOf(C &c, const FieldIndex &i) { auto *r = RectOf(c, i); return r ? &r->arcs : nullptr; }
+        template <typename C>
+        auto RectSegmentsOf(C &c, const FieldIndex &i) { auto *r = RectOf(c, i); return r ? &r->segmentBoosts : nullptr; }
+        template <typename C>
+        auto RectPreservedOf(C &c, const FieldIndex &i) { auto *r = RectOf(c, i); return r ? &r->preservedSegmentBoosts : nullptr; }
+        template <typename C>
+        auto RectStopsOf(C &c, const FieldIndex &i) { auto *r = RectOf(c, i); return r ? &r->colorStops : nullptr; }
+        template <typename C>
+        auto ArcStopsOf(C &c, const FieldIndex &i) { auto *a = ArcOf(c, i); return a ? &a->colorStops : nullptr; }
+        template <typename C>
+        auto SegmentStopsOf(C &c, const FieldIndex &i) { auto *s = SegOf(c, i); return s ? &s->colorStops : nullptr; }
+        template <typename C>
+        auto PreservedStopsOf(C &c, const FieldIndex &i) { auto *s = PresSegOf(c, i); return s ? &s->colorStops : nullptr; }
+
+        template <typename V>
+        using ElementOf = std::remove_cv_t<std::remove_reference_t<decltype(std::declval<V>()[0])>>;
+
+        // The element a grow appends: the C++ default, except a colour stop (one
+        // rule for the rect's, an arc's, a segment's and a preserved segment's).
+        template <typename T>
+        T DefaultElement() { return T(); }
+        template <>
+        ColorStop DefaultElement<ColorStop>() { return ColorStop{0.0f, glm::vec4(1.0f)}; }
+
+#define COLLECTION_ROW(id, text, usesRect, usesItem, cap, accessor)                      \
+    {                                                                                    \
+        FieldCollection::id, text, usesRect, usesItem, cap,                              \
+            [](const Config &c, const FieldIndex &i) -> int                              \
+        {                                                                                \
+            const auto *v = accessor(c, i);                                              \
+            return v ? static_cast<int>(v->size()) : -1;                                 \
+        },                                                                               \
+            [](Config &c, const FieldIndex &i, int n) -> bool                            \
+        {                                                                                \
+            auto *v = accessor(c, i);                                                    \
+            if (!v || n < 0 || n > (cap))                                                \
+            {                                                                            \
+                return false;                                                            \
+            }                                                                            \
+            v->resize(static_cast<size_t>(n), DefaultElement<ElementOf<decltype(*v)>>()); \
+            return true;                                                                 \
+        }                                                                                \
+    }
+        // In FieldCollection order, NONE excluded.
+        const CollectionInfo COLLECTION_TABLE[] = {
+            COLLECTION_ROW(NEON_RECTS, "neon.rects", false, false, MAX_NEON_RECTS, RectsOf),
+            COLLECTION_ROW(ARCS, "neon.rects[].arcs", true, false, MAX_ARCS, RectArcsOf),
+            COLLECTION_ROW(SEGMENTS, "neon.rects[].segmentBoosts", true, false, MAX_SEGMENT_BOOSTS, RectSegmentsOf),
+            COLLECTION_ROW(PRESERVED_SEGMENTS, "neon.rects[].preservedSegmentBoosts", true, false, MAX_SEGMENT_BOOSTS, RectPreservedOf),
+            COLLECTION_ROW(RECT_STOPS, "neon.rects[].colorStops", true, false, MAX_COLOR_STOPS, RectStopsOf),
+            COLLECTION_ROW(ARC_STOPS, "neon.rects[].arcs[].colorStops", true, true, MAX_COLOR_STOPS, ArcStopsOf),
+            COLLECTION_ROW(SEGMENT_STOPS, "neon.rects[].segmentBoosts[].colorStops", true, true, MAX_COLOR_STOPS, SegmentStopsOf),
+            COLLECTION_ROW(PRESERVED_STOPS, "neon.rects[].preservedSegmentBoosts[].segment.colorStops", true, true, MAX_COLOR_STOPS, PreservedStopsOf),
+            COLLECTION_ROW(LAMPS, "spotlight.lamps", false, false, SPOT_MAX_LAMPS, LampsOf)};
+#undef COLLECTION_ROW
+        static_assert(sizeof(COLLECTION_TABLE) / sizeof(COLLECTION_TABLE[0]) == FIELD_COLLECTION_COUNT - 1,
+                      "FieldCollection changed: update COLLECTION_TABLE");
+    } // namespace
+
+    const CollectionInfo *GetCollectionInfo(FieldCollection collection)
+    {
+        const int index = static_cast<int>(collection) - 1;
+        return (index >= 0 && index < FIELD_COLLECTION_COUNT - 1) ? &COLLECTION_TABLE[index] : nullptr;
     }
 
     const FieldDescriptor *GetFieldDescriptors(size_t &count)

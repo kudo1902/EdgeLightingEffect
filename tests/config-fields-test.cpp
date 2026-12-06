@@ -1,8 +1,11 @@
 #include "core/config-fields.h"
 
+#include "renderer/spotlight-tuning.h" // SPOT_MAX_LAMPS
+
 #include <gtest/gtest.h>
 
 #include <cstring>
+#include <limits>
 #include <map>
 #include <set>
 #include <string>
@@ -622,7 +625,17 @@ TEST(ConfigFieldsTest, RangesAreOrderedAndEnumCountIsSetExactlyForEnums)
 TEST(ConfigFieldsTest, IntAndIdBoundsAreExact)
 {
     // Doubles, so an int's and the uint32 id's bounds are exact (A4).
-    EXPECT_EQ(FindField(FieldId::NEON_RECT_PRESERVED_ID)->max, 4294967295.0);
+    // The preserved id is identity: 1 .. INT32_MAX, read-only, and the only such leaf.
+    EXPECT_EQ(FindField(FieldId::NEON_RECT_PRESERVED_ID)->min, 1.0);
+    EXPECT_EQ(FindField(FieldId::NEON_RECT_PRESERVED_ID)->max, 2147483647.0);
+    for (const FieldDescriptor &field : AllFields())
+    {
+        EXPECT_EQ(field.readOnly, field.id == FieldId::NEON_RECT_PRESERVED_ID) << field.path;
+    }
+    // Unbounded is exactly +/- FLT_MAX: every finite float is inside.
+    EXPECT_EQ(FIELD_UNBOUNDED, static_cast<double>(std::numeric_limits<float>::max()));
+    EXPECT_EQ(FindField(FieldId::NEON_RECT_INTENSITY)->max, static_cast<double>(std::numeric_limits<float>::max()));
+    EXPECT_EQ(FindField(FieldId::NEON_RECT_GEOMETRY_POSITION)->min, -static_cast<double>(std::numeric_limits<float>::max()));
     EXPECT_EQ(FindField(FieldId::DROPLETS_LANES)->max, 2147483647.0);
     EXPECT_EQ(FindField(FieldId::NEON_RECT_NUM_SAMPLES)->max, static_cast<double>(NEON_MAX_LOOP_SAMPLES));
 }
@@ -776,6 +789,10 @@ TEST(ConfigFieldsTest, EveryDefaultLiesInsideItsValidRange)
     for (const FieldDescriptor &field : AllFields())
     {
         SCOPED_TRACE(field.path);
+        if (field.readOnly)
+        {
+            continue; // a default element has no identity yet (id 0, below the pool's 1)
+        }
         // Act
         void *leaf = field.locate(config, FieldIndex{});
         ASSERT_NE(leaf, nullptr);
@@ -1012,6 +1029,234 @@ TEST(ConfigFieldsTest, AddressDependsOnExactlyTheIndicesTheCollectionUses)
                     << field.path << " at " << a.rect << "," << a.item << "," << a.stop << " vs "
                     << b.rect << "," << b.item << "," << b.stop;
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Collections: the sizes and caps the generic C surface (B3) is built on.
+// ---------------------------------------------------------------------------
+namespace
+{
+    const FieldCollection ALL_COLLECTIONS[] = {
+        FieldCollection::NEON_RECTS, FieldCollection::ARCS, FieldCollection::SEGMENTS,
+        FieldCollection::PRESERVED_SEGMENTS, FieldCollection::RECT_STOPS, FieldCollection::ARC_STOPS,
+        FieldCollection::SEGMENT_STOPS, FieldCollection::PRESERVED_STOPS, FieldCollection::LAMPS};
+
+    FieldIndex ParentIndex()
+    {
+        FieldIndex index;
+        index.rect = 0;
+        index.item = 0;
+        return index;
+    }
+
+    // A config whose parents exist: one rect with one arc, segment and preserved segment.
+    Config MakeParented()
+    {
+        Config config;
+        config.neon.rects.resize(1);
+        NeonRectConfig &rect = config.neon.rects[0];
+        rect.arcs.resize(1);
+        rect.segmentBoosts.resize(1);
+        rect.preservedSegmentBoosts.resize(1);
+        return config;
+    }
+}
+
+TEST(ConfigFieldsCollectionsTest, EveryCollectionHasARowAndNoneHasNone)
+{
+    for (const FieldCollection collection : ALL_COLLECTIONS)
+    {
+        const CollectionInfo *info = GetCollectionInfo(collection);
+        ASSERT_NE(info, nullptr);
+        EXPECT_EQ(info->collection, collection);
+        EXPECT_GT(info->cap, 0);
+        EXPECT_TRUE(info->name != nullptr && info->name[0] != '\0');
+    }
+    EXPECT_EQ(GetCollectionInfo(FieldCollection::NONE), nullptr);
+    EXPECT_EQ(GetCollectionInfo(static_cast<FieldCollection>(99)), nullptr);
+}
+
+TEST(ConfigFieldsCollectionsTest, CapsAreTheLibraryConstants)
+{
+    EXPECT_EQ(GetCollectionInfo(FieldCollection::NEON_RECTS)->cap, MAX_NEON_RECTS);
+    EXPECT_EQ(GetCollectionInfo(FieldCollection::ARCS)->cap, MAX_ARCS);
+    EXPECT_EQ(GetCollectionInfo(FieldCollection::SEGMENTS)->cap, MAX_SEGMENT_BOOSTS);
+    EXPECT_EQ(GetCollectionInfo(FieldCollection::PRESERVED_SEGMENTS)->cap, MAX_SEGMENT_BOOSTS);
+    EXPECT_EQ(GetCollectionInfo(FieldCollection::LAMPS)->cap, SPOT_MAX_LAMPS);
+    for (const FieldCollection stops : {FieldCollection::RECT_STOPS, FieldCollection::ARC_STOPS,
+                                        FieldCollection::SEGMENT_STOPS, FieldCollection::PRESERVED_STOPS})
+    {
+        EXPECT_EQ(GetCollectionInfo(stops)->cap, MAX_COLOR_STOPS);
+    }
+}
+
+TEST(ConfigFieldsCollectionsTest, ResizeGrowsAndShrinksEveryCollectionToItsCap)
+{
+    for (const FieldCollection collection : ALL_COLLECTIONS)
+    {
+        const CollectionInfo &info = *GetCollectionInfo(collection);
+        Config config = MakeParented();
+        const FieldIndex parent = ParentIndex();
+        for (const int n : {info.cap, 0, 1})
+        {
+            ASSERT_TRUE(info.resize(config, parent, n)) << info.name << " -> " << n;
+            EXPECT_EQ(info.count(config, parent), n) << info.name;
+        }
+    }
+}
+
+TEST(ConfigFieldsCollectionsTest, ResizeRefusesNegativeAndPastTheCapAndChangesNothing)
+{
+    for (const FieldCollection collection : ALL_COLLECTIONS)
+    {
+        const CollectionInfo &info = *GetCollectionInfo(collection);
+        Config config = MakeParented();
+        const FieldIndex parent = ParentIndex();
+        ASSERT_TRUE(info.resize(config, parent, 1));
+        const Config before = config;
+        EXPECT_FALSE(info.resize(config, parent, -1)) << info.name;
+        EXPECT_FALSE(info.resize(config, parent, info.cap + 1)) << info.name;
+        EXPECT_TRUE(config == before) << info.name;
+    }
+}
+
+TEST(ConfigFieldsCollectionsTest, ParentOutOfRangeCountsMinusOneAndRefusesResize)
+{
+    Config config = MakeParented();
+    FieldIndex parent = ParentIndex();
+    parent.rect = 1; // past the one rect
+    for (const FieldCollection collection : ALL_COLLECTIONS)
+    {
+        const CollectionInfo &info = *GetCollectionInfo(collection);
+        if (!info.usesRect)
+        {
+            continue;
+        }
+        EXPECT_EQ(info.count(config, parent), -1) << info.name;
+        EXPECT_FALSE(info.resize(config, parent, 1)) << info.name;
+    }
+    parent = ParentIndex();
+    parent.item = 1; // past the one arc / segment / preserved segment
+    for (const FieldCollection collection : {FieldCollection::ARC_STOPS, FieldCollection::SEGMENT_STOPS,
+                                             FieldCollection::PRESERVED_STOPS})
+    {
+        const CollectionInfo &info = *GetCollectionInfo(collection);
+        EXPECT_TRUE(info.usesItem) << info.name;
+        EXPECT_EQ(info.count(config, parent), -1) << info.name;
+    }
+    parent.rect = -1;
+    EXPECT_EQ(GetCollectionInfo(FieldCollection::ARCS)->count(config, parent), -1);
+}
+
+TEST(ConfigFieldsCollectionsTest, ParentIndicesAreExactlyTheOnesNamed)
+{
+    // A collection that does not use an index is addressed whatever it holds.
+    Config config = MakeParented();
+    FieldIndex junk;
+    junk.rect = 0;
+    junk.item = 999;
+    junk.stop = 999;
+    EXPECT_EQ(GetCollectionInfo(FieldCollection::ARCS)->count(config, junk), 1);
+    EXPECT_EQ(GetCollectionInfo(FieldCollection::RECT_STOPS)->count(config, junk), 0 + static_cast<int>(config.neon.rects[0].colorStops.size()));
+    EXPECT_EQ(GetCollectionInfo(FieldCollection::NEON_RECTS)->count(config, junk), 1);
+    junk.rect = 999;
+    EXPECT_EQ(GetCollectionInfo(FieldCollection::LAMPS)->count(config, junk), 0);
+}
+
+TEST(ConfigFieldsCollectionsTest, GrownElementsAreDefaultConstructedAndKeptOnesUntouched)
+{
+    Config config = MakeParented();
+    const FieldIndex parent = ParentIndex();
+    NeonRectConfig &rect = config.neon.rects[0];
+
+    const CollectionInfo &arcs = *GetCollectionInfo(FieldCollection::ARCS);
+    rect.arcs[0].intensity = 0.25f;
+    ASSERT_TRUE(arcs.resize(config, parent, 3));
+    EXPECT_EQ(rect.arcs[0].intensity, 0.25f); // kept
+    EXPECT_TRUE(rect.arcs[1] == Arc());
+    EXPECT_TRUE(rect.arcs[2] == Arc());
+    ASSERT_TRUE(arcs.resize(config, parent, 1)); // a shrink drops the tail
+    EXPECT_EQ(rect.arcs.size(), 1u);
+    EXPECT_EQ(rect.arcs[0].intensity, 0.25f);
+
+    const CollectionInfo &lamps = *GetCollectionInfo(FieldCollection::LAMPS);
+    ASSERT_TRUE(lamps.resize(config, parent, 2));
+    EXPECT_TRUE(config.spotlight.lamps[0] == SpotLight());
+    EXPECT_TRUE(config.spotlight.lamps[1] == SpotLight());
+
+}
+
+TEST(ConfigFieldsCollectionsTest, EveryGrownColourStopIsPositionZeroOpaqueWhite)
+{
+    // One rule for all four stop collections: the old C ABI's seed stop (a zero
+    // stop renders as "dark here").
+    Config config = MakeParented();
+    const FieldIndex parent = ParentIndex();
+    NeonRectConfig &rect = config.neon.rects[0];
+    rect.colorStops.clear();
+    for (const FieldCollection kind : {FieldCollection::RECT_STOPS, FieldCollection::ARC_STOPS,
+                                       FieldCollection::SEGMENT_STOPS, FieldCollection::PRESERVED_STOPS})
+    {
+        ASSERT_TRUE(GetCollectionInfo(kind)->resize(config, parent, 3)) << GetCollectionInfo(kind)->name;
+    }
+    const std::vector<ColorStop> *grown[] = {&rect.colorStops, &rect.arcs[0].colorStops, &rect.segmentBoosts[0].colorStops,
+                                             &rect.preservedSegmentBoosts[0].segment.colorStops};
+    for (const std::vector<ColorStop> *stops : grown)
+    {
+        ASSERT_EQ(stops->size(), 3u);
+        for (const ColorStop &stop : *stops)
+        {
+            EXPECT_EQ(stop.position, 0.0f);
+            EXPECT_EQ(stop.color, glm::vec4(1.0f));
+        }
+    }
+    // Kept stops are untouched by a later grow.
+    rect.arcs[0].colorStops[0].color = glm::vec4(0.25f);
+    ASSERT_TRUE(GetCollectionInfo(FieldCollection::ARC_STOPS)->resize(config, parent, 4));
+    EXPECT_EQ(rect.arcs[0].colorStops[0].color, glm::vec4(0.25f));
+    EXPECT_EQ(rect.arcs[0].colorStops[3].color, glm::vec4(1.0f));
+}
+
+TEST(ConfigFieldsCollectionsTest, CountMatchesTheVectorTheFieldsLocateInto)
+{
+    // A collection's count is the bound locate honours for the same parent.
+    Config config = MakeParented();
+    const FieldIndex parent = ParentIndex();
+    size_t count = 0;
+    const FieldDescriptor *table = GetFieldDescriptors(count);
+    for (const FieldCollection collection : ALL_COLLECTIONS)
+    {
+        const CollectionInfo &info = *GetCollectionInfo(collection);
+        ASSERT_TRUE(info.resize(config, parent, 2));
+        EXPECT_EQ(info.count(config, parent), 2);
+    }
+    // The stop vectors sit under item 0 and item 1 of their parents.
+    FieldIndex second = parent;
+    second.item = 1;
+    for (const FieldCollection stops : {FieldCollection::ARC_STOPS, FieldCollection::SEGMENT_STOPS,
+                                        FieldCollection::PRESERVED_STOPS})
+    {
+        ASSERT_TRUE(GetCollectionInfo(stops)->resize(config, second, 2));
+    }
+    for (size_t i = 0; i < count; ++i)
+    {
+        if (table[i].collection == FieldCollection::NONE)
+        {
+            continue;
+        }
+        FieldIndex last;
+        last.rect = 0;
+        last.item = 1;
+        last.stop = 1;
+        EXPECT_NE(table[i].locate(config, last), nullptr) << table[i].path;
+        last.item = 2;
+        last.stop = 2;
+        if (table[i].collection == FieldCollection::LAMPS || table[i].collection == FieldCollection::ARCS ||
+            table[i].collection == FieldCollection::SEGMENTS || table[i].collection == FieldCollection::PRESERVED_SEGMENTS)
+        {
+            EXPECT_EQ(table[i].locate(config, last), nullptr) << table[i].path;
         }
     }
 }

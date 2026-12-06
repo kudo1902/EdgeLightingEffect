@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace EdgeLighting
 {
@@ -231,11 +232,12 @@ namespace EdgeLighting
     /// Number of FieldOwner values (CONFIG is the last).
     constexpr int FIELD_OWNER_COUNT = static_cast<int>(FieldOwner::CONFIG) + 1;
 
-    /// Marks a side of min / max as unbounded. Finite on purpose (+/- FLT_MAX,
-    /// not infinity; an INT field's unbounded side is INT_MAX and the uint32 id's is
-    /// 4294967295, so every bound is exact in a double) so that a range check is plain arithmetic and a setter that
-    /// refuses non-finite values needs no special case.
-    constexpr double FIELD_UNBOUNDED = 3.402823466e+38;
+    /// Marks a side of min / max as unbounded. Finite on purpose: exactly
+    /// +/- FLT_MAX (not infinity, and not a hair below it, so every finite float
+    /// is inside an unbounded range); an INT field's unbounded side is INT_MAX.
+    /// A plain range check then needs no special case and a setter that refuses
+    /// non-finite values needs none either.
+    constexpr double FIELD_UNBOUNDED = static_cast<double>(std::numeric_limits<float>::max());
 
     /// One leaf of Config.
     ///
@@ -296,6 +298,14 @@ namespace EdgeLighting
         /// the struct @c owner names (a Cutoff, a ColorStop, a NeonRectConfig, ...)
         /// and must not be null. What B2's per-struct operator== is written over.
         const void *(*locateIn)(const void *owner);
+        /// True for a leaf that is IDENTITY, not configuration: the host never
+        /// sets it, it can only read it. Only PreservedSegment::id (handed out by
+        /// SegmentUtils::AcquireSegment / el_effect_acquire_preserved_segment).
+        /// The C++ table still locates it like any other leaf (equality needs it);
+        /// the C ABI's generic setters refuse it. Its range is the ids the pool can
+        /// hand out (1 .. INT32_MAX), which a default element's 0 does not meet:
+        /// a default element has no identity yet.
+        bool readOnly = false;
     } FieldDescriptor;
 
     /// One member of a Config struct that is NOT a leaf: a struct member
@@ -330,6 +340,52 @@ namespace EdgeLighting
     /// Bytes a leaf of @p type occupies (an ENUM is an int). What the equality
     /// fold compares per leaf; never 0 for a FieldType.
     size_t GetFieldTypeSize(FieldType type);
+
+    /// Upper bound the C ABI puts on a colour-stop vector. NOTHING in the library
+    /// bounds a stop list (the gradient LUT bakes any count), so this is chosen,
+    /// not derived: generous for any hand-built gradient, small enough that a
+    /// host's resize cannot allocate without limit. It is applied by
+    /// @ref CollectionInfo::resize, never by C++ writers (animations, presets).
+    constexpr int MAX_COLOR_STOPS = 32;
+
+    /// One collection (one vector of Config) as the generic surface sees it: the
+    /// parent indices that address it, its size and a resize, both in terms of a
+    /// FieldIndex so a caller needs no knowledge of the nesting. The row for
+    /// NONE does not exist (it is no vector).
+    typedef struct CollectionInfo
+    {
+        FieldCollection collection;
+        const char *name; ///< "neon.rects", "neon.rects[].arcs", ...
+        /// Which indices of the PARENT address this vector: a rect for everything
+        /// below NEON_RECTS, an item for the arc / segment / preserved stops.
+        /// NEON_RECTS and LAMPS need neither.
+        bool usesRect;
+        bool usesItem;
+        /// Largest size @c resize accepts: MAX_NEON_RECTS, MAX_ARCS,
+        /// MAX_SEGMENT_BOOSTS, SPOT_MAX_LAMPS, and MAX_COLOR_STOPS for the four
+        /// stop vectors. PRESERVED_SEGMENTS shares MAX_SEGMENT_BOOSTS (the
+        /// merged cap).
+        int cap;
+        /// Elements of the vector @p parent addresses, or -1 when a parent index
+        /// is negative or past its vector. Only the indices usesRect / usesItem
+        /// name are read.
+        int (*count)(const Config &config, const FieldIndex &parent);
+        /// Resizes that vector to @p n and returns true; false, changing
+        /// nothing, when a parent index is out of range, @p n < 0 or @p n > cap.
+        /// Elements added are the collection's DEFAULT ELEMENT: value-initialised
+        /// (the C++ default) for every collection but the four colour-stop ones,
+        /// whose new stop is position 0, colour (1, 1, 1, 1) - the seed the old
+        /// per-field C ABI's count setters used, since a zero stop renders as
+        /// "dark here" (the alpha is an emission scale). One rule for all four
+        /// stop collections. Elements kept are untouched, a shrink drops the tail.
+        bool (*resize)(Config &config, const FieldIndex &parent, int n);
+    } CollectionInfo;
+
+    /// The row of @p collection, or nullptr for NONE or a value that names none.
+    const CollectionInfo *GetCollectionInfo(FieldCollection collection);
+
+    /// Number of FieldCollection values (LAMPS is the last).
+    constexpr int FIELD_COLLECTION_COUNT = static_cast<int>(FieldCollection::LAMPS) + 1;
 
     /// The whole table, in FieldId order. @p count receives its length.
     const FieldDescriptor *GetFieldDescriptors(size_t &count);
