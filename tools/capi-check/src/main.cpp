@@ -315,6 +315,32 @@ namespace
         Expect(out.c[0] == 12345.0, r.path, "and writes nothing");
     }
 
+    // el_field_enum_name: every value of an ENUM has a name; a non-enum, a value
+    // outside 0 .. enumCount - 1, an unknown field and a null out are refused and
+    // leave the output alone.
+    void CheckEnumNames(const el_field_info_t &info, int32_t field, const std::string &path)
+    {
+        static const char *const SENTINEL = "sentinel";
+        const char *name = SENTINEL;
+        if (info.type != EL_FIELD_TYPE_ENUM)
+        {
+            ExpectCode(el_field_enum_name(field, 0, &name), EL_ERROR_TYPE_MISMATCH, path, "a non-enum has no value names");
+            Expect(name == SENTINEL, path, "and the output is untouched");
+            return;
+        }
+        for (int32_t v = 0; v < info.enumCount; ++v)
+        {
+            name = nullptr;
+            ExpectCode(el_field_enum_name(field, v, &name), EL_SUCCESS, path, "an enum value has a name");
+            Expect(name && name[0], path, "the name is non-empty");
+        }
+        name = SENTINEL;
+        ExpectCode(el_field_enum_name(field, -1, &name), EL_ERROR_OUT_OF_RANGE, path, "enum name -1 is refused");
+        ExpectCode(el_field_enum_name(field, info.enumCount, &name), EL_ERROR_OUT_OF_RANGE, path, "enum name == enumCount is refused");
+        Expect(name == SENTINEL, path, "and the output is untouched");
+        ExpectCode(el_field_enum_name(field, 0, nullptr), EL_ERROR_INVALID_PARAMETER, path, "a null out is refused");
+    }
+
     void CheckField(el_effect_handle_t effect, int32_t field)
     {
         Rig r;
@@ -336,6 +362,9 @@ namespace
         Expect(info.min <= info.softMin && info.softMin <= info.softMax && info.softMax <= info.max, r.path,
                "min <= softMin <= softMax <= max");
         Expect((info.type == EL_FIELD_TYPE_ENUM) == (info.enumCount > 0), r.path, "enumCount only on an ENUM");
+        Expect(info.help && info.help[0], r.path, "help is non-empty");
+        Expect(info.hint >= EL_FIELD_HINT_NONE && info.hint <= EL_FIELD_HINT_APP_POSITION, r.path, "hint is a known value");
+        CheckEnumNames(info, field, r.path);
 
         el_field_index_t first, last;
         Addresses(info, first, last);
@@ -682,6 +711,10 @@ namespace
         int32_t count = 0;
         Expect(el_field_count(&count) == EL_SUCCESS && count > 0, "call", "field count");
         ExpectCode(el_field_count(nullptr), EL_ERROR_INVALID_PARAMETER, "call", "null count");
+        const char *name = "sentinel";
+        ExpectCode(el_field_enum_name(9999, 0, &name), EL_ERROR_INVALID_PARAMETER, "call", "enum name of an unknown field");
+        ExpectCode(el_field_enum_name(-1, 0, &name), EL_ERROR_INVALID_PARAMETER, "call", "enum name of a negative field");
+        Expect(std::strcmp(name, "sentinel") == 0, "call", "enum name refusals leave the output untouched");
     }
 }
 

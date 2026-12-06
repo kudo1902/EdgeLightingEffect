@@ -248,9 +248,17 @@ static_assert(EdgeLighting::FIELD_COLLECTION_COUNT == EL_COLLECTION_LAMPS + 1);
 
 // The two introspection structs are read by P-Invoke hosts (layout documented in
 // el-field.h): sizes on a 64-bit target, where the pointer is 8 bytes.
-static_assert(sizeof(void *) != 8 || sizeof(el_field_info_t) == 56, "el_field_info_t layout changed");
+static_assert(sizeof(void *) != 8 || sizeof(el_field_info_t) == 72, "el_field_info_t layout changed");
 static_assert(sizeof(void *) != 8 || sizeof(el_collection_info_t) == 24, "el_collection_info_t layout changed");
 static_assert(offsetof(el_field_info_t, readOnly) == 52 || sizeof(void *) != 8, "el_field_info_t layout changed");
+static_assert(offsetof(el_field_info_t, help) == 56 || sizeof(void *) != 8, "el_field_info_t layout changed");
+static_assert(offsetof(el_field_info_t, hint) == 64 || sizeof(void *) != 8, "el_field_info_t layout changed");
+
+// Widget hint parity (el-field.h): el_field_hint_e mirrors FieldHint.
+static_assert(static_cast<int>(EdgeLighting::FieldHint::NONE) == EL_FIELD_HINT_NONE);
+static_assert(static_cast<int>(EdgeLighting::FieldHint::COLOR) == EL_FIELD_HINT_COLOR);
+static_assert(static_cast<int>(EdgeLighting::FieldHint::COLOR_HDR) == EL_FIELD_HINT_COLOR_HDR);
+static_assert(static_cast<int>(EdgeLighting::FieldHint::APP_POSITION) == EL_FIELD_HINT_APP_POSITION);
 
 // el_renderer_flags_e's layer bits ARE RendererLayer's values, so a flag
 // converts to a layer by a cast once it is known to name exactly one layer.

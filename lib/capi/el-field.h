@@ -190,14 +190,33 @@ extern "C"
         int32_t stop;
     } el_field_index_t;
 
+    /** @brief A widget hint for a UI drawing a field from its description, for
+     *         where the type and range alone pick the wrong control.
+     *  @details Mirrors the C++ FieldHint (parity asserted in capi-internal.h).
+     *           NONE: draw from type, range and enum names. COLOR: a VEC3 / VEC4
+     *           colour in [0, 1], a picker. COLOR_HDR: a colour that may exceed 1
+     *           (lens-flare colour and ghost colour, a lamp's tint), a picker with an HDR readout.
+     *           APP_POSITION: a VEC2 in app pixels (origin top-left, +y down);
+     *           the field has ONE soft range, so a UI ranges x over the
+     *           viewport's width and y over its height itself. */
+    typedef enum el_field_hint_e
+    {
+        EL_FIELD_HINT_NONE = 0,
+        EL_FIELD_HINT_COLOR = 1,
+        EL_FIELD_HINT_COLOR_HDR = 2,
+        EL_FIELD_HINT_APP_POSITION = 3
+    } el_field_hint_e;
+
     /** @brief What the library knows about one field.
      *  @details Layout, for P-Invoke / FFI hosts (every member is naturally
-     *           aligned, no hidden padding; offsets on a 64-bit target, size 56):
-     *           @c path 0 (pointer, 8), @c type 8 (int32), @c collection 12
-     *           (int32), @c min 16, @c max 24, @c softMin 32, @c softMax 40
-     *           (doubles), @c enumCount 48 (int32), @c readOnly 52 (int32).
-     *           @c type and @c collection hold @ref el_field_type_e and
-     *           @ref el_collection_e values but are plain int32 on the wire. */
+     *           aligned; offsets on a 64-bit target, size 72 with 4 bytes of
+     *           tail padding): @c path 0 (pointer, 8), @c type 8 (int32),
+     *           @c collection 12 (int32), @c min 16, @c max 24, @c softMin 32,
+     *           @c softMax 40 (doubles), @c enumCount 48 (int32), @c readOnly 52
+     *           (int32), @c help 56 (pointer, 8), @c hint 64 (int32).
+     *           @c type, @c collection and @c hint hold @ref el_field_type_e,
+     *           @ref el_collection_e and @ref el_field_hint_e values but are plain
+     *           int32 on the wire. */
     typedef struct el_field_info_t
     {
         const char *path;         /**< Dotted C++ path, [] where a collection is entered. Static storage, ASCII. */
@@ -209,6 +228,8 @@ extern "C"
         double softMax;
         int32_t enumCount;        /**< Values of an ENUM field (valid 0 .. enumCount - 1); 0 otherwise. */
         int32_t readOnly;         /**< Non-zero for identity the host never sets (the preserved segment id): every set is EL_ERROR_NOT_SUPPORTED. */
+        const char *help;         /**< One ASCII sentence: what the field does and its unit; a UI's tooltip. Static storage, never empty. */
+        int32_t hint;             /**< An @ref el_field_hint_e. */
     } el_field_info_t;
 
     /** @brief What the library knows about one collection.
@@ -313,6 +334,15 @@ extern "C"
     EL_API el_result_e el_field_at(int32_t i, int32_t *outField);
     /** @brief Describe a field. EL_ERROR_INVALID_PARAMETER for a value that names none. */
     EL_API el_result_e el_field_info(int32_t field, el_field_info_t *outInfo);
+    /** @brief The display name of one value of an ENUM field ("Clockwise", "Keep inside").
+     *  @details Static storage, ASCII, in value order; the combo-box text. The
+     *           value is 0 .. enumCount - 1 (@ref el_field_info). Refusals leave
+     *           @p outName untouched: EL_ERROR_INVALID_PARAMETER for a NULL
+     *           @p outName or a field that names none (as el_field_info),
+     *           EL_ERROR_TYPE_MISMATCH for a field that is not an ENUM (as a typed
+     *           get of the wrong type), EL_ERROR_OUT_OF_RANGE for a value outside
+     *           0 .. enumCount - 1. */
+    EL_API el_result_e el_field_enum_name(int32_t field, int32_t value, const char **outName);
     /** @brief Describe a collection (not EL_COLLECTION_NONE). */
     EL_API el_result_e el_collection_info(int32_t collection, el_collection_info_t *outInfo);
 

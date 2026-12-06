@@ -603,6 +603,33 @@ el_result_e el_field_info(int32_t field, el_field_info_t *outInfo)
     outInfo->softMax = d->softMax;
     outInfo->enumCount = d->enumCount;
     outInfo->readOnly = d->readOnly ? 1 : 0;
+    outInfo->help = d->help;
+    outInfo->hint = static_cast<int32_t>(d->hint);
+    return EL_SUCCESS;
+}
+
+el_result_e el_field_enum_name(int32_t field, int32_t value, const char **outName)
+{
+    VALIDATE_OUT_PTR(outName, "el_field_enum_name");
+    const FieldDescriptor *d = (field >= 0 && field <= UINT16_MAX)
+                                   ? EdgeLighting::FindField(static_cast<FieldId>(field))
+                                   : nullptr;
+    if (!d)
+    {
+        LOG_E("el_field_enum_name: unknown field %d", field);
+        return EL_ERROR_INVALID_PARAMETER;
+    }
+    if (d->type != FieldType::ENUM || !d->enumNames)
+    {
+        LOG_E("el_field_enum_name: field %s is not an enum", d->path);
+        return EL_ERROR_TYPE_MISMATCH;
+    }
+    if (value < 0 || value >= d->enumCount)
+    {
+        LOG_W("el_field_enum_name: value %d outside 0 .. %d for %s", value, d->enumCount - 1, d->path);
+        return EL_ERROR_OUT_OF_RANGE;
+    }
+    *outName = d->enumNames[value];
     return EL_SUCCESS;
 }
 
