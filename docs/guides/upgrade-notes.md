@@ -565,7 +565,10 @@ What is new, and what a host can observe:
   `arcs` / `preservedSegmentBoosts` / `lamps` vector, which also undid an edit
   made to an unbound field of that vector, or a resize, since `CaptureBaseline`.
   A host that relied on that sees the edit survive now. A RESTORE of an ADD or
-  MULTIPLY binding restores nothing: it stops contributing.
+  MULTIPLY binding restores nothing: it stops contributing. (Since I93 this
+  per-binding restore is the STANDALONE path only - `Animation::Apply(cfg)` /
+  `el_animation_apply` onto a persistent config, once per stop; under an
+  `AnimationManager` a stopped RESTORE writes nothing. See the I93 note below.)
 - **`ComposeMode`** (`OVERRIDE`, `ADD`, `MULTIPLY`) is the new part. Under an
   `AnimationManager` an OVERRIDE binding and a direct write (the preset
   subclasses) apply in attach order, the last writer wins, exactly as before.
@@ -651,7 +654,11 @@ Three more edges: (a) `MakeSegmentTravel` / `MakeSegmentBounce` with an `index`
 limit); (b) `Animation::Apply(Config &)` is no longer virtual, so a host subclass
 overriding the old one-argument signature without `override` silently stops
 being called - override `ApplyAt(cfg, elapsed, composer)` instead; (c) a stopped
-RESTORE animation writes its capture-time snapshot every frame until detached,
-unchanged by B5 (open finding I93 in `docs/records/review-findings.md`).
+RESTORE animation wrote its capture-time snapshot every frame until detached
+(finding I93 in `docs/records/review-findings.md`, FIXED 2026-12-08: inside an
+effect - an overlay rebuilt from the base every frame - a stopped RESTORE now
+writes nothing, so the base and host edits show through, and `CaptureBaseline`
+is needed only for `el_animation_apply` / `Animation::Apply` on a persistent
+config, where the stop restores once and a later edit survives).
  The C ABI is unchanged (89 exports; `el_animation_create`
 and every `el_animation_create_*` keep their signatures).

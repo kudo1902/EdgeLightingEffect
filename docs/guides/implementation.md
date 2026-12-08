@@ -321,7 +321,12 @@ exist writes nothing.
 
 Because the effect embeds the manager, hosts do not hand-composite: call
 `effect.Attach(anim)` then `anim->Play()`, and each `Update` rebuilds the active
-config. There is no "revert to base" end action - `Detach` gives that.
+config. `EndAction::RESTORE` is the "revert to base" end action: because that
+active config is rebuilt from the base every frame, a stopped RESTORE animation
+inside an effect writes nothing and the base (host edits included) shows through;
+`Detach` gives the same result. Applied standalone to a persistent config
+(`Animation::Apply(cfg)`, `el_animation_apply`) it instead writes its
+`CaptureBaseline` snapshot once per stop.
 
 ## 9. C ABI
 

@@ -503,7 +503,7 @@ collection, and so do the arcs. Animations address a light by id, not slot.
 `sequence` and `cover` are byte-identical on configs with no preserved
 segments, and a test shows two animations on two segment ids never clobber.
 
-*Open from the B5c review:* I93 in `docs/records/review-findings.md` - nothing in the effect calls `CaptureBaseline`, so a stopped RESTORE animation writes its capture-time snapshot every frame until detached and wipes a later host edit (`rv.arcwipe.restore.2arc`). Unchanged by B5; the fix (capture on Play / Attach, or apply once and go dormant) is the owner's. The presets baseline is now `b5c-base` (the 121 `b5b-base` cases plus 12 new: the eleven `rv.*` moved-base cases and `compose.group.add_multiply`).
+*From the B5c review, since fixed (2026-12-08):* I93 in `docs/records/review-findings.md` - nothing in the effect calls `CaptureBaseline`, so a stopped RESTORE animation wrote its capture-time snapshot every frame until detached and wiped a later host edit (`rv.arcwipe.restore.2arc`). Fixed: under a manager (an overlay rebuilt from the base) a stopped RESTORE writes nothing; standalone (a persistent config) it restores once per stop. The presets baseline after the fix is `i93-after` (scratchpad; ten RESTORE cases moved against `b5c-base`), which was `b5c-base` (the 121 `b5b-base` cases plus 12 new: the eleven `rv.*` moved-base cases and `compose.group.add_multiply`).
 
 ### Phase C - the frame contract (F5, F7, F12)
 

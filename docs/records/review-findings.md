@@ -40,7 +40,7 @@ old fork survived.
 
 | state | items |
 | ----- | ----- |
-| open | V9, V16, V18, V29, I13, I18, I82, I83, I84, I86, I88, I90, I91, I92, I93 |
+| open | V9, V16, V18, V29, I13, I18, I82, I83, I84, I86, I88, I90, I91, I92 |
 | open by decision - documented, audited or a known limit | V5, I5, I8, I25, I28, V17 |
 | fixed or changed | every other V, I and R item, through the thirty-eighth pass |
 
@@ -633,7 +633,7 @@ clocks differ, since each one's delta moves it. Nothing in `edge-lighting.h`,
 that an animation belongs to one effect, or to refuse the second attach - which
 needs the animation to record its owner.
 
-### I93. A stopped RESTORE animation rewrites its capture-time snapshot every frame - OPEN
+### I93. A stopped RESTORE animation rewrites its capture-time snapshot every frame - FIXED
 
 *From the B5c review (2026-12-06). Not introduced by B5: the same before and after.*
 
@@ -650,9 +650,28 @@ arcs, the host adds an arc at frame 80; the active config never shows it, the
 snapshot's two arcs are written back each frame. The old `ArcWipe` subclass
 behaved identically (the presets gate holds both to the same bits).
 
-**Not changed.** The proposed fixes are the owner's: capture on `Play` / `Attach`,
-and/or make a stopped RESTORE apply once and go dormant (the active config is
-rebuilt from the base every frame, so the base already shows through).
+**Fixed (2026-12-08).** Two contexts, two rules, decided by whether
+`Animation::Apply` is handed a composer (the manager passes its own and
+`AnimationGroup` forwards it):
+- Under an `AnimationManager` the target is an overlay rebuilt from the base every
+  frame (its ADD / MULTIPLY resolve already needs that), so a stopped RESTORE
+  writes NOTHING: the base, host edits and earlier animations show through.
+- Standalone (`Animation::Apply(cfg)`, `el_animation_apply` on the staging config)
+  the target persists, so a stop is a one-time restore event: the first Apply
+  after it writes the `CaptureBaseline` snapshot (`mRestorePending`, set by
+  `Stop()` and natural one-shot completion), later ones write nothing and a later
+  edit survives. HOLD_* are unchanged. The pending restore is per animation, not
+  per target.
+
+Tests: `tests/animation-restore-test.cpp` (manager, structural ArcWipe, earlier
+HOLD_END not clobbered, group, one-shot, standalone once / again / Reset / never
+played, Pause then Stop, Stop on a never-played animation, a group stopped twice,
+manager frames not consuming a standalone restore) and a block in
+`tools/capi-check`. `neon-scale-check presets diff b5c-base i93-after`: 10 cases
+moved, each now showing the base / host edit instead of the snapshot -
+`endaction.field.restore_after_arcwipe` (the RESTORE no longer overwrites the
+still-running ArcWipe) and the nine `rv.*.restore` cases; every other case,
+`endaction.*.restore` with an unmoved base included, is identical.
 
 ## What is left
 
@@ -751,7 +770,7 @@ with the 2026-10-09 docs cleanup), I13 from the fourth, and I18 from the sixth:
 | I89 | fixed | `el_animation_destroy` on an attached animation left it running with its C callback still holding the host's `userData`; destroy now clears both callbacks (use-after-free under ASan before, clean after); the orphaned animation is still removable only by `el_effect_detach_all_animations`, as the header now says |
 | [I90](#i90-a-modulator-sequence-that-contains-itself-hangs-every-evaluation---open) | open | `Sequence::Append` (and `el_modulator_sequence_append`) accepts a stage that reaches the sequence; self and mutual cycles both return success and then `el_modulator_evaluate` never returns (killed after 5 s), and the cycle leaks |
 | [I91](#i91-a-second-eleffectinit-replaces-the-effect-and-drops-its-animations-and-clock---open) | open | a second `el_effect_init*` builds a new effect and returns success, silently dropping the attached animations and the clock state (attached 1 -> 0, paused -> playing); undocumented |
-| [I93](#i93-a-stopped-restore-animation-rewrites-its-capture-time-snapshot-every-frame---open) | open | a stopped RESTORE animation writes its capture-time snapshot into the active config every frame until detached, wiping a host edit made after the capture; the same before B5c; fix is the owner's (capture on Play / Attach, or apply once and go dormant) |
+| [I93](#i93-a-stopped-restore-animation-rewrites-its-capture-time-snapshot-every-frame---fixed) | fixed | a stopped RESTORE animation wrote its capture-time snapshot into the active config every frame until detached, wiping a host edit made after the capture; now it writes nothing under an `AnimationManager` (overlay rebuilt from the base) and restores once per stop when applied standalone |
 | [I92](#i92-an-animation-attached-to-two-effects-advances-twice-a-frame---open) | open | an animation attached to two effects is advanced by both (60 frames at 1/60 on each read 2.000 s elapsed); undocumented and unguarded |
 | V36 | fixed | each ray slot's hashed length jumped at the slot boundary, which is where the sub needle peaks, so every needle was cut down its middle - up to 1.84 levels at 1080p, 0.64 at 1000 px from the sun where the haze moves 0.002 a pixel; a straight radial line the V32 dither did not hide (AMD 5300M). Each needle now takes the mean of the two slots it straddles, constant across it and changing only at the slot centres, where it is exactly 0 - boundaries stepping over twice the local gradient 27 / 21 / 18 / 6 per scene -> 0, the far step 0.64 -> 0.000; the flare moves by at most 1.1 levels, by more than half a level on under 0.85% of pixels; the primary rays untouched. A linear blend between slot centres was built too: within 0.1 level of the mean, slightly dearer. 1.03x the flare at 1.0 for the second hash |
 | V35 | fixed | the glow field's bake (pass 1f) made pass 1b's culls itself, through its own region's projection, so its `vPos` differed from pass 1b's in the last bits: on a texel right on a cull's boundary it culled where pass 1b kept, and pass 1c - which repeats the culls from pass 1b's own `vPos` (I76) - composited its 0, a shared-buffer texel 200 levels under pass 1b's guard band on a rounded corner's outside cutoff, the frame within 1 (`sequence` seed 1, sequence 13, frames 69-71); the bake now culls nothing and the composites make every cull on the frame's own grid - `sequence` 3 failing frames -> 0 (on 100 x 150, `normal`'s only failures in 15,000 frames -> none), the `cover` set and the 210 page images byte-identical |

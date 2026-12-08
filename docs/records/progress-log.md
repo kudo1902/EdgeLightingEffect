@@ -5,6 +5,38 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-08 - I93: a stopped RESTORE no longer rewrites its snapshot every frame
+
+On `feature/neon-multi-rect` (uncommitted when written). A stopped RESTORE
+animation used to write its capture-time snapshot into the active config on every
+frame until detached, wiping any host edit to the base made after the capture
+(finding I93, see [`review-findings.md`](review-findings.md)). The fix splits by
+what the target is, signalled by whether `Animation::Apply` gets a composer:
+- Under an `AnimationManager` (an overlay rebuilt from the base every frame) a
+  stopped RESTORE writes nothing, so the base, host edits and earlier animations
+  show through. `AnimationGroup` forwards the composer to its children.
+- Standalone (`Animation::Apply(cfg)`, `el_animation_apply`: a persistent config) a
+  stop is a one-time restore event: `mRestorePending` is set by `Stop()` and by a
+  natural one-shot completion, and the first Apply after it writes the
+  `CaptureBaseline` snapshot. Later Applies write nothing. The flag is per
+  animation, not per target, and the manager path never touches it.
+HOLD_* are unchanged. Docs and the C header comments updated.
+
+Tests: `tests/animation-restore-test.cpp` (17 tests), one test of
+`animation-compose-test.cpp` rewritten (it asserted the old clobbering), and a
+block in `tools/capi-check`; ctest 354/354. Mutations planted one at a time and
+caught: the manager path still restoring (6 tests), the standalone path restoring
+every time (4 tests + capi-check), natural completion or `Stop()` not setting the
+flag, Stop only arming from PLAYING (Pause then Stop), the `STOPPED` guard in
+`Stop()` removed (never-played stop; a group stopped twice), the flag cleared on a
+manager frame (mixed contexts), the group not forwarding its composer. Clearing
+the flag in `Play()` / `Reset()` is unobservable and was left out.
+
+Presets gate, `presets diff b5c-base i93-after` (Debug): 10 of 133 cases moved -
+`endaction.field.restore_after_arcwipe` and the nine `rv.*.restore` cases - each
+now showing the base / host edit instead of the snapshot; every other case is
+identical. The new baseline is `i93-after`.
+
 ## 2026-12-05 - Several neon rects: the step 5 C ABI taken out
 
 On `feature/neon-multi-rect` (uncommitted when written), on top of `7834a3d`;
