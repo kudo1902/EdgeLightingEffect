@@ -367,8 +367,37 @@ namespace NeonScaleCheck
             }
         }
 
+        /// Drops the config lines whose text contains any of @p ignore (a key, a
+        /// "-key" removal or a "#collection" size line carries its path in the
+        /// text). Frame headers stay. Frame hashes are never ignored.
+        void DropIgnored(std::vector<std::pair<int, std::string>> &config, const std::vector<std::string> &ignore)
+        {
+            if (ignore.empty())
+            {
+                return;
+            }
+            config.erase(std::remove_if(config.begin(), config.end(),
+                                        [&](const std::pair<int, std::string> &line)
+                                        {
+                                            if (line.second.compare(0, std::strlen(FRAME_PREFIX), FRAME_PREFIX) == 0)
+                                            {
+                                                return false;
+                                            }
+                                            for (const std::string &s : ignore)
+                                            {
+                                                if (line.second.find(s) != std::string::npos)
+                                                {
+                                                    return true;
+                                                }
+                                            }
+                                            return false;
+                                        }),
+                         config.end());
+        }
+
         /// Compares one case; prints what differs. Returns true when equal.
-        bool DiffCase(const std::string &name, const std::string &fileA, const std::string &fileB)
+        bool DiffCase(const std::string &name, const std::string &fileA, const std::string &fileB,
+                      const std::vector<std::string> &ignore)
         {
             bool okA = false;
             bool okB = false;
@@ -385,6 +414,8 @@ namespace NeonScaleCheck
             std::vector<std::string> hb;
             Split(a, ca, ha);
             Split(b, cb, hb);
+            DropIgnored(ca, ignore);
+            DropIgnored(cb, ignore);
             bool same = true;
             const size_t n = std::min(ca.size(), cb.size());
             for (size_t i = 0; i < n && same; ++i)
@@ -459,11 +490,19 @@ namespace NeonScaleCheck
         {
             if (argc < 5)
             {
-                std::fprintf(stderr, "usage: neon-scale-check presets diff DIR_A DIR_B\n");
+                std::fprintf(stderr, "usage: neon-scale-check presets diff DIR_A DIR_B [--ignore SUBSTRING]...\n");
                 return 2;
             }
             const std::string dirA = argv[3];
             const std::string dirB = argv[4];
+            std::vector<std::string> ignore;
+            for (int i = 5; i + 1 < argc; ++i)
+            {
+                if (std::strcmp(argv[i], "--ignore") == 0)
+                {
+                    ignore.push_back(argv[++i]);
+                }
+            }
             const std::vector<std::string> na = ListTxt(dirA);
             const std::vector<std::string> nb = ListTxt(dirB);
             int differing = 0;
@@ -475,7 +514,7 @@ namespace NeonScaleCheck
                     ++differing;
                     continue;
                 }
-                if (!DiffCase(n.substr(0, n.size() - 4), dirA + "/" + n, dirB + "/" + n))
+                if (!DiffCase(n.substr(0, n.size() - 4), dirA + "/" + n, dirB + "/" + n, ignore))
                 {
                     ++differing;
                 }
@@ -505,7 +544,7 @@ namespace NeonScaleCheck
             return Diff(argc, argv);
         }
         std::fprintf(stderr, "usage: neon-scale-check presets generate DIR [--only SUBSTRING]\n"
-                             "       neon-scale-check presets diff DIR_A DIR_B\n");
+                             "       neon-scale-check presets diff DIR_A DIR_B [--ignore SUBSTRING]...\n");
         return 2;
     }
 }

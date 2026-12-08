@@ -27,6 +27,23 @@ namespace NeonScaleCheck
 {
     namespace
     {
+        /// --preserved: let the random preserved-pool event change the config (off
+        /// since B6.0; see the event in SequenceGenerator).
+        bool gExercisePreserved = false;
+
+        /// FNV-1a 64, the same hash `presets` uses for a frame.
+        const uint64_t FNV_OFFSET = 1469598103934665603ULL;
+        const uint64_t FNV_PRIME = 1099511628211ULL;
+
+        void HashBytes(uint64_t &h, const void *data, size_t size)
+        {
+            const unsigned char *p = static_cast<const unsigned char *>(data);
+            for (size_t i = 0; i < size; ++i)
+            {
+                h ^= p[i];
+                h *= FNV_PRIME;
+            }
+        }
         /// `normal` against `forced`, in 8-bit levels, on any channel of the
         /// frame or of the shared buffer: the held gather region reads within
         /// 1 level (I55), and each field's composite within 1 (I46, I52) - the
@@ -679,18 +696,33 @@ namespace NeonScaleCheck
                 }
                 if (mRng.Chance(0.015f))
                 {
-                    if (n.preservedSegmentBoosts.empty() || mRng.Chance(0.5f))
+                    // The preserved-pool event. The pool goes in B6c, so since B6.0
+                    // the event only DRAWS (same random numbers as before, so every
+                    // other event of every sequence is unchanged and digests taken
+                    // across the B6 commits compare) and mutates the config only
+                    // under --preserved. mShadowPreserved stands in for the pool's
+                    // size, which decides whether the second draw is made.
+                    const bool add = mShadowPreserved == 0 || mRng.Chance(0.5f);
+                    if (add)
                     {
                         PreservedSegment p;
                         p.id = ++mNextPreservedId;
                         p.segment.position = mRng.Uniform(0.0f, 1.0f);
                         p.segment.length = mRng.Uniform(0.02f, 0.2f);
                         p.segment.boost = mRng.Uniform(0.3f, 1.5f);
-                        n.preservedSegmentBoosts.push_back(p);
+                        ++mShadowPreserved;
+                        if (gExercisePreserved)
+                        {
+                            n.preservedSegmentBoosts.push_back(p);
+                        }
                     }
                     else
                     {
-                        n.preservedSegmentBoosts.pop_back();
+                        --mShadowPreserved;
+                        if (gExercisePreserved)
+                        {
+                            n.preservedSegmentBoosts.pop_back();
+                        }
                     }
                     note(events, "preserved");
                 }
@@ -868,6 +900,7 @@ namespace NeonScaleCheck
             glm::ivec2 mViewport{0};
             int mHold = 0;
             uint32_t mNextPreservedId = 0;
+            size_t mShadowPreserved = 0; ///< What the pool's size would be (see the preserved event).
             Anim mArc, mSegment, mIntensity, mMove, mSize, mBloom, mGlow;
         };
 
@@ -908,12 +941,29 @@ namespace NeonScaleCheck
             std::unique_ptr<EdgeLightingEffect> effect;
             std::shared_ptr<BufferProbe> probe;
             RGBA frame;
+            uint64_t digest = FNV_OFFSET; ///< --digest: this sequence's frames and shared buffers.
+            uint64_t totalDigest = FNV_OFFSET; ///< --digest: every sequence's.
             // Over the whole check.
             int worstFrame = 0;
             int worstBuffer = 0;
             int worstStillFrame = 0; ///< worstFrame over the frames whose intensity held.
             int failures = 0;
         } Run;
+
+        /// Folds the run's frame and its shared buffer (ready flag, size, every
+        /// float's bits) into the run's digest.
+        void HashRunFrame(Run &run)
+        {
+            HashBytes(run.digest, run.frame.data(), run.frame.size());
+            const unsigned char ready = run.probe->IsReady() ? 1 : 0;
+            HashBytes(run.digest, &ready, 1);
+            if (ready)
+            {
+                const glm::ivec2 texels = run.probe->GetTexels();
+                HashBytes(run.digest, &texels, sizeof(texels));
+                HashBytes(run.digest, run.probe->GetData().data(), run.probe->GetData().size() * sizeof(float));
+            }
+        }
 
         void CreateRun(Run &run)
         {
@@ -1184,6 +1234,7 @@ namespace NeonScaleCheck
         int only = -1;
         int extras = MAX_NEON_RECTS - 1;
         bool isolate = false;
+        bool digest = false;
         std::string dumpDir;
         for (int i = 2; i < argc; ++i)
         {
@@ -1206,6 +1257,14 @@ namespace NeonScaleCheck
             else if (std::strcmp(argv[i], "--extras") == 0 && i + 1 < argc)
             {
                 extras = std::min(std::max(std::atoi(argv[++i]), 0), MAX_NEON_RECTS - 1);
+            }
+            else if (std::strcmp(argv[i], "--digest") == 0)
+            {
+                digest = true;
+            }
+            else if (std::strcmp(argv[i], "--preserved") == 0)
+            {
+                gExercisePreserved = true;
             }
             else if (std::strcmp(argv[i], "--isolate") == 0)
             {
@@ -1282,6 +1341,7 @@ namespace NeonScaleCheck
             for (Run &run : runs)
             {
                 CreateRun(run);
+                run.digest = FNV_OFFSET;
             }
             SequenceGenerator generator(seed + uint32_t(k), extras, k % (extras + 1));
             for (int f = 0; f < frames; ++f)
@@ -1296,6 +1356,10 @@ namespace NeonScaleCheck
                     run.effect->SetConfig(step.config);
                     run.effect->Update(DT);
                     run.frame = RenderOnce(*run.effect, step.viewport.x, step.viewport.y);
+                    if (digest)
+                    {
+                        HashRunFrame(run);
+                    }
                 }
 
                 const Run &reference = runs[0];
@@ -1372,6 +1436,16 @@ namespace NeonScaleCheck
                     std::printf("      cleared by:%s\n", cleared.empty() ? " (none - more than one skip)" : cleared.c_str());
                 }
             }
+            if (digest)
+            {
+                // One line per run, so two builds' outputs compare with grep + diff.
+                for (Run &run : runs)
+                {
+                    std::printf("DIGEST seq %d %s %016llx\n", k, run.name.c_str(),
+                                static_cast<unsigned long long>(run.digest));
+                    HashBytes(run.totalDigest, &run.digest, sizeof(run.digest));
+                }
+            }
             std::printf("sequence %2d done\n", k);
             std::fflush(stdout);
         }
@@ -1379,6 +1453,14 @@ namespace NeonScaleCheck
         std::printf("\n%ld frames, %ld with the intensity moving, %ld with extra rects (most rects at once: %d)\n", framesDrawn,
                     intensityFrames, extraFrames, mostRects);
         std::printf("%-20s %8s %10s %10s %8s %s\n", "run", "bound", "frame max", "(int held)", "buffer", "failures");
+        if (digest)
+        {
+            for (const Run &run : runs)
+            {
+                std::printf("DIGEST total %s %016llx\n", run.name.c_str(),
+                            static_cast<unsigned long long>(run.totalDigest));
+            }
+        }
         int failures = 0;
         for (size_t r = 1; r < runs.size(); ++r)
         {

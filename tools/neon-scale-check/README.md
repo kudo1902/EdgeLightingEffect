@@ -264,7 +264,7 @@ frames at an ordinary uptime.
 ## `sequence`
 
 ```bash
-./build/tools/neon-scale-check/neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--extras E] [--isolate] [--dump DIR]
+./build/tools/neon-scale-check/neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--extras E] [--isolate] [--digest] [--preserved] [--dump DIR]
 ```
 
 A differential check of the neon's skips and reuses. `NeonRenderer` keeps
@@ -289,6 +289,21 @@ shipped):
 | `forced` | everything (`NeonBypass::ALL`): every pass every frame, every pass 0b piece, every `OnConfigChanged` gate open, the shared buffer cleared whole, no field, the combined shared buffer redrawn on every frame (`NeonBypass::COMBINE`) | - (the reference) |
 | `exact` | the reuses documented approximate (`APPROXIMATE`: the gather's held region, both fields) | byte-identical: every frame and every shared-buffer texel |
 | `normal` | nothing | 2 levels on any channel of the frame or the shared buffer (I55's held region within 1, a field's composite within 1); 6 on a frame whose intensity moved (I56's gain, up to 6 at bloom 1.5, the generator's ceiling) |
+
+**`--digest`** prints one `DIGEST seq K RUN HASH` line per sequence and run
+(`forced`, `exact`, `normal`: FNV-1a 64 over every frame's bytes and every
+shared-buffer float's bits, plus its ready flag and size) and a `DIGEST total`
+line per run. `sequence` itself compares runs within one build; the digest is
+what lets two BUILDS be compared (B6 holds each commit byte-identical to the
+one before): run the same arguments on both and
+`diff <(grep ^DIGEST a.txt) <(grep ^DIGEST b.txt)`. Same GPU and build type on
+both sides; two runs of one build give identical digests.
+
+**`--preserved`**: since B6.0 the random "preserved" event (a preserved segment
+added or removed) only draws its random numbers and no longer changes the config,
+because the preserved pool is removed in B6c. Its draws are kept so every other
+event of every sequence is unchanged; sequences therefore no longer exercise
+preserved segments. `--preserved` restores the old mutation.
 
 A sequence starts from a random page scene, viewport, scale, rect, arcs and
 segments, and each frame either holds (stretches of 1-6 unchanged frames,
@@ -565,7 +580,7 @@ group. Exit code is non-zero on any failed assertion. Planted defect: make
 
 ```bash
 ./build/tools/neon-scale-check/neon-scale-check presets generate DIR [--only SUBSTRING]
-./build/tools/neon-scale-check/neon-scale-check presets diff DIR_A DIR_B
+./build/tools/neon-scale-check/neon-scale-check presets diff DIR_A DIR_B [--ignore SUBSTRING]...
 ```
 
 The gate B5 of `docs/design/architecture-redesign-plan.md` (animations over
@@ -629,6 +644,12 @@ the whole-collection snapshot is observable) and `compose.group.add_multiply`
 baseline is `b5c-base`** (the 121 `b5b-base` cases, identical, plus those 12);
 `presets diff b5b-base b5c-base` shows exactly those as only in B. Regenerate
 it, not `b5b-base`, before the next change.
+
+**`presets diff A B --ignore SUBSTRING`** (repeatable) drops config-dump lines
+whose text contains the substring (a leaf, its `-` removal and `#collection` size
+lines) before comparing; frame hashes are always compared. B6 uses it
+(`--ignore .id --ignore preservedSegmentBoosts` etc.) to hold a commit to the
+previous baseline when a new leaf appears or a collection goes away.
 
 **I93 (2026-12-08) moved ten of these cases on purpose.** A stopped RESTORE
 animation under the effect (an overlay rebuilt from the base every frame) now
