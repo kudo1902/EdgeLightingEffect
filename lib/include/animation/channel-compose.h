@@ -41,9 +41,13 @@ namespace EdgeLighting
     /// So does one applied with a nullptr composer to any Config (a scratch
     /// copy inside an animation's own ApplyAt, say).
     ///
-    /// A stopped animation whose end action is RESTORE restores only its
-    /// OVERRIDE channels; an ADD / MULTIPLY channel simply stops contributing
-    /// and the value beneath shows.
+    /// A composer exists only for a target rebuilt from the base config every
+    /// frame (@ref AnimationManager::Apply), so its presence also tells an
+    /// animation that the base is the value beneath: a stopped animation whose
+    /// end action is RESTORE writes nothing there (OVERRIDE and ADD / MULTIPLY
+    /// channels alike) and the base shows through. Standalone (no composer) it
+    /// restores its OVERRIDE channels once, at the first Apply after the stop;
+    /// an ADD / MULTIPLY channel simply stops contributing.
     typedef enum class ComposeMode
     {
         OVERRIDE = 0, ///< Write the value; the last writer in attach order wins.

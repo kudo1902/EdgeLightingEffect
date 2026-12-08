@@ -140,7 +140,10 @@ extern "C"
 
     /** @brief Write the animation's current value into the effect's staging
      *         config. Called automatically by @ref el_effect_update for
-     *         attached animations. */
+     *         attached animations. Applied here (a persistent config, not an
+     *         overlay rebuilt each frame) a stopped RESTORE animation writes its
+     *         baseline once, on the first call after the stop; later calls write
+     *         nothing, so a field edited afterwards stays edited. */
     EL_API el_result_e el_animation_apply(el_animation_handle_t anim, el_effect_handle_t effect);
 
     /** @} */
@@ -183,7 +186,10 @@ extern "C"
 
     /** @brief Snapshot the effect's staging config for later RESTORE.
      *  @details Must be called BEFORE @ref el_animation_play if the animation
-     *           uses @ref EL_END_ACTION_RESTORE. Silently no-ops on
+     *           uses @ref EL_END_ACTION_RESTORE and is applied through
+     *           @ref el_animation_apply. An animation attached to the effect
+     *           needs no snapshot: its RESTORE writes nothing and the effect's
+     *           base config shows through. Silently no-ops on
      *           animations whose subclass does not implement CaptureBaseline. */
     EL_API el_result_e el_animation_capture_baseline(el_animation_handle_t anim,
                                                      el_effect_handle_t effect);
@@ -289,7 +295,9 @@ extern "C"
      *                   cannot change them. @ref el_animation_apply, with no
      *                   effect to collect into, applies them at once to the
      *                   value it finds. A stopped animation whose end action is
-     *                   RESTORE restores only its OVERRIDE channels.
+     *                   RESTORE restores only its OVERRIDE channels (once, via
+     *                   el_animation_apply; attached to an effect it writes
+     *                   nothing).
      *  @return EL_SUCCESS; EL_ERROR_INVALID_HANDLE for a bad @p anim or @p mod;
      *         EL_ERROR_INVALID_PARAMETER for an animation that is not
      *         field-bound, an unknown @p field, a NULL @p index for a field in

@@ -134,7 +134,7 @@ extern "C"
         EL_END_ACTION_HOLD_CURRENT = 0, /**< Freeze at the value at stop time (default). */
         EL_END_ACTION_HOLD_END = 1,     /**< Snap to the modulator's value at t=duration. */
         EL_END_ACTION_HOLD_START = 2,   /**< Snap to the modulator's value at t=0. */
-        EL_END_ACTION_RESTORE = 3       /**< Restore the pre-play baseline; needs @ref el_animation_capture_baseline. */
+        EL_END_ACTION_RESTORE = 3       /**< Settle at the value beneath: attached to an effect, nothing is written (the base shows, host edits included); via @ref el_animation_apply, the baseline from @ref el_animation_capture_baseline is written once after the stop. */
     } el_end_action_e;
 
     /** @brief Easing curves available to @c Ease / factory animations.

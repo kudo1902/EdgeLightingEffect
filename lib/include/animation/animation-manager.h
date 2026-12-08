@@ -32,11 +32,19 @@ namespace EdgeLighting
     ///   After Stop  - field settles at whatever the animation's
     ///                 @ref Animation::EndAction specifies (HOLD_CURRENT by
     ///                 default: the value the modulator was writing at the
-    ///                 moment of stop). HOLD_END / HOLD_START / RESTORE pick
-    ///                 different resting values. To let the base config show
-    ///                 through after Stop, @ref Detach the animation - there's
-    ///                 no dedicated "revert" mode because Detach already gives
-    ///                 that behaviour.
+    ///                 moment of stop). HOLD_END / HOLD_START pick
+    ///                 other resting values. RESTORE writes nothing: the base
+    ///                 config (and earlier animations) show through, which is
+    ///                 the "revert" mode; @ref Detach gives the same result.
+    ///
+    /// ## Contract: apply to a config rebuilt from the base
+    ///
+    /// @ref Apply must be given a config rebuilt from the base every time (as
+    /// @c EdgeLightingEffect does each frame): ADD terms are summed into the
+    /// channel and would accumulate on a persistent config, and a stopped RESTORE
+    /// animation relies on the base being what it finds (it writes nothing).
+    /// The manager tells its animations so by passing a composer (see
+    /// @ref Animation::Apply).
     ///
     /// An @ref AnimationGroup is itself an @ref Animation, so a whole group can
     /// be @ref Attach ed as a single phase-locked unit.

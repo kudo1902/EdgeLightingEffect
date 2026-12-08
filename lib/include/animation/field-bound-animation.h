@@ -62,10 +62,13 @@ namespace EdgeLighting
     /// writes). It never shrinks a longer vector and never touches an element
     /// that exists. Requirements apply in attach order like any other write, so
     /// two animations that need 2 and 4 segments leave 4, and the second's seed
-    /// reaches only the elements it added. A requirement also changes RESTORE:
-    /// it snapshots its collection WHOLE (growth, edits and all) and restores it
-    /// whole, where a plain binding saves one float; a binding inside a required
-    /// collection is covered by that snapshot and keeps no float of its own.
+    /// reaches only the elements it added. A requirement also changes the
+    /// standalone RESTORE: it snapshots its collection WHOLE (growth, edits and
+    /// all) and restores it whole, where a plain binding saves one float; a
+    /// binding inside a required collection is covered by that snapshot and keeps
+    /// no float of its own. Under an @ref AnimationManager nothing is snapshotted
+    /// or restored: a stopped RESTORE animation writes nothing, so the elements it
+    /// grew simply vanish, the base never having had them.
     /// The recipes of animation/animation-recipes.h are built from this.
     ///
     /// ## Composition
@@ -73,7 +76,8 @@ namespace EdgeLighting
     /// Each binding has a @ref ComposeMode. OVERRIDE writes the value (the last
     /// writer wins, in attach order, as ever); ADD and MULTIPLY are applied after
     /// every animation has run: @c (v + sum(ADD)) * product(MULTIPLY), see
-    /// @ref ComposeMode. Under RESTORE only OVERRIDE channels are restored.
+    /// @ref ComposeMode. Under a standalone RESTORE only OVERRIDE channels are restored; under a
+    /// manager a stopped RESTORE animation writes nothing at all.
     ///
     /// The shared elapsed / duration / play state phase-locks all bindings - use
     /// this class for "one animation, several fields moving together" (a
@@ -254,7 +258,10 @@ namespace EdgeLighting
         // One saved float per OVERRIDE binding, read at the binding's own
         // channel (a binding inside a required collection saves none: the
         // requirement snapshots the whole vector instead). Call @ref CaptureBaseline BEFORE @ref Play so the snapshot
-        // reflects the pre-animation value. ADD / MULTIPLY bindings save nothing:
+        // reflects the pre-animation value. Needed only for a STANDALONE Apply
+        // (nullptr composer), which writes the snapshot once after the stop; under
+        // an AnimationManager the base is rebuilt every frame and a stopped
+        // RESTORE animation writes nothing. ADD / MULTIPLY bindings save nothing:
         // after a RESTORE they stop contributing and the value beneath shows.
         void CaptureBaseline(const Config &cfg) override;
 

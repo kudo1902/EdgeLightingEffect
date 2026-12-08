@@ -57,16 +57,22 @@ namespace EdgeLighting
     /// current modulator value in both states. This only controls the frame
     /// after the state transitions to Stopped.
     ///
-    /// Note: there is no "revert to base" option. If you want an attached
-    /// animation to stop writing and let the base config show through, either
-    /// @ref AnimationManager::Detach it, or leave it as never-played. Both
-    /// give the fall-through-to-base behaviour for free.
+    /// RESTORE is the "revert to base" option, and it means two different
+    /// things by where the animation is applied (see @ref Animation::Apply):
+    ///   - Under an @ref AnimationManager (an overlay: the manager's target is
+    ///     rebuilt from the base config every frame) a stopped RESTORE
+    ///     animation writes NOTHING, so the base - host edits made after the
+    ///     animation stopped included - and earlier animations show through.
+    ///   - Standalone (@c Animation::Apply(cfg), a persistent target) the stop
+    ///     is a one-time restore EVENT: the first Apply after it writes the
+    ///     CaptureBaseline snapshot, later ones write nothing, so a host edit
+    ///     made after that survives.
     typedef enum class EndAction
     {
         HOLD_CURRENT = 0, ///< Field settles at @c ApplyAt(cfg, elapsed-at-stop) - wherever the animation was paused/stopped. (Default.)
         HOLD_END,         ///< Field settles at @c ApplyAt(cfg, mDuration).
         HOLD_START,       ///< Field settles at @c ApplyAt(cfg, 0) - the modulator's t=0 value.
-        RESTORE           ///< Field settles at the value it had immediately before @ref Animation::Play. Requires a subclass override of @ref Animation::CaptureBaseline / @ref Animation::RestoreBaseline; the base default is a no-op (falls through to base).
+        RESTORE           ///< Field settles at the value beneath: under an AnimationManager nothing is written (the base shows); applied standalone, the @ref Animation::CaptureBaseline snapshot (taken BEFORE Play) is written once on the first Apply after the stop. The snapshot needs a subclass override of @ref Animation::CaptureBaseline / @ref Animation::RestoreBaseline; the base default is a no-op.
     } EndAction;
 
     /// @brief Per-animation state.
@@ -238,6 +244,7 @@ namespace EdgeLighting
                 return;
             }
             mHasRun = true;
+            mRestorePending = true;
             transitionTo(AnimationState::STOPPED);
         }
 
@@ -297,6 +304,7 @@ namespace EdgeLighting
                     // not by mElapsed.
                     mElapsed = mDuration;
                     mHasRun = true;
+                    mRestorePending = true;
                     transitionTo(AnimationState::STOPPED);
                     if (OnComplete)
                     {
@@ -329,6 +337,22 @@ namespace EdgeLighting
         ///          Apply; a caller applying to a scratch Config passes nullptr,
         ///          so nothing it writes there can reach another frame's
         ///          composer (B5c: this replaced B5b's thread-local scope).
+        ///          The composer is also the signal for WHAT @p cfg is: non-null
+        ///          means "a frame being composed from the base config" (an
+        ///          overlay, rebuilt from the base every Apply - the only target
+        ///          on which ADD terms can be collected without accumulating
+        ///          frame after frame), nullptr "a persistent config". It decides
+        ///          what a stopped RESTORE animation does (see below).
+        /// @details STOPPED + RESTORE: with a composer, nothing is written - the
+        ///          base config the target was rebuilt from IS the value
+        ///          beneath, so host edits to it and earlier animations show
+        ///          through (writing a snapshot every frame would overwrite
+        ///          them until detached). Without one, the stop is a one-time
+        ///          event: the first Apply after it calls @c RestoreBaseline,
+        ///          later ones write nothing, so an edit the host makes to its
+        ///          persistent config afterwards survives. The pending flag is
+        ///          touched only on that path, so a manager's Apply stays free
+        ///          of mutation.
         /// @note Virtual so composite animations (@ref AnimationGroup) can
         ///       bypass the Stopped dispatch and always forward to children
         ///       (with the same composer); the group's own state is a broadcast
@@ -363,7 +387,15 @@ namespace EdgeLighting
             }
             case EndAction::RESTORE:
             {
-                RestoreBaseline(cfg);
+                if (composer != nullptr)
+                {
+                    return; // overlay rebuilt from the base: the base is the restored value
+                }
+                if (mRestorePending)
+                {
+                    mRestorePending = false;
+                    RestoreBaseline(cfg);
+                }
                 return;
             }
             }
@@ -525,8 +557,12 @@ namespace EdgeLighting
         // Callers must invoke CaptureBaseline(cfg) BEFORE Play so the
         // snapshot captures the pre-animation value. There's no auto-
         // snapshot because Play doesn't take a Config&. RestoreBaseline is
-        // invoked automatically by Apply while STOPPED, so it stays
-        // protected - no external caller needs to reach it.
+        // invoked automatically by a STANDALONE Apply (nullptr composer) once
+        // after a stop, so it stays protected - no external caller needs to
+        // reach it. Under an AnimationManager nothing is snapshotted or
+        // restored: the manager's target is rebuilt from the base each frame,
+        // so a stopped RESTORE animation just writes nothing (see Apply), and
+        // CaptureBaseline is needed only for the standalone path.
 
         /// @brief Snapshot whatever fields RestoreBaseline needs, from cfg.
         ///        Base is a no-op; override in subclasses that use RESTORE.
@@ -564,8 +600,9 @@ namespace EdgeLighting
         virtual void OnDurationChanged(float /*newDuration*/) {}
 
         /// @brief Write the previously-snapshotted field(s) back into cfg.
-        /// @details Called from STOPPED-Apply when @ref GetEndAction ==
-        ///          @c RESTORE. Base is a no-op. Protected because only the
+        /// @details Called from a standalone STOPPED-Apply (nullptr composer),
+        ///          once per stop, when @ref GetEndAction == @c RESTORE. Never
+        ///          called under an @ref AnimationManager. Base is a no-op. Protected because only the
         ///          base's own @ref Apply invokes it - subclasses override
         ///          to write their saved field(s) back.
         virtual void RestoreBaseline(Config & /*cfg*/) const {}
@@ -610,6 +647,15 @@ namespace EdgeLighting
         float mSpeed = 1.0f;
         EndAction mEndAction = EndAction::HOLD_CURRENT;
         bool mHasRun = false; ///< True once the animation has advanced past Play at least once.
+        /// A stop (Stop() or natural one-shot completion) whose RESTORE has not yet
+        /// been written by a standalone Apply. Play() and Reset() need not clear it:
+        /// it is read only while STOPPED with mHasRun set, and every route to that
+        /// state sets it afresh.
+        /// The pending restore belongs to the animation, not to a target: applied
+        /// standalone to two persistent configs, only the first gets the restore. Mutable: Apply is const. Only the
+        /// standalone path (nullptr composer) reads or clears it; the manager path
+        /// never touches it, so concurrent manager applies stay mutation-free.
+        mutable bool mRestorePending = false;
         std::string mName;    ///< Optional label; see SetName / GetName.
     };
 
