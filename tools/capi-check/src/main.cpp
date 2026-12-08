@@ -845,6 +845,30 @@ namespace
         el_effect_get_f32(e, F, &r0, &got);
         Expect(got == (base + 0.25f) * 2.0f, path, "ADD then MULTIPLY: (v + 0.25) * 2");
         el_animation_destroy(mixed);
+
+        // RESTORE through apply (a persistent staging config): the stop restores the
+        // captured value once; a later edit to staging is then left alone.
+        ExpectCode(el_effect_set_f32(e, EL_CFG_NEON_RECT_INTENSITY, &r0, 1.0f), EL_SUCCESS, path, "restore base");
+        el_animation_handle_t restoring = el_animation_create_field_bound();
+        el_modulator_handle_t quarterAgain = Constant(0.25f);
+        mods.push_back(quarterAgain);
+        ExpectCode(el_animation_bind(restoring, F, &r0, 0, quarterAgain, EL_COMPOSE_OVERRIDE), EL_SUCCESS, path, "bind RESTORE channel");
+        ExpectCode(el_animation_set_end_action(restoring, EL_END_ACTION_RESTORE), EL_SUCCESS, path, "set RESTORE");
+        ExpectCode(el_animation_capture_baseline(restoring, e), EL_SUCCESS, path, "capture baseline");
+        el_animation_play(restoring);
+        el_animation_update(restoring, 0.1f);
+        el_animation_apply(restoring, e);
+        el_effect_get_f32(e, F, &r0, &got);
+        Expect(got == 0.25f, path, "playing writes the modulator value");
+        el_animation_stop(restoring);
+        el_animation_apply(restoring, e);
+        el_effect_get_f32(e, F, &r0, &got);
+        Expect(got == 1.0f, path, "the first apply after the stop restores the baseline");
+        el_effect_set_f32(e, EL_CFG_NEON_RECT_INTENSITY, &r0, 0.5f);
+        el_animation_apply(restoring, e);
+        el_effect_get_f32(e, F, &r0, &got);
+        Expect(got == 0.5f, path, "a later edit to staging survives further applies");
+        el_animation_destroy(restoring);
         for (el_modulator_handle_t mod : mods)
         {
             el_modulator_destroy(mod);

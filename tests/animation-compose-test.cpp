@@ -382,7 +382,7 @@ TEST(AnimationComposeTest, OutsideAManagerAddAndMultiplyApplyAtOnceInBindingOrde
     EXPECT_EQ(c.neon.rects[0].intensity, 3.0f);
 }
 
-TEST(AnimationComposeTest, RestoreRestoresOverrideChannelsAndAnAddChannelJustStopsContributing)
+TEST(AnimationComposeTest, RestoreUnderAManagerWritesNothingOnAnyChannel)
 {
     // Arrange
     const Config base = Base();
@@ -413,9 +413,9 @@ TEST(AnimationComposeTest, RestoreRestoresOverrideChannelsAndAnAddChannelJustSto
     later.neon.rects[0].glowRadius = 12.0f;
     manager.Apply(later);
 
-    // Assert: the OVERRIDE channel is back at its captured value; the ADD and
-    // MULTIPLY channels contribute nothing and show what is beneath
-    EXPECT_EQ(later.neon.rects[0].glowRadius, base.neon.rects[0].glowRadius);
+    // Assert: under a manager RESTORE writes nothing (I93): the OVERRIDE channel
+    // shows the host's edit, and the ADD and MULTIPLY channels contribute nothing
+    EXPECT_EQ(later.neon.rects[0].glowRadius, 12.0f);
     EXPECT_EQ(later.neon.rects[0].intensity, 1.25f);
     EXPECT_EQ(later.neon.rects[0].bloomStrength, base.neon.rects[0].bloomStrength);
 }
