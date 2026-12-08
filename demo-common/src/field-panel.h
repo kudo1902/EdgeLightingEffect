@@ -52,6 +52,13 @@ namespace DemoCommon
         /// the test that walks the whole panel headless).
         void SetForceOpen(bool forceOpen) { mForceOpen = forceOpen; }
 
+        /// What a click on element @p at's Remove button does, without the click:
+        /// the backend's Erase of that element of the first collection node drawn
+        /// for @p collection (every collection has one node), so the later elements
+        /// shift down with their ids. False when no node serves @p collection. A
+        /// seam for tests, which cannot press an ImGui button headless.
+        bool RemoveElementAt(FieldBackend &backend, PanelCollectionId collection, const PanelIndex &parent, int at);
+
     private:
         typedef struct Leaf
         {
@@ -95,7 +102,7 @@ namespace DemoCommon
         bool drawElement(FieldBackend &backend, int node, int element, int count, PanelIndex index);
         void drawLeaf(FieldBackend &backend, const Leaf &leaf, const PanelIndex &index, bool compact);
         void copyElement(FieldBackend &backend, int node, const PanelIndex &from, const PanelIndex &to);
-        void removeElement(FieldBackend &backend, int node, const PanelIndex &parent, int at, int count);
+        void removeElement(FieldBackend &backend, int node, const PanelIndex &parent, int at);
 
     private:
         bool mBuilt = false;

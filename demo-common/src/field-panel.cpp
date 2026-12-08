@@ -474,7 +474,7 @@ namespace DemoCommon
             // After the loop, so every element above read the same sizes.
             if (removeAt >= 0)
             {
-                removeElement(backend, nodeIndex, parent, removeAt, count);
+                removeElement(backend, nodeIndex, parent, removeAt);
             }
             ImGui::TreePop();
         }
@@ -559,16 +559,25 @@ namespace DemoCommon
         }
     }
 
-    /// Shift every element after @p at down by one, then drop the last.
-    void FieldPanel::removeElement(FieldBackend &backend, int nodeIndex, const PanelIndex &parent, int at,
-                                   int count)
+    /// Remove element @p at through the backend, so the later elements shift down
+    /// WITH their ids (a copy-down would leave each id at its slot).
+    void FieldPanel::removeElement(FieldBackend &backend, int nodeIndex, const PanelIndex &parent, int at)
     {
-        const PanelCollectionId id = mNodes[static_cast<size_t>(nodeIndex)].collection;
-        for (int k = at; k + 1 < count; ++k)
+        backend.Erase(mNodes[static_cast<size_t>(nodeIndex)].collection, parent, at);
+    }
+
+    bool FieldPanel::RemoveElementAt(FieldBackend &backend, PanelCollectionId collection, const PanelIndex &parent,
+                                     int at)
+    {
+        for (size_t i = 0; i < mNodes.size(); ++i)
         {
-            copyElement(backend, nodeIndex, WithElement(parent, id, k + 1), WithElement(parent, id, k));
+            if (mNodes[i].isCollection && mNodes[i].collection == collection)
+            {
+                removeElement(backend, static_cast<int>(i), parent, at);
+                return true;
+            }
         }
-        backend.Resize(id, parent, count - 1);
+        return false;
     }
 
     void FieldPanel::drawLeaf(FieldBackend &backend, const Leaf &leaf, const PanelIndex &index, bool compact)

@@ -113,12 +113,14 @@ static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ARC_INTENSITY) =
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ARC_BLEND_SPACE) == EL_CFG_NEON_RECT_ARC_BLEND_SPACE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ARC_STOP_POSITION) == EL_CFG_NEON_RECT_ARC_STOP_POSITION);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ARC_STOP_COLOR) == EL_CFG_NEON_RECT_ARC_STOP_COLOR);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ARC_ID) == EL_CFG_NEON_RECT_ARC_ID);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_POSITION) == EL_CFG_NEON_RECT_SEGMENT_POSITION);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_LENGTH) == EL_CFG_NEON_RECT_SEGMENT_LENGTH);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_BOOST) == EL_CFG_NEON_RECT_SEGMENT_BOOST);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_BLEND_SPACE) == EL_CFG_NEON_RECT_SEGMENT_BLEND_SPACE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_STOP_POSITION) == EL_CFG_NEON_RECT_SEGMENT_STOP_POSITION);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_STOP_COLOR) == EL_CFG_NEON_RECT_SEGMENT_STOP_COLOR);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_ID) == EL_CFG_NEON_RECT_SEGMENT_ID);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_ID) == EL_CFG_NEON_RECT_PRESERVED_ID);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_POSITION) == EL_CFG_NEON_RECT_PRESERVED_POSITION);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_LENGTH) == EL_CFG_NEON_RECT_PRESERVED_LENGTH);
@@ -205,6 +207,7 @@ static_assert(EdgeLighting::FIELD_COLLECTION_COUNT == EL_COLLECTION_LAMPS + 1);
 // el-field.h): sizes on a 64-bit target, where the pointer is 8 bytes.
 static_assert(sizeof(void *) != 8 || sizeof(el_field_info_t) == 72, "el_field_info_t layout changed");
 static_assert(sizeof(void *) != 8 || sizeof(el_collection_info_t) == 24, "el_collection_info_t layout changed");
+static_assert(offsetof(el_collection_info_t, hasIds) == 20 || sizeof(void *) != 8, "el_collection_info_t layout changed");
 static_assert(offsetof(el_field_info_t, readOnly) == 52 || sizeof(void *) != 8, "el_field_info_t layout changed");
 static_assert(offsetof(el_field_info_t, help) == 56 || sizeof(void *) != 8, "el_field_info_t layout changed");
 static_assert(offsetof(el_field_info_t, hint) == 64 || sizeof(void *) != 8, "el_field_info_t layout changed");

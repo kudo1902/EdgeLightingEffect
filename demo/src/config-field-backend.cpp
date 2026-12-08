@@ -247,6 +247,13 @@ bool ConfigFieldBackend::Resize(PanelCollectionId id, const PanelIndex &parent, 
     return info != nullptr && mEdited != nullptr && info->resize(*mEdited, ToIndex(parent), n);
 }
 
+bool ConfigFieldBackend::Erase(PanelCollectionId id, const PanelIndex &parent, int index)
+{
+    const EdgeLighting::CollectionInfo *info =
+        EdgeLighting::GetCollectionInfo(static_cast<FieldCollection>(static_cast<int>(id)));
+    return info != nullptr && info->erase != nullptr && mEdited != nullptr && info->erase(*mEdited, ToIndex(parent), index);
+}
+
 void ConfigFieldBackend::GetViewportSize(float &width, float &height) const
 {
     width = mViewportWidth;

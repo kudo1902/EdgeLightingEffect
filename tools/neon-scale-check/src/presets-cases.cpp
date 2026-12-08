@@ -7,6 +7,7 @@
 #include "animation/easing-function.h"
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"
+#include "util/light-ids.h"
 #include "animation/animation-recipes.h"
 
 #include <algorithm>
@@ -125,10 +126,14 @@ namespace NeonScaleCheck
                 const bool ccw = rect->geometry.winding == Winding::COUNTER_CLOCKWISE;
                 if (rect->arcs.empty())
                 {
-                    rect->arcs.push_back(Arc{});
+                    LightIds::Add(rect->arcs, Arc{}, MAX_ARCS);
                 }
                 const Arc proto = rect->arcs[0];
-                rect->arcs.resize(4, proto);
+                rect->arcs.resize(std::min<size_t>(rect->arcs.size(), 4));
+                for (; rect->arcs.size() < 4;)
+                {
+                    LightIds::Add(rect->arcs, proto, MAX_ARCS);
+                }
                 for (int i = 0; i < 4; ++i)
                 {
                     const float c = ccw ? 1.0f - centres[i] : centres[i];

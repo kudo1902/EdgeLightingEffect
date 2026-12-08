@@ -85,6 +85,7 @@ namespace EdgeLighting
         NEON_RECT_ARC_BLEND_SPACE = 303,
         NEON_RECT_ARC_STOP_POSITION = 304,
         NEON_RECT_ARC_STOP_COLOR = 305,
+        NEON_RECT_ARC_ID = 306, ///< read-only identity (B6)
 
         // --- segment boosts (rect, item) and their stops (+ stop): 400.. ---
         NEON_RECT_SEGMENT_POSITION = 400,
@@ -93,6 +94,7 @@ namespace EdgeLighting
         NEON_RECT_SEGMENT_BLEND_SPACE = 403,
         NEON_RECT_SEGMENT_STOP_POSITION = 404,
         NEON_RECT_SEGMENT_STOP_COLOR = 405,
+        NEON_RECT_SEGMENT_ID = 406, ///< read-only identity (B6)
 
         // --- preserved segment boosts (rect, item) and their stops (+ stop): 500.. ---
         NEON_RECT_PRESERVED_ID = 500,
@@ -171,7 +173,7 @@ namespace EdgeLighting
     {
         BOOL,  ///< bool
         INT,   ///< int
-        UINT,  ///< uint32_t (PreservedSegment::id)
+        UINT,  ///< uint32_t (PreservedSegment::id, Arc::id, SegmentBoost::id)
         FLOAT, ///< float
         VEC2,  ///< glm::vec2
         VEC3,  ///< glm::vec3
@@ -338,8 +340,10 @@ namespace EdgeLighting
         /// and must not be null. What B2's per-struct operator== is written over.
         const void *(*locateIn)(const void *owner);
         /// True for a leaf that is IDENTITY, not configuration: the host never
-        /// sets it, it can only read it. Only PreservedSegment::id (handed out by
-        /// SegmentUtils::AcquireSegment / el_effect_acquire_preserved_segment).
+        /// sets it, it can only read it. PreservedSegment::id (handed out by
+        /// SegmentUtils::AcquireSegment / el_effect_acquire_preserved_segment) and,
+        /// since B6a, Arc::id and SegmentBoost::id (handed out by a resize and by
+        /// util/light-ids.h).
         /// The C++ table still locates it like any other leaf (equality needs it);
         /// the C ABI's generic setters refuse it. Its range is the ids the pool can
         /// hand out (1 .. INT32_MAX), which a default element's 0 does not meet:
@@ -417,7 +421,24 @@ namespace EdgeLighting
         /// per-field C ABI's count setters used, since a zero stop renders as
         /// "dark here" (the alpha is an emission scale). One rule for all four
         /// stop collections. Elements kept are untouched, a shrink drops the tail.
+        /// For ARCS and SEGMENTS each element added also gets a fresh id (one past
+        /// the highest live id, util/light-ids.h), one at a time, so growing an
+        /// empty list gives 1, 2, 3.. and a grow after an erase continues from the
+        /// highest.
         bool (*resize)(Config &config, const FieldIndex &parent, int n);
+        /// Erases element @p index of the vector @p parent addresses, the later
+        /// elements shifting down, and returns true; false, changing nothing, when
+        /// a parent index or @p index is out of range. nullptr for NEON_RECTS (the
+        /// rect group is not editable through the generic surface). Needed beside
+        /// resize because an element's id is read-only: a host (or a panel) that
+        /// removed element k by copying later elements down and shrinking would
+        /// have to write ids, which it cannot - and an id must follow its light.
+        bool (*erase)(Config &config, const FieldIndex &parent, int index);
+        /// Index of the element carrying @p id in the vector @p parent addresses, or
+        /// -1 when absent, @p id is 0 or a parent index is out of range. nullptr for
+        /// a collection whose elements have no id (everything but ARCS and
+        /// SEGMENTS in B6a; the preserved pool has its own id API until B6c).
+        int (*findById)(const Config &config, const FieldIndex &parent, uint32_t id);
     } CollectionInfo;
 
     /// The row of @p collection, or nullptr for NONE or a value that names none.

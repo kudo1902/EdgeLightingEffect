@@ -71,12 +71,14 @@ extern "C"
         EL_CFG_NEON_RECT_ARC_BLEND_SPACE = 303, /**< neon.rects[].arcs[].blendSpace */
         EL_CFG_NEON_RECT_ARC_STOP_POSITION = 304, /**< neon.rects[].arcs[].colorStops[].position */
         EL_CFG_NEON_RECT_ARC_STOP_COLOR = 305, /**< neon.rects[].arcs[].colorStops[].color */
+        EL_CFG_NEON_RECT_ARC_ID = 306, /**< neon.rects[].arcs[].id (read-only identity) */
         EL_CFG_NEON_RECT_SEGMENT_POSITION = 400, /**< neon.rects[].segmentBoosts[].position */
         EL_CFG_NEON_RECT_SEGMENT_LENGTH = 401, /**< neon.rects[].segmentBoosts[].length */
         EL_CFG_NEON_RECT_SEGMENT_BOOST = 402, /**< neon.rects[].segmentBoosts[].boost */
         EL_CFG_NEON_RECT_SEGMENT_BLEND_SPACE = 403, /**< neon.rects[].segmentBoosts[].blendSpace */
         EL_CFG_NEON_RECT_SEGMENT_STOP_POSITION = 404, /**< neon.rects[].segmentBoosts[].colorStops[].position */
         EL_CFG_NEON_RECT_SEGMENT_STOP_COLOR = 405, /**< neon.rects[].segmentBoosts[].colorStops[].color */
+        EL_CFG_NEON_RECT_SEGMENT_ID = 406, /**< neon.rects[].segmentBoosts[].id (read-only identity) */
         EL_CFG_NEON_RECT_PRESERVED_ID = 500, /**< neon.rects[].preservedSegmentBoosts[].id */
         EL_CFG_NEON_RECT_PRESERVED_POSITION = 501, /**< neon.rects[].preservedSegmentBoosts[].segment.position */
         EL_CFG_NEON_RECT_PRESERVED_LENGTH = 502, /**< neon.rects[].preservedSegmentBoosts[].segment.length */
@@ -243,6 +245,7 @@ extern "C"
         int32_t usesRect;    /**< Non-zero when the PARENT index @c rect addresses it. */
         int32_t usesItem;    /**< Non-zero when the PARENT index @c item addresses it. */
         int32_t cap;         /**< Largest size el_effect_resize accepts (MAX_NEON_RECTS, MAX_ARCS, MAX_SEGMENT_BOOSTS, SPOT_MAX_LAMPS; 128 for colour stops). */
+        int32_t hasIds;      /**< Non-zero when its elements carry a read-only id (arcs, segments): el_effect_find_by_id serves it. */
     } el_collection_info_t;
 
     /* ======================================================================
@@ -262,9 +265,9 @@ extern "C"
      *   EL_ERROR_OUT_OF_RANGE     a value (any component) outside [min, max] (an
      *                             ENUM outside 0 .. enumCount - 1), or an index past
      *                             the collection's current size
-     *   EL_ERROR_NOT_SUPPORTED    a set of a read-only field (the preserved segment
-     *                             id: identity handed out by
-     *                             el_effect_acquire_preserved_segment), or rect != 0: the C ABI addresses only the first
+     *   EL_ERROR_NOT_SUPPORTED    a set of a read-only field (an arc's or segment's id,
+     *                             or the preserved segment id: identity handed out
+     *                             by el_effect_resize or el_effect_acquire_preserved_segment), or rect != 0: the C ABI addresses only the first
      *                             neon rect, by the owner's decision (the multi-rect
      *                             entry points were removed until the feature
      *                             settles)
@@ -324,6 +327,35 @@ extern "C"
      *           el_effect_acquire_preserved_segment / release). Nothing changes
      *           on a refusal. */
     EL_API el_result_e el_effect_resize(el_effect_handle_t effect, int32_t collection, const el_field_index_t *parent, int32_t n);
+
+    /** @brief Erase one element of a collection; the later elements shift down.
+     *  @details The other half of el_effect_resize: an element's id is read-only
+     *           (EL_CFG_NEON_RECT_ARC_ID / _SEGMENT_ID), so a host cannot remove
+     *           element k by copying later ones down and shrinking - ids must stay
+     *           with their lights - and this call is the way to remove a middle one.
+     *           @p parent is as for el_effect_get_count; @p index is the element's
+     *           index in that vector. Refused, nothing changing:
+     *           EL_ERROR_INVALID_HANDLE (effect NULL), EL_ERROR_INVALID_PARAMETER
+     *           (unknown collection, negative @p index or parent index),
+     *           EL_ERROR_NOT_SUPPORTED (EL_COLLECTION_NEON_RECTS, rect != 0),
+     *           EL_ERROR_OUT_OF_RANGE (a parent index or @p index past its vector).
+     *           Indices after @p index move down by one; ids do not change. */
+    EL_API el_result_e el_effect_erase(el_effect_handle_t effect, int32_t collection, const el_field_index_t *parent, int32_t index);
+
+    /** @brief Index of the arc or segment carrying @p id.
+     *  @details For EL_COLLECTION_ARCS and EL_COLLECTION_SEGMENTS (see
+     *           el_collection_info_t::hasIds). Writes @p outIndex on success only.
+     *           EL_ERROR_INVALID_HANDLE (effect NULL), EL_ERROR_INVALID_PARAMETER
+     *           (NULL @p outIndex, unknown collection, @p id 0 - 0 means "no
+     *           identity" - or a negative parent index), EL_ERROR_NOT_SUPPORTED (a
+     *           collection without ids, rect != 0), EL_ERROR_OUT_OF_RANGE (a
+     *           parent index past its vector, or NO light carries @p id: an absent
+     *           id is a miss like an index past the size, which a host tells apart
+     *           from a bad call). The index is valid until the next erase or
+     *           resize. A host adds a light with el_effect_resize (n + 1) and reads
+     *           the new light's id from the id field at index n. */
+    EL_API el_result_e el_effect_find_by_id(el_effect_handle_t effect, int32_t collection, const el_field_index_t *parent,
+                                            uint32_t id, int32_t *outIndex);
 
     /* ======================================================================
      * Introspection (no effect needed)

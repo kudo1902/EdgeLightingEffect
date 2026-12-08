@@ -268,6 +268,13 @@ namespace EdgeLighting
         /// Blend space for interpolating @c colorStops. Ignored when
         /// @c colorStops is empty (the base gradient's blend space applies).
         BlendSpace blendSpace = BlendSpace::RGB;
+        /// Stable identity of this light among its rect's segments, so an owner can
+        /// address "its" segment whatever other writers do to the list (util/light-ids.h
+        /// hands ids out, one past the highest live). LAST member on purpose: the
+        /// aggregate initialisers that name the render fields positionally stay valid.
+        /// 0 means "no identity yet" (a hand-built element); never matched by a lookup.
+        /// Compared by operator== (the table derives it) but never read by the renderer.
+        uint32_t id = 0;
 
         /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
         bool operator==(const SegmentBoost &o) const;
@@ -319,11 +326,24 @@ namespace EdgeLighting
         /// Blend space for interpolating @c colorStops. Ignored when
         /// @c colorStops is empty (the base gradient's blend space applies).
         BlendSpace blendSpace = BlendSpace::RGB;
+        /// Stable identity of this arc among its rect's arcs; see @c SegmentBoost::id.
+        /// The default arc of @c NeonRectConfig::arcs carries id 1.
+        uint32_t id = 0;
 
         /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
         bool operator==(const Arc &o) const;
         bool operator!=(const Arc &o) const { return !(*this == o); }
     } Arc;
+
+    /// The arc a fresh rect carries: the full ring, id 1. An aggregate cannot say
+    /// "default but for the id" in one token, so the default of
+    /// @c NeonRectConfig::arcs is this.
+    inline Arc DefaultArc()
+    {
+        Arc arc;
+        arc.id = 1;
+        return arc;
+    }
 
     // -----------------------------------------------------------------------
     // Per-renderer configuration
@@ -581,7 +601,7 @@ namespace EdgeLighting
         // The @ref MakeOutlineTracer / @ref MakeArcWipe animations drive @c arcs[0]
         // for backward-compat with the pre-multi-arc single-slice API.
         static constexpr int MAX_ARCS_CAP = MAX_ARCS;
-        std::vector<Arc> arcs = {Arc{}};
+        std::vector<Arc> arcs = {DefaultArc()};
 
         // --- Colour transition ---
 

@@ -41,6 +41,11 @@ namespace DemoCommon
         /// pool, a host that addresses one rect).
         virtual bool CanResize(PanelCollectionId id) const = 0;
         virtual bool Resize(PanelCollectionId id, const PanelIndex &parent, int n) = 0;
+        /// Remove element @p index of a collection, the later ones shifting down.
+        /// The panel's per-element Remove calls this rather than copying the later
+        /// elements down and shrinking: an arc's and a segment's id is read-only
+        /// and must stay with its light, which a copy cannot do.
+        virtual bool Erase(PanelCollectionId id, const PanelIndex &parent, int index) = 0;
 
         /// The size of the viewport the effect draws into, in the config's units
         /// (framebuffer pixels): the range an APP_POSITION slides over.

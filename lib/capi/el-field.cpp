@@ -556,6 +556,90 @@ el_result_e el_effect_resize(el_effect_handle_t effect, int32_t collection, cons
     });
 }
 
+el_result_e el_effect_erase(el_effect_handle_t effect, int32_t collection, const el_field_index_t *parent, int32_t index)
+{
+    const char *fn = "el_effect_erase";
+    return Guarded(fn, [&]() -> el_result_e
+    {
+        VALIDATE_EFFECT_PTR(effect, fn);
+        if (!ValidCollection(collection))
+        {
+            LOG_E("%s: invalid collection %d", fn, collection);
+            return EL_ERROR_INVALID_PARAMETER;
+        }
+        const FieldCollection which = static_cast<FieldCollection>(collection);
+        const CollectionInfo *info = EdgeLighting::GetCollectionInfo(which);
+        if (!info->erase)
+        {
+            LOG_E("%s: collection %d cannot be edited through the C ABI", fn, collection);
+            return EL_ERROR_NOT_SUPPORTED;
+        }
+        const el_field_index_t &shaped = parent ? *parent : ZERO_INDEX;
+        const el_result_e shape = CheckParentShape(*info, shaped, fn);
+        if (shape != EL_SUCCESS)
+        {
+            return shape;
+        }
+        if (index < 0)
+        {
+            LOG_E("%s: negative index %d", fn, index);
+            return EL_ERROR_INVALID_PARAMETER;
+        }
+        if (!info->erase(effect->config, ToFieldIndex(shaped), index))
+        {
+            LOG_W("%s: index %d (or a parent index) out of range for %s", fn, index, info->name);
+            return EL_ERROR_OUT_OF_RANGE;
+        }
+        return EL_SUCCESS;
+    });
+}
+
+el_result_e el_effect_find_by_id(el_effect_handle_t effect, int32_t collection, const el_field_index_t *parent,
+                                 uint32_t id, int32_t *outIndex)
+{
+    const char *fn = "el_effect_find_by_id";
+    return Guarded(fn, [&]() -> el_result_e
+    {
+        VALIDATE_EFFECT_PTR(effect, fn);
+        VALIDATE_OUT_PTR(outIndex, fn);
+        if (!ValidCollection(collection))
+        {
+            LOG_E("%s: invalid collection %d", fn, collection);
+            return EL_ERROR_INVALID_PARAMETER;
+        }
+        const CollectionInfo *info = EdgeLighting::GetCollectionInfo(static_cast<FieldCollection>(collection));
+        if (!info->findById)
+        {
+            LOG_E("%s: the elements of collection %d carry no id", fn, collection);
+            return EL_ERROR_NOT_SUPPORTED;
+        }
+        if (id == 0)
+        {
+            LOG_E("%s: id 0 means no identity and matches nothing", fn);
+            return EL_ERROR_INVALID_PARAMETER;
+        }
+        const el_field_index_t &shaped = parent ? *parent : ZERO_INDEX;
+        const el_result_e shape = CheckParentShape(*info, shaped, fn);
+        if (shape != EL_SUCCESS)
+        {
+            return shape;
+        }
+        if (info->count(effect->config, ToFieldIndex(shaped)) < 0)
+        {
+            LOG_W("%s: parent index out of range for %s", fn, info->name);
+            return EL_ERROR_OUT_OF_RANGE;
+        }
+        const int found = info->findById(effect->config, ToFieldIndex(shaped), id);
+        if (found < 0)
+        {
+            LOG_W("%s: no element of %s carries id %u", fn, info->name, id);
+            return EL_ERROR_OUT_OF_RANGE;
+        }
+        *outIndex = found;
+        return EL_SUCCESS;
+    });
+}
+
 // ==========================================================================
 // Introspection
 // ==========================================================================
@@ -646,6 +730,7 @@ el_result_e el_collection_info(int32_t collection, el_collection_info_t *outInfo
     outInfo->usesRect = info->usesRect ? 1 : 0;
     outInfo->usesItem = info->usesItem ? 1 : 0;
     outInfo->cap = info->cap;
+    outInfo->hasIds = info->findById ? 1 : 0;
     return EL_SUCCESS;
 }
 

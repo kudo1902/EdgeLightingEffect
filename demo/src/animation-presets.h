@@ -6,6 +6,7 @@
 #include "animation/channel-compose.h"
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"
+#include "util/light-ids.h"
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -72,10 +73,14 @@ namespace EdgeLightingDemo
 
             if (rect->arcs.empty())
             {
-                rect->arcs.push_back(EdgeLighting::Arc{});
+                EdgeLighting::LightIds::Add(rect->arcs, EdgeLighting::Arc{}, MAX_ARCS);
             }
             const EdgeLighting::Arc proto = rect->arcs[0];
-            rect->arcs.resize(4, proto);
+            rect->arcs.resize(std::min<size_t>(rect->arcs.size(), 4));
+            while (rect->arcs.size() < 4)
+            {
+                EdgeLighting::LightIds::Add(rect->arcs, proto, MAX_ARCS);
+            }
             for (int i = 0; i < 4; ++i)
             {
                 const float c = ccw ? 1.0f - centres[i] : centres[i];

@@ -34,6 +34,7 @@ public:
     int GetCount(DemoCommon::PanelCollectionId id, const DemoCommon::PanelIndex &parent) override;
     bool CanResize(DemoCommon::PanelCollectionId id) const override;
     bool Resize(DemoCommon::PanelCollectionId id, const DemoCommon::PanelIndex &parent, int n) override;
+    bool Erase(DemoCommon::PanelCollectionId id, const DemoCommon::PanelIndex &parent, int index) override;
     void GetViewportSize(float &width, float &height) const override;
 
 private:

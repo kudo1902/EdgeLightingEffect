@@ -224,6 +224,12 @@ bool CapiFieldBackend::Resize(PanelCollectionId id, const PanelIndex &parent, in
     return el_effect_resize(mEffect, static_cast<int32_t>(id), &at, n) == EL_SUCCESS;
 }
 
+bool CapiFieldBackend::Erase(PanelCollectionId id, const PanelIndex &parent, int index)
+{
+    const el_field_index_t at = ToIndex(parent);
+    return el_effect_erase(mEffect, static_cast<int32_t>(id), &at, index) == EL_SUCCESS;
+}
+
 void CapiFieldBackend::GetViewportSize(float &width, float &height) const
 {
     width = mViewportWidth;
