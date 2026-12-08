@@ -1,8 +1,10 @@
 #include "neon-test-helpers.h"
+#include "renderer/neon/neon-glow-cover-layout.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstring>
 #include <vector>
 
 using namespace EdgeLighting;
@@ -1120,6 +1122,40 @@ TEST(NeonGeometryTest, PackedBlocksAreCappedAtTheShaderArraySizes)
     // Assert
     EXPECT_EQ(arcBlock.count, int(MAX_ARCS));
     EXPECT_EQ(segBlock.count, int(MAX_SEGMENT_BOOSTS));
+}
+
+// B6a: a light's id is never packed. An id-only change makes the config unequal
+// (so OnConfigChanged's arc / segment gates open) but every block the renderer
+// compares or uploads is byte-equal, so no coverage piece is dirtied and no table
+// is re-baked; the dirty-piece masks below are what the renderer ORs in.
+TEST(NeonGeometryTest, AnIdOnlyChangeLeavesThePackedBlocksAndTheDirtyMasksUntouched)
+{
+    // Arrange
+    std::vector<Arc> arcsA = {MakeArc(0.1f, 0.4f), MakeArc(0.6f, 0.2f)};
+    std::vector<Arc> arcsB = arcsA;
+    arcsA[0].id = 1;
+    arcsA[1].id = 2;
+    arcsB[0].id = 7;
+    arcsB[1].id = 9;
+    std::vector<SegmentBoost> segsA = {MakeSegment(0.25f, 0.2f, 3.0f), MakeSegment(0.7f, 0.1f, 2.0f)};
+    std::vector<SegmentBoost> segsB = segsA;
+    segsA[0].id = 1;
+    segsA[1].id = 2;
+    segsB[0].id = 5;
+    segsB[1].id = 6;
+    InstanceConfig config = MakeConfig(400, 300, 0, 0.0f);
+
+    // Act
+    const ArcBlockData arcBlockA = PackArcBlock(arcsA, 1000.0f);
+    const ArcBlockData arcBlockB = PackArcBlock(arcsB, 1000.0f);
+    const SegmentBlockData segBlockA = PackSegmentBlock(segsA);
+    const SegmentBlockData segBlockB = PackSegmentBlock(segsB);
+
+    // Assert
+    EXPECT_EQ(std::memcmp(&arcBlockA, &arcBlockB, sizeof(ArcBlockData)), 0);
+    EXPECT_EQ(std::memcmp(&segBlockA, &segBlockB, sizeof(SegmentBlockData)), 0);
+    EXPECT_EQ(GetGlowCoverDirtyArcPieces(arcBlockA, arcBlockB, config), 0u);
+    EXPECT_EQ(GetGlowCoverDirtySegmentPieces(segBlockA, segBlockB, config), 0u);
 }
 
 TEST(NeonGeometryTest, PackedSegmentCarriesPositionInverseSigmaBoostAndStopFlag)

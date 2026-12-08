@@ -772,12 +772,19 @@ TEST(ConfigFieldsTest, TheSoftRangesTheDemosDecided)
 TEST(ConfigFieldsTest, IntAndIdBoundsAreExact)
 {
     // Doubles, so an int's and the uint32 id's bounds are exact (A4).
-    // The preserved id is identity: 1 .. INT32_MAX, read-only, and the only such leaf.
-    EXPECT_EQ(FindField(FieldId::NEON_RECT_PRESERVED_ID)->min, 1.0);
-    EXPECT_EQ(FindField(FieldId::NEON_RECT_PRESERVED_ID)->max, 2147483647.0);
+    // The ids are identity: 1 .. INT32_MAX, read-only, and the only such leaves
+    // (the preserved id until B6c removes it, an arc's and a segment's since B6a).
+    for (const FieldId id : {FieldId::NEON_RECT_PRESERVED_ID, FieldId::NEON_RECT_ARC_ID, FieldId::NEON_RECT_SEGMENT_ID})
+    {
+        EXPECT_EQ(FindField(id)->min, 1.0);
+        EXPECT_EQ(FindField(id)->max, 2147483647.0);
+        EXPECT_EQ(FindField(id)->type, FieldType::UINT);
+    }
     for (const FieldDescriptor &field : AllFields())
     {
-        EXPECT_EQ(field.readOnly, field.id == FieldId::NEON_RECT_PRESERVED_ID) << field.path;
+        const bool identity = field.id == FieldId::NEON_RECT_PRESERVED_ID || field.id == FieldId::NEON_RECT_ARC_ID ||
+                              field.id == FieldId::NEON_RECT_SEGMENT_ID;
+        EXPECT_EQ(field.readOnly, identity) << field.path;
     }
     // Unbounded is exactly +/- FLT_MAX: every finite float is inside.
     EXPECT_EQ(FIELD_UNBOUNDED, static_cast<double>(std::numeric_limits<float>::max()));
@@ -804,12 +811,12 @@ TEST(ConfigFieldsTest, AFieldChangedThroughTheTableHasRoomToChange)
 TEST(ConfigFieldsTest, TheTableHoldsOneDescriptorPerLeafOfConfig)
 {
     // Counted by hand from config.h (see the B1 entry of the redesign plan):
-    // neon 2, rect geometry 5, rect 27, rect stops 2, arcs 4 + 2, segments
-    // 4 + 2, preserved 1 + 4 + 2, debug 8, droplets 7, lens flare 16,
-    // spotlight 2 + clip area 6 + lamp 14.
+    // neon 2, rect geometry 5, rect 27, rect stops 2, arcs 4 + 1 id + 2,
+    // segments 4 + 1 id + 2, preserved 1 + 4 + 2, debug 8, droplets 7, lens flare
+    // 16, spotlight 2 + clip area 6 + lamp 14.
     size_t count = 0;
     GetFieldDescriptors(count);
-    EXPECT_EQ(count, 108u);
+    EXPECT_EQ(count, 110u);
 }
 
 // --- 2. Field coverage through operator== ----------------------------------
@@ -1322,8 +1329,12 @@ TEST(ConfigFieldsCollectionsTest, GrownElementsAreDefaultConstructedAndKeptOnesU
     rect.arcs[0].intensity = 0.25f;
     ASSERT_TRUE(arcs.resize(config, parent, 3));
     EXPECT_EQ(rect.arcs[0].intensity, 0.25f); // kept
-    EXPECT_TRUE(rect.arcs[1] == Arc());
-    EXPECT_TRUE(rect.arcs[2] == Arc());
+    // Grown arcs are default but for their fresh id (the first arc holds id 1).
+    Arc grown;
+    grown.id = 2;
+    EXPECT_TRUE(rect.arcs[1] == grown);
+    grown.id = 3;
+    EXPECT_TRUE(rect.arcs[2] == grown);
     ASSERT_TRUE(arcs.resize(config, parent, 1)); // a shrink drops the tail
     EXPECT_EQ(rect.arcs.size(), 1u);
     EXPECT_EQ(rect.arcs[0].intensity, 0.25f);
@@ -1406,4 +1417,95 @@ TEST(ConfigFieldsCollectionsTest, CountMatchesTheVectorTheFieldsLocateInto)
             EXPECT_EQ(table[i].locate(config, last), nullptr) << table[i].path;
         }
     }
+}
+
+// --- B6a: ids on the lights, erase and find-by-id ---------------------------
+
+TEST(ConfigFieldsLightIdsTest, AGrowGivesEveryNewLightAFreshIdAndKeepsTheOthers)
+{
+    Config config;
+    NeonRectConfig &rect = config.neon.rects[0];
+    const FieldIndex parent = ParentIndex();
+    const CollectionInfo &segments = *GetCollectionInfo(FieldCollection::SEGMENTS);
+    ASSERT_TRUE(segments.resize(config, parent, 3));
+    ASSERT_EQ(rect.segmentBoosts.size(), 3u);
+    EXPECT_EQ(rect.segmentBoosts[0].id, 1u);
+    EXPECT_EQ(rect.segmentBoosts[1].id, 2u);
+    EXPECT_EQ(rect.segmentBoosts[2].id, 3u);
+
+    // A shrink then a grow reuses the freed top id; an erase in the middle does not
+    // renumber, and the next grow continues from the highest.
+    ASSERT_TRUE(segments.resize(config, parent, 1));
+    ASSERT_TRUE(segments.resize(config, parent, 2));
+    EXPECT_EQ(rect.segmentBoosts[1].id, 2u);
+    ASSERT_TRUE(segments.resize(config, parent, 3));
+    ASSERT_TRUE(segments.erase(config, parent, 1));
+    ASSERT_EQ(rect.segmentBoosts.size(), 2u);
+    EXPECT_EQ(rect.segmentBoosts[0].id, 1u);
+    EXPECT_EQ(rect.segmentBoosts[1].id, 3u);
+    ASSERT_TRUE(segments.resize(config, parent, 3));
+    EXPECT_EQ(rect.segmentBoosts[2].id, 4u);
+
+    // A grown arc continues after the default arc's id 1.
+    const CollectionInfo &arcs = *GetCollectionInfo(FieldCollection::ARCS);
+    ASSERT_TRUE(arcs.resize(config, parent, 3));
+    EXPECT_EQ(rect.arcs[0].id, 1u);
+    EXPECT_EQ(rect.arcs[1].id, 2u);
+    EXPECT_EQ(rect.arcs[2].id, 3u);
+}
+
+TEST(ConfigFieldsLightIdsTest, TheDefaultArcCarriesIdOne)
+{
+    EXPECT_EQ(Config().neon.rects[0].arcs[0].id, 1u);
+    EXPECT_EQ(NeonRectConfig().arcs.size(), 1u);
+    EXPECT_EQ(NeonRectConfig().arcs[0].id, 1u);
+}
+
+TEST(ConfigFieldsLightIdsTest, FindByIdAnswersForArcsAndSegmentsOnly)
+{
+    Config config;
+    const FieldIndex parent = ParentIndex();
+    const CollectionInfo &segments = *GetCollectionInfo(FieldCollection::SEGMENTS);
+    ASSERT_TRUE(segments.resize(config, parent, 3));
+    ASSERT_TRUE(segments.erase(config, parent, 0)); // ids 2, 3 remain
+    ASSERT_NE(segments.findById, nullptr);
+    EXPECT_EQ(segments.findById(config, parent, 2), 0);
+    EXPECT_EQ(segments.findById(config, parent, 3), 1);
+    EXPECT_EQ(segments.findById(config, parent, 1), -1); // erased
+    EXPECT_EQ(segments.findById(config, parent, 0), -1); // 0 never matches
+    FieldIndex bad = parent;
+    bad.rect = 99;
+    EXPECT_EQ(segments.findById(config, bad, 2), -1);
+
+    EXPECT_NE(GetCollectionInfo(FieldCollection::ARCS)->findById, nullptr);
+    EXPECT_EQ(GetCollectionInfo(FieldCollection::ARCS)->findById(config, parent, 1), 0);
+    for (const FieldCollection collection : {FieldCollection::NEON_RECTS, FieldCollection::RECT_STOPS,
+                                             FieldCollection::ARC_STOPS, FieldCollection::SEGMENT_STOPS,
+                                             FieldCollection::LAMPS})
+    {
+        EXPECT_EQ(GetCollectionInfo(collection)->findById, nullptr) << GetCollectionInfo(collection)->name;
+    }
+}
+
+TEST(ConfigFieldsLightIdsTest, EraseShiftsLaterElementsDownAndRefusesWhatIsOutOfRange)
+{
+    Config config = MakeParented();
+    const FieldIndex parent = ParentIndex();
+    config.spotlight.lamps.resize(3);
+    config.spotlight.lamps[0].angle = 10.0f;
+    config.spotlight.lamps[1].angle = 20.0f;
+    config.spotlight.lamps[2].angle = 30.0f;
+    const CollectionInfo &lamps = *GetCollectionInfo(FieldCollection::LAMPS);
+    ASSERT_TRUE(lamps.erase(config, parent, 1));
+    ASSERT_EQ(config.spotlight.lamps.size(), 2u);
+    EXPECT_EQ(config.spotlight.lamps[1].angle, 30.0f);
+    EXPECT_FALSE(lamps.erase(config, parent, 2));
+    EXPECT_FALSE(lamps.erase(config, parent, -1));
+    EXPECT_EQ(config.spotlight.lamps.size(), 2u);
+
+    const CollectionInfo &arcStops = *GetCollectionInfo(FieldCollection::ARC_STOPS);
+    FieldIndex badParent = parent;
+    badParent.item = 99;
+    EXPECT_FALSE(arcStops.erase(config, badParent, 0));
+    EXPECT_EQ(GetCollectionInfo(FieldCollection::NEON_RECTS)->erase, nullptr);
 }

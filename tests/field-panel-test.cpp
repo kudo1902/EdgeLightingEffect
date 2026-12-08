@@ -10,6 +10,7 @@
 #include "config-field-backend.h"
 #include "core/config.h"
 #include "field-panel.h"
+#include "util/light-ids.h"
 #include "panel-labels.h"
 #include "panel-widgets.h"
 #include "imgui.h"
@@ -43,11 +44,13 @@ namespace
         {
             GiveStops(rect.colorStops);
             rect.arcs.resize(ELEMENTS);
+            EdgeLighting::LightIds::AssignMissingIds(rect.arcs);
             for (EdgeLighting::Arc &arc : rect.arcs)
             {
                 GiveStops(arc.colorStops);
             }
             rect.segmentBoosts.resize(ELEMENTS);
+            EdgeLighting::LightIds::AssignMissingIds(rect.segmentBoosts);
             for (EdgeLighting::SegmentBoost &segment : rect.segmentBoosts)
             {
                 GiveStops(segment.colorStops);
@@ -146,6 +149,38 @@ namespace
             ADD_FAILURE() << "no widget was drawn for field " << name;
         }
         EXPECT_TRUE(missing.empty());
+    }
+
+    // The panel's per-element Remove goes through the backend's Erase: an arc's and a
+    // segment's id is read-only, so the old "copy later elements down, then shrink"
+    // would have left each id at its slot instead of with its light.
+    TEST_F(FieldPanelTest, RemoveErasesTheElementAndTheIdsStayWithTheirLights)
+    {
+        EdgeLighting::Config config;
+        Populate(config);
+        config.neon.rects[0].arcs.resize(3);
+        EdgeLighting::LightIds::AssignMissingIds(config.neon.rects[0].arcs);
+        config.neon.rects[0].arcs[0].intensity = 0.5f;
+        config.neon.rects[0].arcs[1].intensity = 1.5f;
+        config.neon.rects[0].arcs[2].intensity = 2.5f;
+        EdgeLighting::Config active = config;
+        ConfigFieldBackend backend;
+        backend.Bind(&config, &active, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
+
+        FieldPanel panel;
+        panel.SetForceOpen(true);
+        Frame(panel, backend); // builds the panel's nodes
+
+        PanelIndex parent;
+        parent.rect = 0;
+        ASSERT_TRUE(panel.RemoveElementAt(backend, PanelCollectionId::ARCS, parent, 1));
+
+        const std::vector<EdgeLighting::Arc> &arcs = config.neon.rects[0].arcs;
+        ASSERT_EQ(arcs.size(), 2u);
+        EXPECT_EQ(arcs[0].intensity, 0.5f);
+        EXPECT_EQ(arcs[1].intensity, 2.5f);
+        EXPECT_EQ(arcs[0].id, 1u);
+        EXPECT_EQ(arcs[1].id, 3u); // the third arc kept ITS id, not slot 2's
     }
 
     TEST(PanelWidgets, MergeEditWritesOnlyTheComponentThatChanged)

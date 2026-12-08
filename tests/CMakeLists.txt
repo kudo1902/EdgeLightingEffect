@@ -8,6 +8,7 @@ add_executable(edge-lighting-tests
     animation-restore-test.cpp
     clock-test.cpp
     segment-utils-test.cpp
+    light-ids-test.cpp
     color-utils-test.cpp
     geometry-utils-test.cpp
     config-test.cpp

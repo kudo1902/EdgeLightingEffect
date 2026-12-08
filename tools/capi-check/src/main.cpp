@@ -672,6 +672,145 @@ namespace
         }
     }
 
+    // ----------------------------------------------------------------------
+    // Erase and find-by-id (B6a): ids follow their lights.
+    // ----------------------------------------------------------------------
+    int32_t ReadId(el_effect_handle_t e, int32_t field, int item)
+    {
+        const el_field_index_t at = Idx(0, item, 0);
+        int32_t id = -1;
+        el_effect_get_i32(e, field, &at, &id);
+        return id;
+    }
+
+    int32_t CountOf(el_effect_handle_t e, int32_t collection, const el_field_index_t &parent)
+    {
+        int32_t n = -1;
+        el_effect_get_count(e, collection, &parent, &n);
+        return n;
+    }
+
+    void CheckLightIds(el_effect_handle_t e, int32_t collection, int32_t idField, const char *name)
+    {
+        const std::string path = std::string("erase/find ") + name;
+        const el_field_index_t rect0 = Idx(0, 0, 0);
+        ExpectCode(el_effect_resize(e, collection, &rect0, 0), EL_SUCCESS, path, "empty the list");
+        ExpectCode(el_effect_resize(e, collection, &rect0, 4), EL_SUCCESS, path, "grow to 4");
+        for (int i = 0; i < 4; ++i)
+        {
+            Expect(ReadId(e, idField, i) == i + 1, path, "a grown light's id is index + 1 (unique, from 1)");
+        }
+
+        // Erase the middle one: the others keep their ids and shift down.
+        ExpectCode(el_effect_erase(e, collection, &rect0, 1), EL_SUCCESS, path, "erase item 1");
+        Expect(CountOf(e, collection, rect0) == 3, path, "three left");
+        Expect(ReadId(e, idField, 0) == 1 && ReadId(e, idField, 1) == 3 && ReadId(e, idField, 2) == 4, path,
+               "ids 1, 3, 4 remain, each with its own light");
+        int32_t index = -7;
+        ExpectCode(el_effect_find_by_id(e, collection, &rect0, 3, &index), EL_SUCCESS, path, "id 3 is found");
+        Expect(index == 1, path, "id 3 moved to item 1");
+        ExpectCode(el_effect_find_by_id(e, collection, &rect0, 4, &index), EL_SUCCESS, path, "id 4 is found");
+        Expect(index == 2, path, "id 4 moved to item 2");
+
+        // A missing id is a range-style miss; the output is left alone.
+        index = 4321;
+        ExpectCode(el_effect_find_by_id(e, collection, &rect0, 2, &index), EL_ERROR_OUT_OF_RANGE, path, "an erased id is out of range");
+        ExpectCode(el_effect_find_by_id(e, collection, &rect0, 0, &index), EL_ERROR_INVALID_PARAMETER, path, "id 0 is refused");
+        ExpectCode(el_effect_find_by_id(e, collection, &rect0, 3, nullptr), EL_ERROR_INVALID_PARAMETER, path, "a null output is refused");
+        ExpectCode(el_effect_find_by_id(nullptr, collection, &rect0, 3, &index), EL_ERROR_INVALID_HANDLE, path, "a null effect is refused");
+        ExpectCode(el_effect_find_by_id(e, 99, &rect0, 3, &index), EL_ERROR_INVALID_PARAMETER, path, "an unknown collection is refused");
+        const el_field_index_t badRect = Idx(1, 0, 0);
+        ExpectCode(el_effect_find_by_id(e, collection, &badRect, 3, &index), EL_ERROR_NOT_SUPPORTED, path, "rect 1 is not addressable");
+        const el_field_index_t negative = Idx(-1, 0, 0);
+        ExpectCode(el_effect_find_by_id(e, collection, &negative, 3, &index), EL_ERROR_INVALID_PARAMETER, path, "a negative rect is refused");
+        Expect(index == 4321, path, "every refusal leaves the output untouched");
+
+        // The next grow continues after the highest id (4), not into the gap at 2.
+        ExpectCode(el_effect_resize(e, collection, &rect0, 4), EL_SUCCESS, path, "grow by one");
+        Expect(ReadId(e, idField, 3) == 5, path, "the new light's id is one past the highest");
+
+        // Erase refusals change nothing.
+        ExpectCode(el_effect_erase(e, collection, &rect0, 4), EL_ERROR_OUT_OF_RANGE, path, "erase past the end");
+        ExpectCode(el_effect_erase(e, collection, &rect0, -1), EL_ERROR_INVALID_PARAMETER, path, "erase of -1");
+        ExpectCode(el_effect_erase(e, collection, &badRect, 0), EL_ERROR_NOT_SUPPORTED, path, "erase under rect 1");
+        ExpectCode(el_effect_erase(e, 99, &rect0, 0), EL_ERROR_INVALID_PARAMETER, path, "erase in an unknown collection");
+        ExpectCode(el_effect_erase(nullptr, collection, &rect0, 0), EL_ERROR_INVALID_HANDLE, path, "erase on a null effect");
+        Expect(CountOf(e, collection, rect0) == 4, path, "refused erases left the count alone");
+        Expect(ReadId(e, idField, 0) == 1 && ReadId(e, idField, 3) == 5, path, "and the ids");
+
+        // Erase the highest, then grow: its id is reused (one past the new highest).
+        ExpectCode(el_effect_erase(e, collection, &rect0, 3), EL_SUCCESS, path, "erase the highest");
+        ExpectCode(el_effect_resize(e, collection, &rect0, 4), EL_SUCCESS, path, "grow again");
+        Expect(ReadId(e, idField, 3) == 5, path, "a freed highest id is handed out again");
+
+        // The ids are unique over the whole list.
+        bool unique = true;
+        for (int i = 0; i < 4; ++i)
+        {
+            for (int j = i + 1; j < 4; ++j)
+            {
+                unique = unique && ReadId(e, idField, i) != ReadId(e, idField, j);
+            }
+        }
+        Expect(unique, path, "ids are unique after the erases and grows");
+        ExpectCode(el_effect_resize(e, collection, &rect0, GROWN), EL_SUCCESS, path, "back to the working size");
+    }
+
+    void CheckEraseAndFind(el_effect_handle_t e)
+    {
+        std::printf("erase and find by id\n");
+        CheckLightIds(e, EL_COLLECTION_ARCS, EL_CFG_NEON_RECT_ARC_ID, "arcs");
+        CheckLightIds(e, EL_COLLECTION_SEGMENTS, EL_CFG_NEON_RECT_SEGMENT_ID, "segments");
+
+        const el_field_index_t rect0 = Idx(0, 0, 0);
+        int32_t index = 0;
+        // Collections whose elements carry no id.
+        for (const int32_t collection : {static_cast<int32_t>(EL_COLLECTION_RECT_STOPS), static_cast<int32_t>(EL_COLLECTION_ARC_STOPS),
+                                         static_cast<int32_t>(EL_COLLECTION_LAMPS), static_cast<int32_t>(EL_COLLECTION_NEON_RECTS)})
+        {
+            ExpectCode(el_effect_find_by_id(e, collection, &rect0, 1, &index), EL_ERROR_NOT_SUPPORTED,
+                       "find_by_id " + std::to_string(collection), "a collection without ids");
+            el_collection_info_t info;
+            el_collection_info(collection, &info);
+            Expect(info.hasIds == 0, "collection " + std::to_string(collection), "hasIds is 0");
+        }
+        for (const int32_t collection : {static_cast<int32_t>(EL_COLLECTION_ARCS), static_cast<int32_t>(EL_COLLECTION_SEGMENTS)})
+        {
+            el_collection_info_t info;
+            el_collection_info(collection, &info);
+            Expect(info.hasIds == 1, "collection " + std::to_string(collection), "hasIds is 1");
+        }
+        ExpectCode(el_effect_erase(e, EL_COLLECTION_NEON_RECTS, &rect0, 0), EL_ERROR_NOT_SUPPORTED, "erase rects", "the rect group is not editable");
+
+        // Erase shifts every other collection down too, with a leaf read to prove it.
+        const el_field_index_t lamp0 = Idx(0, 0, 0);
+        const float angle0 = 10.0f;
+        const float angle1 = 20.0f;
+        el_effect_set_f32(e, EL_CFG_SPOTLIGHT_LAMP_ANGLE, &lamp0, angle0);
+        const el_field_index_t lamp1 = Idx(0, 1, 0);
+        el_effect_set_f32(e, EL_CFG_SPOTLIGHT_LAMP_ANGLE, &lamp1, angle1);
+        ExpectCode(el_effect_erase(e, EL_COLLECTION_LAMPS, nullptr, 0), EL_SUCCESS, "erase lamps", "erase lamp 0");
+        float angle = 0.0f;
+        el_effect_get_f32(e, EL_CFG_SPOTLIGHT_LAMP_ANGLE, &lamp0, &angle);
+        Expect(angle == angle1, "erase lamps", "the second lamp shifted down");
+        ExpectCode(el_effect_resize(e, EL_COLLECTION_LAMPS, nullptr, GROWN), EL_SUCCESS, "erase lamps", "back to the working size");
+
+        // A stop list under an arc: erase the first stop and the next one moves down.
+        const el_field_index_t arc0 = Idx(0, 0, 0);
+        ExpectCode(el_effect_resize(e, EL_COLLECTION_ARC_STOPS, &arc0, GROWN), EL_SUCCESS, "erase arc stops", "give arc 0 two stops");
+        const float redStop[4] = {1, 0, 0, 1};
+        const float blueStop[4] = {0, 0, 1, 1};
+        const el_field_index_t stop0 = Idx(0, 0, 0);
+        const el_field_index_t stop1 = Idx(0, 0, 1);
+        el_effect_set_vec4(e, EL_CFG_NEON_RECT_ARC_STOP_COLOR, &stop0, redStop);
+        el_effect_set_vec4(e, EL_CFG_NEON_RECT_ARC_STOP_COLOR, &stop1, blueStop);
+        ExpectCode(el_effect_erase(e, EL_COLLECTION_ARC_STOPS, &arc0, 0), EL_SUCCESS, "erase arc stops", "erase stop 0");
+        float colour[4] = {0, 0, 0, 0};
+        el_effect_get_vec4(e, EL_CFG_NEON_RECT_ARC_STOP_COLOR, &stop0, colour);
+        Expect(colour[2] == 1.0f && colour[0] == 0.0f, "erase arc stops", "the second stop shifted down");
+        ExpectCode(el_effect_resize(e, EL_COLLECTION_ARC_STOPS, &arc0, GROWN), EL_SUCCESS, "erase arc stops", "back to the working size");
+    }
+
     void CheckFindPreserved()
     {
         std::printf("find preserved segment\n");
@@ -941,6 +1080,7 @@ int main(int argc, char **argv)
     CheckCollections(effect);
     CheckGrownStops(effect);
     CheckFindPreserved();
+    CheckEraseAndFind(effect);
     CheckAnimationBind();
     el_effect_destroy(effect);
 

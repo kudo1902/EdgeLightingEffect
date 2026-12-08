@@ -24,7 +24,11 @@ namespace
     // (`git show 5166b2c:lib/include/core/config.h`), copied with `member == o.member` turned into
     // `a.member == b.member`, a struct member into LegacyEqual and a vector into
     // LegacyEqualVector (std::vector::operator== is size, then each element).
-    // FROZEN: never update this block, whatever Config grows; the differential
+    // FROZEN: never update this block, whatever Config grows - with ONE deliberate
+    // exception, B6a: Arc and SegmentBoost gained an `id` (a stable identity the
+    // table derives into operator==), so their two bodies below compare it too,
+    // marked "B6a". An id-only difference must count as unequal; every other leaf
+    // is as it was. The differential
     // test below is the proof that the derived operators behave as these did
     // on every field that existed then.
     // ---------------------------------------------------------------------
@@ -87,7 +91,8 @@ namespace
                a.length == b.length &&
                a.boost == b.boost &&
                LegacyEqualVector(a.colorStops, b.colorStops) &&
-               a.blendSpace == b.blendSpace;
+               a.blendSpace == b.blendSpace &&
+               a.id == b.id; // B6a
     }
 
     bool LegacyEqual(const PreservedSegment &a, const PreservedSegment &b)
@@ -101,7 +106,8 @@ namespace
                a.length == b.length &&
                a.intensity == b.intensity &&
                LegacyEqualVector(a.colorStops, b.colorStops) &&
-               a.blendSpace == b.blendSpace;
+               a.blendSpace == b.blendSpace &&
+               a.id == b.id; // B6a
     }
 
     bool LegacyEqual(const RectGeometry &a, const RectGeometry &b)
@@ -659,4 +665,21 @@ TEST(ConfigEqualityTest, ThePreservedSegmentsOwnLeavesAndStopsCount)
     b = a;
     b.neon.rects[0].preservedSegmentBoosts[0].segment.colorStops[0].position = 0.5f;
     EXPECT_FALSE(a == b);
+}
+
+// B6a: an arc's and a segment's id is part of their equality (the table derives it),
+// so an id-only difference is a difference - the change checks fire once and the
+// renderer, which never reads the id, re-bakes nothing (neon-geometry-test).
+TEST(ConfigEqualityTest, AnArcsAndASegmentsIdCounts)
+{
+    Config a;
+    a.neon.rects[0].segmentBoosts.resize(1);
+    Config b = a;
+    EXPECT_TRUE(a == b);
+    b.neon.rects[0].arcs[0].id = 9;
+    EXPECT_FALSE(a == b);
+    b = a;
+    b.neon.rects[0].segmentBoosts[0].id = 9;
+    EXPECT_FALSE(a == b);
+    EXPECT_FALSE(a.neon.rects[0].segmentBoosts[0] == b.neon.rects[0].segmentBoosts[0]);
 }
