@@ -630,6 +630,18 @@ baseline is `b5c-base`** (the 121 `b5b-base` cases, identical, plus those 12);
 `presets diff b5b-base b5c-base` shows exactly those as only in B. Regenerate
 it, not `b5b-base`, before the next change.
 
+**I93 (2026-12-08) moved ten of these cases on purpose.** A stopped RESTORE
+animation under the effect (an overlay rebuilt from the base every frame) now
+writes nothing, so the base and the host's edits show through where the old code
+rewrote the capture-time snapshot every frame; applied standalone it restores
+once per stop. The ten: `endaction.field.restore_after_arcwipe` (the RESTORE no
+longer overwrites the still-running ArcWipe) and the nine `rv.*.restore` cases
+(each now shows the host-edited base). Every other case, the `endaction.*.restore`
+ones with an unmoved base included, is identical. The baseline after I93 is
+`i93-after`, generated into the session scratchpad (a Debug build,
+`/private/tmp/claude-501/s/198896304316/scratchpad/i93-after`); it is not
+committed, so regenerate it from the commit that fixed I93 before comparing.
+
 Self-test: planting a 1-ulp change in `IntensityPulse`'s amplitude makes
 `diff` name `lib.IntensityPulse.default`, the frame and
 `neon.rects[].intensity[0,0,0]`.
