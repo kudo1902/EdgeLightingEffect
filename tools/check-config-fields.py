@@ -24,15 +24,6 @@ import os
 ROOT = "EdgeLighting::Config"
 VEC_TYPES = {"2": "VEC2", "3": "VEC3", "4": "VEC4"}
 
-# Leaves config.h has but the table deliberately does not list. B6a gave
-# SegmentBoost an id, and a PreservedSegment wraps a SegmentBoost, so its inner
-# id exists although it is meaningless there (the entry's identity is
-# PreservedSegment::id). It is still compared by operator== (the id leaf is
-# owned by SegmentBoost, not by the path), and it vanishes with the preserved
-# pool in B6c, which deletes this exemption.
-UNLISTED_LEAVES = {"neon.rects[].preservedSegmentBoosts[].segment.id"}
-
-
 def dump_layouts(args):
     with tempfile.TemporaryDirectory() as tmp:
         source = os.path.join(tmp, "dump.cpp")
@@ -154,7 +145,7 @@ def main():
             sys.exit("unexpected line from the paths binary: " + line)
 
     problems = []
-    for path in sorted(set(expected) - set(table) - UNLISTED_LEAVES):
+    for path in sorted(set(expected) - set(table)):
         problems.append("config.h has the leaf %s (%s) but the table has no descriptor for it" % (path, expected[path]))
     for path in sorted(set(table) - set(expected)):
         problems.append("the table describes %s but config.h has no such leaf" % path)

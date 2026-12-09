@@ -214,7 +214,6 @@ namespace NeonScaleCheck
                     c.neon.rects[0].arcs.push_back(a);
                 }
                 c.neon.rects[0].segmentBoosts.clear();
-                c.neon.rects[0].preservedSegmentBoosts.clear();
                 for (int i = 0; i < lights.segments; ++i)
                 {
                     SegmentBoost s;

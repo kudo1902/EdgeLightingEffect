@@ -41,7 +41,7 @@
 //       exactly once. Exits non-zero on any overlap or seam gap. See README.md.
 //
 //   neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K]
-//                             [--isolate] [--digest] [--preserved] [--dump DIR]
+//                             [--isolate] [--digest] [--dump DIR]
 //       A differential gate for the neon's skips and reuses: seeded random
 //       config sequences drawn by a renderer with every skip bypassed
 //       (NeonRenderer::SetBypass) and by renderers with some or all of them
@@ -1080,7 +1080,7 @@ int main(int argc, char **argv)
                  "  neon-scale-check partition [--configs N] [--seed S] [--verbose]\n"
                  "  neon-scale-check diff <dirA> <dirB> [--max N] [--within1 PCT]\n"
                  "  neon-scale-check shared-buffer [--images DIR] [--verbose]\n"
-                 "  neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--isolate] [--digest] [--preserved]\n"
+                 "  neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--isolate] [--digest]\n"
                  "                            [--dump DIR] [--verbose]\n"
                  "  neon-scale-check mirrors [--only SHORTCUT] [--verbose]\n"
                  "  neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--dither] [--memory] [--dump DIR] [--verbose]\n"

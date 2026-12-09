@@ -27,10 +27,6 @@ namespace NeonScaleCheck
 {
     namespace
     {
-        /// --preserved: let the random preserved-pool event change the config (off
-        /// since B6.0; see the event in SequenceGenerator).
-        bool gExercisePreserved = false;
-
         /// FNV-1a 64, the same hash `presets` uses for a frame.
         const uint64_t FNV_OFFSET = 1469598103934665603ULL;
         const uint64_t FNV_PRIME = 1099511628211ULL;
@@ -696,33 +692,22 @@ namespace NeonScaleCheck
                 }
                 if (mRng.Chance(0.015f))
                 {
-                    // The preserved-pool event. The pool goes in B6c, so since B6.0
-                    // the event only DRAWS (same random numbers as before, so every
-                    // other event of every sequence is unchanged and digests taken
-                    // across the B6 commits compare) and mutates the config only
-                    // under --preserved. mShadowPreserved stands in for the pool's
-                    // size, which decides whether the second draw is made.
+                    // The preserved-pool event: the pool is gone (B6c), so the event
+                    // only DRAWS, the same random numbers as before, so every other
+                    // event of every sequence is unchanged and digests taken across
+                    // the B6 commits compare. mShadowPreserved stands in for the
+                    // pool's size, which decides whether the second draw is made.
                     const bool add = mShadowPreserved == 0 || mRng.Chance(0.5f);
                     if (add)
                     {
-                        PreservedSegment p;
-                        p.id = ++mNextPreservedId;
-                        p.segment.position = mRng.Uniform(0.0f, 1.0f);
-                        p.segment.length = mRng.Uniform(0.02f, 0.2f);
-                        p.segment.boost = mRng.Uniform(0.3f, 1.5f);
+                        mRng.Uniform(0.0f, 1.0f);
+                        mRng.Uniform(0.02f, 0.2f);
+                        mRng.Uniform(0.3f, 1.5f);
                         ++mShadowPreserved;
-                        if (gExercisePreserved)
-                        {
-                            n.preservedSegmentBoosts.push_back(p);
-                        }
                     }
                     else
                     {
                         --mShadowPreserved;
-                        if (gExercisePreserved)
-                        {
-                            n.preservedSegmentBoosts.pop_back();
-                        }
                     }
                     note(events, "preserved");
                 }
@@ -899,7 +884,6 @@ namespace NeonScaleCheck
             ExtraRects mExtras;
             glm::ivec2 mViewport{0};
             int mHold = 0;
-            uint32_t mNextPreservedId = 0;
             size_t mShadowPreserved = 0; ///< What the pool's size would be (see the preserved event).
             Anim mArc, mSegment, mIntensity, mMove, mSize, mBloom, mGlow;
         };
@@ -1215,11 +1199,11 @@ namespace NeonScaleCheck
             char line[512];
             std::snprintf(line, sizeof(line),
                           "%dx%d rect %.1fx%.1f@(%.1f,%.1f) r%.1f scale %.3f hue %.2f int %.3f bloom %.3f glow %.2f "
-                          "line %.2f side %d cut %d/%d opaque %d arcs %zu segs %zu+%zu%s%s extras %d",
+                          "line %.2f side %d cut %d/%d opaque %d arcs %zu segs %zu%s%s extras %d",
                           s.viewport.x, s.viewport.y, g.width, g.height, g.position.x, g.position.y, g.cornerRadius,
                           s.config.neon.resolutionScale, n.hueRotationRate, n.intensity, n.bloomStrength, n.glowRadius,
                           n.lineWidth, int(n.glowSide), int(n.insideCutoff.enable), int(n.outsideCutoff.enable),
-                          int(n.opaqueMode), n.arcs.size(), n.segmentBoosts.size(), n.preservedSegmentBoosts.size(),
+                          int(n.opaqueMode), n.arcs.size(), n.segmentBoosts.size(),
                           n.enable ? "" : " DISABLED", s.config.debug.opaqueOnly ? " opaqueOnly" : "",
                           ExtraCount(s.config));
             return line;
@@ -1261,10 +1245,6 @@ namespace NeonScaleCheck
             else if (std::strcmp(argv[i], "--digest") == 0)
             {
                 digest = true;
-            }
-            else if (std::strcmp(argv[i], "--preserved") == 0)
-            {
-                gExercisePreserved = true;
             }
             else if (std::strcmp(argv[i], "--isolate") == 0)
             {

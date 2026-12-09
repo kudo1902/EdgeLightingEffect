@@ -268,13 +268,13 @@ namespace NeonScaleCheck
             a->Bind(FieldId::NEON_RECT_ARC_STOP_COLOR, FieldIndex{0, 1, 0}, 3, std::make_shared<Oscillator>(1.1f, 0.4f, 1.0f));
             return a;
         }
-        AnimationPtr MakeFieldPreserved()
+        AnimationPtr MakeFieldSegmentById()
         {
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->Bind(FieldId::NEON_RECT_PRESERVED_POSITION, FieldIndex{0, 7, 0}, std::make_shared<Oscillator>(0.5f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
-            a->Bind(FieldId::NEON_RECT_PRESERVED_BOOST, FieldIndex{0, 7, 0}, std::make_shared<Oscillator>(1.0f, 1.0f, 4.0f));
-            a->Bind(FieldId::NEON_RECT_PRESERVED_STOP_COLOR, FieldIndex{0, 7, 0}, 2, std::make_shared<Oscillator>(0.8f, 0.0f, 1.0f));
-            a->Bind(FieldId::NEON_RECT_PRESERVED_BOOST, FieldIndex{0, 99, 0}, std::make_shared<Constant>(9.0f)); // no such id
+            a->Bind(FieldId::NEON_RECT_SEGMENT_POSITION, FieldIndex{0, 7, 0}, std::make_shared<Oscillator>(0.5f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 7, 0}, std::make_shared<Oscillator>(1.0f, 1.0f, 4.0f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_STOP_COLOR, FieldIndex{0, 7, 0}, 2, std::make_shared<Oscillator>(0.8f, 0.0f, 1.0f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 99, 0}, std::make_shared<Constant>(9.0f)); // no such id
             return a;
         }
         AnimationPtr MakeFieldSpotlight()
@@ -348,13 +348,12 @@ namespace NeonScaleCheck
             return c;
         }
 
-        Config StartPreserved()
+        Config StartSegmentById()
         {
             Config c = StartBase();
-            PreservedSegment p;
-            p.id = 7;
-            p.segment = MakeSegment(0.2f, 0.1f, true);
-            c.neon.rects[0].preservedSegmentBoosts.push_back(p);
+            SegmentBoost s = MakeSegment(0.2f, 0.1f, true);
+            s.id = 7;
+            c.neon.rects[0].segmentBoosts.push_back(s);
             return c;
         }
 
@@ -605,7 +604,7 @@ namespace NeonScaleCheck
                              return One<MakeFieldStops>(c);
                          }});
             t.push_back({"field.stops.no_stops", []() { return One<MakeFieldStops>(StartSegments(1)); }});
-            t.push_back({"field.preserved", []() { return One<MakeFieldPreserved>(StartPreserved()); }});
+            t.push_back({"field.segment_by_id", []() { return One<MakeFieldSegmentById>(StartSegmentById()); }});
             t.push_back({"field.spotlight", []() { return One<MakeFieldSpotlight>(StartSpot()); }});
             t.push_back({"field.one_shot", []() { return One<MakeFieldOneShot>(StartBase()); }});
             t.push_back({"field.hue_rate", []() { return One<MakeFieldHueRate>(StartBase()); }});

@@ -10,7 +10,7 @@ namespace NeonScaleCheck
     /// Builds a Config of three rects with distinct values and drives
     /// animations through `Animation::Apply`, asserting which rect each one
     /// writes: a preset (`IntensityPulse`) and a `FieldBoundAnimation`
-    /// (scalar, segment, arc and preserved-segment bindings) targeted at rect 0,
+    /// (scalar, segment, arc bindings) targeted at rect 0,
     /// 1 and 2 each change that rect and no other; a target past the count, a
     /// negative one and an empty group write nothing and do not crash; the
     /// RESTORE end action writes the baseline back into the targeted rect only;

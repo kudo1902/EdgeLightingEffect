@@ -148,12 +148,10 @@ namespace
         case EL_COLLECTION_NONE: { return {false, false, false}; }
         case EL_COLLECTION_NEON_RECTS: { return {true, false, false}; }
         case EL_COLLECTION_ARCS:
-        case EL_COLLECTION_SEGMENTS:
-        case EL_COLLECTION_PRESERVED_SEGMENTS: { return {true, true, false}; }
+        case EL_COLLECTION_SEGMENTS: { return {true, true, false}; }
         case EL_COLLECTION_RECT_STOPS: { return {true, false, true}; }
         case EL_COLLECTION_ARC_STOPS:
-        case EL_COLLECTION_SEGMENT_STOPS:
-        case EL_COLLECTION_PRESERVED_STOPS: { return {true, true, true}; }
+        case EL_COLLECTION_SEGMENT_STOPS: { return {true, true, true}; }
         case EL_COLLECTION_LAMPS: { return {false, true, false}; }
         }
         return {false, false, false};
@@ -170,8 +168,7 @@ namespace
         return i;
     }
 
-    // Every collection grown to GROWN, parents first. Preserved segments are
-    // not resizable: they are acquired, as a host does.
+    // Every collection grown to GROWN, parents first.
     bool Populate(el_effect_handle_t e)
     {
         bool ok = true;
@@ -180,17 +177,11 @@ namespace
         ok &= el_effect_resize(e, EL_COLLECTION_SEGMENTS, &rect0, GROWN) == EL_SUCCESS;
         ok &= el_effect_resize(e, EL_COLLECTION_RECT_STOPS, &rect0, GROWN) == EL_SUCCESS;
         ok &= el_effect_resize(e, EL_COLLECTION_LAMPS, &rect0, GROWN) == EL_SUCCESS;
-        for (int i = 0; i < GROWN; ++i)
-        {
-            uint32_t id = 0;
-            ok &= el_effect_acquire_preserved_segment(e, &id) == EL_SUCCESS;
-        }
         for (int item = 0; item < GROWN; ++item)
         {
             const el_field_index_t parent = Idx(0, item, 0);
             ok &= el_effect_resize(e, EL_COLLECTION_ARC_STOPS, &parent, GROWN) == EL_SUCCESS;
             ok &= el_effect_resize(e, EL_COLLECTION_SEGMENT_STOPS, &parent, GROWN) == EL_SUCCESS;
-            ok &= el_effect_resize(e, EL_COLLECTION_PRESERVED_STOPS, &parent, GROWN) == EL_SUCCESS;
         }
         return ok;
     }
@@ -289,7 +280,7 @@ namespace
         Expect(Read(r, watch1) == before1 && Read(r, watch2) == before2, r.path, what);
     }
 
-    // Identity the host reads and never sets (the preserved segment id).
+    // Identity the host reads and never sets (an arc's or segment's id).
     void CheckReadOnly(const Rig &r, const el_field_index_t &first, const el_field_index_t &last)
     {
         Expect(r.info.readOnly != 0, r.path, "reported read-only");
@@ -585,14 +576,6 @@ namespace
                 ExpectCode(el_effect_resize(e, col, &parent, 1), EL_ERROR_NOT_SUPPORTED, path, "even to the same size");
                 continue;
             }
-            if (col == EL_COLLECTION_PRESERVED_SEGMENTS)
-            {
-                ExpectCode(el_effect_resize(e, col, &parent, 1), EL_ERROR_NOT_SUPPORTED, path, "resizing the preserved pool is refused");
-                int32_t after = -99;
-                el_effect_get_count(e, col, &parent, &after);
-                Expect(after == n, path, "and the pool is unchanged");
-                continue;
-            }
             ExpectCode(el_effect_resize(e, col, &parent, info.cap), EL_SUCCESS, path, "resize to the cap");
             ExpectCode(el_effect_get_count(e, col, &parent, &n), EL_SUCCESS, path, "count after growing");
             Expect(n == info.cap, path, "the count is the cap");
@@ -634,7 +617,7 @@ namespace
         ExpectCode(el_effect_get_count(e, EL_COLLECTION_ARCS, nullptr, &n), EL_SUCCESS, "collections", "NULL parent = zeros");
     }
 
-    // A grown colour stop is position 0, colour (1,1,1,1), in all four stop collections.
+    // A grown colour stop is position 0, colour (1,1,1,1), in all three stop collections.
     void CheckGrownStops(el_effect_handle_t e)
     {
         std::printf("grown stops\n");
@@ -642,8 +625,7 @@ namespace
         const Kind kinds[] = {
             {EL_COLLECTION_RECT_STOPS, EL_CFG_NEON_RECT_STOP_POSITION, EL_CFG_NEON_RECT_STOP_COLOR, "rect"},
             {EL_COLLECTION_ARC_STOPS, EL_CFG_NEON_RECT_ARC_STOP_POSITION, EL_CFG_NEON_RECT_ARC_STOP_COLOR, "arc"},
-            {EL_COLLECTION_SEGMENT_STOPS, EL_CFG_NEON_RECT_SEGMENT_STOP_POSITION, EL_CFG_NEON_RECT_SEGMENT_STOP_COLOR, "segment"},
-            {EL_COLLECTION_PRESERVED_STOPS, EL_CFG_NEON_RECT_PRESERVED_STOP_POSITION, EL_CFG_NEON_RECT_PRESERVED_STOP_COLOR, "preserved"}};
+            {EL_COLLECTION_SEGMENT_STOPS, EL_CFG_NEON_RECT_SEGMENT_STOP_POSITION, EL_CFG_NEON_RECT_SEGMENT_STOP_COLOR, "segment"}};
         const el_field_index_t parent = Idx(0, 0, 0);
         for (const Kind &k : kinds)
         {
@@ -811,57 +793,24 @@ namespace
         ExpectCode(el_effect_resize(e, EL_COLLECTION_ARC_STOPS, &arc0, GROWN), EL_SUCCESS, "erase arc stops", "back to the working size");
     }
 
-    void CheckFindPreserved()
-    {
-        std::printf("find preserved segment\n");
-        const char *path = "find_preserved";
-        el_effect_handle_t e = el_effect_create();
-        uint32_t first = 0;
-        uint32_t second = 0;
-        Expect(el_effect_acquire_preserved_segment(e, &first) == EL_SUCCESS && el_effect_acquire_preserved_segment(e, &second) == EL_SUCCESS, path, "two ids acquired");
-        int32_t index = -7;
-        ExpectCode(el_effect_find_preserved_segment(e, first, &index), EL_SUCCESS, path, "the first id is found");
-        Expect(index == 0, path, "the first id is at item 0");
-        ExpectCode(el_effect_find_preserved_segment(e, second, &index), EL_SUCCESS, path, "the second id is found");
-        Expect(index == 1, path, "the second id is at item 1");
-        ExpectCode(el_effect_release_preserved_segment(e, first), EL_SUCCESS, path, "the first id released");
-        ExpectCode(el_effect_find_preserved_segment(e, second, &index), EL_SUCCESS, path, "the second id is found after the release");
-        Expect(index == 0, path, "a release shifted the second id to item 0");
-        index = 4321;
-        ExpectCode(el_effect_find_preserved_segment(e, first, &index), EL_ERROR_INVALID_PARAMETER, path, "a released id is refused");
-        ExpectCode(el_effect_find_preserved_segment(e, 0, &index), EL_ERROR_INVALID_PARAMETER, path, "id 0 is refused");
-        Expect(index == 4321, path, "a refusal leaves the output untouched");
-        ExpectCode(el_effect_find_preserved_segment(e, second, nullptr), EL_ERROR_INVALID_PARAMETER, path, "a null output is refused");
-        ExpectCode(el_effect_find_preserved_segment(nullptr, second, &index), EL_ERROR_INVALID_HANDLE, path, "a null effect is refused");
-        Expect(index == 4321, path, "and leaves the output untouched");
-        el_effect_destroy(e);
-    }
-
     // ----------------------------------------------------------------------
     // el_animation_bind: every float leaf and every component of a vector leaf
     // is bound once and read back through the generic getters after an apply
     // (the round trip), then every refusal. The element a collection field is
-    // bound at is the first one; the preserved collections are addressed by id.
+    // bound at is the first one; arcs and segments are addressed by id.
     // ----------------------------------------------------------------------
     el_modulator_handle_t Constant(float v)
     {
         return el_modulator_create_constant(v);
     }
 
-    // The index an animation binds a field at: the first element, and for the
-    // preserved collections the entry's id (item) rather than its slot.
-    // The index an animation binds a field at: the first element. A preserved
-    // entry and an arc or segment (and the stops under one) are addressed by
-    // id in item, not by slot (B6b).
-    el_field_index_t BindIndex(const el_field_info_t &info, uint32_t firstId, int32_t arcId, int32_t segmentId)
+    // The index an animation binds a field at: the first element. An arc or
+    // segment (and the stops under one) is addressed by id in item, not by
+    // slot (B6b).
+    el_field_index_t BindIndex(const el_field_info_t &info, int32_t arcId, int32_t segmentId)
     {
         switch (info.collection)
         {
-        case EL_COLLECTION_PRESERVED_SEGMENTS:
-        case EL_COLLECTION_PRESERVED_STOPS:
-        {
-            return Idx(0, (int)firstId, 0);
-        }
         case EL_COLLECTION_ARCS:
         case EL_COLLECTION_ARC_STOPS:
         {
@@ -936,11 +885,7 @@ namespace
         const char *path = "el_animation_bind";
         el_effect_handle_t e = el_effect_create();
         Populate(e);
-        // The id of the first preserved entry, the one the bindings address.
-        int32_t idValue = 0;
         const el_field_index_t slot0 = Idx(0, 0, 0);
-        ExpectCode(el_effect_get_i32(e, EL_CFG_NEON_RECT_PRESERVED_ID, &slot0, &idValue), EL_SUCCESS, path, "the first preserved id");
-        const uint32_t firstId = (uint32_t)idValue;
         // The ids of the first arc and the first segment, which the bindings address.
         int32_t arcId = 0;
         int32_t segmentId = 0;
@@ -963,13 +908,13 @@ namespace
             el_field_info(field, &info);
             const int components = (info.type == EL_FIELD_TYPE_FLOAT) ? 1 : (info.type == EL_FIELD_TYPE_VEC2 ? 2 : (info.type == EL_FIELD_TYPE_VEC3 ? 3 : (info.type == EL_FIELD_TYPE_VEC4 ? 4 : 0)));
             const bool isFloat = components > 0;
-            const el_field_index_t at = BindIndex(info, firstId, arcId, segmentId);
+            const el_field_index_t at = BindIndex(info, arcId, segmentId);
             const el_field_index_t *atPtr = info.collection == EL_COLLECTION_NONE ? nullptr : &at;
             if (!isFloat)
             {
                 el_modulator_handle_t m = Constant(0.5f);
                 mods.push_back(m);
-                // The only read-only leaf is the preserved id, a uint: the type
+                // The only read-only leaf is an arc or segment id, a uint: the type
                 // check comes first, so it too is a type mismatch.
                 ExpectCode(el_animation_bind(anim, field, atPtr, 0, m, EL_COMPOSE_OVERRIDE),
                            EL_ERROR_TYPE_MISMATCH, info.path, "a non-float field is refused");
@@ -981,15 +926,9 @@ namespace
                 el_modulator_handle_t m = Constant(want);
                 mods.push_back(m);
                 ExpectCode(el_animation_bind(anim, field, atPtr, c, m, EL_COMPOSE_OVERRIDE), EL_SUCCESS, info.path, "a float channel binds");
-                // The same channel is READ at the slot (the preserved ones by id).
+                // The same channel is READ at the slot.
                 el_field_index_t read = at;
-                if (info.collection == EL_COLLECTION_PRESERVED_SEGMENTS || info.collection == EL_COLLECTION_PRESERVED_STOPS)
-                {
-                    int32_t found = -1;
-                    el_effect_find_preserved_segment(e, firstId, &found);
-                    read.item = found;
-                }
-                else if (info.collection != EL_COLLECTION_NONE && info.collection != EL_COLLECTION_NEON_RECTS)
+                if (info.collection != EL_COLLECTION_NONE && info.collection != EL_COLLECTION_NEON_RECTS)
                 {
                     read.item = 0; // arcs, segments, their stops and lamps are read at the slot
                 }
@@ -1035,7 +974,7 @@ namespace
         ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_ENABLE, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_TYPE_MISMATCH, path, "a bool");
         ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_NUM_SAMPLES, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_TYPE_MISMATCH, path, "an int");
         ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_OPAQUE_MODE, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_TYPE_MISMATCH, path, "an enum");
-        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_PRESERVED_ID, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_TYPE_MISMATCH, path, "the preserved id (a uint) is not a float");
+        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_ARC_ID, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_ERROR_TYPE_MISMATCH, path, "an arc id (a uint) is not a float");
         ExpectCode(el_animation_bind(anim, F, &r0, 0, m, 3), EL_ERROR_INVALID_PARAMETER, path, "mode 3");
         ExpectCode(el_animation_bind(anim, F, &r0, 0, m, -1), EL_ERROR_INVALID_PARAMETER, path, "mode -1");
         // A group is not field-bound; a single preset is (B5c: a recipe returns a
@@ -1161,7 +1100,6 @@ int main(int argc, char **argv)
     CheckCallLevel(effect);
     CheckCollections(effect);
     CheckGrownStops(effect);
-    CheckFindPreserved();
     CheckEraseAndFind(effect);
     CheckAnimationBind();
     CheckAnimationFollowsLight();

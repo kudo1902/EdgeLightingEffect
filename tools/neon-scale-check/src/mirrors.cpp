@@ -6,7 +6,6 @@
 
 #include "renderer/neon-renderer.h"
 #include "util/geometry-utils.h"
-#include "util/segment-utils.h"
 
 // The library's private headers, on this tool's include path for the one thing
 // the public API does not expose: whether a shortcut ENGAGES for a config,
@@ -542,11 +541,9 @@ namespace NeonScaleCheck
             return ic;
         }
 
-        std::vector<SegmentBoost> Effective(const Config &c)
+        const std::vector<SegmentBoost> &Effective(const Config &c)
         {
-            std::vector<SegmentBoost> segments;
-            SegmentUtils::FillEffectiveSegments(c.neon.rects[0], segments);
-            return segments;
+            return c.neon.rects[0].segmentBoosts;
         }
 
         /// The hole: a reach short of the sentinel, no one-sided cut or inside

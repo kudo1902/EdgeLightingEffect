@@ -104,7 +104,7 @@ namespace NeonScaleCheck
             }
             default:
             {
-                return FieldCollection::PRESERVED_SEGMENTS;
+                return FieldCollection::NEON_RECTS;
             }
             }
         }
@@ -145,7 +145,6 @@ namespace NeonScaleCheck
             }
             case FieldCollection::ARCS:
             case FieldCollection::SEGMENTS:
-            case FieldCollection::PRESERVED_SEGMENTS:
             {
                 for (idx.rect = 0; idx.rect < Count(config, FieldCollection::NEON_RECTS, FieldIndex()); ++idx.rect)
                 {

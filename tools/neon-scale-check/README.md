@@ -264,7 +264,7 @@ frames at an ordinary uptime.
 ## `sequence`
 
 ```bash
-./build/tools/neon-scale-check/neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--extras E] [--isolate] [--digest] [--preserved] [--dump DIR]
+./build/tools/neon-scale-check/neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--extras E] [--isolate] [--digest] [--dump DIR]
 ```
 
 A differential check of the neon's skips and reuses. `NeonRenderer` keeps
@@ -299,11 +299,9 @@ one before): run the same arguments on both and
 `diff <(grep ^DIGEST a.txt) <(grep ^DIGEST b.txt)`. Same GPU and build type on
 both sides; two runs of one build give identical digests.
 
-**`--preserved`**: since B6.0 the random "preserved" event (a preserved segment
-added or removed) only draws its random numbers and no longer changes the config,
-because the preserved pool is removed in B6c. Its draws are kept so every other
-event of every sequence is unchanged; sequences therefore no longer exercise
-preserved segments. `--preserved` restores the old mutation.
+The random "preserved" event of older versions survives only as its random draws
+(the preserved pool is gone since B6c); they are kept so every other event of every
+sequence, and every digest taken across the B6 commits, is unchanged.
 
 A sequence starts from a random page scene, viewport, scale, rect, arcs and
 segments, and each frame either holds (stretches of 1-6 unchanged frames,
@@ -313,7 +311,7 @@ glow radius, the rect moving (whole and fractional px) or resizing - and
 applies a few random changes: hue on and off, scale, viewport (an odd size
 included), layer and `opaqueOnly` toggles, glow side, cutoffs, fill mode and
 its cutoffs, colour stops (some below full alpha), transition time, blend
-space, arcs and segments added, removed or edited, preserved segments, line
+space, arcs and segments added, removed or edited, line
 width, filament falloff, corner radius, winding, sample count, LUT size, the
 rect jumping to a frame edge. One field per change wherever it can be: a gate
 that misses one field is hidden on any frame another field it does read moved
