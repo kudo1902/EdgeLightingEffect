@@ -5,6 +5,28 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-09 - B6: one pool of lights, addressed by id
+
+On `feature/neon-multi-rect`; commits f67b4e6 (B6.0), 85c1e47 and 132ca56 (B6a),
+2b3c628 and 311cc11 (B6b), 4744a37, f29af4a and 22338f0 (B6c), 750b8e4 and 7bc57b3
+(review fixes). The "preserved" segment pool existed only because index-addressed
+writers clobbered each other (F6 of the architecture plan); with a stable `id` on
+every `Arc` and `SegmentBoost` one pool is enough, so the second pool, its exports
+(88 `el_*` symbols now) and its fields are gone. What changed: `util/light-ids.h`;
+ids assigned by a generic grow; `el_effect_erase` / `el_effect_find_by_id`;
+animations bind and require by id (`RequireLight`, recipes with `id` / `arcId`);
+the renderer reads `segmentBoosts` directly (no merged list); `FieldCollection`
+renumbered. Gates: sequence digests identical to the B6.0 baselines on all three
+command sets, `cover` 0 px, presets 16 intended movers at B6b (segment recipes with
+an id above the start count add one light where the old index grew several) and 0 at
+B6c besides `field.preserved` -> `field.segment_by_id` (same 120 frames), ctest and
+capi-check green, mutation tests for each new piece. Review: no critical or high
+defect; the fixes were the arc recipes' hard-coded id, ids above INT32_MAX, and three
+tests. Open: an id freed at the top is reused (a held id retargets the next light);
+an id-only change re-runs the LUT bakes (CPU only). Detail: the "Built" paragraph of
+B6 in [`../design/architecture-redesign-plan.md`](../design/architecture-redesign-plan.md),
+and section 13 of [`../guides/upgrade-notes.md`](../guides/upgrade-notes.md).
+
 ## 2026-12-08 - I93: a stopped RESTORE no longer rewrites its snapshot every frame
 
 On `feature/neon-multi-rect` (uncommitted when written). A stopped RESTORE

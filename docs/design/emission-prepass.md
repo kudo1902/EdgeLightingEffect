@@ -201,7 +201,7 @@ Two consequences worth keeping in mind when changing this:
   overwrote it the same way.
 
 The pack half of `packLightBlocks` gets the **opposite** treatment: its inputs
-are narrow and visible (`mEffectiveSegments` and `NeonConfig::arcs`, nothing
+are narrow and visible (the segment list - `mEffectiveSegments` until B6 merged two pools into it, now `segmentBoosts` itself - and `NeonConfig::arcs`, nothing
 else), so it is gated on exactly those two rather than on any config change -
 the common animation is an intensity or geometry sweep that touches neither.
 That flag **accumulates** rather than being assigned, and the difference is not

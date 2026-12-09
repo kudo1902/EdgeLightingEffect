@@ -383,11 +383,14 @@ feel).
 **`SegmentBoost::blendSpace`** (default `RGB`)
 Interpolation space for the segment's own stops; ignored when empty.
 
-**`NeonConfig::MAX_SEGMENT_BOOSTS_CAP`** (constant = 8)
-Hard ceiling on concurrent segments (shared with the shader UBO layout).
+**`MAX_SEGMENT_BOOSTS`** (constant = 8; the old `NeonConfig::MAX_SEGMENT_BOOSTS_CAP` went with the preserved pool in B6)
+Hard ceiling on concurrent segments (shared with the shader UBO layout); the first 8 of `segmentBoosts` in list order reach the shader.
+
+**`SegmentBoost::id`** / **`Arc::id`**
+Stable identity (B6): animations and hosts name a light by it, not by slot. See `upgrade-notes.md` section 13.
 
 Typical animation patterns:
-- `MakeSegmentTravel(duration, length, boost)` - one comet-like spot that
+- `MakeSegmentTravel(duration, length, boost, id = 1)` - one comet-like spot (the segment with that id; it is added when missing) that
   circulates the perimeter every `duration` seconds.
 - `MakeSegmentBounce(...)` - swings back and forth via a triangle-wave modulator.
 - Comet = a tight fast `MakeSegmentTravel` (`demo/src/animation-presets.h`).

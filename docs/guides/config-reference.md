@@ -187,16 +187,7 @@ Travelling additive light. Composites additively, independent of
 | `boost` | absolute brightness | `>= 0`, no cap | Peak amplitude added on top of base arc. Default `0.0`. Negatives render as `0`; unclamped upward, so overlapping segments sum past `1` |
 | `colorStops` | head-to-tail stops | - | Across the segment span. Empty = inherit base gradient at touched samples |
 | `blendSpace` | enum | - | For `colorStops`. Ignored when empty |
-
-### PreservedSegment
-
-`{ id: uint32, segment: SegmentBoost }`. Id-addressed pool
-(`NeonConfig.preservedSegmentBoosts`) that survives transient-pool bulk
-overrides (clear/resize/rebuild of `segmentBoosts`). Ids from
-`SegmentUtils::AcquireSegment` - one past the highest live id, from 10 (1-9
-are reserved), or the lowest free id from 10 when the highest is already
-`0xFFFFFFFF` - stable for the entry lifetime, `0` = invalid, reusable after
-release. Same renderer effect as `SegmentBoost`.
+| `id` | `uint32`, `1 .. INT32_MAX` | read-only in the C ABI | Stable identity (B6): animations, the host and the C ABI name the light by it, not by slot. `0` = anonymous (never matched). A resize assigns it: one past the highest live id (past `INT32_MAX`, the lowest free), so an id freed at the top is reused. Part of equality; copying a light copies its id (uniqueness is not enforced) |
 
 ### Arc
 
@@ -210,6 +201,7 @@ Lit slice of the perimeter. Overlap resolves winner-take-all
 | `intensity` | multiplier | `>= 0`, no cap | Per-arc brightness, independent of `NeonConfig.intensity`. Negatives render as `0` (the slice goes dark) |
 | `colorStops` | head-to-tail stops | - | Across the arc span. Empty = inherit base gradient |
 | `blendSpace` | enum | - | For `colorStops`. Ignored when empty |
+| `id` | `uint32`, `1 .. INT32_MAX` | read-only in the C ABI | Stable identity (B6): animations, the host and the C ABI name the light by it, not by slot. `0` = anonymous (never matched). A resize assigns it: one past the highest live id (past `INT32_MAX`, the lowest free), so an id freed at the top is reused. Part of equality; copying a light copies its id (uniqueness is not enforced) |
 
 Examples: `{0, 1, 1}` full ring (default `arcs = {Arc{}}`), `{0, 0.5, 1}`
 first half, `{0.8, 0.4, 1}` wraps `0.8 -> 0.2`.
@@ -274,8 +266,7 @@ together. Also owns the opaque fill pass (`black-rect.frag`).
 | `blendSpace` | enum | `RGB` | - | Base-ring interpolation space |
 | `colorStops` | ring stops | R/G/B/Y at `0/.25/.5/.75` | `>= 1` stop, C cap 128 | Base gradient. 1 = solid, 2 = gradient, 3+ = multi-stop circular. No cap measured - 64 stops still differ from 32, bounded in practice by `gradientLutSize` texels |
 | `hueRotationRate` | rev/sec | `0.5` | no cap; sign = direction | Gradient scroll around perimeter. `0` = static (the hue phase `uHuePhase` is then 0 at every time, so time never re-bakes the emission pre-pass). `+` with winding |
-| `segmentBoosts` | transient pool | empty | first 8 entries | Index-addressed hotspots, freely overwritten |
-| `preservedSegmentBoosts` | id pool | empty | shares the same 8 | Id-addressed hotspots, override-proof. Merged with transient via `FillEffectiveSegments`, share `MAX_SEGMENT_BOOSTS = 8` slots |
+| `segmentBoosts` | hotspots | empty | first 8 entries | Hotspots addressed by `SegmentBoost::id` (B6: the separate id pool and its `FillEffectiveSegments` merge are gone - ids on every light made one pool enough). Cap `MAX_SEGMENT_BOOSTS = 8` in list order, entries 9+ dropped |
 | `arcs` | slices | `{Arc{}}` full ring | first 8 entries | Gating. Cap `MAX_ARCS = 8` - entries 9+ are dropped byte-for-byte, with one logged warning |
 | `colorTransitionDuration` | sec | `0.3` | `>= 0` | Whole-LUT cross-fade on stop/blend change. `0` = snap. Works across count/position changes |
 

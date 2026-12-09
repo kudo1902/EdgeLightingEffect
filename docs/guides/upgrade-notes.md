@@ -367,6 +367,10 @@ of 0.
 
 ## 11. The C ABI is the generic field surface (B3b)
 
+> **Superseded in part by section 13 (B6):** the preserved pool this section
+> describes (acquire / release / find_preserved, the `PRESERVED_*` fields and
+> collections) no longer exists; read its text as the record of B3b.
+
 NOT drop-in: this is a C-host break, taken deliberately (backward compatibility
 is not a constraint). The per-field exports of `el-effect.h` (165 of its 186 `EL_API`
 functions: every `el_effect_set_* / get_* / clear_*` of a config field or a
@@ -517,6 +521,9 @@ layout change for a P-Invoke / FFI host that mirrors `el_field_info_t`:
 
 ## 12. Animations bind by field id and compose per channel (B5b, B5c)
 
+> **Superseded in part by section 13 (B6):** arcs and segments are bound and
+> required by id, the preserved fields are gone and the recipes take ids.
+
 Before B5 every kind of animatable value had its own enum and its own method, a
 hand-kept mirror of the field table (`AnimatableField`, `SegmentField`,
 `ArcField`, `SpotlightField`, `ColorStopField`, and `AddField`,
@@ -611,7 +618,7 @@ index on a collection field, a negative index or a bad mode;
 `EL_ERROR_OUT_OF_RANGE` for a component the field does not have. A refused call
 binds nothing. The one-binding shortcut is two calls now
 (`el_animation_create_field_bound`, `el_animation_bind`). The exported `el_*`
-symbols are now 89 (97 - 9 + 1). The old enumerators map as in 12.1; the preserved
+symbols were then 89 (97 - 9 + 1; 88 since B6). The old enumerators map as in 12.1; the preserved
 fields take the entry's id as `index->item`.
 
 ### 12.3 The presets are recipes (B5c)
@@ -660,5 +667,49 @@ effect - an overlay rebuilt from the base every frame - a stopped RESTORE now
 writes nothing, so the base and host edits show through, and `CaptureBaseline`
 is needed only for `el_animation_apply` / `Animation::Apply` on a persistent
 config, where the stop restores once and a later edit survives).
- The C ABI is unchanged (89 exports; `el_animation_create`
+ The C ABI is unchanged (89 exports at B5c, 88 since B6; `el_animation_create`
 and every `el_animation_create_*` keep their signatures).
+
+## 13. One pool of lights, addressed by id (B6)
+
+NOT drop-in (C++ and C). Why: the "preserved" segment pool of sections 11 and 12
+existed only because index-addressed writers clobbered each other (a resize to 0
+or an index-based animation of the transient list overwrote an entry another
+caller cared about; F6 of `docs/design/architecture-redesign-plan.md`). With a
+stable id on every `Arc` and `SegmentBoost` one pool is enough, so the second
+one, its exports and its fields are gone.
+
+| Before | Now |
+| --- | --- |
+| `el_effect_acquire_preserved_segment(fx, &id)` | `el_effect_resize(EL_COLLECTION_SEGMENTS, ..., n + 1)`; the new light's id is `EL_CFG_NEON_RECT_SEGMENT_ID` at slot n |
+| `el_effect_release_preserved_segment(fx, id)` | `el_effect_find_by_id(fx, EL_COLLECTION_SEGMENTS, parent, id, &slot)`, then `el_effect_erase(fx, EL_COLLECTION_SEGMENTS, parent, slot)` (the others keep their ids) |
+| `el_effect_find_preserved_segment(fx, id, &item)` | `el_effect_find_by_id(...)` (a miss is `EL_ERROR_OUT_OF_RANGE`) |
+| `EL_CFG_NEON_RECT_PRESERVED_*`, `EL_COLLECTION_PRESERVED_SEGMENTS / _STOPS` | `EL_CFG_NEON_RECT_SEGMENT_*` and `EL_COLLECTION_SEGMENTS / _SEGMENT_STOPS`; `EL_CFG_NEON_RECT_ARC_ID` and `_SEGMENT_ID` are the read-only ids |
+| `NeonRectConfig::preservedSegmentBoosts`, `PreservedSegment`, `SegmentUtils::*`, `MAX_SEGMENT_BOOSTS_CAP` | `segmentBoosts` (each `SegmentBoost::id`), `LightIds::*` in `util/light-ids.h` |
+
+- **Collection numbers shift.** `FieldCollection` / `el_collection_e` are
+  renumbered contiguously: NONE 0, NEON_RECTS 1, ARCS 2, SEGMENTS 3, RECT_STOPS 4,
+  ARC_STOPS 5, SEGMENT_STOPS 6, LAMPS 7. Rebuild against the header; a host that
+  stored the numbers must remap them. The field table lost 7 leaves (110 -> 103);
+  `el_effect_erase` and `el_effect_find_by_id` are new, and the exports are 88.
+- **Ids.** 0 means anonymous and is never matched. A new id is one past the
+  highest live id, never above `INT32_MAX` (past that, the lowest free). So an id
+  freed at the top is REUSED: a binding or a held id outlives its light and
+  retargets the next light added - drop it when the light is erased. Uniqueness is
+  not enforced: a copied light carries its id (`LightIds::HasUniqueIds`). A
+  generic grow assigns ids; a hand-built list uses `LightIds::AssignMissingIds`.
+- **Animations address lights by id.** `Bind`'s `FieldIndex::item` for ARCS,
+  SEGMENTS and the stop lists under them is the light's id, not its slot (a lamp's
+  is still its slot); the same in `el_animation_bind`. `RequireElements` refuses
+  ARCS and SEGMENTS: use `RequireLight(collection, id, seed)`, which appends one
+  light under that id (and restores the whole list under RESTORE).
+- **Recipes take ids.** `MakeSegmentTravel / Bounce(duration, length, boost, id)`:
+  the old `index` is now `id = index + 1`, and the recipe adds only that light (the
+  old one grew slots 0..index, so a recipe on index 2 lit three). The arc recipes
+  gain a trailing `arcId = 1` (`MakeOutlineTracer`, `MakeOutlineCollapse`,
+  `MakeArcWipe`); a rect without an arc of that id gets a NEW one - address the
+  host's own arc by its id. Id 0 is refused (logged) and drives nothing.
+- **The shader cap is on `segmentBoosts` alone**, in list order (the preserved
+  pool used to come first); only the first `MAX_SEGMENT_BOOSTS` reach the shader.
+- **An id is part of equality.** An id-only change re-runs the LUT bakes (CPU
+  only, nothing drawn differently).

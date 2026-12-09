@@ -110,7 +110,7 @@ instance's schedule must be its own.
 
 | member | where | why |
 | ------ | ----- | --- |
-| `mHuePhase`, `mIntensityMoving`, `mLightBlocks`, `mLoopSamplesBlock`, `mEffectiveSegments`, the three LUTs, the meshes and annuli, both `ShadeLimits`, `mGlowInnerReach`, `mGlowEmission`, `mEmission`, `mGlowCover`, `mGather`, `mGlowField`, `mRingField`, `mOffscreen`, `mScaled`, `mFrame` | instance | the plan's list, unchanged |
+| `mHuePhase`, `mIntensityMoving`, `mLightBlocks`, `mLoopSamplesBlock`, `mEffectiveSegments` (removed in B6: the renderer reads `segmentBoosts` directly), the three LUTs, the meshes and annuli, both `ShadeLimits`, `mGlowInnerReach`, `mGlowEmission`, `mEmission`, `mGlowCover`, `mGather`, `mGlowField`, `mRingField`, `mOffscreen`, `mScaled`, `mFrame` | instance | the plan's list, unchanged |
 | `mCurrentConfig`, `mInitialized` | instance | **deviation from the plan, which keeps them on the renderer.** `OnConfigChanged` compares the new config against the last one field by field to decide what to rebuild, and gates the rebuilds on `mInitialized`; step 2 gives instance `i` its own config pair and its own last pair, so both are per rect. Left on the renderer, `mInitialized` would also have been an unused private field (a warning) |
 | `mBypass` | both | the renderer keeps it for `GetBypass` and forwards `SetBypass` to every instance, which read it in `bypasses()` and cannot reach the renderer |
 | `mScaledShared` | renderer | whether the registry accepted the slot: a renderer-level fact about instance 0's buffer |
@@ -523,7 +523,7 @@ saw before. The adapter is not public API.
 | `lib/include/renderer/neon-instance.h`, `lib/src/renderer/neon-instance.cpp` | `InstanceNeon`, `InstanceConfig`, `NeonLayerInputs` with the scale, `OnConfigChanged(rect, layer)` |
 | `lib/src/renderer/neon-renderer.cpp`, `lib/include/renderer/neon-renderer.h` | per-rect dispatch from `rects`, instance 0 kept for an empty group, docs |
 | `lib/src/renderer/{droplets,lens-flare,debug,spotlight}-renderer.cpp` | `GetPrimaryGeometry()` / `GetPrimaryRectOrDefault()` |
-| `lib/include/animation/*.h`, `lib/src/animation/field-bound-animation.cpp`, `lib/include/util/segment-utils.h` | the guarded `rects[0]` access |
+| `lib/include/animation/*.h`, `lib/src/animation/field-bound-animation.cpp`, `lib/include/util/segment-utils.h` (deleted in B6) | the guarded `rects[0]` access |
 | `lib/capi/el-effect.cpp` (+ comments in `el-effect.h`, `el-types.h`) | the C ABI mapping |
 | `demo/src/*` | `config.neon.rects[0].X` / `.geometry`; `demo-capi` is C-only and was not touched |
 | `tools/neon-scale-check/`, `tools/neon-guide-figures/` | same rename; `instances` and `sequence --extras` build the group directly (`RectSpec` keeps the geometry and scale beside the rect so the cases read as before); the CMake detection of `instances` keys on `NeonRectConfig` |

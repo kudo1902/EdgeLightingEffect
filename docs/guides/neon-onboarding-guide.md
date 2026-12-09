@@ -853,8 +853,7 @@ each end feathers outward and the seam shows no notch. The unlit stretch
 (left) is lit only by the lit part's glow reaching across it; nothing traces
 the unlit outline itself (Part 3.6).*
 
-**Segments** (`segmentBoosts`, plus `preservedSegmentBoosts`, 8 slots
-together) are Gaussian bright spots centred at `position` with width `length`
+**Segments** (`segmentBoosts`, 8 slots; each has a stable `id`) are Gaussian bright spots centred at `position` with width `length`
 and peak brightness `boost`. They are added on top of the arcs and ignore
 `NeonConfig::intensity`, so a segment can shine on a dark stretch. There it is
 glow only until `boost x bell` passes 0.5, and only then opens a filament core
@@ -1263,9 +1262,9 @@ C ABI: `el_effect_resize(EL_COLLECTION_ARCS, ...)`, `EL_CFG_NEON_RECT_ARC_START`
 `_LENGTH`, `_INTENSITY`, `_BLEND_SPACE` at item `index`, and
 `EL_COLLECTION_ARC_STOPS` with `_ARC_STOP_POSITION` / `_ARC_STOP_COLOR`. Animatable:
 `NEON_RECT_ARC_START`, `_LENGTH`, `_INTENSITY`; presets `MakeOutlineTracer`,
-`MakeOutlineCollapse` and `MakeArcWipe` drive `arcs[0]`.
+`MakeOutlineCollapse` and `MakeArcWipe` drive the arc of the id they are given (default 1; a rect without it gets a new arc).
 
-### 4.8 Segments (`segmentBoosts`, `preservedSegmentBoosts`, `SegmentBoost`)
+### 4.8 Segments (`segmentBoosts`, `SegmentBoost`)
 
 | Field | Type, default | Units | What it does |
 | ----- | ------------- | ----- | ------------ |
@@ -1274,24 +1273,24 @@ C ABI: `el_effect_resize(EL_COLLECTION_ARCS, ...)`, `EL_CFG_NEON_RECT_ARC_START`
 | `boost` | float, 0 | absolute brightness | Peak brightness. 0 is invisible. Not scaled by `NeonConfig::intensity`. |
 | `colorStops`, `blendSpace` | empty, `RGB` | 0..1 across the spot | Own gradient across `position - length/2 .. + length/2`. Empty takes the winning arc's colour, or the base gradient where no arc covers. |
 
-`preservedSegmentBoosts` holds `PreservedSegment { id, segment }` entries with
-stable ids (`SegmentUtils::AcquireSegment`), for spots that must survive a
-host replacing the whole `segmentBoosts` vector. The two pools share the 8
-slots (`MAX_SEGMENT_BOOSTS`); `SegmentUtils::FillEffectiveSegments` merges
-them, preserved first, into `mEffectiveSegments`, which is what the GPU sees.
+Every `SegmentBoost` (and `Arc`) has a stable `id` (`LightIds`,
+`util/light-ids.h`): a host or an animation names the spot by id, so an erase
+or reorder cannot hand its writes to another spot. Until B6 a second
+"preserved" pool existed for that, merged by `FillEffectiveSegments` into
+`mEffectiveSegments`; one pool is enough now and the renderer reads
+`segmentBoosts` directly - only the first 8 (`MAX_SEGMENT_BOOSTS`) reach the GPU.
 
 Travels to: `SegmentBlock` (binding 0) as `vec4(position, 1/(length/2), boost,
 hasStops)`; `uSegmentLUT` (unit 1). P0 writes their colour and bell sum into
 row 1 of the emission table. Having any segment selects the longer gather loop
-and adds a second gather attachment. Dirty: `segmentsDirty` (which refills
-`mEffectiveSegments`); the block itself is packed every frame, as the arcs'
+and adds a second gather attachment. Dirty: `segmentsDirty` (which gates only the glow-cover dirty-piece mask); the block itself is packed every frame, as the arcs'
 is, and the segment atlas has its own guard. P0 re-bakes when either moves
 (upload counts, as for the arcs).
 
 C ABI: `el_effect_resize(EL_COLLECTION_SEGMENTS, ...)`, the
 `EL_CFG_NEON_RECT_SEGMENT_*` fields, the `EL_COLLECTION_SEGMENT_STOPS` stops, and
-the preserved family (`el_effect_acquire_preserved_segment` / `release`, then the
-`EL_CFG_NEON_RECT_PRESERVED_*` fields by item index).
+`EL_CFG_NEON_RECT_SEGMENT_ID` (read-only), `el_effect_erase` and
+`el_effect_find_by_id`.
 Animatable: `NEON_RECT_SEGMENT_POSITION`, `_LENGTH`, `_BOOST`; presets
 `MakeSegmentTravel`, `MakeSegmentBounce`.
 
@@ -1402,7 +1401,7 @@ names in their constructors, so a GL context must be current when a
    meshes, once.
 4. `rebuildLoopSamples`, `setupGeometry`, `setupFillGeometry`,
    `setupRingGeometry` (in that order: the ring reads values the glow quad
-   computes), `FillEffectiveSegments`, `bakeLUTs`, `setupFullscreenQuad`, all
+   computes), `bakeLUTs`, `setupFullscreenQuad`, all
    from the config stored by the `OnConfigChanged` that `AddRenderer` already
    delivered.
 5. `mInitialized = true`.
@@ -1420,7 +1419,7 @@ field, before overwriting it, and computes:
 | `samplesDirty` | geometry, `resolutionScale`, `numSamples` | `rebuildLoopSamples` |
 | `geometryDirty` | `samplesDirty`, or `glowRadius`, `bloomStrength`, `intensity`, `lineWidth`, `filamentFalloff`, `glowSide`, `insideCutoff`, `outsideCutoff` | `setupGeometry`, then `setupRingGeometry` |
 | `fillDirty` | geometry, `opaqueMode`, `opaqueInsideCutoff`, `opaqueOutsideCutoff` | `setupFillGeometry` |
-| `segmentsDirty` | `segmentBoosts`, `preservedSegmentBoosts` | `FillEffectiveSegments` |
+| `segmentsDirty` | `segmentBoosts` | the glow-cover dirty-piece mask only (the list is read directly since B6) |
 | (none for the light blocks) | - | `packLightBlockData` runs every frame; an unchanged block uploads nothing (V28: a gate on a list of inputs once missed the perimeter) |
 | (none for P0) | - | P0 is keyed on what it binds, not on config fields: see `isEmissionTableStale` below |
 | `mOffscreen.reusable` | cleared on **any** change | P1a and P1b on the next `Render` - see below |

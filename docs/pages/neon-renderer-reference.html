@@ -972,7 +972,7 @@ vec3 segColHue = segAcc / max(wsumSegW, WSUM_EPSILON);</code></pre>
           <tbody>
             <tr><td class="mono nw">rebuildLoopSamples</td><td><code>config.geometry</code> changed</td><td>128 <code>vec4</code>s from <code>GetPointOnRectangle(i / 128)</code>, evenly spaced by arc length, straight into the UBO.</td></tr>
             <tr><td class="mono nw">mGradientLUT.Bake</td><td><code>colorStops</code>, <code>blendSpace</code> or the ring width differs from the snapshot inside the wrapper</td><td>256 RGBA float texels via <code>ColorUtils::SampleRing</code>, held as the wrapper's target ring. Sampled at <code>t = i / 256</code> so the wrap is seamless.</td></tr>
-            <tr><td class="mono nw">mSegmentLUT.Bake</td><td>a merged effective segment's <code>colorStops</code> or <code>blendSpace</code> differs from the snapshot inside the wrapper</td><td>128 x 8 RGBA8 atlas, one row per segment.</td></tr>
+            <tr><td class="mono nw">mSegmentLUT.Bake</td><td>a segment's <code>colorStops</code> or <code>blendSpace</code> differs from the snapshot inside the wrapper</td><td>128 x 8 RGBA8 atlas, one row per segment.</td></tr>
             <tr><td class="mono nw">mArcLUT.Bake</td><td>an arc's <code>colorStops</code> or <code>blendSpace</code> differs from the snapshot inside the wrapper</td><td>128 x 8 RGBA8 atlas, one row per arc.</td></tr>
           </tbody>
         </table>

@@ -267,6 +267,8 @@ S3 despite being the same category of error.
 
 ### S5. `PreservedSegment` and `preservedSegmentBoosts` disagree
 
+**Resolved by B6 (2026-12-09):** the preserved pool, `PreservedSegment` and `SegmentUtils` are removed (ids on every light made one pool enough), so the mismatch no longer exists. The text below is the record.
+
 | pool | type | config field |
 | ---- | ---- | ------------ |
 | transient | `SegmentBoost` | `segmentBoosts` |
@@ -315,7 +317,7 @@ everything follows:
 | `PathUtils` (since removed with the contour tracer: dead code, used by nothing) | `GetPathAABB`, `GetPathLength`, `GetPointOnPath` | - |
 | `GLUtils` | `GetCap`, `GetExtensions` | `CheckExtension`, `CheckGLError`, `LogCaps`, `LogExtensions`, `LogRendererInfo` |
 | `ColorUtils` | - | `SampleRing`, `SampleSpan`, `SortStops`, `BlendStops`, `RgbToHsv`, ... |
-| `SegmentUtils` | - | `AcquireSegment`, `FillEffectiveSegments`, `FindPreservedSegment`, `ReleaseSegment` |
+| `SegmentUtils` (removed in B6; ids are `LightIds`, `util/light-ids.h`) | - | `AcquireSegment`, `FillEffectiveSegments`, `FindPreservedSegment`, `ReleaseSegment` |
 | `CaptureUtil` | - | `ReadRegion`, `ReadFramebuffer`, `WritePNG`, `TimestampedPath` |
 
 `ColorUtils` and `SegmentUtils` have no `Get*` because they contain no

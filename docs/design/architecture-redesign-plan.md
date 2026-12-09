@@ -201,7 +201,7 @@ inside a `Config`, `nullptr` for an index out of range) and `locateIn` (the
 leaf inside its owner object, what B2's per-struct `operator==` is written
 over). No default column: the default is what `locate` reads from a
 default-constructed `Config`. The preserved segments' colour stops needed a
-collection of their own (`PRESERVED_STOPS`) beyond the seven named above, and
+collection of their own (`PRESERVED_STOPS`; gone since B6) beyond the seven named above, and
 `enumCount` is written by hand beside a `static_assert` on each enum's last
 enumerator. `tests/config-fields-test.cpp` holds the table hygiene checks, the
 field-coverage test (every descriptor, first and second element of each
@@ -230,7 +230,7 @@ the leaf descriptors owned by the struct (a member named by several rows, as a
 `Cutoff`'s or a `ColorStop`'s, once), then its `FieldChild` rows. The table
 gained those rows (`GetFieldChildren`; 20 of them: Config's five layers,
 `rects`, a rect's geometry / four cutoffs / four vectors, the arc, segment and
-preserved segment's stops and segment, the spotlight's lamps and clip area) and
+(until B6) preserved segment's stops and segment, the spotlight's lamps and clip area) and
 `FieldOwner::CONFIG`. Leaves are compared by their C++ type's own `==` (a float
 or glm vector as floats, so NaN != NaN and -0 == +0; bool, int, uint and enum
 as bytes) over runs of adjacent leaves found once per owner (offsets read from
@@ -261,7 +261,7 @@ calls. Done when `demo-capi` runs on the new surface and a regenerated
 headless, linking only `libedge-lighting-c`) round-trips every
 field. Expect ~185 entry points to become ~15.
 
-(Built.) B3a added the generic surface, B3b ported `demo-capi` to it and removed the per-field functions and `el-deprecated.*`; the exported `el_*` symbols went from 282 to 96, and B4a added `el_field_enum_name` (97) (165 per-field functions and 22 shims gone; the 96 left at B3b were `el-field.h`'s 18, the 22 lifecycle / clock / layer-order / animation-attachment / preserved-pool calls of `el-effect.h` (the pool's lookup, `el_effect_find_preserved_segment`, was added after the first review), and the animation and modulator calls). See `upgrade-notes.md` section 11.
+(Built.) B3a added the generic surface, B3b ported `demo-capi` to it and removed the per-field functions and `el-deprecated.*`; the exported `el_*` symbols went from 282 to 96, and B4a added `el_field_enum_name` (97) (165 per-field functions and 22 shims gone; the 96 left at B3b were `el-field.h`'s 18, the 22 lifecycle / clock / layer-order / animation-attachment / preserved-pool calls of `el-effect.h` (the three preserved-pool calls went in B6c, 88 exports now; the pool's lookup, `el_effect_find_preserved_segment`, was added after the first review), and the animation and modulator calls). See `upgrade-notes.md` section 11.
 
 (B3a built.) The additive half: `lib/capi/el-field.{h,cpp}`, no export removed or
 changed. Typed `el_effect_set_` / `get_` `bool`, `i32` (INT, UINT
@@ -306,7 +306,7 @@ below 1; `colorTemp` outside 1800..8000; `beamAngle` above 170; `spreadFalloff`
 above 2; lamp `softness` outside 0..1; `rayDensity` above 1; `Arc.length` above 1;
 `ColorStop.color` outside [0, 1] in every component, alpha included (the stops
 are baked into an RGBA8 LUT); `ghostTint`, `opaqueColor` and `wireframeColor`
-components outside [0, 1]; and the preserved segment `id`, now read-only
+components outside [0, 1]; and the id of a light (B3: the preserved segment's, since B6 an arc's and a segment's), now read-only
 identity (every set is `EL_ERROR_NOT_SUPPORTED`, range 1..INT32_MAX). The new
 count caps are refusals too, all uncapped before: more than `MAX_ARCS` arcs,
 `MAX_SEGMENT_BOOSTS` segments, `SPOT_MAX_LAMPS` lamps or 128 stops in a vector. The
@@ -411,7 +411,7 @@ surface and `el_compose_mode_e`; the exported symbols are 89 (97 - 9 + 1). New:
 `tools/capi-check`. Decisions: (1) the rect of a field under the neon rects is
 the animation's neon target, never `index.rect` (the one-rect-per-animation rule
 and `animation-target` are unchanged); (2) the two PRESERVED_* collections keep
-being addressed by stable id in `index.item` until B6 gives every light one;
+being addressed by stable id in `index.item` until B6 gives every light one (B6b did: ARCS, SEGMENTS and their stops are by id, the PRESERVED_* collections are gone);
 (3) the apply path is the table's own `locate`, so a new float leaf is bindable
 with no code (the old `writeScalar` switch is gone). The composition formula is
 `value = (v + sum(ADD)) * product(MULTIPLY)`, `v` being the channel after every
@@ -492,7 +492,7 @@ identical, the config bits and the frame hashes. The pieces, and why:
   `CaptureBaseline`d writes nothing (the subclasses wrote 0.0, or an empty
   vector, which darkened the neon); a preset's `SetDuration` hook is installed
   after construction, so `SetDuration` back to the constructed value is a no-op
-  as it was. The C ABI lost nothing (89 exports). `EdgeExpand` stays a demo-only
+  as it was. The C ABI lost nothing (89 exports; 88 since B6c). `EdgeExpand` stays a demo-only
   `Animation` subclass: its arcs depend on the rect's geometry, which a
   modulator cannot see.
 
@@ -502,6 +502,35 @@ collection, and so do the arcs. Animations address a light by id, not slot.
 `SegmentUtils::FillEffectiveSegments` and the preserved pool go. Done when
 `sequence` and `cover` are byte-identical on configs with no preserved
 segments, and a test shows two animations on two segment ids never clobber.
+
+(Built, 2026-12-09; commits f67b4e6 .. 7bc57b3.) Why one pool is enough: F6's
+second pool existed only because index-addressed writers clobbered each other, so
+the cure is to address by identity, not to keep two lists. B6.0 (f67b4e6) prepared
+the tools (`sequence --digest`, `presets diff --ignore`, baselines); B6a (85c1e47,
+132ca56) gave `Arc` and `SegmentBoost` a stable `id` with `util/light-ids.h`, erase
+and find-by-id in `CollectionInfo`, `el_effect_erase` / `el_effect_find_by_id`, and
+the preserved pool stayed; B6b (2b3c628, 311cc11) made animations address lights by
+id (`ChannelKey`, `RequireLight`, recipes with an `id`); B6c (4744a37, f29af4a,
+22338f0) removed `PreservedSegment`, `preservedSegmentBoosts`, `util/segment-utils.h`,
+`FillEffectiveSegments` / `mEffectiveSegments` (the renderer reads `segmentBoosts`
+directly; `PackSegmentBlock`, `SegmentLUT::Bake` and `GetGlowEmissionBound` clamp to
+`MAX_SEGMENT_BOOSTS`), the PRESERVED_* field ids and collections (`FieldCollection`
+renumbered, C enum values shifted), the three preserved exports (88 now) and the
+B6a exemption in `check-config-fields.py`; the review fixes (750b8e4, 7bc57b3) gave
+the arc recipes an `arcId` and capped ids at INT32_MAX.
+Decisions (section 5 of the B6 plan): id 0 is anonymous and never matched; a new id
+is the highest + 1, capped at INT32_MAX (then the lowest free); duplicates are not
+enforced (`HasUniqueIds` checks); `RequireLight` is separate from `RequireElements`,
+which now refuses ARCS and SEGMENTS; the shader cap sits on `segmentBoosts` alone, in
+list order; a find miss is `EL_ERROR_OUT_OF_RANGE`.
+Gates: `sequence --digest` identical to the B6.0 baseline on all three command sets;
+`cover` 0 px; presets: 16 intended movers at B6b (the segment recipes with an id above
+the start count add one light where the old index grew several), 0 at B6c besides
+`field.preserved` becoming `field.segment_by_id`, which draws the same 120 frames;
+ctest and capi-check green, mutations caught. The review found no critical or high
+defect. Open trade-offs: an id freed at the top is reused, so a held id or binding
+retargets the next light added; an id-only change re-runs the LUT bakes (CPU only).
+Upgrade notes: section 13 of `docs/guides/upgrade-notes.md`.
 
 *From the B5c review, since fixed (2026-12-08):* I93 in `docs/records/review-findings.md` - nothing in the effect calls `CaptureBaseline`, so a stopped RESTORE animation wrote its capture-time snapshot every frame until detached and wiped a later host edit (`rv.arcwipe.restore.2arc`). Fixed: under a manager (an overlay rebuilt from the base) a stopped RESTORE writes nothing; standalone (a persistent config) it restores once per stop. The presets baseline after the fix is `i93-after` (scratchpad; ten RESTORE cases moved against `b5c-base`), which was `b5c-base` (the 121 `b5b-base` cases plus 12 new: the eleven `rv.*` moved-base cases and `compose.group.add_multiply`).
 

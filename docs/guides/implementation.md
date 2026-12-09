@@ -361,8 +361,7 @@ surface. `edge-lighting-capi.h` is the single public include, aggregating
   place, and addresses rect 0 only. The per-field functions it replaced
   (`el_effect_set_intensity`, `_set_arc`, `_set_color_stop_count`, ... and the
   `el-deprecated` shims) were removed in step B3b; `el-effect.h` keeps only the
-  lifecycle, clock, layer order, animation attachment and the preserved
-  segment pool's `acquire` / `release`. `upgrade-notes.md` section 11 maps old
+  lifecycle, clock, layer order and animation attachment. `upgrade-notes.md` section 11 maps old
   to new.
 - Enum ABI parity is enforced by a wall of `static_assert`s at the top of
   `capi-internal.h`. **Reordering or renumbering a mirrored C++ enum means
@@ -384,10 +383,12 @@ surface. `edge-lighting-capi.h` is the single public include, aggregating
 - **Arrays** (colour stops, segments, arcs, lamps, and each one's own stops)
   are sized with `el_effect_resize` and read with `el_effect_get_count`; the
   caps come from `el_collection_info`. Grow with `el_effect_resize(n + 1)` then
-  set index `n`; remove `k` by shifting down and resizing to `n - 1`. The
-  preserved pool is the exception: `el_effect_acquire_preserved_segment` /
-  `release`, and `el_effect_find_preserved_segment` for an id's item index.
-  Both demos do this.
+  set index `n`; remove `k` with `el_effect_erase` (arcs and segments keep
+  their ids; other lists shift down). Arcs and segments carry a stable id
+  (`EL_CFG_NEON_RECT_ARC_ID` / `_SEGMENT_ID`, read-only, assigned by the
+  resize): keep it and map it back to a slot with `el_effect_find_by_id`;
+  `el_animation_bind` takes the id as `index.item`. The separate preserved
+  pool is gone (B6, `upgrade-notes.md` section 13).
 - **Animations** come from `el_animation_create(EL_ANIM_*)` presets, the
   parametric `el_animation_create_*` factories, or
   `el_animation_create_field_bound()` plus `el_animation_bind` (a field id, an
