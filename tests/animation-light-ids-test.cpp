@@ -310,3 +310,95 @@ TEST(AnimationLightIdsTest, StopRequirementOfALightGrowsThatLightsStopsAndRestor
     // Assert
     EXPECT_EQ(playing.neon.rects[0].arcs, base.neon.rects[0].arcs);
 }
+
+namespace
+{
+    // Two rects whose light lists differ, so a restore that lands on the wrong
+    // rect is visible: rect 0 one arc / one segment, rect 1 two of each.
+    Config TwoRects()
+    {
+        Config c;
+        c.neon.rects.resize(2);
+        for (int r = 0; r < 2; ++r)
+        {
+            NeonRectConfig &rect = c.neon.rects[r];
+            rect.arcs.clear();
+            rect.segmentBoosts.clear();
+            for (int i = 0; i < r + 1; ++i)
+            {
+                Arc arc;
+                arc.length = 0.1f * float(r + 1);
+                LightIds::Add(rect.arcs, arc, MAX_ARCS);
+                SegmentBoost seg;
+                seg.boost = float(r + 1);
+                LightIds::Add(rect.segmentBoosts, seg, MAX_SEGMENT_BOOSTS);
+            }
+        }
+        return c;
+    }
+}
+
+// The snapshot of a required collection is taken from, and restored to, the
+// animation's neon target: a restore that went to rect 0 would overwrite it
+// with rect 1's lists.
+TEST(AnimationLightIdsTest, StandaloneRestoreOfRequiredCollectionsGoesToTheNeonTarget)
+{
+    // Arrange: grow arcs, segments and an arc's stops on rect 1
+    Config base = TwoRects();
+    auto a = std::make_shared<FieldBoundAnimation>();
+    ASSERT_TRUE(a->RequireLight(FieldCollection::ARCS, 7));
+    ASSERT_TRUE(a->RequireLight(FieldCollection::SEGMENTS, 7));
+    ASSERT_TRUE(a->RequireElements(FieldCollection::ARC_STOPS, Light(1), 3));
+    a->SetNeonTarget(1);
+    a->SetDuration(1.0f);
+    a->SetEndAction(EndAction::RESTORE);
+    a->SetPlaybackMode(PlaybackMode::ONE_SHOT);
+    a->CaptureBaseline(base);
+    a->Play();
+    a->Update(0.1f);
+    Config playing = base;
+    a->Apply(playing);
+    ASSERT_EQ(playing.neon.rects[1].arcs.size(), 3u);
+    ASSERT_EQ(playing.neon.rects[1].segmentBoosts.size(), 3u);
+    ASSERT_EQ(playing.neon.rects[1].arcs[0].colorStops.size(), 3u);
+    EXPECT_EQ(playing.neon.rects[0], base.neon.rects[0]);
+
+    // Act: run out the clock on the persistent target
+    a->Update(5.0f);
+    a->Apply(playing);
+
+    // Assert: rect 1 is what was captured, rect 0 was never touched
+    EXPECT_EQ(playing.neon.rects[1], base.neon.rects[1]);
+    EXPECT_EQ(playing.neon.rects[0], base.neon.rects[0]);
+}
+
+// An arc and a segment may carry the same id number: their ADD terms are keyed
+// by field (which names its collection) as well, so they compose independently.
+TEST(AnimationLightIdsTest, AddTermsOnAnArcAndASegmentOfTheSameIdDoNotCollide)
+{
+    // Arrange: arc id 2 and segment id 2 both exist
+    Config base = TwoRects();
+    ASSERT_EQ(base.neon.rects[1].arcs[1].id, 2u);
+    ASSERT_EQ(base.neon.rects[1].segmentBoosts[1].id, 2u);
+    auto arcAdd = std::make_shared<FieldBoundAnimation>();
+    ASSERT_TRUE(arcAdd->Bind(FieldId::NEON_RECT_ARC_LENGTH, Light(2), K(0.5f), ComposeMode::ADD));
+    auto segAdd = std::make_shared<FieldBoundAnimation>();
+    ASSERT_TRUE(segAdd->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, Light(2), K(3.0f), ComposeMode::ADD));
+    for (auto *a : {arcAdd.get(), segAdd.get()})
+    {
+        a->SetNeonTarget(1);
+        a->Play();
+        a->Update(0.1f);
+    }
+    AnimationManager manager;
+    manager.Attach(arcAdd);
+    manager.Attach(segAdd);
+
+    // Act
+    const Config c = Frame(manager, base);
+
+    // Assert: each landed once on its own light
+    EXPECT_FLOAT_EQ(c.neon.rects[1].arcs[1].length, base.neon.rects[1].arcs[1].length + 0.5f);
+    EXPECT_FLOAT_EQ(c.neon.rects[1].segmentBoosts[1].boost, base.neon.rects[1].segmentBoosts[1].boost + 3.0f);
+    EXPECT_FLOAT_EQ(c.neon.rects[1].arcs[0].length, base.neon.rects[1].arcs[0].length);
+}

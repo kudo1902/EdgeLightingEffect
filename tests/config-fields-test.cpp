@@ -2,6 +2,8 @@
 
 #include "renderer/spotlight-tuning.h" // SPOT_MAX_LAMPS
 
+#include "util/light-ids.h"
+
 #include <gtest/gtest.h>
 
 #include <cstring>
@@ -1217,6 +1219,37 @@ TEST(ConfigFieldsCollectionsTest, ResizeGrowsAndShrinksEveryCollectionToItsCap)
         {
             ASSERT_TRUE(info.resize(config, parent, n)) << info.name << " -> " << n;
             EXPECT_EQ(info.count(config, parent), n) << info.name;
+        }
+    }
+}
+
+// Growing a light list to exactly its cap hands every light an id: a new light's
+// id is chosen with room for the last one (an off-by-one at the cap left it 0,
+// which names no light).
+TEST(ConfigFieldsCollectionsTest, GrowingLightsToTheCapGivesEveryLightAUniqueNonZeroId)
+{
+    for (const FieldCollection collection : {FieldCollection::ARCS, FieldCollection::SEGMENTS})
+    {
+        const CollectionInfo &info = *GetCollectionInfo(collection);
+        Config config;
+        ASSERT_TRUE(info.resize(config, ParentIndex(), info.cap)) << info.name;
+        ASSERT_EQ(info.count(config, ParentIndex()), info.cap);
+        NeonRectConfig &rect = config.neon.rects[0];
+        if (collection == FieldCollection::ARCS)
+        {
+            for (const Arc &arc : rect.arcs)
+            {
+                EXPECT_NE(arc.id, 0u);
+            }
+            EXPECT_TRUE(LightIds::HasUniqueIds(rect.arcs));
+        }
+        else
+        {
+            for (const SegmentBoost &seg : rect.segmentBoosts)
+            {
+                EXPECT_NE(seg.id, 0u);
+            }
+            EXPECT_TRUE(LightIds::HasUniqueIds(rect.segmentBoosts));
         }
     }
 }

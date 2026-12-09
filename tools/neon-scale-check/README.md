@@ -588,7 +588,7 @@ runs the cases of `src/presets-cases.cpp` - every recipe of
 `animation-recipes.h` (the 17 classes of the deleted `neon-animations.h`, default and non-default), every preset of
 `demo/src/animation-presets.h` (the demo-only `EdgeExpand` is copied into the
 tool), `FieldBoundAnimation` bindings (scalar, segment, arc, colour stop,
-preserved segment, spotlight, two bindings phase-locked), an
+segment by id, spotlight, two bindings phase-locked), an
 `AnimationGroup`, composition as the library does it (two animations on one
 field - later attached wins - and on different fields), every end action
 (LOOP stopped mid-run, ONE_SHOT completing, including RESTORE of structural
@@ -646,7 +646,7 @@ it, not `b5b-base`, before the next change.
 **`presets diff A B --ignore SUBSTRING`** (repeatable) drops config-dump lines
 whose text contains the substring (a leaf, its `-` removal and `#collection` size
 lines) before comparing; frame hashes are always compared. B6 uses it
-(`--ignore .id --ignore preservedSegmentBoosts` etc.) to hold a commit to the
+(`--ignore .id`; `--ignore preservedSegmentBoosts` only against a pre-B6c baseline) to hold a commit to the
 previous baseline when a new leaf appears or a collection goes away.
 
 **I93 (2026-12-08) moved ten of these cases on purpose.** A stopped RESTORE

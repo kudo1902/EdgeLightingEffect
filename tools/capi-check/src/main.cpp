@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -735,6 +736,21 @@ namespace
             }
         }
         Expect(unique, path, "ids are unique after the erases and grows");
+
+        // Grown to exactly the cap, every light has a non-zero unique id (an
+        // off-by-one at the cap left the last one at 0).
+        el_collection_info_t capInfo;
+        el_collection_info(collection, &capInfo);
+        ExpectCode(el_effect_resize(e, collection, &rect0, capInfo.cap), EL_SUCCESS, path, "grow to the cap");
+        std::set<int32_t> seen;
+        bool allSet = true;
+        for (int i = 0; i < capInfo.cap; ++i)
+        {
+            const int32_t id = ReadId(e, idField, i);
+            allSet = allSet && id > 0;
+            seen.insert(id);
+        }
+        Expect(allSet && (int)seen.size() == capInfo.cap, path, "every light at the cap has a non-zero unique id");
         ExpectCode(el_effect_resize(e, collection, &rect0, GROWN), EL_SUCCESS, path, "back to the working size");
     }
 

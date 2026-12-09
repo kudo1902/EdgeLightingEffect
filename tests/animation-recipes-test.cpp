@@ -549,3 +549,30 @@ TEST(RecipesTest, SetDurationRetimesEveryDurationDependentRecipe)
     tracer->SetDuration(4.0f);
     EXPECT_NEAR(Applied(At(tracer, 1.0f), Empty()).neon.rects[0].arcs[0].length, 0.25f, 1e-5f);
 }
+
+// The arc recipes drive the arc of the id they are given (default 1) and
+// append a new arc under it when the rect has none by that id.
+TEST(RecipesTest, ArcRecipesDriveTheArcOfTheGivenId)
+{
+    // Arrange: arcs with ids 1 and 2
+    Config base = Empty();
+    base.neon.rects[0].arcs.clear();
+    for (int i = 0; i < 2; ++i)
+    {
+        LightIds::Add(base.neon.rects[0].arcs, Arc(), MAX_ARCS);
+        base.neon.rects[0].arcs.back().length = 0.0f;
+    }
+
+    // Act
+    const Config c = Applied(At(MakeOutlineTracer(1.0f, EasingFunction::Linear, 0.8f, 2), 0.5f), base);
+
+    // Assert: only arc id 2 moved
+    EXPECT_EQ(c.neon.rects[0].arcs[0].length, 0.0f);
+    EXPECT_NEAR(c.neon.rects[0].arcs[1].length, 0.4f, 1e-5f);
+
+    // A missing id gets a new arc under it; id 0 drives nothing.
+    const Config grown = Applied(At(MakeArcWipe(3.0f, 0.0f, 0.0f, 0.5f, EasingFunction::Linear, 9), 0.5f), base);
+    ASSERT_EQ(grown.neon.rects[0].arcs.size(), 3u);
+    EXPECT_EQ(grown.neon.rects[0].arcs[2].id, 9u);
+    EXPECT_TRUE(Applied(At(MakeOutlineCollapse(1.0f, EasingFunction::Linear, 0), 0.5f), base) == base);
+}

@@ -107,6 +107,18 @@ TEST(LightIdsTest, AHighestIdOfUint32MaxFallsBackToTheLowestFreeId)
     EXPECT_EQ(NextFreeId(lights, CAP), 3u);
 }
 
+TEST(LightIdsTest, NoIdAboveInt32MaxIsEverHandedOut)
+{
+    // The field table and the C ABI expose ids as int32: INT32_MAX + 1 is out.
+    std::vector<SegmentBoost> lights = {Seg(2147483647u), Seg(1)};
+    EXPECT_EQ(NextFreeId(lights, CAP), 2u);
+    std::vector<SegmentBoost> justBelow = {Seg(2147483646u)};
+    EXPECT_EQ(NextFreeId(justBelow, CAP), 2147483647u);
+    std::vector<SegmentBoost> anonymous = {Seg(0), Seg(2147483647u)};
+    EXPECT_EQ(AssignMissingIds(anonymous), 1);
+    EXPECT_EQ(anonymous[0].id, 1u);
+}
+
 TEST(LightIdsTest, AssignMissingIdsNumbersOnlyTheAnonymousOnes)
 {
     std::vector<SegmentBoost> lights = {Seg(0), Seg(7), Seg(0)};
