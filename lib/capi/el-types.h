@@ -41,7 +41,7 @@ extern "C"
         EL_ERROR_UNSUPPORTED_FORMAT = -6, /**< A file / asset was found but its format is not supported. Reserved for future file-loading APIs. */
         EL_ERROR_TYPE_MISMATCH = -7,     /**< The generic field call's type is not the field's (see el-field.h). */
         EL_ERROR_OUT_OF_RANGE = -8,      /**< A value outside its field's [min, max], or an index past its collection / a size past its cap (el-field.h). */
-        EL_ERROR_NOT_SUPPORTED = -9      /**< Valid but not available through the C ABI: a neon rect other than 0, resizing the rect group or the preserved pool (el-field.h). */
+        EL_ERROR_NOT_SUPPORTED = -9      /**< Valid but not available through the C ABI: a neon rect other than 0, resizing the rect group (el-field.h). */
     } el_result_e;
 
     /** @brief Fixed-width boolean for ABI stability. 0 = false, non-zero = true.

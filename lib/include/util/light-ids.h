@@ -23,6 +23,10 @@ namespace EdgeLighting
         /// The first id handed out to an empty list.
         constexpr uint32_t FIRST_ID = 1;
 
+        /// The largest id handed out: the field table and the C ABI expose ids
+        /// as int32 (1 .. INT32_MAX), so a larger one could not be read back.
+        constexpr uint32_t MAX_ID = 2147483647u;
+
         /// Index of the light owning @p id, or -1. Id 0 never matches.
         template <typename Light>
         int FindIndex(const std::vector<Light> &lights, uint32_t id)
@@ -41,17 +45,12 @@ namespace EdgeLighting
             return -1;
         }
 
-        /// One past the highest live id (FIRST_ID for an empty list), or 0 when the
-        /// list is already at @p cap. When the highest id is UINT32_MAX (a config
-        /// carrying it from elsewhere) one past it would wrap to 0, so the lowest
-        /// free id from FIRST_ID up is taken instead.
+        /// One past the highest live id, or the lowest free id from FIRST_ID when
+        /// that would exceed MAX_ID (a config carrying a huge id from elsewhere).
+        /// Never 0 and never above MAX_ID; 0 only when no id is free.
         template <typename Light>
-        uint32_t NextFreeId(const std::vector<Light> &lights, int cap)
+        uint32_t LowestOrNextId(const std::vector<Light> &lights)
         {
-            if (static_cast<int>(lights.size()) >= cap)
-            {
-                return 0;
-            }
             uint32_t highest = FIRST_ID - 1;
             for (const Light &light : lights)
             {
@@ -60,16 +59,30 @@ namespace EdgeLighting
                     highest = light.id;
                 }
             }
-            if (highest != UINT32_MAX)
+            if (highest < MAX_ID)
             {
                 return highest + 1;
             }
-            uint32_t id = FIRST_ID;
-            while (FindIndex(lights, id) >= 0)
+            for (uint32_t id = FIRST_ID; id <= MAX_ID; ++id)
             {
-                ++id;
+                if (FindIndex(lights, id) < 0)
+                {
+                    return id;
+                }
             }
-            return id;
+            return 0;
+        }
+
+        /// A fresh id for one more light (FIRST_ID for an empty list; see
+        /// @ref LowestOrNextId), or 0 when the list is already at @p cap.
+        template <typename Light>
+        uint32_t NextFreeId(const std::vector<Light> &lights, int cap)
+        {
+            if (static_cast<int>(lights.size()) >= cap)
+            {
+                return 0;
+            }
+            return LowestOrNextId(lights);
         }
 
         /// Append @p light under a fresh id (its own id is overwritten) and return
@@ -101,7 +114,8 @@ namespace EdgeLighting
         }
 
         /// Give every element whose id is 0 a fresh id (a hand-built list, or a
-        /// generic grow). Stops at @p cap's worth of ids; returns the count assigned.
+        /// generic grow), by the same rule as @ref NextFreeId. Returns the count
+        /// assigned.
         template <typename Light>
         int AssignMissingIds(std::vector<Light> &lights)
         {
@@ -112,15 +126,7 @@ namespace EdgeLighting
                 {
                     continue;
                 }
-                uint32_t highest = FIRST_ID - 1;
-                for (const Light &other : lights)
-                {
-                    if (other.id > highest)
-                    {
-                        highest = other.id;
-                    }
-                }
-                light.id = highest == UINT32_MAX ? 0 : highest + 1;
+                light.id = LowestOrNextId(lights);
                 assigned += light.id != 0 ? 1 : 0;
             }
             return assigned;

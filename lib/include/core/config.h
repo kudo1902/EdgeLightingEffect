@@ -547,8 +547,8 @@ namespace EdgeLighting
         //   arcs = { {0, 0.3, 1},
         //            {0.5, 0.3, 0.5} }   → two independent slices, second dimmer
         //
-        // The @ref MakeOutlineTracer / @ref MakeArcWipe animations drive @c arcs[0]
-        // for backward-compat with the pre-multi-arc single-slice API.
+        // The @ref MakeOutlineTracer / @ref MakeArcWipe animations drive the arc with
+        // id 1 (the default arc's) unless given another id.
         static constexpr int MAX_ARCS_CAP = MAX_ARCS;
         std::vector<Arc> arcs = {DefaultArc()};
 

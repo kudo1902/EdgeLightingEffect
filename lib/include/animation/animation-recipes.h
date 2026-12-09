@@ -115,31 +115,37 @@ namespace EdgeLighting
 
     // --- Arcs --------------------------------------------------------------
 
-    /// @brief One-shot: sweep the length of the arc with id 1 (the default arc) from 0
-    ///        to @p maxLength, held at the end. Does not touch its start.
-    ///        Requires that arc (appended under id 1 when missing).
+    /// @brief One-shot: sweep the length of the arc with id @p arcId (1: the
+    ///        default arc's) from 0 to @p maxLength, held at the end. Does not
+    ///        touch its start. Requires that arc: a rect without an arc of that
+    ///        id gets a NEW one appended under it, never the host's own arc
+    ///        under another id - address the host's arc by its id. Id 0 is
+    ///        refused (logged): the animation drives nothing.
     /// @param maxLength May exceed 1: the coverage saturates, so the head keeps
     ///                  wrapping past the tail while the whole outline stays lit.
     FieldBoundAnimationPtr MakeOutlineTracer(float duration = 2.0f,
                                              EasingFunction::Curve curve = EasingFunction::OutCubic,
-                                             float maxLength = 1.0f);
+                                             float maxLength = 1.0f, uint32_t arcId = 1);
 
-    /// @brief One-shot: sweep the length of the arc with id 1 from 1 to 0, held. Requires that arc.
+    /// @brief One-shot: sweep the length of the arc with id @p arcId from 1 to 0,
+    ///        held. Requires that arc (see @ref MakeOutlineTracer).
     FieldBoundAnimationPtr MakeOutlineCollapse(float duration = 2.0f,
-                                               EasingFunction::Curve curve = EasingFunction::InCubic);
+                                               EasingFunction::Curve curve = EasingFunction::InCubic,
+                                               uint32_t arcId = 1);
 
-    /// @brief One-shot three-phase wipe on the arc with id 1: grow, chase, shrink.
+    /// @brief One-shot three-phase wipe on the arc with id @p arcId: grow, chase, shrink.
     /// @details The head and the tail move at one constant speed across the
     ///          phases. With total duration D, @c totalDist the head's forward
     ///          sweep from @p startPos to @p endPos (@p endPos <= @p startPos goes
     ///          around through 0, so equal is a full loop) and @c effMax
     ///          @p maxLength clamped to @c totalDist: speed = (totalDist + effMax)
     ///          / D, t1 = t3 = effMax / speed, t2 = D - 2 t1. @p curve eases the
-    ///          whole timeline. Requires one arc. Switch to LOOP with
+    ///          whole timeline. Requires that arc (see @ref MakeOutlineTracer). Switch to LOOP with
     ///          @ref Animation::SetPlaybackMode for a repeating chase.
     FieldBoundAnimationPtr MakeArcWipe(float duration = 2.0f, float startPos = 0.0f,
                                        float endPos = 1.0f, float maxLength = 0.25f,
-                                       EasingFunction::Curve curve = EasingFunction::Linear);
+                                       EasingFunction::Curve curve = EasingFunction::Linear,
+                                       uint32_t arcId = 1);
 
     // --- One field, any modulator ------------------------------------------
     // The one-argument form loops forever (duration 0: the modulator owns its

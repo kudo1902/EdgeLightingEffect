@@ -40,9 +40,6 @@ namespace EdgeLighting
             return index;
         }
 
-        // The arc recipes drive the default arc: DefaultArc()'s id.
-        constexpr uint32_t DEFAULT_ARC_ID = 1;
-
         FieldBoundAnimationPtr segmentRecipe(float duration, float length, float boost, uint32_t id,
                                              Waveform waveform)
         {
@@ -70,11 +67,16 @@ namespace EdgeLighting
         }
 
         FieldBoundAnimationPtr arcLengthSweep(float duration, float from, float to,
-                                              EasingFunction::Curve curve)
+                                              EasingFunction::Curve curve, uint32_t arcId)
         {
-            FieldBoundAnimationPtr animation = easing(FieldId::NEON_RECT_ARC_LENGTH, lightIndex(DEFAULT_ARC_ID), from, to,
+            if (arcId == 0)
+            {
+                LOG_E("Arc recipe: id 0 is anonymous and names no light; nothing is driven");
+                return std::make_shared<FieldBoundAnimation>();
+            }
+            FieldBoundAnimationPtr animation = easing(FieldId::NEON_RECT_ARC_LENGTH, lightIndex(arcId), from, to,
                                                       duration, curve);
-            animation->RequireLight(FieldCollection::ARCS, DEFAULT_ARC_ID);
+            animation->RequireLight(FieldCollection::ARCS, arcId);
             return animation;
         }
 
@@ -142,22 +144,27 @@ namespace EdgeLighting
         return segmentRecipe(duration, length, boost, id, Waveform::TRIANGLE);
     }
 
-    FieldBoundAnimationPtr MakeOutlineTracer(float duration, EasingFunction::Curve curve, float maxLength)
+    FieldBoundAnimationPtr MakeOutlineTracer(float duration, EasingFunction::Curve curve, float maxLength, uint32_t arcId)
     {
-        return arcLengthSweep(duration, 0.0f, maxLength, curve);
+        return arcLengthSweep(duration, 0.0f, maxLength, curve, arcId);
     }
 
-    FieldBoundAnimationPtr MakeOutlineCollapse(float duration, EasingFunction::Curve curve)
+    FieldBoundAnimationPtr MakeOutlineCollapse(float duration, EasingFunction::Curve curve, uint32_t arcId)
     {
-        return arcLengthSweep(duration, 1.0f, 0.0f, curve);
+        return arcLengthSweep(duration, 1.0f, 0.0f, curve, arcId);
     }
 
     FieldBoundAnimationPtr MakeArcWipe(float duration, float startPos, float endPos, float maxLength,
-                                       EasingFunction::Curve curve)
+                                       EasingFunction::Curve curve, uint32_t arcId)
     {
         auto animation = std::make_shared<FieldBoundAnimation>(duration, PlaybackMode::ONE_SHOT);
-        animation->RequireLight(FieldCollection::ARCS, DEFAULT_ARC_ID);
-        const FieldIndex first = lightIndex(DEFAULT_ARC_ID);
+        if (arcId == 0)
+        {
+            LOG_E("Arc recipe: id 0 is anonymous and names no light; nothing is driven");
+            return animation;
+        }
+        animation->RequireLight(FieldCollection::ARCS, arcId);
+        const FieldIndex first = lightIndex(arcId);
         typedef ArcWipeProfile Profile;
         animation->Bind(FieldId::NEON_RECT_ARC_START, first,
                         std::make_shared<Profile>(Profile::Output::START, duration, startPos, endPos, maxLength, curve));

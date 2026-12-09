@@ -1120,7 +1120,7 @@ namespace EdgeLighting
         //
         // The config-side half moves every piece of the table; the light
         // blocks move only the pieces a changed light reaches, worked out
-        // below once the merged segment list is current
+        // below once the segment lists are compared
         // (GetGlowCoverDirtyArcPieces, GetGlowCoverDirtySegmentPieces).
         const bool glowCoverShapeDirty = rebuildAll || config.geometry.width != mCurrentConfig.geometry.width ||
                                          config.geometry.height != mCurrentConfig.geometry.height ||
