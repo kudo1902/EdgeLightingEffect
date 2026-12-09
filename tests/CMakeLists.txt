@@ -5,6 +5,7 @@ include(GoogleTest)
 add_executable(edge-lighting-tests
     animation-compose-test.cpp
     animation-recipes-test.cpp
+    animation-light-ids-test.cpp
     animation-restore-test.cpp
     clock-test.cpp
     segment-utils-test.cpp

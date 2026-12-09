@@ -9,6 +9,8 @@
 #include "core/config.h"
 #include "util/segment-utils.h"
 
+#include "util/light-ids.h"
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -320,7 +322,7 @@ TEST(AnimationComposeTest, ABindingToAMissingElementIsANoOpUntilTheElementAppear
     // Arrange
     Config base = Base();
     auto a = std::make_shared<FieldBoundAnimation>();
-    ASSERT_TRUE(a->Bind(FieldId::NEON_RECT_ARC_LENGTH, At(3), K(0.5f)));
+    ASSERT_TRUE(a->Bind(FieldId::NEON_RECT_ARC_LENGTH, At(4), K(0.5f))); // arc id 4
     ASSERT_TRUE(a->Bind(FieldId::SPOTLIGHT_LAMP_ANGLE, At(2), K(33.0f), ComposeMode::ADD));
     ASSERT_TRUE(a->Bind(FieldId::NEON_RECT_SEGMENT_STOP_POSITION, At(0, 4), K(0.5f)));
     ASSERT_TRUE(a->Bind(FieldId::NEON_RECT_PRESERVED_BOOST, At(99), K(9.0f)));
@@ -337,6 +339,7 @@ TEST(AnimationComposeTest, ABindingToAMissingElementIsANoOpUntilTheElementAppear
 
     // Act: the arc appears
     base.neon.rects[0].arcs.resize(4);
+    LightIds::AssignMissingIds(base.neon.rects[0].arcs); // ids 1..4
     Config d = base;
     manager.Apply(d);
 

@@ -1,4 +1,5 @@
 #include "animation/channel-compose.h"
+#include "util/light-ids.h"
 #include "util/segment-utils.h"
 
 #include <algorithm>
@@ -14,16 +15,27 @@ namespace EdgeLighting
                    collection == FieldCollection::PRESERVED_STOPS;
         }
 
-        // The FieldIndex that locates @p key. The preserved collections are
-        // addressed by stable id: it is turned into the entry's slot here, at
-        // apply time, so the binding survives a reindexing of the pool. False
-        // when the id (or the rect) is not there.
+        // The collections whose @c item names a LIGHT by its stable id: the arcs,
+        // the segments and the stop lists under them.
+        bool isLightKeyed(FieldCollection collection)
+        {
+            return collection == FieldCollection::ARCS || collection == FieldCollection::SEGMENTS ||
+                   collection == FieldCollection::ARC_STOPS || collection == FieldCollection::SEGMENT_STOPS;
+        }
+
+        // The FieldIndex that locates @p key. The preserved collections and the
+        // lights are addressed by stable id: it is turned into the element's slot
+        // here, at apply time, so the binding survives a reindexing (an erase or a
+        // reorder) and a composer term collected before one still lands on its
+        // light when it resolves after. False when the id (or the rect) is not
+        // there.
         bool toFieldIndex(const Config &cfg, const FieldDescriptor &d, const ChannelKey &key, FieldIndex &out)
         {
             out.rect = key.rect;
             out.item = key.item;
             out.stop = key.stop;
-            if (!isPreserved(d.collection))
+            const bool preserved = isPreserved(d.collection);
+            if (!preserved && !isLightKeyed(d.collection))
             {
                 return true;
             }
@@ -32,7 +44,19 @@ namespace EdgeLighting
             {
                 return false;
             }
-            const int slot = SegmentUtils::FindPreservedSegment(*rect, static_cast<uint32_t>(key.item));
+            int slot = -1;
+            if (preserved)
+            {
+                slot = SegmentUtils::FindPreservedSegment(*rect, static_cast<uint32_t>(key.item));
+            }
+            else if (d.collection == FieldCollection::ARCS || d.collection == FieldCollection::ARC_STOPS)
+            {
+                slot = LightIds::FindIndex(rect->arcs, static_cast<uint32_t>(key.item));
+            }
+            else
+            {
+                slot = LightIds::FindIndex(rect->segmentBoosts, static_cast<uint32_t>(key.item));
+            }
             if (slot < 0)
             {
                 return false;

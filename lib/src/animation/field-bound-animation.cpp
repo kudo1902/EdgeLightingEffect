@@ -1,4 +1,5 @@
 #include "animation/field-bound-animation.h"
+#include "util/light-ids.h"
 #include "util/log-util.h"
 
 #include <cmath>
@@ -77,14 +78,14 @@ namespace EdgeLighting
             return collection != FieldCollection::NONE && collection != FieldCollection::LAMPS;
         }
 
-        // The collections an animation may grow. The rect group is the host's,
-        // and the preserved pool is addressed by id, not by slot.
+        // The collections an animation may grow BY COUNT. The rect group is the
+        // host's, the preserved pool is addressed by id, and the lights (arcs and
+        // segments) are required by id through RequireLight: a count would name
+        // whichever light happens to sit at that slot.
         bool isGrowable(FieldCollection collection)
         {
             switch (collection)
             {
-            case FieldCollection::ARCS:
-            case FieldCollection::SEGMENTS:
             case FieldCollection::RECT_STOPS:
             case FieldCollection::ARC_STOPS:
             case FieldCollection::SEGMENT_STOPS:
@@ -92,6 +93,8 @@ namespace EdgeLighting
             {
                 return true;
             }
+            case FieldCollection::ARCS:
+            case FieldCollection::SEGMENTS:
             case FieldCollection::NONE:
             case FieldCollection::NEON_RECTS:
             case FieldCollection::PRESERVED_SEGMENTS:
@@ -101,6 +104,11 @@ namespace EdgeLighting
             }
             }
             return false;
+        }
+
+        bool isLightCollection(FieldCollection collection)
+        {
+            return collection == FieldCollection::ARCS || collection == FieldCollection::SEGMENTS;
         }
 
         bool isStopCollection(FieldCollection collection)
@@ -169,16 +177,18 @@ namespace EdgeLighting
             }
             case FieldCollection::ARC_STOPS:
             {
-                const Arc *arc = elementOf(&rect.arcs, item);
+                // item is the arc's id: the slot is looked up at write-back too,
+                // so a reorder between capture and restore still finds the arc.
+                const Arc *arc = elementOf(&rect.arcs, LightIds::FindIndex(rect.arcs, static_cast<uint32_t>(item)));
                 return arc ? restorerOf(arc->colorStops, [rectIn, item](Config &c)
-                                        { NeonRectConfig *r = rectIn(c); Arc *a = r ? elementOf(&r->arcs, item) : nullptr; return a ? &a->colorStops : nullptr; })
+                                        { NeonRectConfig *r = rectIn(c); Arc *a = r ? elementOf(&r->arcs, LightIds::FindIndex(r->arcs, static_cast<uint32_t>(item))) : nullptr; return a ? &a->colorStops : nullptr; })
                            : nullptr;
             }
             case FieldCollection::SEGMENT_STOPS:
             {
-                const SegmentBoost *segment = elementOf(&rect.segmentBoosts, item);
+                const SegmentBoost *segment = elementOf(&rect.segmentBoosts, LightIds::FindIndex(rect.segmentBoosts, static_cast<uint32_t>(item)));
                 return segment ? restorerOf(segment->colorStops, [rectIn, item](Config &c)
-                                            { NeonRectConfig *r = rectIn(c); SegmentBoost *sb = r ? elementOf(&r->segmentBoosts, item) : nullptr; return sb ? &sb->colorStops : nullptr; })
+                                            { NeonRectConfig *r = rectIn(c); SegmentBoost *sb = r ? elementOf(&r->segmentBoosts, LightIds::FindIndex(r->segmentBoosts, static_cast<uint32_t>(item))) : nullptr; return sb ? &sb->colorStops : nullptr; })
                                : nullptr;
             }
             case FieldCollection::LAMPS:
@@ -250,6 +260,11 @@ namespace EdgeLighting
                                               int minCount, std::vector<SeedValue> seed)
     {
         const CollectionInfo *info = GetCollectionInfo(collection);
+        if (isLightCollection(collection))
+        {
+            LOG_E("FieldBoundAnimation::RequireElements: lights are required by id; use RequireLight");
+            return false;
+        }
         if (!info || !isGrowable(collection))
         {
             LOG_E("FieldBoundAnimation::RequireElements: collection %d cannot be grown by an animation",
@@ -275,6 +290,41 @@ namespace EdgeLighting
         requirement.collection = collection;
         requirement.parent = parent;
         requirement.minCount = minCount;
+        requirement.seed = std::move(seed);
+        mRequirements.push_back(std::move(requirement));
+        return true;
+    }
+
+    bool FieldBoundAnimation::RequireLight(FieldCollection collection, uint32_t id, std::vector<SeedValue> seed)
+    {
+        const CollectionInfo *info = GetCollectionInfo(collection);
+        if (!info || !isLightCollection(collection))
+        {
+            LOG_E("FieldBoundAnimation::RequireLight: collection %d holds no lights", static_cast<int>(collection));
+            return false;
+        }
+        if (id == 0 || id > static_cast<uint32_t>(INT32_MAX))
+        {
+            LOG_E("FieldBoundAnimation::RequireLight: %s given id %u (0 is anonymous and an id must fit a FieldIndex item)",
+                  info->name, id);
+            return false;
+        }
+        for (const SeedValue &v : seed)
+        {
+            const FieldDescriptor *d = FindField(v.field);
+            if (!d || d->collection != collection || v.component < 0 ||
+                v.component >= componentCount(d->type))
+            {
+                LOG_E("FieldBoundAnimation::RequireLight: a seed value does not fit %s", info->name);
+                return false;
+            }
+        }
+        ElementRequirement requirement;
+        requirement.collection = collection;
+        requirement.parent.item = static_cast<int>(id);
+        requirement.minCount = 0;
+        requirement.id = id;
+        requirement.byId = true;
         requirement.seed = std::move(seed);
         mRequirements.push_back(std::move(requirement));
         return true;
@@ -315,27 +365,90 @@ namespace EdgeLighting
     void FieldBoundAnimation::applyRequirement(Config &cfg, const ElementRequirement &r) const
     {
         const CollectionInfo *info = GetCollectionInfo(r.collection);
+        NeonRectConfig *rect = cfg.GetNeonRect(GetNeonTarget());
         FieldIndex parent = r.parent;
         parent.rect = GetNeonTarget();
-        const int have = info->count(cfg, parent);
-        if (have < 0 || have >= r.minCount)
+        int have = 0;
+        int target = 0; // the count the collection must reach
+        if (r.byId)
+        {
+            if (!rect)
+            {
+                return; // a rect past the group
+            }
+            const int found = r.collection == FieldCollection::ARCS
+                                  ? LightIds::FindIndex(rect->arcs, r.id)
+                                  : LightIds::FindIndex(rect->segmentBoosts, r.id);
+            if (found >= 0)
+            {
+                return; // the light is there: never touched
+            }
+            have = info->count(cfg, parent);
+            target = have + 1;
+        }
+        else
+        {
+            if (usesParentItem(r.collection))
+            {
+                // parent.item is the light's id; the table addresses its stops by slot.
+                if (!rect)
+                {
+                    return;
+                }
+                const uint32_t id = static_cast<uint32_t>(r.parent.item);
+                parent.item = r.collection == FieldCollection::ARC_STOPS
+                                  ? LightIds::FindIndex(rect->arcs, id)
+                                  : LightIds::FindIndex(rect->segmentBoosts, id);
+                if (parent.item < 0)
+                {
+                    return; // the light is gone: nothing to grow
+                }
+            }
+            have = info->count(cfg, parent);
+            target = r.minCount;
+        }
+        if (have < 0 || have >= target)
         {
             return; // no parent (a rect past the group), or nothing to add
         }
-        if (!info->resize(cfg, parent, r.minCount))
+        if (!info->resize(cfg, parent, target))
         {
             if (!r.failedLogged)
             {
                 r.failedLogged = true;
                 LOG_E("FieldBoundAnimation: %s cannot grow to %d (cap %d); skipping", info->name,
-                      r.minCount, info->cap);
+                      target, info->cap);
             }
             return;
         }
-        for (int i = have; i < r.minCount; ++i)
+        if (r.byId)
+        {
+            // The resize handed the new light a fresh id; it takes the one asked for.
+            if (r.collection == FieldCollection::ARCS)
+            {
+                rect->arcs.back().id = r.id;
+            }
+            else
+            {
+                rect->segmentBoosts.back().id = r.id;
+            }
+        }
+        for (int i = have; i < target; ++i)
         {
             FieldIndex element = parent;
-            (isStopCollection(r.collection) ? element.stop : element.item) = i;
+            if (r.byId)
+            {
+                element.item = static_cast<int>(r.id);
+            }
+            else if (usesParentItem(r.collection))
+            {
+                element.item = r.parent.item; // the stops' parent light, by id
+                element.stop = i;
+            }
+            else
+            {
+                (isStopCollection(r.collection) ? element.stop : element.item) = i;
+            }
             for (const SeedValue &v : r.seed)
             {
                 const FieldDescriptor *d = FindField(v.field);

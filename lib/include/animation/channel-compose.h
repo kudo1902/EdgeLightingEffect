@@ -29,11 +29,15 @@ namespace EdgeLighting
     /// collected terms are summed and multiplied in ascending order of value:
     /// the same set of finite terms gives the same bits whatever order they
     /// arrived in. A NaN or infinite term is dropped and logged once per
-    /// binding: it has no place in an ordering.) One limit: the collected terms
-    /// are keyed by element INDEX, so if a later animation reorders a vector
-    /// (arcs, segments) between the collection and the resolve, the terms land
-    /// on whatever now sits at that index; a vector that SHRINKS past the
-    /// index just loses the term (nothing is written).
+    /// binding: it has no place in an ordering.) A term is
+    /// keyed by the element it names. For an arc, a segment and the stops under
+    /// them that is the light's stable id (@c Arc::id / @c SegmentBoost::id), turned
+    /// into a slot when the terms resolve, so a later animation that reorders or
+    /// erases lights between the collection and the resolve does not move a term to
+    /// another light (a light that went away loses the term). One limit remains for
+    /// the collections addressed by INDEX (rect colour stops, lamps, and the stop
+    /// index inside a light): the terms land on whatever now sits at that index,
+    /// and a vector that SHRINKS past it just loses the term (nothing is written).
     ///
     /// An animation applied outside a manager (@ref Animation::Apply on a Config
     /// directly, as the C ABI's @c el_animation_apply does) has nothing to
@@ -62,7 +66,8 @@ namespace EdgeLighting
     ///        for a vector leaf, the component.
     /// @details Indices a field's collection does not read are 0, so two keys of
     ///          one channel compare equal. For the two PRESERVED_* collections
-    ///          @c item is the entry's stable id (see FieldBoundAnimation::Bind).
+    ///          and for ARCS / SEGMENTS and their stop collections @c item is the
+    ///          element's stable id, not its slot (see FieldBoundAnimation::Bind).
     typedef struct ChannelKey
     {
         FieldId field = FieldId::NEON_ENABLE;
@@ -81,8 +86,8 @@ namespace EdgeLighting
                               int neonTarget, int component);
 
     /// @brief The float @p key names inside @p cfg, or nullptr when the element
-    ///        does not exist (a rect, arc, segment, stop, lamp or preserved id
-    ///        that is not there, or a negative index).
+    ///        does not exist (a rect, an arc or segment id, a stop, a lamp or
+    ///        preserved id that is not there, or a negative index).
     float *LocateChannel(Config &cfg, const FieldDescriptor &descriptor, const ChannelKey &key);
     const float *LocateChannel(const Config &cfg, const FieldDescriptor &descriptor, const ChannelKey &key);
 

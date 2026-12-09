@@ -1,5 +1,6 @@
 #include "animation/animation-recipes.h"
 #include "animation/recipe-modulators.h"
+#include "util/log-util.h"
 
 namespace EdgeLighting
 {
@@ -31,23 +32,32 @@ namespace EdgeLighting
             return animation;
         }
 
-        FieldIndex itemIndex(size_t item)
+        // A light is addressed by its id, which rides in FieldIndex::item.
+        FieldIndex lightIndex(uint32_t id)
         {
             FieldIndex index;
-            index.item = static_cast<int>(item);
+            index.item = static_cast<int>(id);
             return index;
         }
 
-        FieldBoundAnimationPtr segmentRecipe(float duration, float length, float boost, size_t index,
+        // The arc recipes drive the default arc: DefaultArc()'s id.
+        constexpr uint32_t DEFAULT_ARC_ID = 1;
+
+        FieldBoundAnimationPtr segmentRecipe(float duration, float length, float boost, uint32_t id,
                                              Waveform waveform)
         {
             auto animation = std::make_shared<FieldBoundAnimation>();
-            // A slot this adds is lit like the driven one (its position stays
-            // at the default 0).
-            animation->RequireElements(FieldCollection::SEGMENTS, FieldIndex(), static_cast<int>(index) + 1,
-                                       {{FieldId::NEON_RECT_SEGMENT_LENGTH, 0, length},
-                                        {FieldId::NEON_RECT_SEGMENT_BOOST, 0, boost}});
-            const FieldIndex at = itemIndex(index);
+            if (id == 0)
+            {
+                LOG_E("Segment recipe: id 0 is anonymous and names no light; nothing is driven");
+                return animation;
+            }
+            // Only the driven light is added, by id (its position stays at the
+            // default 0): a recipe on id 3 no longer lights slots 0 and 1 too.
+            animation->RequireLight(FieldCollection::SEGMENTS, id,
+                                    {{FieldId::NEON_RECT_SEGMENT_LENGTH, 0, length},
+                                     {FieldId::NEON_RECT_SEGMENT_BOOST, 0, boost}});
+            const FieldIndex at = lightIndex(id);
             animation->Bind(FieldId::NEON_RECT_SEGMENT_POSITION, at,
                             std::make_shared<Oscillator>(1.0f / duration, 0.0f, 1.0f, 0.0f, waveform));
             animation->Bind(FieldId::NEON_RECT_SEGMENT_LENGTH, at, std::make_shared<Constant>(length));
@@ -62,9 +72,9 @@ namespace EdgeLighting
         FieldBoundAnimationPtr arcLengthSweep(float duration, float from, float to,
                                               EasingFunction::Curve curve)
         {
-            FieldBoundAnimationPtr animation = easing(FieldId::NEON_RECT_ARC_LENGTH, itemIndex(0), from, to,
+            FieldBoundAnimationPtr animation = easing(FieldId::NEON_RECT_ARC_LENGTH, lightIndex(DEFAULT_ARC_ID), from, to,
                                                       duration, curve);
-            animation->RequireElements(FieldCollection::ARCS, FieldIndex(), 1);
+            animation->RequireLight(FieldCollection::ARCS, DEFAULT_ARC_ID);
             return animation;
         }
 
@@ -122,14 +132,14 @@ namespace EdgeLighting
         return oscillating(FieldId::NEON_RECT_HUE_ROTATION_RATE, duration, -maxRate, maxRate, Waveform::TRIANGLE);
     }
 
-    FieldBoundAnimationPtr MakeSegmentTravel(float duration, float length, float boost, size_t index)
+    FieldBoundAnimationPtr MakeSegmentTravel(float duration, float length, float boost, uint32_t id)
     {
-        return segmentRecipe(duration, length, boost, index, Waveform::SAWTOOTH);
+        return segmentRecipe(duration, length, boost, id, Waveform::SAWTOOTH);
     }
 
-    FieldBoundAnimationPtr MakeSegmentBounce(float duration, float length, float boost, size_t index)
+    FieldBoundAnimationPtr MakeSegmentBounce(float duration, float length, float boost, uint32_t id)
     {
-        return segmentRecipe(duration, length, boost, index, Waveform::TRIANGLE);
+        return segmentRecipe(duration, length, boost, id, Waveform::TRIANGLE);
     }
 
     FieldBoundAnimationPtr MakeOutlineTracer(float duration, EasingFunction::Curve curve, float maxLength)
@@ -146,8 +156,8 @@ namespace EdgeLighting
                                        EasingFunction::Curve curve)
     {
         auto animation = std::make_shared<FieldBoundAnimation>(duration, PlaybackMode::ONE_SHOT);
-        animation->RequireElements(FieldCollection::ARCS, FieldIndex(), 1);
-        const FieldIndex first = itemIndex(0);
+        animation->RequireLight(FieldCollection::ARCS, DEFAULT_ARC_ID);
+        const FieldIndex first = lightIndex(DEFAULT_ARC_ID);
         typedef ArcWipeProfile Profile;
         animation->Bind(FieldId::NEON_RECT_ARC_START, first,
                         std::make_shared<Profile>(Profile::Output::START, duration, startPos, endPos, maxLength, curve));

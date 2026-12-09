@@ -6,6 +6,7 @@
 #include "animation/modulator.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 
 namespace EdgeLighting
@@ -92,38 +93,42 @@ namespace EdgeLighting
     // --- Segments ----------------------------------------------------------
 
     /// @brief Spin a bright Gaussian peak around the perimeter: a sawtooth on
-    ///        @c segmentBoosts[index].position, its length and boost held.
-    /// @details Requires @c segmentBoosts to hold @p index + 1 elements, a new
-    ///          one seeded with @p length and @p boost (an intermediate slot is
-    ///          lit like the driven one, as it always was). Under RESTORE the whole
-    ///          vector comes back.
+    ///        position of the segment with id @p id, its length and boost held.
+    /// @details Requires that segment to exist: a missing one is appended under
+    ///          @p id, seeded with @p length and @p boost; one that exists is
+    ///          never touched. Only the driven light is added (before B6b an
+    ///          @c index added every slot up to it). Under RESTORE the whole
+    ///          vector comes back. Id 0 is refused (logged): the animation drives
+    ///          nothing.
     /// @param duration Seconds for one revolution.
     /// @param length   Width of the peak [0, 1].
     /// @param boost    Peak brightness.
-    /// @param index    Which segment to drive.
+    /// @param id       The stable id of the segment to drive (>= 1; the first
+    ///                 segment a resize adds has id 1).
     FieldBoundAnimationPtr MakeSegmentTravel(float duration = 3.0f, float length = 0.15f,
-                                             float boost = 4.0f, size_t index = 0);
+                                             float boost = 4.0f, uint32_t id = 1);
 
     /// @brief Swing the bright spot back and forth: a triangle wave on the
     ///        position; otherwise @ref MakeSegmentTravel.
     FieldBoundAnimationPtr MakeSegmentBounce(float duration = 4.0f, float length = 0.20f,
-                                             float boost = 4.0f, size_t index = 0);
+                                             float boost = 4.0f, uint32_t id = 1);
 
     // --- Arcs --------------------------------------------------------------
 
-    /// @brief One-shot: sweep @c arcs[0].length from 0 to @p maxLength, held at the
-    ///        end. Does not touch @c arcs[0].start. Requires one arc.
+    /// @brief One-shot: sweep the length of the arc with id 1 (the default arc) from 0
+    ///        to @p maxLength, held at the end. Does not touch its start.
+    ///        Requires that arc (appended under id 1 when missing).
     /// @param maxLength May exceed 1: the coverage saturates, so the head keeps
     ///                  wrapping past the tail while the whole outline stays lit.
     FieldBoundAnimationPtr MakeOutlineTracer(float duration = 2.0f,
                                              EasingFunction::Curve curve = EasingFunction::OutCubic,
                                              float maxLength = 1.0f);
 
-    /// @brief One-shot: sweep @c arcs[0].length from 1 to 0, held. Requires one arc.
+    /// @brief One-shot: sweep the length of the arc with id 1 from 1 to 0, held. Requires that arc.
     FieldBoundAnimationPtr MakeOutlineCollapse(float duration = 2.0f,
                                                EasingFunction::Curve curve = EasingFunction::InCubic);
 
-    /// @brief One-shot three-phase wipe on @c arcs[0]: grow, chase, shrink.
+    /// @brief One-shot three-phase wipe on the arc with id 1: grow, chase, shrink.
     /// @details The head and the tail move at one constant speed across the
     ///          phases. With total duration D, @c totalDist the head's forward
     ///          sweep from @p startPos to @p endPos (@p endPos <= @p startPos goes

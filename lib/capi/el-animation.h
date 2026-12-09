@@ -273,8 +273,13 @@ extern "C"
      *  @param field     An @ref el_field_e value naming a FLOAT, VEC2, VEC3 or
      *                   VEC4 leaf (the same numbers @ref el_effect_set_f32 takes).
      *  @param index     The element, for a field in a collection (NULL for a
-     *                   field that is in none): @c item for an arc, segment,
-     *                   preserved segment or lamp, @c stop for a colour stop.
+     *                   field that is in none): @c item for an arc or segment is
+     *                   the light's stable id (@ref el_effect_find_by_id maps an
+     *                   id to a slot; the binding follows the light across a
+     *                   reorder or an erase, and one whose light is missing
+     *                   writes nothing), the same id for the stops of an arc or
+     *                   segment; a preserved segment's id; a lamp's slot.
+     *                   @c stop is a colour stop's slot.
      *                   @c rect must be 0 (the C ABI addresses the first neon
      *                   rect only); the rect an animation writes is its neon
      *                   target, never @c rect. For EL_COLLECTION_PRESERVED_SEGMENTS

@@ -5,6 +5,7 @@
 #include "animation/channel-compose.h"
 #include "animation/modulator.h"
 #include "core/config-fields.h"
+#include <cstdint>
 #include <functional>
 #include <utility>
 #include <vector>
@@ -56,7 +57,8 @@ namespace EdgeLighting
     /// ## Requiring elements (structural presets)
     ///
     /// An animation that drives "segment 2" or "arc 0" on a config that does not
-    /// have one yet can say so with @ref RequireElements: before the bindings
+    /// have one yet can say so with @ref RequireElements (stops, lamps) or
+    /// @ref RequireLight (arcs and segments, by id): before the bindings
     /// write, on every apply, the collection is grown to at least N elements (a
     /// new element is the collection's default element, then the @ref SeedValue
     /// writes). It never shrinks a longer vector and never touches an element
@@ -161,7 +163,11 @@ namespace EdgeLighting
         /// @brief Drive channel (@p field, @p index, @p component) with @p modulator.
         /// @param field     A FLOAT leaf, or a VEC2 / VEC3 / VEC4 leaf.
         /// @param index     The element, for a field in a collection: @c item for
-        ///                  an arc, segment, preserved segment (its id) or lamp,
+        ///                  an arc or segment (its stable id, NOT its slot: the
+        ///                  binding follows the light across a reorder or an erase;
+        ///                  a missing id is a logged-once apply-time no-op), a
+        ///                  preserved segment (its id) or a lamp (its slot);
+        ///                  the stops of an arc or segment take that light's id too;
         ///                  @c stop for a colour stop. @c rect is ignored (the
         ///                  animation's neon target decides).
         /// @param component 0 for a FLOAT; 0..n-1 for a vector of n components.
@@ -220,6 +226,21 @@ namespace EdgeLighting
         bool RequireElements(FieldCollection collection, const FieldIndex &parent,
                              int minCount, std::vector<SeedValue> seed = {});
 
+        /// @brief Require the light with @p id to exist in the target rect's
+        ///        ARCS or SEGMENTS whenever this animation applies.
+        /// @details A missing light is appended (the collection's default element
+        ///          under the id asked for, then the @p seed writes); a light that
+        ///          exists is never touched, so two animations on ids 1 and 2 cannot
+        ///          clobber each other and a reorder or an erase moves nothing they
+        ///          write. Lights are required by id because a count names whichever
+        ///          light sits at that slot (RequireElements refuses them). Like
+        ///          RequireElements it snapshots the whole collection for the
+        ///          standalone RESTORE and covers the bindings in it.
+        /// @return false (logged, nothing changed) for a collection that holds no
+        ///         lights, id 0 or an id above INT32_MAX, or a seed that does not fit.
+        ///         An append past the cap writes nothing and logs once.
+        bool RequireLight(FieldCollection collection, uint32_t id, std::vector<SeedValue> seed = {});
+
         /// @brief Replace the modulator of binding @p binding (index into
         ///        @ref GetBindings), keeping its channel and mode.
         /// @return false for an index past the bindings or a null modulator.
@@ -277,6 +298,9 @@ namespace EdgeLighting
             FieldIndex parent;
             int minCount;
             std::vector<SeedValue> seed;
+            /// For a light requirement (@ref RequireLight): the id required.
+            uint32_t id = 0;
+            bool byId = false;
             mutable bool failedLogged = false;
         } ElementRequirement;
 

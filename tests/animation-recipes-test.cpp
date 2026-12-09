@@ -10,6 +10,7 @@
 #include "animation/modulator.h"
 #include "animation/recipe-modulators.h"
 #include "core/config.h"
+#include "util/light-ids.h"
 
 #include <gtest/gtest.h>
 
@@ -50,49 +51,77 @@ namespace
         return c;
     }
 
-    // One element of every count: a requirement that adds @p count segments, each
-    // seeded with a boost, as an animation that has nothing else to do.
-    std::shared_ptr<FieldBoundAnimation> Requiring(int count, float boost)
+    // An animation that needs the segment with id @p id, seeded with a boost
+    // when it has to add it, and has nothing else to do.
+    std::shared_ptr<FieldBoundAnimation> Requiring(uint32_t id, float boost)
     {
         auto a = std::make_shared<FieldBoundAnimation>();
-        EXPECT_TRUE(a->RequireElements(FieldCollection::SEGMENTS, FieldIndex(), count,
-                                       {{FieldId::NEON_RECT_SEGMENT_BOOST, 0, boost}}));
+        EXPECT_TRUE(a->RequireLight(FieldCollection::SEGMENTS, id,
+                                    {{FieldId::NEON_RECT_SEGMENT_BOOST, 0, boost}}));
         return a;
+    }
+
+    // Segments with ids 1..n, boost @p boost each.
+    void GiveSegments(Config &c, int n, float boost)
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            SegmentBoost s;
+            s.boost = boost;
+            LightIds::Add(c.neon.rects[0].segmentBoosts, s, MAX_SEGMENT_BOOSTS);
+        }
     }
 } // namespace
 
 // --- The collection requirement ------------------------------------------
 
-TEST(RequireElementsTest, GrowsToTheCountAndSeedsOnlyTheNewElements)
+TEST(RequireLightTest, AddsAMissingLightUnderItsIdAndSeedsOnlyThatOne)
 {
-    // Arrange: one segment the host made, boost 7
+    // Arrange: one segment the host made (id 1), boost 7
     Config base = Empty();
-    base.neon.rects[0].segmentBoosts.resize(1);
-    base.neon.rects[0].segmentBoosts[0].boost = 7.0f;
+    GiveSegments(base, 1, 7.0f);
     auto a = Requiring(3, 2.5f);
 
     // Act
     const Config c = Applied(At(a, 0.1f), base);
 
-    // Assert: 3 segments; the old one untouched, the two new ones seeded
-    ASSERT_EQ(c.neon.rects[0].segmentBoosts.size(), 3u);
+    // Assert: the old one untouched, ONE new light under id 3 (not two slots)
+    ASSERT_EQ(c.neon.rects[0].segmentBoosts.size(), 2u);
+    EXPECT_EQ(c.neon.rects[0].segmentBoosts[0].id, 1u);
     EXPECT_EQ(c.neon.rects[0].segmentBoosts[0].boost, 7.0f);
+    EXPECT_EQ(c.neon.rects[0].segmentBoosts[1].id, 3u);
     EXPECT_EQ(c.neon.rects[0].segmentBoosts[1].boost, 2.5f);
-    EXPECT_EQ(c.neon.rects[0].segmentBoosts[2].boost, 2.5f);
 }
 
-TEST(RequireElementsTest, NeverShrinksALongerVectorOrTouchesItsElements)
+TEST(RequireLightTest, AnExistingLightIsNeverTouchedOrDuplicated)
 {
-    // Arrange: five arcs, each with its own length
+    // Arrange: segments 1 and 2; 2 sits in slot 0 after a reorder
     Config base = Empty();
-    base.neon.rects[0].arcs.resize(5);
+    GiveSegments(base, 2, 7.0f);
+    std::swap(base.neon.rects[0].segmentBoosts[0], base.neon.rects[0].segmentBoosts[1]);
+    auto a = Requiring(2, 2.5f);
+
+    // Act: applied twice
+    Config c = Applied(At(a, 0.1f), base);
+    a->Apply(c);
+
+    // Assert
+    EXPECT_EQ(c.neon.rects[0].segmentBoosts, base.neon.rects[0].segmentBoosts);
+}
+
+TEST(RequireLightTest, NeverShrinksALongerVectorOrTouchesItsElements)
+{
+    // Arrange: five arcs, each with its own length (stops: a count of 2)
+    Config base = Empty();
     for (int i = 0; i < 5; ++i)
     {
-        base.neon.rects[0].arcs[i].length = 0.1f * static_cast<float>(i + 1);
+        Arc arc;
+        arc.length = 0.1f * static_cast<float>(i + 1);
+        LightIds::Add(base.neon.rects[0].arcs, arc, MAX_ARCS);
     }
     auto a = std::make_shared<FieldBoundAnimation>();
-    ASSERT_TRUE(a->RequireElements(FieldCollection::ARCS, FieldIndex(), 2,
-                                   {{FieldId::NEON_RECT_ARC_LENGTH, 0, 0.9f}}));
+    ASSERT_TRUE(a->RequireLight(FieldCollection::ARCS, 2,
+                                {{FieldId::NEON_RECT_ARC_LENGTH, 0, 0.9f}}));
 
     // Act
     const Config c = Applied(At(a, 0.1f), base);
@@ -101,59 +130,54 @@ TEST(RequireElementsTest, NeverShrinksALongerVectorOrTouchesItsElements)
     EXPECT_EQ(c.neon.rects[0].arcs, base.neon.rects[0].arcs);
 }
 
-TEST(RequireElementsTest, TwoRequirementsOnOneCollectionInAManagerLeaveTheLargerAndSeedTheirOwn)
+TEST(RequireLightTest, TwoLightsRequiredInAManagerNeverClobberEachOther)
 {
-    // Arrange: A needs 2 segments (boost 1), B needs 4 (boost 9)
-    AnimationPtr a = At(Requiring(2, 1.0f), 0.1f);
-    AnimationPtr b = At(Requiring(4, 9.0f), 0.1f);
+    // Arrange: A needs id 1 (boost 1), B needs id 2 (boost 9)
+    AnimationPtr a = At(Requiring(1, 1.0f), 0.1f);
+    AnimationPtr b = At(Requiring(2, 9.0f), 0.1f);
 
-    // Act: A first
+    // Act: both attach orders
     AnimationManager aFirst;
     aFirst.Attach(a);
     aFirst.Attach(b);
     Config c1 = Empty();
     aFirst.Apply(c1);
-
-    // Act: B first
     AnimationManager bFirst;
     bFirst.Attach(b);
     bFirst.Attach(a);
     Config c2 = Empty();
     bFirst.Apply(c2);
 
-    // Assert: A seeded the two it added, B the two it added past them
-    const auto &s1 = c1.neon.rects[0].segmentBoosts;
-    ASSERT_EQ(s1.size(), 4u);
-    EXPECT_EQ(s1[0].boost, 1.0f);
-    EXPECT_EQ(s1[1].boost, 1.0f);
-    EXPECT_EQ(s1[2].boost, 9.0f);
-    EXPECT_EQ(s1[3].boost, 9.0f);
-    // B first adds all four; A has nothing left to add
-    const auto &s2 = c2.neon.rects[0].segmentBoosts;
-    ASSERT_EQ(s2.size(), 4u);
-    for (const SegmentBoost &s : s2)
+    // Assert: two lights each way, each seeded by its own animation
+    for (const Config *c : {&c1, &c2})
     {
-        EXPECT_EQ(s.boost, 9.0f);
+        const auto &s = c->neon.rects[0].segmentBoosts;
+        ASSERT_EQ(s.size(), 2u);
+        const int one = LightIds::FindIndex(s, 1);
+        const int two = LightIds::FindIndex(s, 2);
+        ASSERT_GE(one, 0);
+        ASSERT_GE(two, 0);
+        EXPECT_EQ(s[one].boost, 1.0f);
+        EXPECT_EQ(s[two].boost, 9.0f);
     }
 }
 
-TEST(RequireElementsTest, RestoreRestoresTheWholeVectorNotJustTheBoundChannels)
+TEST(RequireLightTest, RestoreRestoresTheWholeVectorNotJustTheBoundChannels)
 {
-    // Arrange: one segment at capture; the recipe drives segment 2 (adds two)
+    // Arrange: one segment at capture; the recipe drives id 3 (adds it)
     Config base = Empty();
-    base.neon.rects[0].segmentBoosts.resize(1);
-    base.neon.rects[0].segmentBoosts[0].boost = 3.0f;
-    auto a = MakeSegmentTravel(3.0f, 0.15f, 4.0f, 2);
+    GiveSegments(base, 1, 3.0f);
+    auto a = MakeSegmentTravel(3.0f, 0.15f, 4.0f, 3);
     a->SetEndAction(EndAction::RESTORE);
     a->CaptureBaseline(base);
     At(a, 1.0f);
     const Config playing = Applied(a, base);
-    ASSERT_EQ(playing.neon.rects[0].segmentBoosts.size(), 3u);
+    ASSERT_EQ(playing.neon.rects[0].segmentBoosts.size(), 2u);
     a->Stop();
 
     // Act: stopped, on a config the host has since edited to two other segments
     Config later = Empty();
-    later.neon.rects[0].segmentBoosts.resize(2);
+    GiveSegments(later, 2, 0.0f);
     later.neon.rects[0].segmentBoosts[1].boost = 11.0f;
     a->Apply(later);
 
@@ -161,7 +185,7 @@ TEST(RequireElementsTest, RestoreRestoresTheWholeVectorNotJustTheBoundChannels)
     EXPECT_EQ(later.neon.rects[0].segmentBoosts, base.neon.rects[0].segmentBoosts);
 }
 
-TEST(RequireElementsTest, HoldEndKeepsTheGrownVector)
+TEST(RequireLightTest, HoldEndKeepsTheGrownVector)
 {
     // Arrange: a one-shot tracer on a config with no arcs
     auto a = MakeOutlineTracer(1.0f, EasingFunction::Linear, 0.8f);
@@ -178,14 +202,18 @@ TEST(RequireElementsTest, HoldEndKeepsTheGrownVector)
     EXPECT_FLOAT_EQ(c.neon.rects[0].arcs[0].length, 0.8f);
 }
 
-TEST(RequireElementsTest, ARectPastTheGroupAndAGrowPastTheCapAreNoOps)
+TEST(RequireLightTest, ARectPastTheGroupAndAnAppendPastTheCapAreNoOps)
 {
     // Arrange
     auto pastRect = Requiring(2, 1.0f);
     pastRect->SetNeonTarget(5);
     auto pastCap = std::make_shared<FieldBoundAnimation>();
-    ASSERT_TRUE(pastCap->RequireElements(FieldCollection::ARCS, FieldIndex(), MAX_ARCS + 1));
+    ASSERT_TRUE(pastCap->RequireLight(FieldCollection::ARCS, 1000));
     Config base = Empty();
+    for (int i = 0; i < MAX_ARCS; ++i)
+    {
+        LightIds::Add(base.neon.rects[0].arcs, Arc(), MAX_ARCS);
+    }
 
     // Act
     const Config a = Applied(At(pastRect, 0.1f), base);
@@ -193,7 +221,7 @@ TEST(RequireElementsTest, ARectPastTheGroupAndAGrowPastTheCapAreNoOps)
 
     // Assert
     EXPECT_EQ(a.neon.rects[0], base.neon.rects[0]);
-    EXPECT_TRUE(b.neon.rects[0].arcs.empty());
+    EXPECT_EQ(b.neon.rects[0].arcs.size(), static_cast<size_t>(MAX_ARCS));
 }
 
 TEST(RequireElementsTest, RefusesWhatAnAnimationMayNotGrowAndASeedThatDoesNotFit)
@@ -201,15 +229,30 @@ TEST(RequireElementsTest, RefusesWhatAnAnimationMayNotGrowAndASeedThatDoesNotFit
     // Arrange
     FieldBoundAnimation a;
 
-    // Act / Assert
+    // Act / Assert: lights are required by id, never by count
+    EXPECT_FALSE(a.RequireElements(FieldCollection::ARCS, FieldIndex(), 2));
+    EXPECT_FALSE(a.RequireElements(FieldCollection::SEGMENTS, FieldIndex(), 2));
     EXPECT_FALSE(a.RequireElements(FieldCollection::NEON_RECTS, FieldIndex(), 2));
     EXPECT_FALSE(a.RequireElements(FieldCollection::PRESERVED_SEGMENTS, FieldIndex(), 2));
     EXPECT_FALSE(a.RequireElements(FieldCollection::NONE, FieldIndex(), 2));
-    EXPECT_FALSE(a.RequireElements(FieldCollection::ARCS, FieldIndex(), -1));
-    EXPECT_FALSE(a.RequireElements(FieldCollection::ARCS, FieldIndex(), 2,
+    EXPECT_FALSE(a.RequireElements(FieldCollection::RECT_STOPS, FieldIndex(), -1));
+    EXPECT_FALSE(a.RequireElements(FieldCollection::RECT_STOPS, FieldIndex(), 2,
                                    {{FieldId::NEON_RECT_SEGMENT_BOOST, 0, 1.0f}}));
-    EXPECT_FALSE(a.RequireElements(FieldCollection::ARCS, FieldIndex(), 2,
-                                   {{FieldId::NEON_RECT_ARC_LENGTH, 1, 1.0f}}));
+    EXPECT_TRUE(a.RequireElements(FieldCollection::RECT_STOPS, FieldIndex(), 2));
+}
+
+TEST(RequireLightTest, RefusesIdZeroOtherCollectionsAndASeedThatDoesNotFit)
+{
+    // Arrange
+    FieldBoundAnimation a;
+
+    // Act / Assert
+    EXPECT_FALSE(a.RequireLight(FieldCollection::ARCS, 0));
+    EXPECT_FALSE(a.RequireLight(FieldCollection::LAMPS, 1));
+    EXPECT_FALSE(a.RequireLight(FieldCollection::RECT_STOPS, 1));
+    EXPECT_FALSE(a.RequireLight(FieldCollection::ARCS, 1, {{FieldId::NEON_RECT_SEGMENT_BOOST, 0, 1.0f}}));
+    EXPECT_FALSE(a.RequireLight(FieldCollection::ARCS, 1, {{FieldId::NEON_RECT_ARC_LENGTH, 1, 1.0f}}));
+    EXPECT_TRUE(a.RequireLight(FieldCollection::ARCS, 1, {{FieldId::NEON_RECT_ARC_LENGTH, 0, 1.0f}}));
 }
 
 // --- The explicit composer ------------------------------------------------
@@ -341,25 +384,30 @@ TEST(RecipesTest, HueReverseFlipsAtEveryHalfPeriodBoundary)
     }
 }
 
-TEST(RecipesTest, SegmentTravelGrowsTheVectorAndSweepsTheDrivenSlot)
+TEST(RecipesTest, SegmentTravelAddsTheDrivenLightByIdAndSweepsIt)
 {
-    // Arrange: drive slot 2 of an empty vector; a sawtooth over 3 s is at 1/3 after 1 s
-    auto a = At(MakeSegmentTravel(3.0f, 0.15f, 4.0f, 2), 1.0f);
+    // Arrange: drive id 3 of an empty vector; a sawtooth over 3 s is at 1/3 after 1 s
+    auto a = At(MakeSegmentTravel(3.0f, 0.15f, 4.0f, 3), 1.0f);
 
     // Act
     const Config c = Applied(a, Empty());
 
-    // Assert: slots 0 and 1 are lit like the driven one, parked at position 0
+    // Assert: only that light exists (no lower slots), under id 3
     const auto &s = c.neon.rects[0].segmentBoosts;
-    ASSERT_EQ(s.size(), 3u);
-    for (int i = 0; i < 3; ++i)
-    {
-        EXPECT_FLOAT_EQ(s[i].length, 0.15f);
-        EXPECT_FLOAT_EQ(s[i].boost, 4.0f);
-    }
-    EXPECT_EQ(s[0].position, 0.0f);
-    EXPECT_EQ(s[1].position, 0.0f);
-    EXPECT_NEAR(s[2].position, 1.0f / 3.0f, 1e-5f);
+    ASSERT_EQ(s.size(), 1u);
+    EXPECT_EQ(s[0].id, 3u);
+    EXPECT_FLOAT_EQ(s[0].length, 0.15f);
+    EXPECT_FLOAT_EQ(s[0].boost, 4.0f);
+    EXPECT_NEAR(s[0].position, 1.0f / 3.0f, 1e-5f);
+}
+
+TEST(RecipesTest, SegmentRecipesRefuseIdZeroAndDriveNothing)
+{
+    // Arrange / Act
+    const Config c = Applied(At(MakeSegmentTravel(3.0f, 0.15f, 4.0f, 0), 1.0f), Empty());
+
+    // Assert
+    EXPECT_TRUE(c.neon.rects[0].segmentBoosts.empty());
 }
 
 TEST(RecipesTest, SegmentBounceIsATriangle)
@@ -381,6 +429,7 @@ TEST(RecipesTest, OutlineTracerAndCollapseSweepTheFirstArcsLength)
     // Collapse 1 -> 0: 0.25 of the way is 0.75; it never touches the start
     Config base = Empty();
     base.neon.rects[0].arcs.resize(1);
+    base.neon.rects[0].arcs[0].id = 1;
     base.neon.rects[0].arcs[0].start = 0.6f;
     const Config k = Applied(At(MakeOutlineCollapse(2.0f, EasingFunction::Linear), 0.5f), base);
     EXPECT_NEAR(k.neon.rects[0].arcs[0].length, 0.75f, 1e-5f);
