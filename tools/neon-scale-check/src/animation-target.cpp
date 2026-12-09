@@ -43,7 +43,9 @@ namespace NeonScaleCheck
                 r.glowRadius = 20.0f + static_cast<float>(i);
                 r.segmentBoosts.assign(1, SegmentBoost());
                 r.segmentBoosts[0].boost = 1.0f;
+                r.segmentBoosts[0].id = 1;
                 r.arcs.assign(1, Arc());
+                r.arcs[0].id = 1;
             }
             return c;
         }
@@ -135,8 +137,8 @@ namespace NeonScaleCheck
 
             // Segment and arc bindings go through the same accessor.
             auto bound = std::make_shared<FieldBoundAnimation>();
-            bound->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 0, 0}, std::make_shared<Constant>(3.5f));
-            bound->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 0, 0}, std::make_shared<Constant>(0.25f));
+            bound->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 1, 0}, std::make_shared<Constant>(3.5f));
+            bound->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 1, 0}, std::make_shared<Constant>(0.25f));
             bound->SetNeonTarget(2);
             bound->Play();
             bound->Update(0.1f);

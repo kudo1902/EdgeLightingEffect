@@ -850,11 +850,84 @@ namespace
 
     // The index an animation binds a field at: the first element, and for the
     // preserved collections the entry's id (item) rather than its slot.
-    el_field_index_t BindIndex(const el_field_info_t &info, uint32_t firstId)
+    // The index an animation binds a field at: the first element. A preserved
+    // entry and an arc or segment (and the stops under one) are addressed by
+    // id in item, not by slot (B6b).
+    el_field_index_t BindIndex(const el_field_info_t &info, uint32_t firstId, int32_t arcId, int32_t segmentId)
     {
-        const bool preserved = info.collection == EL_COLLECTION_PRESERVED_SEGMENTS ||
-                               info.collection == EL_COLLECTION_PRESERVED_STOPS;
-        return Idx(0, preserved ? (int)firstId : 0, 0);
+        switch (info.collection)
+        {
+        case EL_COLLECTION_PRESERVED_SEGMENTS:
+        case EL_COLLECTION_PRESERVED_STOPS:
+        {
+            return Idx(0, (int)firstId, 0);
+        }
+        case EL_COLLECTION_ARCS:
+        case EL_COLLECTION_ARC_STOPS:
+        {
+            return Idx(0, arcId, 0);
+        }
+        case EL_COLLECTION_SEGMENTS:
+        case EL_COLLECTION_SEGMENT_STOPS:
+        {
+            return Idx(0, segmentId, 0);
+        }
+        default:
+        {
+            return Idx(0, 0, 0);
+        }
+        }
+    }
+
+    // A binding addresses an arc by id: erasing an earlier arc moves the light to
+    // another slot and the animation still drives it (and nothing else).
+    void CheckAnimationFollowsLight()
+    {
+        std::printf("animation follows a light by id\n");
+        const char *path = "el_animation_bind";
+        el_effect_handle_t e = el_effect_create();
+        const el_field_index_t none = Idx(0, 0, 0);
+        ExpectCode(el_effect_resize(e, EL_COLLECTION_ARCS, &none, 3), EL_SUCCESS, path, "three arcs");
+        int32_t id3 = 0;
+        const el_field_index_t slot2 = Idx(0, 2, 0);
+        ExpectCode(el_effect_get_i32(e, EL_CFG_NEON_RECT_ARC_ID, &slot2, &id3), EL_SUCCESS, path, "the third arc's id");
+        for (int i = 0; i < 3; ++i)
+        {
+            const el_field_index_t at = Idx(0, i, 0);
+            el_effect_set_f32(e, EL_CFG_NEON_RECT_ARC_LENGTH, &at, 0.1f);
+        }
+        el_animation_handle_t anim = el_animation_create_field_bound();
+        el_modulator_handle_t m = Constant(0.9f);
+        const el_field_index_t byId = Idx(0, id3, 0);
+        ExpectCode(el_animation_bind(anim, EL_CFG_NEON_RECT_ARC_LENGTH, &byId, 0, m, EL_COMPOSE_OVERRIDE), EL_SUCCESS, path, "bind by id");
+        el_animation_play(anim);
+        el_animation_update(anim, 0.1f);
+
+        // Erase the first arc: the third moves to slot 1.
+        ExpectCode(el_effect_erase(e, EL_COLLECTION_ARCS, &none, 0), EL_SUCCESS, path, "erase arc 0");
+        ExpectCode(el_animation_apply(anim, e), EL_SUCCESS, path, "apply after the erase");
+        float first = 0.0f;
+        float second = 0.0f;
+        const el_field_index_t s0 = Idx(0, 0, 0);
+        const el_field_index_t s1 = Idx(0, 1, 0);
+        el_effect_get_f32(e, EL_CFG_NEON_RECT_ARC_LENGTH, &s0, &first);
+        el_effect_get_f32(e, EL_CFG_NEON_RECT_ARC_LENGTH, &s1, &second);
+        Expect(first == 0.1f, path, "the arc now in slot 0 is not written");
+        Expect(second == 0.9f, path, "the bound light moved to slot 1 and is still driven");
+
+        // A missing id writes nothing (and does not fail the apply).
+        el_field_index_t gone = Idx(0, id3 + 50, 0);
+        el_animation_handle_t lost = el_animation_create_field_bound();
+        ExpectCode(el_animation_bind(lost, EL_CFG_NEON_RECT_ARC_LENGTH, &gone, 0, m, EL_COMPOSE_OVERRIDE), EL_SUCCESS, path, "bind a missing id");
+        el_animation_play(lost);
+        el_animation_update(lost, 0.1f);
+        ExpectCode(el_animation_apply(lost, e), EL_SUCCESS, path, "apply with a missing light");
+        el_effect_get_f32(e, EL_CFG_NEON_RECT_ARC_LENGTH, &s0, &first);
+        Expect(first == 0.1f, path, "a missing id leaves every arc alone");
+        el_animation_destroy(lost);
+        el_animation_destroy(anim);
+        el_modulator_destroy(m);
+        el_effect_destroy(e);
     }
 
     void CheckAnimationBind()
@@ -868,6 +941,11 @@ namespace
         const el_field_index_t slot0 = Idx(0, 0, 0);
         ExpectCode(el_effect_get_i32(e, EL_CFG_NEON_RECT_PRESERVED_ID, &slot0, &idValue), EL_SUCCESS, path, "the first preserved id");
         const uint32_t firstId = (uint32_t)idValue;
+        // The ids of the first arc and the first segment, which the bindings address.
+        int32_t arcId = 0;
+        int32_t segmentId = 0;
+        ExpectCode(el_effect_get_i32(e, EL_CFG_NEON_RECT_ARC_ID, &slot0, &arcId), EL_SUCCESS, path, "the first arc id");
+        ExpectCode(el_effect_get_i32(e, EL_CFG_NEON_RECT_SEGMENT_ID, &slot0, &segmentId), EL_SUCCESS, path, "the first segment id");
 
         el_animation_handle_t anim = el_animation_create_field_bound();
         Expect(anim != nullptr, path, "a field-bound animation");
@@ -885,7 +963,7 @@ namespace
             el_field_info(field, &info);
             const int components = (info.type == EL_FIELD_TYPE_FLOAT) ? 1 : (info.type == EL_FIELD_TYPE_VEC2 ? 2 : (info.type == EL_FIELD_TYPE_VEC3 ? 3 : (info.type == EL_FIELD_TYPE_VEC4 ? 4 : 0)));
             const bool isFloat = components > 0;
-            const el_field_index_t at = BindIndex(info, firstId);
+            const el_field_index_t at = BindIndex(info, firstId, arcId, segmentId);
             const el_field_index_t *atPtr = info.collection == EL_COLLECTION_NONE ? nullptr : &at;
             if (!isFloat)
             {
@@ -910,6 +988,10 @@ namespace
                     int32_t found = -1;
                     el_effect_find_preserved_segment(e, firstId, &found);
                     read.item = found;
+                }
+                else if (info.collection != EL_COLLECTION_NONE && info.collection != EL_COLLECTION_NEON_RECTS)
+                {
+                    read.item = 0; // arcs, segments, their stops and lamps are read at the slot
                 }
                 channels.push_back({field, c, want, std::string(info.path) + "[" + std::to_string(c) + "]", read});
                 ++bound;
@@ -1082,6 +1164,7 @@ int main(int argc, char **argv)
     CheckFindPreserved();
     CheckEraseAndFind(effect);
     CheckAnimationBind();
+    CheckAnimationFollowsLight();
     el_effect_destroy(effect);
 
     std::printf("capi-check: %d checks, %d failures\n", gChecks, gFailures);

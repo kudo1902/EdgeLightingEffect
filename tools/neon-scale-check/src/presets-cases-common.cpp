@@ -1,4 +1,5 @@
 #include "presets-cases-common.h"
+#include "util/light-ids.h"
 
 #include "scenes.h"
 
@@ -50,7 +51,7 @@ namespace NeonScaleCheck
         c.neon.rects[0].arcs.clear();
         for (int i = 0; i < n; ++i)
         {
-            c.neon.rects[0].arcs.push_back(MakeArc(0.1f + 0.3f * static_cast<float>(i), 0.2f, stops));
+            LightIds::Add(c.neon.rects[0].arcs, MakeArc(0.1f + 0.3f * static_cast<float>(i), 0.2f, stops), MAX_ARCS);
         }
         return c;
     }
@@ -60,7 +61,7 @@ namespace NeonScaleCheck
         Config c = StartBase();
         for (int i = 0; i < n; ++i)
         {
-            c.neon.rects[0].segmentBoosts.push_back(MakeSegment(0.15f + 0.3f * static_cast<float>(i), 0.08f, stops));
+            LightIds::Add(c.neon.rects[0].segmentBoosts, MakeSegment(0.15f + 0.3f * static_cast<float>(i), 0.08f, stops), MAX_SEGMENT_BOOSTS);
         }
         return c;
     }

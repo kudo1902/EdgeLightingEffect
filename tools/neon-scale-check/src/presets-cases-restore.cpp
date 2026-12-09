@@ -1,4 +1,5 @@
 #include "presets-cases-common.h"
+#include "util/light-ids.h"
 
 #include "animation/animation-recipes.h"
 #include "animation/field-bound-animation.h"
@@ -52,12 +53,12 @@ namespace NeonScaleCheck
                     NeonRectConfig &r = cfg.neon.rects[0];
                     if (arcs)
                     {
-                        r.arcs.push_back(MakeArc(0.05f * static_cast<float>(frame), 0.1f, true));
+                        LightIds::Add(r.arcs, MakeArc(0.05f * static_cast<float>(frame), 0.1f, true), MAX_ARCS);
                         r.arcs[0].intensity = 0.5f + 0.005f * static_cast<float>(frame);
                     }
                     else
                     {
-                        r.segmentBoosts.push_back(MakeSegment(0.01f * static_cast<float>(frame), 0.05f, true));
+                        LightIds::Add(r.segmentBoosts, MakeSegment(0.01f * static_cast<float>(frame), 0.05f, true), MAX_SEGMENT_BOOSTS);
                         r.segmentBoosts[0].boost = 1.0f + 0.01f * static_cast<float>(frame);
                     }
                     r.intensity = 0.3f + 0.002f * static_cast<float>(frame);
@@ -91,16 +92,16 @@ namespace NeonScaleCheck
                              return StructuralEndAction(MakeOutlineCollapse(0.8f), EndAction::RESTORE, StartArcs(2, true));
                          }});
             t.push_back({"endaction.structural.travel.restore", []() {
-                             return StructuralEndAction(MakeSegmentTravel(0.8f, 0.2f, 3.0f, 2), EndAction::RESTORE, StartSegments(1));
+                             return StructuralEndAction(MakeSegmentTravel(0.8f, 0.2f, 3.0f, 3), EndAction::RESTORE, StartSegments(1));
                          }});
             t.push_back({"endaction.structural.travel.hold_end", []() {
-                             return StructuralEndAction(MakeSegmentTravel(0.8f, 0.2f, 3.0f, 2), EndAction::HOLD_END, StartBase());
+                             return StructuralEndAction(MakeSegmentTravel(0.8f, 0.2f, 3.0f, 3), EndAction::HOLD_END, StartBase());
                          }});
             t.push_back({"endaction.field.restore", []() {
                              auto a = std::make_shared<FieldBoundAnimation>(0.5f, PlaybackMode::ONE_SHOT);
                              a->Bind(FieldId::NEON_RECT_INTENSITY, std::make_shared<Ease>(0.1f, 1.6f, 0.5f));
                              a->Bind(FieldId::NEON_RECT_GLOW_RADIUS, std::make_shared<Constant>(30.0f));
-                             a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 2, 0}, std::make_shared<Constant>(4.0f));
+                             a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 3, 0}, std::make_shared<Constant>(4.0f));
                              a->SetEndAction(EndAction::RESTORE);
                              return Simple(StartSegments(1), {a});
                          }});
@@ -112,13 +113,13 @@ namespace NeonScaleCheck
             t.push_back({"endaction.field.restore_after_arcwipe", []() {
                              auto wipe = MakeArcWipe(0.8f, 0.2f, 0.6f, 0.3f);
                              auto a = std::make_shared<FieldBoundAnimation>(0.5f, PlaybackMode::ONE_SHOT);
-                             a->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 0, 0}, std::make_shared<Ease>(0.1f, 0.9f, 0.5f));
+                             a->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 1, 0}, std::make_shared<Ease>(0.1f, 0.9f, 0.5f));
                              a->SetEndAction(EndAction::RESTORE);
                              return Simple(StartArcs(1), {wipe, a});
                          }});
             t.push_back({"endaction.field.restore_arc_appended", []() {
                              auto a = std::make_shared<FieldBoundAnimation>(0.5f, PlaybackMode::ONE_SHOT);
-                             a->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 0, 0}, std::make_shared<Ease>(0.1f, 0.9f, 0.5f));
+                             a->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 1, 0}, std::make_shared<Ease>(0.1f, 0.9f, 0.5f));
                              a->SetEndAction(EndAction::RESTORE);
                              PresetCase c = Simple(StartArcs(1), {a});
                              c.hook = [](int frame, EdgeLightingEffect &effect, const std::vector<AnimationPtr> &) {
@@ -155,12 +156,12 @@ namespace NeonScaleCheck
             t.push_back({"rv.arcwipe.restore.2arc", []() { return MovedBase({MakeArcWipe(0.8f, 0.2f, 0.6f, 0.3f)}, EndAction::RESTORE, StartArcs(2, true), true); }});
             t.push_back({"rv.tracer.restore.1arc", []() { return MovedBase({MakeOutlineTracer(0.8f)}, EndAction::RESTORE, StartArcs(1), true); }});
             t.push_back({"rv.collapse.restore.3arc", []() { return MovedBase({MakeOutlineCollapse(0.8f)}, EndAction::RESTORE, StartArcs(3), true); }});
-            t.push_back({"rv.travel.restore.1seg", []() { return MovedBase({MakeSegmentTravel(0.8f, 0.2f, 3.0f, 2)}, EndAction::RESTORE, StartSegments(1), false); }});
-            t.push_back({"rv.travel.restore.0seg", []() { return MovedBase({MakeSegmentTravel(0.8f, 0.2f, 3.0f, 2)}, EndAction::RESTORE, StartBase(), false); }});
-            t.push_back({"rv.bounce.restore.3seg", []() { return MovedBase({MakeSegmentBounce(0.8f, 0.2f, 3.0f, 1)}, EndAction::RESTORE, StartSegments(3, true), false); }});
-            t.push_back({"rv.two_travel.restore", []() { return MovedBase({MakeSegmentTravel(0.8f, 0.2f, 3.0f, 2), MakeSegmentBounce(0.5f, 0.1f, 2.0f, 4)}, EndAction::RESTORE, StartSegments(1), false); }});
+            t.push_back({"rv.travel.restore.1seg", []() { return MovedBase({MakeSegmentTravel(0.8f, 0.2f, 3.0f, 3)}, EndAction::RESTORE, StartSegments(1), false); }});
+            t.push_back({"rv.travel.restore.0seg", []() { return MovedBase({MakeSegmentTravel(0.8f, 0.2f, 3.0f, 3)}, EndAction::RESTORE, StartBase(), false); }});
+            t.push_back({"rv.bounce.restore.3seg", []() { return MovedBase({MakeSegmentBounce(0.8f, 0.2f, 3.0f, 2)}, EndAction::RESTORE, StartSegments(3, true), false); }});
+            t.push_back({"rv.two_travel.restore", []() { return MovedBase({MakeSegmentTravel(0.8f, 0.2f, 3.0f, 3), MakeSegmentBounce(0.5f, 0.1f, 2.0f, 5)}, EndAction::RESTORE, StartSegments(1), false); }});
             t.push_back({"rv.pulse.restore", []() { return MovedBase({MakeIntensityPulse(0.5f, 0.2f, 1.4f)}, EndAction::RESTORE, StartBase(), false); }});
-            t.push_back({"rv.travel.hold_end", []() { return MovedBase({MakeSegmentTravel(0.8f, 0.2f, 3.0f, 2)}, EndAction::HOLD_END, StartSegments(1), false); }});
+            t.push_back({"rv.travel.hold_end", []() { return MovedBase({MakeSegmentTravel(0.8f, 0.2f, 3.0f, 3)}, EndAction::HOLD_END, StartSegments(1), false); }});
             t.push_back({"rv.arcwipe.hold_current", []() { return MovedBase({MakeArcWipe(0.8f, 0.2f, 0.6f, 0.3f)}, EndAction::HOLD_CURRENT, StartArcs(1), true); }});
     }
 }

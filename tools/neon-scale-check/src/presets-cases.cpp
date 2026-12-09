@@ -43,9 +43,9 @@ namespace NeonScaleCheck
         AnimationPtr MakeHueEaseReverseDefault() { return MakeHueRotationEaseReverse(); }
         AnimationPtr MakeHueEaseReverseCustom() { return MakeHueRotationEaseReverse(1.2f, 1.5f); }
         AnimationPtr MakeSegmentTravelDefault() { return MakeSegmentTravel(); }
-        AnimationPtr MakeSegmentTravelCustom() { return MakeSegmentTravel(1.0f, 0.3f, 2.5f, 2); }
+        AnimationPtr MakeSegmentTravelCustom() { return MakeSegmentTravel(1.0f, 0.3f, 2.5f, 3); }
         AnimationPtr MakeSegmentBounceDefault() { return MakeSegmentBounce(); }
-        AnimationPtr MakeSegmentBounceCustom() { return MakeSegmentBounce(1.0f, 0.3f, 2.0f, 1); }
+        AnimationPtr MakeSegmentBounceCustom() { return MakeSegmentBounce(1.0f, 0.3f, 2.0f, 2); }
         AnimationPtr MakeOutlineTracerDefault() { return MakeOutlineTracer(); }
         AnimationPtr MakeOutlineTracerCustom() { return MakeOutlineTracer(1.0f, EasingFunction::Linear, 1.4f); }
         AnimationPtr MakeOutlineCollapseDefault() { return MakeOutlineCollapse(); }
@@ -238,34 +238,34 @@ namespace NeonScaleCheck
         AnimationPtr MakeFieldSegment()
         {
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->Bind(FieldId::NEON_RECT_SEGMENT_POSITION, FieldIndex{0, 0, 0}, std::make_shared<Oscillator>(0.4f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
-            a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 0, 0}, std::make_shared<Oscillator>(1.1f, 1.0f, 5.0f));
-            a->Bind(FieldId::NEON_RECT_SEGMENT_LENGTH, FieldIndex{0, 1, 0}, std::make_shared<Oscillator>(0.6f, 0.02f, 0.2f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_POSITION, FieldIndex{0, 1, 0}, std::make_shared<Oscillator>(0.4f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 1, 0}, std::make_shared<Oscillator>(1.1f, 1.0f, 5.0f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_LENGTH, FieldIndex{0, 2, 0}, std::make_shared<Oscillator>(0.6f, 0.02f, 0.2f));
             return a;
         }
         AnimationPtr MakeFieldSegmentPastCount()
         {
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->Bind(FieldId::NEON_RECT_SEGMENT_POSITION, FieldIndex{0, 3, 0}, std::make_shared<Constant>(0.5f));
-            a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 3, 0}, std::make_shared<Constant>(3.0f));
-            a->Bind(FieldId::NEON_RECT_SEGMENT_LENGTH, FieldIndex{0, 3, 0}, std::make_shared<Constant>(0.1f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_POSITION, FieldIndex{0, 4, 0}, std::make_shared<Constant>(0.5f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, FieldIndex{0, 4, 0}, std::make_shared<Constant>(3.0f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_LENGTH, FieldIndex{0, 4, 0}, std::make_shared<Constant>(0.1f));
             return a;
         }
         AnimationPtr MakeFieldArc()
         {
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->Bind(FieldId::NEON_RECT_ARC_START, FieldIndex{0, 0, 0}, std::make_shared<Oscillator>(0.3f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
-            a->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 1, 0}, std::make_shared<Oscillator>(0.7f, 0.05f, 0.5f));
-            a->Bind(FieldId::NEON_RECT_ARC_INTENSITY, FieldIndex{0, 2, 0}, std::make_shared<Oscillator>(1.3f, 0.2f, 1.5f));
+            a->Bind(FieldId::NEON_RECT_ARC_START, FieldIndex{0, 1, 0}, std::make_shared<Oscillator>(0.3f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH));
+            a->Bind(FieldId::NEON_RECT_ARC_LENGTH, FieldIndex{0, 2, 0}, std::make_shared<Oscillator>(0.7f, 0.05f, 0.5f));
+            a->Bind(FieldId::NEON_RECT_ARC_INTENSITY, FieldIndex{0, 3, 0}, std::make_shared<Oscillator>(1.3f, 0.2f, 1.5f));
             return a;
         }
         AnimationPtr MakeFieldStops()
         {
             auto a = std::make_shared<FieldBoundAnimation>();
-            a->Bind(FieldId::NEON_RECT_SEGMENT_STOP_COLOR, FieldIndex{0, 0, 0}, 0, std::make_shared<Oscillator>(0.9f, 0.0f, 1.0f));
-            a->Bind(FieldId::NEON_RECT_SEGMENT_STOP_POSITION, FieldIndex{0, 0, 1}, std::make_shared<Oscillator>(0.5f, 0.3f, 0.9f));
-            a->Bind(FieldId::NEON_RECT_ARC_STOP_COLOR, FieldIndex{0, 0, 1}, 1, std::make_shared<Oscillator>(0.7f, 0.1f, 1.0f));
-            a->Bind(FieldId::NEON_RECT_ARC_STOP_COLOR, FieldIndex{0, 0, 0}, 3, std::make_shared<Oscillator>(1.1f, 0.4f, 1.0f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_STOP_COLOR, FieldIndex{0, 1, 0}, 0, std::make_shared<Oscillator>(0.9f, 0.0f, 1.0f));
+            a->Bind(FieldId::NEON_RECT_SEGMENT_STOP_POSITION, FieldIndex{0, 1, 1}, std::make_shared<Oscillator>(0.5f, 0.3f, 0.9f));
+            a->Bind(FieldId::NEON_RECT_ARC_STOP_COLOR, FieldIndex{0, 1, 1}, 1, std::make_shared<Oscillator>(0.7f, 0.1f, 1.0f));
+            a->Bind(FieldId::NEON_RECT_ARC_STOP_COLOR, FieldIndex{0, 1, 0}, 3, std::make_shared<Oscillator>(1.1f, 0.4f, 1.0f));
             return a;
         }
         AnimationPtr MakeFieldPreserved()
@@ -326,7 +326,7 @@ namespace NeonScaleCheck
             r1.geometry.position = glm::vec2(200.0f, 120.0f);
             r1.intensity = 1.2f;
             r1.glowRadius = 18.0f;
-            r1.segmentBoosts.push_back(MakeSegment(0.4f, 0.1f, false));
+            LightIds::Add(r1.segmentBoosts, MakeSegment(0.4f, 0.1f, false), MAX_SEGMENT_BOOSTS);
             return c;
         }
 
@@ -600,7 +600,8 @@ namespace NeonScaleCheck
             t.push_back({"field.arc.1arc", []() { return One<MakeFieldArc>(StartArcs(1)); }});
             t.push_back({"field.stops", []() {
                              Config c = StartSegments(1, true);
-                             c.neon.rects[0].arcs = {MakeArc(0.0f, 0.5f, true)};
+                             c.neon.rects[0].arcs.clear();
+                             LightIds::Add(c.neon.rects[0].arcs, MakeArc(0.0f, 0.5f, true), MAX_ARCS);
                              return One<MakeFieldStops>(c);
                          }});
             t.push_back({"field.stops.no_stops", []() { return One<MakeFieldStops>(StartSegments(1)); }});
