@@ -79,13 +79,6 @@ extern "C"
         EL_CFG_NEON_RECT_SEGMENT_STOP_POSITION = 404, /**< neon.rects[].segmentBoosts[].colorStops[].position */
         EL_CFG_NEON_RECT_SEGMENT_STOP_COLOR = 405, /**< neon.rects[].segmentBoosts[].colorStops[].color */
         EL_CFG_NEON_RECT_SEGMENT_ID = 406, /**< neon.rects[].segmentBoosts[].id (read-only identity) */
-        EL_CFG_NEON_RECT_PRESERVED_ID = 500, /**< neon.rects[].preservedSegmentBoosts[].id */
-        EL_CFG_NEON_RECT_PRESERVED_POSITION = 501, /**< neon.rects[].preservedSegmentBoosts[].segment.position */
-        EL_CFG_NEON_RECT_PRESERVED_LENGTH = 502, /**< neon.rects[].preservedSegmentBoosts[].segment.length */
-        EL_CFG_NEON_RECT_PRESERVED_BOOST = 503, /**< neon.rects[].preservedSegmentBoosts[].segment.boost */
-        EL_CFG_NEON_RECT_PRESERVED_BLEND_SPACE = 504, /**< neon.rects[].preservedSegmentBoosts[].segment.blendSpace */
-        EL_CFG_NEON_RECT_PRESERVED_STOP_POSITION = 505, /**< neon.rects[].preservedSegmentBoosts[].segment.colorStops[].position */
-        EL_CFG_NEON_RECT_PRESERVED_STOP_COLOR = 506, /**< neon.rects[].preservedSegmentBoosts[].segment.colorStops[].color */
         EL_CFG_DEBUG_ENABLE = 600, /**< debug.enable */
         EL_CFG_DEBUG_SHOW_GRADIENT_LUT = 601, /**< debug.showGradientLUT */
         EL_CFG_DEBUG_SHOW_COLOR_STOPS = 602, /**< debug.showColorStops */
@@ -143,7 +136,7 @@ extern "C"
 
     /** @brief The value type of a field; selects which typed call reads and writes it.
      *  @details BOOL: el_effect_get/set_bool. INT, UINT and ENUM: _i32 (a UINT must
-     *           fit in 0 .. INT32_MAX; the preserved segment id does in practice).
+     *           fit in 0 .. INT32_MAX; a light id does in practice).
      *           FLOAT: _f32. VEC2 / VEC3 / VEC4: _vec2 / _vec3 / _vec4 (a colour is
      *           a VEC4, a position a VEC2). A call whose type does not match the
      *           field is refused with @ref EL_ERROR_TYPE_MISMATCH. */
@@ -167,23 +160,21 @@ extern "C"
         EL_COLLECTION_NEON_RECTS = 1,         /**< neon.rects[rect]. Only rect 0 is addressable and its count is fixed (see below). */
         EL_COLLECTION_ARCS = 2,               /**< neon.rects[rect].arcs[item] */
         EL_COLLECTION_SEGMENTS = 3,           /**< neon.rects[rect].segmentBoosts[item] */
-        EL_COLLECTION_PRESERVED_SEGMENTS = 4, /**< neon.rects[rect].preservedSegmentBoosts[item]; resize refused (use el_effect_acquire/release_preserved_segment) */
-        EL_COLLECTION_RECT_STOPS = 5,         /**< neon.rects[rect].colorStops[stop] */
-        EL_COLLECTION_ARC_STOPS = 6,          /**< neon.rects[rect].arcs[item].colorStops[stop] */
-        EL_COLLECTION_SEGMENT_STOPS = 7,      /**< neon.rects[rect].segmentBoosts[item].colorStops[stop] */
-        EL_COLLECTION_PRESERVED_STOPS = 8,    /**< neon.rects[rect].preservedSegmentBoosts[item].segment.colorStops[stop] */
-        EL_COLLECTION_LAMPS = 9               /**< spotlight.lamps[item] */
+        EL_COLLECTION_RECT_STOPS = 4,         /**< neon.rects[rect].colorStops[stop] */
+        EL_COLLECTION_ARC_STOPS = 5,          /**< neon.rects[rect].arcs[item].colorStops[stop] */
+        EL_COLLECTION_SEGMENT_STOPS = 6,      /**< neon.rects[rect].segmentBoosts[item].colorStops[stop] */
+        EL_COLLECTION_LAMPS = 7               /**< spotlight.lamps[item] */
     } el_collection_e;
 
     /** @brief The indices that address a field inside its collections.
      *  @details Only the indices the field's collection uses are read; the
      *           others are ignored. @c rect is the neon rect (only 0 is
      *           accepted: the C ABI addresses the first rect, see the note on
-     *           el_effect_set_bool), @c item an arc / segment / preserved
-     *           segment / lamp, @c stop a colour stop of the rect, arc or
-     *           segment. For the PRESERVED collections @c item is the pool SLOT
-     *           in el_effect_set_* / get_*, but the entry's stable ID in
-     *           @ref el_animation_bind (until B6 merges the pools). Every function takes a @c const el_field_index_t * and
+     *           el_effect_set_bool), @c item an arc / segment / lamp (a
+     *           SLOT in el_effect_set_* / get_*, but the light's stable ID in
+     *           @ref el_animation_bind; @ref el_effect_find_by_id maps one to
+     *           the other), @c stop a colour stop of the rect, arc or
+     *           segment. Every function takes a @c const el_field_index_t * and
      *           treats NULL as all zero, so a field outside every collection
      *           passes NULL. Out of range is refused, never clamped. */
     typedef struct el_field_index_t
@@ -230,7 +221,7 @@ extern "C"
         double softMin;           /**< Useful range, for a UI's control; never enforced. min <= softMin <= softMax <= max. */
         double softMax;
         int32_t enumCount;        /**< Values of an ENUM field (valid 0 .. enumCount - 1); 0 otherwise. */
-        int32_t readOnly;         /**< Non-zero for identity the host never sets (the preserved segment id): every set is EL_ERROR_NOT_SUPPORTED. */
+        int32_t readOnly;         /**< Non-zero for identity the host never sets (an arc's or segment's id): every set is EL_ERROR_NOT_SUPPORTED. */
         const char *help;         /**< One ASCII sentence: what the field does and its unit; a UI's tooltip. Static storage, never empty. */
         int32_t hint;             /**< An @ref el_field_hint_e. */
     } el_field_info_t;
@@ -265,9 +256,8 @@ extern "C"
      *   EL_ERROR_OUT_OF_RANGE     a value (any component) outside [min, max] (an
      *                             ENUM outside 0 .. enumCount - 1), or an index past
      *                             the collection's current size
-     *   EL_ERROR_NOT_SUPPORTED    a set of a read-only field (an arc's or segment's id,
-     *                             or the preserved segment id: identity handed out
-     *                             by el_effect_resize or el_effect_acquire_preserved_segment), or rect != 0: the C ABI addresses only the first
+     *   EL_ERROR_NOT_SUPPORTED    a set of a read-only field (an arc's or segment's id:
+     *                             identity handed out by el_effect_resize), or rect != 0: the C ABI addresses only the first
      *                             neon rect, by the owner's decision (the multi-rect
      *                             entry points were removed until the feature
      *                             settles)
@@ -321,11 +311,9 @@ extern "C"
      *         (the C++ default of the element; a colour stop is all zero), kept
      *         elements are untouched, a shrink drops the tail.
      *  @details Refused: n < 0 (EL_ERROR_INVALID_PARAMETER), n above the cap
-     *           (EL_ERROR_OUT_OF_RANGE), EL_COLLECTION_NEON_RECTS and
-     *           EL_COLLECTION_PRESERVED_SEGMENTS (EL_ERROR_NOT_SUPPORTED: one rect
-     *           by the owner's decision, and the preserved pool is managed by
-     *           el_effect_acquire_preserved_segment / release). Nothing changes
-     *           on a refusal. */
+     *           (EL_ERROR_OUT_OF_RANGE), EL_COLLECTION_NEON_RECTS
+     *           (EL_ERROR_NOT_SUPPORTED: one rect by the owner's decision).
+     *           Nothing changes on a refusal. */
     EL_API el_result_e el_effect_resize(el_effect_handle_t effect, int32_t collection, const el_field_index_t *parent, int32_t n);
 
     /** @brief Erase one element of a collection; the later elements shift down.

@@ -38,14 +38,13 @@ namespace EdgeLighting
     /// @c index.rect is ignored. A rect past the group is a no-op, and the
     /// binding starts writing when the group grows.
     ///
-    /// ## The preserved pool is addressed by id
+    /// ## Lights are addressed by id
     ///
-    /// For the two PRESERVED_* collections @c index.item is the entry's stable
-    /// id (SegmentUtils::AcquireSegment), not its slot, exactly as the
-    /// AddPreservedSegment* methods this replaces took one: a pool that is
-    /// reindexed under a binding must not move it to another light. The id is
-    /// looked up at apply time; a missing id is a silent no-op. (B6 of the
-    /// redesign plan gives every light a stable id and ends the difference.)
+    /// For ARCS, SEGMENTS and the stop lists under them @c index.item is the
+    /// light's stable id (Arc::id, SegmentBoost::id), not its slot: a list that
+    /// is reindexed under a binding (an erase, a reorder) must not move it to
+    /// another light. The id is looked up at apply time; a missing id is a
+    /// logged-once no-op.
     ///
     /// ## Missing elements
     ///
@@ -166,7 +165,7 @@ namespace EdgeLighting
         ///                  an arc or segment (its stable id, NOT its slot: the
         ///                  binding follows the light across a reorder or an erase;
         ///                  a missing id is a logged-once apply-time no-op), a
-        ///                  preserved segment (its id) or a lamp (its slot);
+        ///                  lamp (its slot);
         ///                  the stops of an arc or segment take that light's id too;
         ///                  @c stop for a colour stop. @c rect is ignored (the
         ///                  animation's neon target decides).
@@ -209,9 +208,11 @@ namespace EdgeLighting
 
         /// @brief Require @p collection to hold at least @p minCount elements
         ///        whenever this animation applies (see the class note).
-        /// @param collection ARCS, SEGMENTS, RECT_STOPS, ARC_STOPS, SEGMENT_STOPS
-        ///                   or LAMPS: the vectors an animation may grow. The
-        ///                   rect group and the preserved pool are refused.
+        /// @param collection RECT_STOPS, ARC_STOPS, SEGMENT_STOPS or LAMPS: the
+        ///                   vectors an animation may grow by count. ARCS and
+        ///                   SEGMENTS are refused (use RequireLight: a count
+        ///                   names whichever light sits at a slot), as is the
+        ///                   rect group.
         /// @param parent     @c item names the arc / segment whose stops a
         ///                   *_STOPS collection is; nothing else is read (the
         ///                   rect is the animation's neon target).

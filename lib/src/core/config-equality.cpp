@@ -78,7 +78,6 @@ namespace EdgeLighting
                 rect.colorStops.resize(1);
                 rect.arcs.resize(1);
                 rect.segmentBoosts.resize(1);
-                rect.preservedSegmentBoosts.resize(1);
                 mConfig.spotlight.lamps.resize(1);
             }
 
@@ -114,10 +113,6 @@ namespace EdgeLighting
                 case FieldOwner::SEGMENT_BOOST:
                 {
                     return &rect.segmentBoosts[0];
-                }
-                case FieldOwner::PRESERVED_SEGMENT:
-                {
-                    return &rect.preservedSegmentBoosts[0];
                 }
                 case FieldOwner::DEBUG_CONFIG:
                 {
@@ -330,7 +325,6 @@ namespace EdgeLighting
     FIELDS_EQUAL(ClipArea, CLIP_AREA)
     FIELDS_EQUAL(ColorStop, COLOR_STOP)
     FIELDS_EQUAL(SegmentBoost, SEGMENT_BOOST)
-    FIELDS_EQUAL(PreservedSegment, PRESERVED_SEGMENT)
     FIELDS_EQUAL(Arc, ARC)
     FIELDS_EQUAL(RectGeometry, RECT_GEOMETRY)
     FIELDS_EQUAL(NeonRectConfig, NEON_RECT)

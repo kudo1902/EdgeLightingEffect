@@ -236,8 +236,8 @@ int ConfigFieldBackend::GetCount(PanelCollectionId id, const PanelIndex &parent)
 
 bool ConfigFieldBackend::CanResize(PanelCollectionId id) const
 {
-    // The preserved pool is managed by acquire / release (SegmentUtils), not by size.
-    return id != PanelCollectionId::PRESERVED_SEGMENTS;
+    (void)id;
+    return true;
 }
 
 bool ConfigFieldBackend::Resize(PanelCollectionId id, const PanelIndex &parent, int n)

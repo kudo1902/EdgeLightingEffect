@@ -40,15 +40,14 @@ namespace EdgeLighting
         }
 
         // Whether a missing element is worth a log line. The neon scalar of a
-        // rect that is not there stays silent (it always was), as does a
-        // preserved id that is not there; every other missing element logs once.
+        // rect that is not there stays silent (it always was); every other missing
+        // element logs once.
         bool logsMissing(const FieldDescriptor &d)
         {
             switch (d.collection)
             {
             case FieldCollection::NONE:
             case FieldCollection::NEON_RECTS:
-            case FieldCollection::PRESERVED_SEGMENTS:
             {
                 return false;
             }
@@ -57,7 +56,6 @@ namespace EdgeLighting
             case FieldCollection::RECT_STOPS:
             case FieldCollection::ARC_STOPS:
             case FieldCollection::SEGMENT_STOPS:
-            case FieldCollection::PRESERVED_STOPS:
             case FieldCollection::LAMPS:
             {
                 return true;
@@ -79,7 +77,7 @@ namespace EdgeLighting
         }
 
         // The collections an animation may grow BY COUNT. The rect group is the
-        // host's, the preserved pool is addressed by id, and the lights (arcs and
+        // host's, and the lights (arcs and
         // segments) are required by id through RequireLight: a count would name
         // whichever light happens to sit at that slot.
         bool isGrowable(FieldCollection collection)
@@ -97,8 +95,6 @@ namespace EdgeLighting
             case FieldCollection::SEGMENTS:
             case FieldCollection::NONE:
             case FieldCollection::NEON_RECTS:
-            case FieldCollection::PRESERVED_SEGMENTS:
-            case FieldCollection::PRESERVED_STOPS:
             {
                 return false;
             }
@@ -197,8 +193,6 @@ namespace EdgeLighting
             }
             case FieldCollection::NONE:
             case FieldCollection::NEON_RECTS:
-            case FieldCollection::PRESERVED_SEGMENTS:
-            case FieldCollection::PRESERVED_STOPS:
             {
                 return nullptr;
             }

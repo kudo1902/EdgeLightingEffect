@@ -37,8 +37,8 @@ namespace DemoCommon
 
         /// Elements of a collection under @p parent, or -1 when it cannot be read.
         virtual int GetCount(PanelCollectionId id, const PanelIndex &parent) = 0;
-        /// False for a collection the demo does not resize here (the preserved
-        /// pool, a host that addresses one rect).
+        /// False for a collection the demo does not resize here (a host that
+        /// addresses one rect).
         virtual bool CanResize(PanelCollectionId id) const = 0;
         virtual bool Resize(PanelCollectionId id, const PanelIndex &parent, int n) = 0;
         /// Remove element @p index of a collection, the later ones shifting down.

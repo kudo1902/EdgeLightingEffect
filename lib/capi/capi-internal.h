@@ -19,7 +19,6 @@
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"
 #include "util/log-util.h"
-#include "util/segment-utils.h"
 
 #include <algorithm>
 #include <memory>
@@ -121,13 +120,6 @@ static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_BLEND_SP
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_STOP_POSITION) == EL_CFG_NEON_RECT_SEGMENT_STOP_POSITION);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_STOP_COLOR) == EL_CFG_NEON_RECT_SEGMENT_STOP_COLOR);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SEGMENT_ID) == EL_CFG_NEON_RECT_SEGMENT_ID);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_ID) == EL_CFG_NEON_RECT_PRESERVED_ID);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_POSITION) == EL_CFG_NEON_RECT_PRESERVED_POSITION);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_LENGTH) == EL_CFG_NEON_RECT_PRESERVED_LENGTH);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_BOOST) == EL_CFG_NEON_RECT_PRESERVED_BOOST);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_BLEND_SPACE) == EL_CFG_NEON_RECT_PRESERVED_BLEND_SPACE);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_STOP_POSITION) == EL_CFG_NEON_RECT_PRESERVED_STOP_POSITION);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_PRESERVED_STOP_COLOR) == EL_CFG_NEON_RECT_PRESERVED_STOP_COLOR);
 static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_ENABLE) == EL_CFG_DEBUG_ENABLE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_SHOW_GRADIENT_LUT) == EL_CFG_DEBUG_SHOW_GRADIENT_LUT);
 static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_SHOW_COLOR_STOPS) == EL_CFG_DEBUG_SHOW_COLOR_STOPS);
@@ -195,11 +187,9 @@ static_assert(static_cast<int>(EdgeLighting::FieldCollection::NONE) == EL_COLLEC
 static_assert(static_cast<int>(EdgeLighting::FieldCollection::NEON_RECTS) == EL_COLLECTION_NEON_RECTS);
 static_assert(static_cast<int>(EdgeLighting::FieldCollection::ARCS) == EL_COLLECTION_ARCS);
 static_assert(static_cast<int>(EdgeLighting::FieldCollection::SEGMENTS) == EL_COLLECTION_SEGMENTS);
-static_assert(static_cast<int>(EdgeLighting::FieldCollection::PRESERVED_SEGMENTS) == EL_COLLECTION_PRESERVED_SEGMENTS);
 static_assert(static_cast<int>(EdgeLighting::FieldCollection::RECT_STOPS) == EL_COLLECTION_RECT_STOPS);
 static_assert(static_cast<int>(EdgeLighting::FieldCollection::ARC_STOPS) == EL_COLLECTION_ARC_STOPS);
 static_assert(static_cast<int>(EdgeLighting::FieldCollection::SEGMENT_STOPS) == EL_COLLECTION_SEGMENT_STOPS);
-static_assert(static_cast<int>(EdgeLighting::FieldCollection::PRESERVED_STOPS) == EL_COLLECTION_PRESERVED_STOPS);
 static_assert(static_cast<int>(EdgeLighting::FieldCollection::LAMPS) == EL_COLLECTION_LAMPS);
 static_assert(EdgeLighting::FIELD_COLLECTION_COUNT == EL_COLLECTION_LAMPS + 1);
 

@@ -4,7 +4,6 @@
 #include "neon/neon-glow-cover-layout.h"
 #include "animation/clock.h"
 #include "util/geometry-utils.h"
-#include "util/segment-utils.h"
 #include "shaders.h"
 #include "util/log-util.h"
 #include "util/gl-utils.h"
@@ -251,8 +250,8 @@ namespace EdgeLighting
         ///
         /// Fires on the TRANSITION into overflow - @p prev at or under the cap,
         /// @p now above it - which is what keeps it to one line per overflow
-        /// without a latch to store. The counts are already kept: the arcs in
-        /// @c mCurrentConfig, the segments in @c mEffectiveSegments, both read
+        /// without a latch to store. The counts are already kept: the arcs and
+        /// the segments in @c mCurrentConfig, both read
         /// before @ref NeonInstance::OnConfigChanged overwrites them. Dropping
         /// back under the cap and overflowing again warns again, because the
         /// transition happens again.
@@ -277,10 +276,10 @@ namespace EdgeLighting
 
         /// The fields' format: Fa alone (R16F) without segments, Fa and Fs
         /// (RG16F, twice the memory) with them - the composite's
-        /// uFieldSegments has to agree, so both read @p effectiveSegments.
-        inline FieldFormat GetFieldFormat(const std::vector<SegmentBoost> &effectiveSegments)
+        /// uFieldSegments has to agree, so both read @p segments.
+        inline FieldFormat GetFieldFormat(const std::vector<SegmentBoost> &segments)
         {
-            return effectiveSegments.empty() ? FieldFormat{GL_R16F, GL_RED} : FieldFormat{GL_RG16F, GL_RG};
+            return segments.empty() ? FieldFormat{GL_R16F, GL_RED} : FieldFormat{GL_RG16F, GL_RG};
         }
 
         /// What of the one-sided cut a program reads, for
@@ -431,10 +430,6 @@ namespace EdgeLighting
         mGatherMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mRingField.box.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
 
-        // The atlas bakes and the glow quad's interior hole read the merged
-        // transient+preserved view, which OnConfigChanged normally keeps
-        // current; seed it here for the first, before either.
-        SegmentUtils::FillEffectiveSegments(mCurrentConfig.neon, mEffectiveSegments);
         rebuildLoopSamples(mCurrentConfig);
         setupGeometry(mCurrentConfig);
         setupFillGeometry(mCurrentConfig);
@@ -470,7 +465,7 @@ namespace EdgeLighting
         // arc animation passes through one every loop. The delay keeps that
         // case; a ring that has settled frees its 0.5-1 MB. Here and not in
         // Render, which must not delete a framebuffer (Framebuffer::Release).
-        // mEffectiveSegments is current: the effect refreshes the config, and
+        // mCurrentConfig is current: the effect refreshes the config, and
         // with it OnConfigChanged, before it forwards Update.
         if (!mGlowCover.buffer.IsValid())
         {
@@ -582,7 +577,7 @@ namespace EdgeLighting
         bool glowReady = mPrograms.EnsureGlowPrograms() &&
                          (glowCoverUnread(config) ||
                           (mPrograms.EnsureGlowCoverProgram() && ensureGlowCoverFillProgram() &&
-                           ensureGlowCoverBuffer(!mEffectiveSegments.empty())));
+                           ensureGlowCoverBuffer(!mCurrentConfig.neon.segmentBoosts.empty())));
 
         // The render target this renderer was handed - framebuffer AND
         // viewport, saved as a pair because the offscreen phase has to put both
@@ -1110,15 +1105,10 @@ namespace EdgeLighting
                                config.neon.opaqueMode != mCurrentConfig.neon.opaqueMode ||
                                config.neon.opaqueInsideCutoff != mCurrentConfig.neon.opaqueInsideCutoff ||
                                config.neon.opaqueOutsideCutoff != mCurrentConfig.neon.opaqueOutsideCutoff;
-        // The merged transient+preserved view is a pure function of the two
-        // segment pools, so it gets a gate like every other rebuild here. It
-        // used to run on EVERY config change, which with an animation attached
-        // is nearly every frame - and it is not free: SegmentBoost owns a
-        // colorStops vector, so clear() + push_back frees and reallocates one
-        // heap block per stopped segment each time, to reproduce a list that
-        // in a segment-less animation never differs.
-        const bool segmentsDirty = rebuildAll || config.neon.segmentBoosts != mCurrentConfig.neon.segmentBoosts ||
-                                   config.neon.preservedSegmentBoosts != mCurrentConfig.neon.preservedSegmentBoosts;
+        // The segment list is read straight from the config (the renderer keeps
+        // no copy of it), so this flag only gates the glow coverage table's
+        // dirty-piece mask below.
+        const bool segmentsDirty = rebuildAll || config.neon.segmentBoosts != mCurrentConfig.neon.segmentBoosts;
         const bool arcsDirty = rebuildAll || config.neon.arcs != mCurrentConfig.neon.arcs;
         // The glow coverage table's inputs, exactly: the two light blocks
         // and
@@ -1141,35 +1131,18 @@ namespace EdgeLighting
         // previous counts are still in it, which is what lets these fire once
         // per overflow without a latch of their own.
         //
-        // Both count what the HOST ASKED FOR, not what survives. That matters
-        // for segments: SegmentUtils::FillEffectiveSegments stops merging at
-        // MAX_SEGMENT_BOOSTS_CAP, so mEffectiveSegments is already clamped and
-        // measuring it could never exceed the cap - which is exactly why the
-        // old warning here never fired. The two pools are summed because they
-        // share the slots.
+        // Both count what the HOST ASKED FOR, not what survives: every
+        // consumer of the segment list clamps to MAX_SEGMENT_BOOSTS itself, so
+        // the list is never truncated in a copy where its length could be
+        // measured.
         WarnOnOverflow("arcs", mCurrentConfig.neon.arcs.size(), config.neon.arcs.size(),
                        int(MAX_ARCS));
-        WarnOnOverflow("segments",
-                       mCurrentConfig.neon.segmentBoosts.size() +
-                           mCurrentConfig.neon.preservedSegmentBoosts.size(),
-                       config.neon.segmentBoosts.size() +
-                           config.neon.preservedSegmentBoosts.size(),
-                       int(MAX_SEGMENT_BOOSTS));
+        WarnOnOverflow("segments", mCurrentConfig.neon.segmentBoosts.size(),
+                       config.neon.segmentBoosts.size(), int(MAX_SEGMENT_BOOSTS));
 
-        // The merged transient+preserved view feeds both the segment atlas
-        // below and the per-frame UBO pack, so it is refilled here - on a
-        // change to either pool, and nowhere else in this call. Leaving it
-        // alone otherwise is safe precisely because it is derived: an
-        // unchanged pair of pools rebuilds to the list already in it, which
-        // mSegmentLUT's own dirty check and packLightBlocks would both then
-        // see as unmoved anyway.
-        // The segment block as the glow coverage table last saw it, packed
-        // from the merged list before the refill below replaces it.
-        const SegmentBlockData oldSegmentBlock = PackSegmentBlock(mEffectiveSegments);
-        if (segmentsDirty)
-        {
-            SegmentUtils::FillEffectiveSegments(config.neon, mEffectiveSegments);
-        }
+        // The segment block as the glow coverage table last saw it: packed
+        // from the previous config's list, before mCurrentConfig is replaced.
+        const SegmentBlockData oldSegmentBlock = PackSegmentBlock(mCurrentConfig.neon.segmentBoosts);
 
         // The quad's interior hole is sized for the brightest emission the
         // glow can carry (GetGlowInnerReach), which moves with the arcs'
@@ -1178,7 +1151,7 @@ namespace EdgeLighting
         // rather than on the two lists: a segment travelling round the ring
         // changes its list every frame and the number never. Miss it and a
         // boost raised under a hole cut for a dimmer glow clips its halo.
-        const bool emissionDirty = rebuildAll || GetGlowEmissionBound(config, mEffectiveSegments) != mGlowEmission;
+        const bool emissionDirty = rebuildAll || GetGlowEmissionBound(config, config.neon.segmentBoosts) != mGlowEmission;
 
         // The emission table needs nothing from here. It is keyed on what its
         // pass binds - two uniforms by value, three LUTs and two light blocks
@@ -1213,7 +1186,7 @@ namespace EdgeLighting
             if (segmentsDirty)
             {
                 mGlowCover.dirtySegmentPieces |=
-                    GetGlowCoverDirtySegmentPieces(oldSegmentBlock, PackSegmentBlock(mEffectiveSegments), config);
+                    GetGlowCoverDirtySegmentPieces(oldSegmentBlock, PackSegmentBlock(config.neon.segmentBoosts), config);
             }
         }
         // The width the table wants for this config, applied by
@@ -1230,9 +1203,9 @@ namespace EdgeLighting
         // whose length swings round the threshold does not flip the mode
         // (each flip re-bakes every segment piece) every frame.
         mGlowCover.segWantedWidth =
-            GetGlowCoverSegmentWidth(PackSegmentBlock(mEffectiveSegments), config, mGlowCover.wantedWidth);
+            GetGlowCoverSegmentWidth(PackSegmentBlock(config.neon.segmentBoosts), config, mGlowCover.wantedWidth);
         const float directShare = static_cast<float>(GLOW_COVER_SEG_DIRECT_SHARE) * (mGlowCover.segDirect ? 1.0f : 1.2f);
-        mGlowCover.segWantedDirect = mGlowCover.fillUnavailable || mEffectiveSegments.empty() ||
+        mGlowCover.segWantedDirect = mGlowCover.fillUnavailable || config.neon.segmentBoosts.empty() ||
                                      float(mGlowCover.segWantedWidth) >= directShare * float(mGlowCover.wantedWidth);
         // The light blocks have no gate here: packLightBlocks packs them on
         // every frame and UniformBuffer::SetData skips an upload whose bytes
@@ -1574,10 +1547,6 @@ namespace EdgeLighting
         // rewrites every frame (a segment's position / length / boost, an arc's
         // start / length / intensity) ride the UBOs and never dirty a LUT.
         //
-        // @note mEffectiveSegments must already hold the merged
-        //       transient+preserved view - both callers leave it current
-        //       first (Initialize fills it outright; OnConfigChanged refills
-        //       it on a change to either pool and otherwise it is unmoved).
         // The ring width is a runtime knob; a change to it makes GradientRingLUT
         // SNAP rather than fade, since two rings of different length cannot be
         // blended element-wise. The two atlases below keep fixed widths - a
@@ -1585,7 +1554,7 @@ namespace EdgeLighting
         // only pad head and tail.
         mGradientLUT.Bake(config.neon.colorStops, config.neon.blendSpace,
                           config.neon.gradientLutSize, config.neon.colorTransitionDuration);
-        mSegmentLUT.Bake(mEffectiveSegments, SEGMENT_LUT_WIDTH, MAX_SEGMENT_BOOSTS);
+        mSegmentLUT.Bake(config.neon.segmentBoosts, SEGMENT_LUT_WIDTH, MAX_SEGMENT_BOOSTS);
         mArcLUT.Bake(config.neon.arcs, ARC_LUT_WIDTH, MAX_ARCS);
     }
 
@@ -1621,14 +1590,9 @@ namespace EdgeLighting
         // into the std140 SegmentBlock UBO (DALi-compatible pattern - see
         // neon.frag). Empty vector -> uSegmentCount=0 and both shaders skip the
         // whole feature.
-        // mEffectiveSegments is NOT refilled here. OnConfigChanged refills it
-        // whenever either segment pool changes, and this runs once per frame
-        // from Render - so on a frame where the pools did not move the merged
-        // view is already current, and on a frame where they did,
-        // OnConfigChanged has already run (Update -> refreshActiveConfig
-        // precedes Render). Refilling here would be a second
-        // FillEffectiveSegments of the same frame.
-        const SegmentBlockData segBlock = PackSegmentBlock(mEffectiveSegments);
+        // Read from @p config as it stands: the renderer keeps no copy of the
+        // segment list, so there is nothing to refill and nothing to go stale.
+        const SegmentBlockData segBlock = PackSegmentBlock(config.neon.segmentBoosts);
         mLightBlocks.segment.SetData(&segBlock, sizeof(segBlock));
 
         // The arcs, with .w the PackArcFlags bitmask: it picks between the
@@ -1745,7 +1709,7 @@ namespace EdgeLighting
         // default 800 x 600 rect, and the demo's half-viewport one, are
         // smaller than twice it at the default glow, so both still draw the
         // plain quad.
-        mGlowEmission = GetGlowEmissionBound(config, mEffectiveSegments);
+        mGlowEmission = GetGlowEmissionBound(config, config.neon.segmentBoosts);
         // NeonBypass::GLOW_HOLE: the sentinel GetGlowInnerReach itself returns
         // when the glow never falls under the level - no hole, the plain quad.
         mGlowInnerReach =
@@ -2184,7 +2148,7 @@ namespace EdgeLighting
         inputs.scale = scale;
         inputs.rectSize = glm::vec2(config.geometry.width * scale, config.geometry.height * scale);
         inputs.cornerRadius = GeometryUtils::GetEffectiveCornerRadius(config.geometry) * scale;
-        inputs.attachments = mEffectiveSegments.empty() ? 1 : 2;
+        inputs.attachments = config.neon.segmentBoosts.empty() ? 1 : 2;
         inputs.viewport = glm::ivec2(viewportWidth, viewportHeight);
         inputs.center = glm::vec2(config.geometry.position.x + config.geometry.width * 0.5f,
                                   static_cast<float>(viewportHeight) - config.geometry.position.y -
@@ -2230,7 +2194,7 @@ namespace EdgeLighting
         // callers, which take the same bit).
         shader.SetUniform("uPerimeterUnread",
                           (!bypasses(NeonBypass::PERIMETER_UNREAD) &&
-                           IsPerimeterUnread(mEffectiveSegments, config, mGradientLUT.IsOpaque()))
+                           IsPerimeterUnread(config.neon.segmentBoosts, config, mGradientLUT.IsOpaque()))
                               ? 1
                               : 0);
         shader.SetUniform("uUniformCover", glowCoverUnread(config) ? 1 : 0);
@@ -2275,7 +2239,7 @@ namespace EdgeLighting
 
     bool NeonInstance::glowCoverUnread(const InstanceConfig &config) const
     {
-        return !bypasses(NeonBypass::GLOW_COVER_UNREAD) && IsGlowCoverUnread(mEffectiveSegments, config);
+        return !bypasses(NeonBypass::GLOW_COVER_UNREAD) && IsGlowCoverUnread(config.neon.segmentBoosts, config);
     }
 
     void NeonInstance::bindGatherInputs(ShaderProgram &shader, const InstanceConfig &config)
@@ -2553,7 +2517,7 @@ namespace EdgeLighting
         // mGather.format: the buffer is released whenever the glow has nothing
         // to draw (OnConfigChanged), so its own attachment cannot record how
         // far down the list a driver forced it.
-        const int attachments = mEffectiveSegments.empty() ? 1 : 2;
+        const int attachments = mCurrentConfig.neon.segmentBoosts.empty() ? 1 : 2;
         if (!ResizeInBestFormat(mGather.buffer, GATHER_FORMATS, std::size(GATHER_FORMATS), mGather.format, texels.x,
                                 texels.y, GL_LINEAR, attachments, "gather",
                                 "Below resolutionScale 1.0 the glow reads up to ~2/255 further from 1.0."))
@@ -2592,7 +2556,7 @@ namespace EdgeLighting
         // so 8 bits would move whole levels - a driver that cannot render to
         // half float shades directly instead. NEAREST: the composite reads one
         // texel per fragment, its own.
-        const FieldFormat format = GetFieldFormat(mEffectiveSegments);
+        const FieldFormat format = GetFieldFormat(mCurrentConfig.neon.segmentBoosts);
         if (!mGlowField.buffer.Resize(texels.x, texels.y, format.internalFormat, format.format, GL_HALF_FLOAT,
                                       GL_NEAREST))
         {
@@ -2679,7 +2643,7 @@ namespace EdgeLighting
         mPrograms.fieldComposite.SetUniform("uFieldOrigin", mGlowField.origin);
         mPrograms.fieldComposite.SetUniform("uFieldGain", gain);
         mPrograms.fieldComposite.SetUniform("uFieldTexelScale", mGlowField.texelScale);
-        mPrograms.fieldComposite.SetUniform("uFieldSegments", mEffectiveSegments.empty() ? 0 : 1);
+        mPrograms.fieldComposite.SetUniform("uFieldSegments", mCurrentConfig.neon.segmentBoosts.empty() ? 0 : 1);
         // Pass 1b's discards, which the composite repeats so the shared
         // buffer ends where pass 1b's does (I76) - the only ones, since the
         // bake makes none (V35).
@@ -2701,7 +2665,7 @@ namespace EdgeLighting
         // Half float, one channel or two, NEAREST - as the shading's field,
         // for its reasons (renderFieldPass).
         const RingFieldLayout &layout = mRingField.layout;
-        const FieldFormat format = GetFieldFormat(mEffectiveSegments);
+        const FieldFormat format = GetFieldFormat(mCurrentConfig.neon.segmentBoosts);
         if (!mRingField.buffer.Resize(layout.atlas.x, layout.atlas.y, format.internalFormat, format.format,
                                       GL_HALF_FLOAT, GL_NEAREST))
         {
@@ -3122,7 +3086,7 @@ namespace EdgeLighting
         mPrograms.ringFieldComposite.SetUniform("uRingHole", glm::vec4(layout.hole));
         mPrograms.ringFieldComposite.SetUniform("uRingRows", glm::vec2(layout.rows));
         mPrograms.ringFieldComposite.SetUniform("uFieldGain", gain);
-        mPrograms.ringFieldComposite.SetUniform("uFieldSegments", mEffectiveSegments.empty() ? 0 : 1);
+        mPrograms.ringFieldComposite.SetUniform("uFieldSegments", mCurrentConfig.neon.segmentBoosts.empty() ? 0 : 1);
         bindGatherBuffer(mPrograms.ringFieldComposite, gatherUV);
         mRingMesh.Draw();
         mPrograms.ringFieldComposite.Unuse();

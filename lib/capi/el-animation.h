@@ -278,14 +278,11 @@ extern "C"
      *                   id to a slot; the binding follows the light across a
      *                   reorder or an erase, and one whose light is missing
      *                   writes nothing), the same id for the stops of an arc or
-     *                   segment; a preserved segment's id; a lamp's slot.
+     *                   segment; a lamp's slot.
      *                   @c stop is a colour stop's slot.
      *                   @c rect must be 0 (the C ABI addresses the first neon
      *                   rect only); the rect an animation writes is its neon
-     *                   target, never @c rect. For EL_COLLECTION_PRESERVED_SEGMENTS
-     *                   and EL_COLLECTION_PRESERVED_STOPS fields @c item is the
-     *                   entry's stable id (@ref el_effect_acquire_preserved_segment),
-     *                   as the by-id bindings this replaces took one.
+     *                   target, never @c rect.
      *  @param component 0 for a FLOAT; 0..n-1 for a vector of n components
      *                   (a colour stop's colour is red 0, green 1, blue 2,
      *                   alpha 3; a lamp's position is x 0, y 1; its tint is

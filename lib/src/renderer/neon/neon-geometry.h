@@ -9,7 +9,6 @@
 #include "renderer/neon-instance.h"
 #include "renderer/neon-tuning.h"
 #include "util/geometry-utils.h"
-#include "util/segment-utils.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
@@ -273,8 +272,8 @@ namespace EdgeLighting
             return flags;
         }
 
-        /// The std140 SegmentBlock for @p segments (the merged effective
-        /// list), as neon.frag, neon-emission.frag and neon-glow-cover.frag
+        /// The std140 SegmentBlock for @p segments (a rect's
+        /// segmentBoosts), as neon.frag, neon-emission.frag and neon-glow-cover.frag
         /// read it: vec4(position, invSigma, boost, hasStops), capped at the
         /// block's size. One packer for the upload and for the glow coverage
         /// table's dirty pieces, so the two cannot describe different blocks.
@@ -545,10 +544,10 @@ namespace EdgeLighting
         ///     intensity * A + S * max(A, min(S, 1))
         ///
         /// the second term being segmentGlow at those two maxima. Takes the
-        /// arcs as the shader is handed them (the first MAX_ARCS) and the EFFECTIVE
-        /// segments, already capped. A dark arc or a negative boost can only
+        /// arcs as the shader is handed them (the first MAX_ARCS) and the segments
+        /// likewise (the first MAX_SEGMENT_BOOSTS). A dark arc or a negative boost can only
         /// lower what the shader computes, so counting one high is safe.
-        inline float GetGlowEmissionBound(const InstanceConfig &config, const std::vector<SegmentBoost> &effectiveSegments)
+        inline float GetGlowEmissionBound(const InstanceConfig &config, const std::vector<SegmentBoost> &segments)
         {
             float arcPeak = 0.0f;
             const size_t arcCount = std::min(config.neon.arcs.size(), static_cast<size_t>(MAX_ARCS));
@@ -557,9 +556,12 @@ namespace EdgeLighting
                 arcPeak = std::max(arcPeak, config.neon.arcs[i].intensity);
             }
             float boostSum = 0.0f;
-            for (const SegmentBoost &segment : effectiveSegments)
+            // Only the first MAX_SEGMENT_BOOSTS reach the shader (PackSegmentBlock
+            // caps the same way), so a longer list must not widen the bound.
+            const size_t segmentCount = std::min(segments.size(), static_cast<size_t>(MAX_SEGMENT_BOOSTS));
+            for (size_t i = 0; i < segmentCount; ++i)
             {
-                boostSum += std::max(segment.boost, 0.0f);
+                boostSum += std::max(segments[i].boost, 0.0f);
             }
             return std::max(config.neon.intensity, 0.0f) * arcPeak +
                    boostSum * std::max(arcPeak, std::min(boostSum, 1.0f));
@@ -991,14 +993,14 @@ namespace EdgeLighting
         /// The ONLY test of it: neon.frag takes this decision as a uniform
         /// (uUniformCover) rather than making its own, so the bake it skips
         /// and the reads the shader skips cannot fall out of step. It reads
-        /// the inputs packLightBlockData packs - the effective segments and
+        /// the inputs packLightBlockData packs - the segments and
         /// the arcs - and keeps its threshold a hair above arcCoverContinuous's
         /// full-ring 1 - 1e-6, so a length between the two counts as partial:
         /// the table is baked and read, which is the exact path, rather than
         /// assumed.
-        inline bool IsGlowCoverUnread(const std::vector<SegmentBoost> &effectiveSegments, const InstanceConfig &config)
+        inline bool IsGlowCoverUnread(const std::vector<SegmentBoost> &segments, const InstanceConfig &config)
         {
-            return effectiveSegments.empty() && config.neon.arcs.size() == 1 &&
+            return segments.empty() && config.neon.arcs.size() == 1 &&
                    config.neon.arcs[0].length >= 1.0f - 5e-7f;
         }
 
@@ -1022,10 +1024,10 @@ namespace EdgeLighting
         /// MAX_ARCS, dark ones skipped as the shader's loop skips them) and
         /// the length against 1 - 5e-7, a hair stricter than
         /// arcCoverContinuous's 1 - 1e-6.
-        inline bool IsPerimeterUnread(const std::vector<SegmentBoost> &effectiveSegments, const InstanceConfig &config,
+        inline bool IsPerimeterUnread(const std::vector<SegmentBoost> &segments, const InstanceConfig &config,
                                       bool ringOpaque)
         {
-            if (!effectiveSegments.empty() || !ringOpaque)
+            if (!segments.empty() || !ringOpaque)
             {
                 return false;
             }

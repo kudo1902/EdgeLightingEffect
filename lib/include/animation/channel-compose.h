@@ -65,8 +65,8 @@ namespace EdgeLighting
     /// @brief One float in a Config: a field, the elements that address it and,
     ///        for a vector leaf, the component.
     /// @details Indices a field's collection does not read are 0, so two keys of
-    ///          one channel compare equal. For the two PRESERVED_* collections
-    ///          and for ARCS / SEGMENTS and their stop collections @c item is the
+    ///          one channel compare equal. For ARCS / SEGMENTS and their stop
+    ///          collections @c item is the
     ///          element's stable id, not its slot (see FieldBoundAnimation::Bind).
     typedef struct ChannelKey
     {
@@ -86,8 +86,8 @@ namespace EdgeLighting
                               int neonTarget, int component);
 
     /// @brief The float @p key names inside @p cfg, or nullptr when the element
-    ///        does not exist (a rect, an arc or segment id, a stop, a lamp or
-    ///        preserved id that is not there, or a negative index).
+    ///        does not exist (a rect, an arc or segment id, a stop or a lamp
+    ///        that is not there, or a negative index).
     float *LocateChannel(Config &cfg, const FieldDescriptor &descriptor, const ChannelKey &key);
     const float *LocateChannel(const Config &cfg, const FieldDescriptor &descriptor, const ChannelKey &key);
 

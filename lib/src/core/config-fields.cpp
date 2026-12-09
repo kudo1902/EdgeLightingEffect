@@ -149,15 +149,7 @@ namespace EdgeLighting
     }
         OWNER_ELEMENT(ArcOf, arcs)
         OWNER_ELEMENT(SegOf, segmentBoosts)
-        OWNER_ELEMENT(PresOf, preservedSegmentBoosts)
 #undef OWNER_ELEMENT
-
-        template <typename C>
-        auto PresSegOf(C &c, const FieldIndex &i)
-        {
-            auto *p = PresOf(c, i);
-            return p ? &p->segment : nullptr;
-        }
 
         template <typename C>
         auto RectStopOf(C &c, const FieldIndex &i)
@@ -177,7 +169,6 @@ namespace EdgeLighting
     }
         OWNER_STOP(ArcStopOf, ArcOf)
         OWNER_STOP(SegStopOf, SegOf)
-        OWNER_STOP(PresStopOf, PresSegOf)
 #undef OWNER_STOP
 
         // --- The rows ------------------------------------------------------------
@@ -298,13 +289,6 @@ namespace EdgeLighting
             FIELD(NEON_RECT_SEGMENT_STOP_POSITION, "neon.rects[].segmentBoosts[].colorStops[].position", COLOR_STOP, ColorStop, SegStopOf, position, SEGMENT_STOPS, -UNBOUNDED, UNBOUNDED, 0.0, 1.0, NONE, "Position of this colour stop of a segment (0 to 1), laid head to tail across its span."),
             FIELD(NEON_RECT_SEGMENT_STOP_COLOR, "neon.rects[].segmentBoosts[].colorStops[].color", COLOR_STOP, ColorStop, SegStopOf, color, SEGMENT_STOPS, 0.0, 1.0, 0.0, 1.0, COLOR, "Colour stop of a segment: RGB colour plus an alpha emission scale (1 is full, 0 no line) that affects the filament only, not the halo or bloom; each component 0 to 1."),
             FIELD_IDENTITY(NEON_RECT_SEGMENT_ID, "neon.rects[].segmentBoosts[].id", SEGMENT_BOOST, SegmentBoost, SegOf, id, SEGMENTS, 1.0, INT_UNBOUNDED, 1.0, INT_UNBOUNDED, "Stable identity of this segment among its rect's segments, handed out by a resize; read-only."),
-            FIELD_IDENTITY(NEON_RECT_PRESERVED_ID, "neon.rects[].preservedSegmentBoosts[].id", PRESERVED_SEGMENT, PreservedSegment, PresOf, id, PRESERVED_SEGMENTS, 1.0, INT_UNBOUNDED, 1.0, INT_UNBOUNDED, "Stable identity of this preserved segment, handed out by the pool; read-only."),
-            FIELD(NEON_RECT_PRESERVED_POSITION, "neon.rects[].preservedSegmentBoosts[].segment.position", SEGMENT_BOOST, SegmentBoost, PresSegOf, position, PRESERVED_SEGMENTS, -UNBOUNDED, UNBOUNDED, 0.0, 1.0, NONE, "Centre of the preserved bump on the perimeter (0 to 1, wraps)."),
-            FIELD(NEON_RECT_PRESERVED_LENGTH, "neon.rects[].preservedSegmentBoosts[].segment.length", SEGMENT_BOOST, SegmentBoost, PresSegOf, length, PRESERVED_SEGMENTS, 0.0, UNBOUNDED, 0.02, 0.5, NONE, "Width of the preserved bump as a fraction of the perimeter."),
-            FIELD(NEON_RECT_PRESERVED_BOOST, "neon.rects[].preservedSegmentBoosts[].segment.boost", SEGMENT_BOOST, SegmentBoost, PresSegOf, boost, PRESERVED_SEGMENTS, 0.0, UNBOUNDED, 0.0, 10.0, NONE, "Peak brightness the preserved segment adds on top of the base arc."),
-            FIELD_ENUM(NEON_RECT_PRESERVED_BLEND_SPACE, "neon.rects[].preservedSegmentBoosts[].segment.blendSpace", SEGMENT_BOOST, SegmentBoost, PresSegOf, blendSpace, PRESERVED_SEGMENTS, BLEND_SPACE_COUNT, BLEND_SPACE_NAMES, "Colour space the preserved segment's own stops are interpolated in; ignored when it has none."),
-            FIELD(NEON_RECT_PRESERVED_STOP_POSITION, "neon.rects[].preservedSegmentBoosts[].segment.colorStops[].position", COLOR_STOP, ColorStop, PresStopOf, position, PRESERVED_STOPS, -UNBOUNDED, UNBOUNDED, 0.0, 1.0, NONE, "Position of this colour stop of a preserved segment (0 to 1), laid head to tail across its span."),
-            FIELD(NEON_RECT_PRESERVED_STOP_COLOR, "neon.rects[].preservedSegmentBoosts[].segment.colorStops[].color", COLOR_STOP, ColorStop, PresStopOf, color, PRESERVED_STOPS, 0.0, 1.0, 0.0, 1.0, COLOR, "Colour stop of a preserved segment: RGB colour plus an alpha emission scale (1 is full, 0 no line) that affects the filament only, not the halo or bloom; each component 0 to 1."),
             FIELD_BOOL(DEBUG_ENABLE, "debug.enable", DEBUG_CONFIG, DebugConfig, DebugOf, enable, NONE, "Master switch for the overlay layer; nothing is drawn unless one of the overlay toggles is on."),
             FIELD_BOOL(DEBUG_SHOW_GRADIENT_LUT, "debug.showGradientLUT", DEBUG_CONFIG, DebugConfig, DebugOf, showGradientLUT, NONE, "Draw the baked colour ring as a strip across the rect, so what the shader samples can be checked by eye."),
             FIELD_BOOL(DEBUG_SHOW_COLOR_STOPS, "debug.showColorStops", DEBUG_CONFIG, DebugConfig, DebugOf, showColorStops, NONE, "Draw a disc in each stop's colour at its perimeter position."),
@@ -396,11 +380,9 @@ namespace EdgeLighting
             CHILD(NEON_RECT, NeonRectConfig, outsideCutoff),
             CHILD(NEON_RECT, NeonRectConfig, colorStops),
             CHILD(NEON_RECT, NeonRectConfig, segmentBoosts),
-            CHILD(NEON_RECT, NeonRectConfig, preservedSegmentBoosts),
             CHILD(NEON_RECT, NeonRectConfig, arcs),
             CHILD(ARC, Arc, colorStops),
             CHILD(SEGMENT_BOOST, SegmentBoost, colorStops),
-            CHILD(PRESERVED_SEGMENT, PreservedSegment, segment),
             CHILD(SPOTLIGHT, SpotlightConfig, lamps),
             CHILD(SPOTLIGHT, SpotlightConfig, clipArea)
         };
@@ -410,9 +392,9 @@ namespace EdgeLighting
 
         const char *const OWNER_NAMES[FIELD_OWNER_COUNT] = {
             "NeonConfig", "NeonRectConfig", "RectGeometry", "Cutoff", "ColorStop", "Arc",
-            "SegmentBoost", "PreservedSegment", "DebugConfig", "DropletsConfig",
+            "SegmentBoost", "DebugConfig", "DropletsConfig",
             "LensFlareConfig", "SpotlightConfig", "ClipArea", "SpotLight", "Config"};
-        static_assert(static_cast<int>(FieldOwner::CONFIG) == 14, "FieldOwner changed: update OWNER_NAMES");
+        static_assert(static_cast<int>(FieldOwner::CONFIG) == 13, "FieldOwner changed: update OWNER_NAMES");
     } // namespace
 
     const FieldChild *GetFieldChildren(size_t &count)
@@ -441,21 +423,17 @@ namespace EdgeLighting
         template <typename C>
         auto RectSegmentsOf(C &c, const FieldIndex &i) { auto *r = RectOf(c, i); return r ? &r->segmentBoosts : nullptr; }
         template <typename C>
-        auto RectPreservedOf(C &c, const FieldIndex &i) { auto *r = RectOf(c, i); return r ? &r->preservedSegmentBoosts : nullptr; }
-        template <typename C>
         auto RectStopsOf(C &c, const FieldIndex &i) { auto *r = RectOf(c, i); return r ? &r->colorStops : nullptr; }
         template <typename C>
         auto ArcStopsOf(C &c, const FieldIndex &i) { auto *a = ArcOf(c, i); return a ? &a->colorStops : nullptr; }
         template <typename C>
         auto SegmentStopsOf(C &c, const FieldIndex &i) { auto *s = SegOf(c, i); return s ? &s->colorStops : nullptr; }
-        template <typename C>
-        auto PreservedStopsOf(C &c, const FieldIndex &i) { auto *s = PresSegOf(c, i); return s ? &s->colorStops : nullptr; }
 
         template <typename V>
         using ElementOf = std::remove_cv_t<std::remove_reference_t<decltype(std::declval<V>()[0])>>;
 
         // The element a grow appends: the C++ default, except a colour stop (one
-        // rule for the rect's, an arc's, a segment's and a preserved segment's).
+        // rule for the rect's, an arc's, and a segment's).
         template <typename T>
         T DefaultElement() { return T(); }
         template <>
@@ -525,11 +503,9 @@ namespace EdgeLighting
             COLLECTION_ROW(NEON_RECTS, "neon.rects", false, false, MAX_NEON_RECTS, RectsOf, nullptr, nullptr),
             COLLECTION_ROW(ARCS, "neon.rects[].arcs", true, false, MAX_ARCS, RectArcsOf, ERASE_ROW(RectArcsOf), FIND_ROW(RectArcsOf)),
             COLLECTION_ROW(SEGMENTS, "neon.rects[].segmentBoosts", true, false, MAX_SEGMENT_BOOSTS, RectSegmentsOf, ERASE_ROW(RectSegmentsOf), FIND_ROW(RectSegmentsOf)),
-            COLLECTION_ROW(PRESERVED_SEGMENTS, "neon.rects[].preservedSegmentBoosts", true, false, MAX_SEGMENT_BOOSTS, RectPreservedOf, ERASE_ROW(RectPreservedOf), nullptr),
             COLLECTION_ROW(RECT_STOPS, "neon.rects[].colorStops", true, false, MAX_COLOR_STOPS, RectStopsOf, ERASE_ROW(RectStopsOf), nullptr),
             COLLECTION_ROW(ARC_STOPS, "neon.rects[].arcs[].colorStops", true, true, MAX_COLOR_STOPS, ArcStopsOf, ERASE_ROW(ArcStopsOf), nullptr),
             COLLECTION_ROW(SEGMENT_STOPS, "neon.rects[].segmentBoosts[].colorStops", true, true, MAX_COLOR_STOPS, SegmentStopsOf, ERASE_ROW(SegmentStopsOf), nullptr),
-            COLLECTION_ROW(PRESERVED_STOPS, "neon.rects[].preservedSegmentBoosts[].segment.colorStops", true, true, MAX_COLOR_STOPS, PreservedStopsOf, ERASE_ROW(PreservedStopsOf), nullptr),
             COLLECTION_ROW(LAMPS, "spotlight.lamps", false, false, SPOT_MAX_LAMPS, LampsOf, ERASE_ROW(LampsOf), nullptr)};
 #undef COLLECTION_ROW
 #undef FIND_ROW

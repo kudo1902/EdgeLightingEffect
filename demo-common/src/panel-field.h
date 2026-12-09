@@ -40,12 +40,10 @@ namespace DemoCommon
         NEON_RECTS = 1,
         ARCS = 2,
         SEGMENTS = 3,
-        PRESERVED_SEGMENTS = 4,
-        RECT_STOPS = 5,
-        ARC_STOPS = 6,
-        SEGMENT_STOPS = 7,
-        PRESERVED_STOPS = 8,
-        LAMPS = 9
+        RECT_STOPS = 4,
+        ARC_STOPS = 5,
+        SEGMENT_STOPS = 6,
+        LAMPS = 7
     } PanelCollectionId;
 
     /// The indices that address a field inside its collections; the ones its

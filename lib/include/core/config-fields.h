@@ -18,7 +18,7 @@ namespace EdgeLighting
     /// A "leaf" is a value with no members of its own: a bool, an int, a float,
     /// a glm vector or an enum. Structs (RectGeometry, Cutoff, ...) and the
     /// vectors that hold collections (rects, arcs, segmentBoosts,
-    /// preservedSegmentBoosts, colorStops, lamps) are not leaves; their leaves
+    /// colorStops, lamps) are not leaves; their leaves
     /// are described under a dotted path, with [] marking a collection.
     ///
     /// C++17 cannot enumerate a struct's members, so nothing in the compiler
@@ -96,15 +96,6 @@ namespace EdgeLighting
         NEON_RECT_SEGMENT_STOP_COLOR = 405,
         NEON_RECT_SEGMENT_ID = 406, ///< read-only identity (B6)
 
-        // --- preserved segment boosts (rect, item) and their stops (+ stop): 500.. ---
-        NEON_RECT_PRESERVED_ID = 500,
-        NEON_RECT_PRESERVED_POSITION = 501,
-        NEON_RECT_PRESERVED_LENGTH = 502,
-        NEON_RECT_PRESERVED_BOOST = 503,
-        NEON_RECT_PRESERVED_BLEND_SPACE = 504,
-        NEON_RECT_PRESERVED_STOP_POSITION = 505,
-        NEON_RECT_PRESERVED_STOP_COLOR = 506,
-
         // --- debug: 600.. ---
         DEBUG_ENABLE = 600,
         DEBUG_SHOW_GRADIENT_LUT = 601,
@@ -173,7 +164,7 @@ namespace EdgeLighting
     {
         BOOL,  ///< bool
         INT,   ///< int
-        UINT,  ///< uint32_t (PreservedSegment::id, Arc::id, SegmentBoost::id)
+        UINT,  ///< uint32_t (Arc::id, SegmentBoost::id)
         FLOAT, ///< float
         VEC2,  ///< glm::vec2
         VEC3,  ///< glm::vec3
@@ -183,18 +174,16 @@ namespace EdgeLighting
 
     /// Which vector a leaf sits under. The indices that address it are a
     /// FieldIndex: @c rect for everything below NEON_RECTS, @c item for the
-    /// arc / segment / preserved segment / lamp, @c stop for a colour stop.
+    /// arc / segment / lamp, @c stop for a colour stop.
     typedef enum class FieldCollection
     {
         NONE,               ///< No collection: Config's own layers (neon.enable, debug.*, ...)
         NEON_RECTS,         ///< neon.rects[rect].<leaf>
         ARCS,               ///< neon.rects[rect].arcs[item].<leaf>
         SEGMENTS,           ///< neon.rects[rect].segmentBoosts[item].<leaf>
-        PRESERVED_SEGMENTS, ///< neon.rects[rect].preservedSegmentBoosts[item].<leaf>
         RECT_STOPS,         ///< neon.rects[rect].colorStops[stop].<leaf>
         ARC_STOPS,          ///< neon.rects[rect].arcs[item].colorStops[stop].<leaf>
         SEGMENT_STOPS,      ///< neon.rects[rect].segmentBoosts[item].colorStops[stop].<leaf>
-        PRESERVED_STOPS,    ///< neon.rects[rect].preservedSegmentBoosts[item].segment.colorStops[stop].<leaf>
         LAMPS               ///< spotlight.lamps[item].<leaf>
     } FieldCollection;
 
@@ -203,15 +192,14 @@ namespace EdgeLighting
     typedef struct FieldIndex
     {
         int rect = 0; ///< Index into neon.rects
-        int item = 0; ///< Index into arcs / segmentBoosts / preservedSegmentBoosts / lamps
+        int item = 0; ///< Index into arcs / segmentBoosts / lamps (an animation puts the light's id here instead, see FieldBoundAnimation)
         int stop = 0; ///< Index into a colorStops vector
     } FieldIndex;
 
     /// The struct that DIRECTLY holds a leaf, whatever its path: the unit a
     /// per-struct operator== is written over (B2). A Cutoff or a ColorStop sits
-    /// under several parents (four cutoffs, four colour-stop vectors); its owner
-    /// is CUTOFF / COLOR_STOP and the path says which parent. The members of
-    /// PreservedSegment::segment are owned by SEGMENT_BOOST.
+    /// under several parents (four cutoffs, three colour-stop vectors); its owner
+    /// is CUTOFF / COLOR_STOP and the path says which parent.
     typedef enum class FieldOwner
     {
         NEON,             ///< NeonConfig
@@ -221,7 +209,6 @@ namespace EdgeLighting
         COLOR_STOP,       ///< ColorStop
         ARC,              ///< Arc
         SEGMENT_BOOST,    ///< SegmentBoost
-        PRESERVED_SEGMENT, ///< PreservedSegment (its id; the segment's own leaves are SEGMENT_BOOST's)
         DEBUG_CONFIG,     ///< DebugConfig
         DROPLETS,         ///< DropletsConfig
         LENS_FLARE,       ///< LensFlareConfig
@@ -340,10 +327,8 @@ namespace EdgeLighting
         /// and must not be null. What B2's per-struct operator== is written over.
         const void *(*locateIn)(const void *owner);
         /// True for a leaf that is IDENTITY, not configuration: the host never
-        /// sets it, it can only read it. PreservedSegment::id (handed out by
-        /// SegmentUtils::AcquireSegment / el_effect_acquire_preserved_segment) and,
-        /// since B6a, Arc::id and SegmentBoost::id (handed out by a resize and by
-        /// util/light-ids.h).
+        /// sets it, it can only read it: Arc::id and SegmentBoost::id (handed out
+        /// by a resize and by util/light-ids.h).
         /// The C++ table still locates it like any other leaf (equality needs it);
         /// the C ABI's generic setters refuse it. Its range is the ids the pool can
         /// hand out (1 .. INT32_MAX), which a default element's 0 does not meet:
@@ -352,7 +337,7 @@ namespace EdgeLighting
     } FieldDescriptor;
 
     /// One member of a Config struct that is NOT a leaf: a struct member
-    /// (geometry, a Cutoff, PreservedSegment::segment, SpotlightConfig::clipArea,
+    /// (geometry, a Cutoff, SpotlightConfig::clipArea,
     /// Config's five layers) or a vector (rects, colorStops, arcs, ...). Together
     /// with the leaf descriptors, one row per such member makes the table cover
     /// EVERY direct member of every struct in config.h, which is what B2's
@@ -400,14 +385,13 @@ namespace EdgeLighting
         FieldCollection collection;
         const char *name; ///< "neon.rects", "neon.rects[].arcs", ...
         /// Which indices of the PARENT address this vector: a rect for everything
-        /// below NEON_RECTS, an item for the arc / segment / preserved stops.
+        /// below NEON_RECTS, an item for the arc / segment stops.
         /// NEON_RECTS and LAMPS need neither.
         bool usesRect;
         bool usesItem;
         /// Largest size @c resize accepts: MAX_NEON_RECTS, MAX_ARCS,
-        /// MAX_SEGMENT_BOOSTS, SPOT_MAX_LAMPS, and MAX_COLOR_STOPS for the four
-        /// stop vectors. PRESERVED_SEGMENTS shares MAX_SEGMENT_BOOSTS (the
-        /// merged cap).
+        /// MAX_SEGMENT_BOOSTS, SPOT_MAX_LAMPS, and MAX_COLOR_STOPS for the three
+        /// stop vectors.
         int cap;
         /// Elements of the vector @p parent addresses, or -1 when a parent index
         /// is negative or past its vector. Only the indices usesRect / usesItem
@@ -416,10 +400,10 @@ namespace EdgeLighting
         /// Resizes that vector to @p n and returns true; false, changing
         /// nothing, when a parent index is out of range, @p n < 0 or @p n > cap.
         /// Elements added are the collection's DEFAULT ELEMENT: value-initialised
-        /// (the C++ default) for every collection but the four colour-stop ones,
+        /// (the C++ default) for every collection but the three colour-stop ones,
         /// whose new stop is position 0, colour (1, 1, 1, 1) - the seed the old
         /// per-field C ABI's count setters used, since a zero stop renders as
-        /// "dark here" (the alpha is an emission scale). One rule for all four
+        /// "dark here" (the alpha is an emission scale). One rule for all three
         /// stop collections. Elements kept are untouched, a shrink drops the tail.
         /// For ARCS and SEGMENTS each element added also gets a fresh id (one past
         /// the highest live id, util/light-ids.h), one at a time, so growing an
@@ -437,7 +421,7 @@ namespace EdgeLighting
         /// Index of the element carrying @p id in the vector @p parent addresses, or
         /// -1 when absent, @p id is 0 or a parent index is out of range. nullptr for
         /// a collection whose elements have no id (everything but ARCS and
-        /// SEGMENTS in B6a; the preserved pool has its own id API until B6c).
+        /// SEGMENTS).
         int (*findById)(const Config &config, const FieldIndex &parent, uint32_t id);
     } CollectionInfo;
 

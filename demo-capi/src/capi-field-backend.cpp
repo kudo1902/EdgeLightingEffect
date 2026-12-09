@@ -51,8 +51,7 @@ namespace
     static_assert(LayerBit::SPOTLIGHT == EL_RENDERER_SPOTLIGHT, "");
     static_assert(LayerBit::DEBUG_OVERLAYS == EL_RENDERER_DEBUG, "");
 
-    /// The C ABI addresses neon rect 0 only; the preserved pool is acquired and
-    /// released, not resized.
+    /// The C ABI addresses neon rect 0 only.
     el_field_index_t ToIndex(const PanelIndex &index)
     {
         return el_field_index_t{0, index.item, index.stop};
@@ -215,7 +214,7 @@ int CapiFieldBackend::GetCount(PanelCollectionId id, const PanelIndex &parent)
 
 bool CapiFieldBackend::CanResize(PanelCollectionId id) const
 {
-    return id != PanelCollectionId::NEON_RECTS && id != PanelCollectionId::PRESERVED_SEGMENTS;
+    return id != PanelCollectionId::NEON_RECTS;
 }
 
 bool CapiFieldBackend::Resize(PanelCollectionId id, const PanelIndex &parent, int n)

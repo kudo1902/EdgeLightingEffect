@@ -1,6 +1,6 @@
 /**
  * @file el-effect.h
- * @brief Effect lifecycle, clock control, layer order, preserved segments and
+ * @brief Effect lifecycle, clock control, layer order and
  *        animation attachment for the EdgeLighting C API. The effect's
  *        configuration is read and written through the generic field surface
  *        in el-field.h.
@@ -21,61 +21,9 @@ extern "C"
      * Every setter there mutates the effect's STAGING @c Config; the staging
      * config reaches the effect in @ref el_effect_update, the only call that
      * applies it. Every getter reads staging back, not the animation-overlaid
-     * active config. Nothing in this file reads or writes a config field
-     * except the preserved segment pool below.
+     * active config. Nothing in this file reads or writes a config field.
      * ==================================================================== */
 
-    /** @name Preserved segment boosts (id-issued, index-addressed)
-     *  @details A **second, independent** pool of hotspots, apart from the
-     *  transient segments of EL_COLLECTION_SEGMENTS. A bulk operation on that
-     *  pool (a resize to 0, an index-based animation) cannot wipe or overwrite
-     *  an entry another caller cared about, because preserved entries live
-     *  outside it.
-     *
-     *  Usage: @ref el_effect_acquire_preserved_segment once to reserve an entry
-     *  and get its id. Every field of the entry is then read and written
-     *  through the generic surface in EL_COLLECTION_PRESERVED_SEGMENTS, by its
-     *  position in the pool (@c el_field_index_t::item); the id is the stable
-     *  identity and is readable as EL_CFG_NEON_RECT_PRESERVED_ID, so a host
-     *  finds its entry by scanning the pool for its id. A release removes the
-     *  entry and shifts later entries down, so an item index is only valid
-     *  until the next release; the id never changes for an entry's lifetime.
-     *  (An animation binding, @ref el_animation_bind, addresses a preserved
-     *  entry by its ID in @c item, not by slot, so a release cannot move it
-     *  to another entry; until B6 merges the pools, the two calls differ.)
-     *  Ids are unique among live entries, but a released id may be reused by a
-     *  later acquire. The renderer composites the preserved and transient
-     *  pools together (preserved take shader-slot priority), capped at
-     *  @c NeonRectConfig::MAX_SEGMENT_BOOSTS_CAP total.
-     *  @{ */
-
-    /** @brief Reserve a preserved segment and return its id (stable for the
-     *         entry's lifetime; may be reused by a later acquire once released).
-     *  @param outId Receives the id (always >= 1) on success.
-     *  @return @ref EL_ERROR_INVALID_PARAMETER if the preserved pool is already
-     *          at @c NeonRectConfig::MAX_SEGMENT_BOOSTS_CAP. The new entry starts
-     *          with default params (boost 0) - set them through the field
-     *          surface at its item index. */
-    EL_API el_result_e el_effect_acquire_preserved_segment(el_effect_handle_t effect, uint32_t *outId);
-
-    /** @brief Release a preserved segment by id.
-     *  @details Frees the id for reuse and shifts later entries down by one.
-     *  @return @ref EL_ERROR_INVALID_PARAMETER if no live entry has @p id. */
-    EL_API el_result_e el_effect_release_preserved_segment(el_effect_handle_t effect, uint32_t id);
-
-    /** @brief Find the pool position of a preserved segment by id.
-     *  @details Reads the STAGING config's first rect (no GL, allowed before
-     *  @ref el_effect_init). @p outIndex is the @c item for the
-     *  @c EL_CFG_NEON_RECT_PRESERVED_* fields and for
-     *  @c EL_COLLECTION_PRESERVED_STOPS. The index is valid only until the next
-     *  acquire or release (a release shifts later entries down); the pool merge
-     *  planned as B6 may revisit this call.
-     *  @return @ref EL_ERROR_INVALID_HANDLE for a null handle or an empty neon
-     *  rect group, @ref EL_ERROR_INVALID_PARAMETER for a null @p outIndex or an
-     *  id no live entry has. @p outIndex is left untouched on every refusal. */
-    EL_API el_result_e el_effect_find_preserved_segment(el_effect_handle_t effect, uint32_t id, int32_t *outIndex);
-
-    /** @} */
 
 
     /** @name Lifecycle

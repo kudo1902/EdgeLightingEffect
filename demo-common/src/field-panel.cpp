@@ -21,7 +21,7 @@ namespace DemoCommon
         }
 
         /// Collections whose elements get a per-element Remove button: not the
-        /// rects (the demos keep one) and not the preserved pool (acquire / release).
+        /// rects (the demos keep one).
         bool HasElementRemove(PanelCollectionId id)
         {
             return id == PanelCollectionId::ARCS || id == PanelCollectionId::SEGMENTS ||
@@ -49,7 +49,6 @@ namespace DemoCommon
             }
             case PanelCollectionId::ARCS:
             case PanelCollectionId::SEGMENTS:
-            case PanelCollectionId::PRESERVED_SEGMENTS:
             case PanelCollectionId::LAMPS:
             {
                 index.item = element;
@@ -58,7 +57,6 @@ namespace DemoCommon
             case PanelCollectionId::RECT_STOPS:
             case PanelCollectionId::ARC_STOPS:
             case PanelCollectionId::SEGMENT_STOPS:
-            case PanelCollectionId::PRESERVED_STOPS:
             {
                 index.stop = element;
                 break;

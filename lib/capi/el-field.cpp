@@ -36,9 +36,8 @@ namespace
 
     bool IsResizable(FieldCollection collection)
     {
-        // NEON_RECTS: one rect (the decision above). PRESERVED_SEGMENTS: the
-        // pool is id-managed by el_effect_acquire/release_preserved_segment.
-        return collection != FieldCollection::NEON_RECTS && collection != FieldCollection::PRESERVED_SEGMENTS;
+        // NEON_RECTS: one rect (the decision above).
+        return collection != FieldCollection::NEON_RECTS;
     }
 
     // Which indices of a FieldIndex a field of @p collection reads, and which
@@ -64,7 +63,6 @@ namespace
         }
         case FieldCollection::ARCS:
         case FieldCollection::SEGMENTS:
-        case FieldCollection::PRESERVED_SEGMENTS:
         {
             return {true, true, false};
         }
@@ -74,7 +72,6 @@ namespace
         }
         case FieldCollection::ARC_STOPS:
         case FieldCollection::SEGMENT_STOPS:
-        case FieldCollection::PRESERVED_STOPS:
         {
             return {true, true, true};
         }
@@ -98,14 +95,12 @@ namespace
         case FieldCollection::RECT_STOPS:
         case FieldCollection::ARC_STOPS:
         case FieldCollection::SEGMENT_STOPS:
-        case FieldCollection::PRESERVED_STOPS:
         {
             return index.stop;
         }
         case FieldCollection::NONE:
         case FieldCollection::ARCS:
         case FieldCollection::SEGMENTS:
-        case FieldCollection::PRESERVED_SEGMENTS:
         case FieldCollection::LAMPS:
         {
             return index.item;

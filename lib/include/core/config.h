@@ -281,28 +281,6 @@ namespace EdgeLighting
         bool operator!=(const SegmentBoost &o) const { return !(*this == o); }
     } SegmentBoost;
 
-    /// A @ref SegmentBoost tagged with a stable identity for the preserved pool
-    /// (@c NeonRectConfig::preservedSegmentBoosts). Keeping the id out of
-    /// @c SegmentBoost leaves that struct pure render data; identity is layered
-    /// on only where it is needed. The id is handed out by
-    /// @c SegmentUtils::AcquireSegment and is stable for the entry's lifetime -
-    /// so an owner can address "its" entry by id regardless of resizes /
-    /// releases / compaction of other entries, and independent callers never
-    /// clobber each other while their ids are live. The id is unique among the
-    /// live entries but not permanently unique: releasing an entry can free its
-    /// id for a later acquire to reuse (see @c SegmentUtils::AcquireSegment), so
-    /// an id must not be used after its entry is released. @c id 0 is never
-    /// handed out (means "invalid").
-    typedef struct PreservedSegment
-    {
-        uint32_t id = 0;      ///< Stable for the entry's lifetime (>= 1 when live).
-        SegmentBoost segment; ///< The hotspot's render parameters.
-
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
-        bool operator==(const PreservedSegment &o) const;
-        bool operator!=(const PreservedSegment &o) const { return !(*this == o); }
-    } PreservedSegment;
-
     /// A slice of the perimeter that is "on". Several can coexist; overlap
     /// resolves winner-take-all (the arc with the largest mask * intensity
     /// at a given sample owns the emission there), so two adjacent arcs of
@@ -542,46 +520,17 @@ namespace EdgeLighting
         // one skip in the gather loop and is otherwise free.
         //
         // Drive an entry's `position` over time with @ref MakeSegmentTravel or
-        // @ref MakeSegmentBounce for a moving spot; keep another entry static for
-        // a fixed hotspot, etc.
+        // @ref MakeSegmentBounce (by the entry's id) for a moving spot; keep
+        // another entry static for a fixed hotspot, etc.
 
-        /// Maximum number of active segment boosts (matches the shader array
-        /// size). This is the cap on the *merged* set
-        /// (@c SegmentUtils::FillEffectiveSegments) - the transient and preserved
-        /// pools share these slots.
-        static constexpr int MAX_SEGMENT_BOOSTS_CAP = MAX_SEGMENT_BOOSTS;
-
-        /// Transient, index-addressed hotspots. This is the "freely overwritten"
-        /// pool: @c set_segment_boost_count resizes it, @c clear_segment_boosts
-        /// empties it, and the index-based animations (@ref MakeSegmentTravel etc.)
-        /// write into it by slot. Because index *is* identity here, independent
-        /// writers to the same slot clobber each other - by design, for callers
-        /// that own the whole pool. Use @c preservedSegmentBoosts when you need
-        /// an entry that survives those bulk overrides.
+        /// The segment boosts, each addressed by its stable @c SegmentBoost::id
+        /// (animations and the C ABI's find-by-id use the id; the index is only
+        /// a position and moves when an earlier segment is erased). At most
+        /// @c MAX_SEGMENT_BOOSTS reach the shader. Drive an entry's position
+        /// with @ref MakeSegmentTravel / @ref MakeSegmentBounce, which take the
+        /// id of the segment they own: two animations on two ids never clobber
+        /// each other.
         std::vector<SegmentBoost> segmentBoosts;
-
-        // --- Preserved segment boosts (id-addressed, override-proof) ---------
-        //
-        // A second, independent pool. Its entries are addressed by
-        // @c PreservedSegment::id (handed out by @c SegmentUtils::AcquireSegment),
-        // never by index, and nothing that overrides the *transient* pool touches it:
-        // clearing / resizing / rebuilding @c segmentBoosts leaves preserved
-        // entries intact. This is the storage a caller reaches for when a
-        // hotspot must persist regardless of what other actions do to the
-        // segment set. The renderer composites both pools
-        // (@c SegmentUtils::FillEffectiveSegments).
-
-        /// Preserved, id-addressed hotspots (each a @ref PreservedSegment: an id
-        /// plus its @c SegmentBoost). Only the id-based API / animation bindings
-        /// mutate these; the transient bulk operations never do.
-        ///
-        /// The id allocator and the pool operations (acquire / find-by-id /
-        /// release) live in util/segment-utils.h (@c SegmentUtils::AcquireSegment
-        /// etc.), not here - this struct is just the data. Ids are derived from
-        /// the pool contents (one past the highest live id), so there is no
-        /// separate counter to store; the ids themselves travel with the config
-        /// in each @ref PreservedSegment entry and survive (de)serialization.
-        std::vector<PreservedSegment> preservedSegmentBoosts;
 
         // --- Arc gating (which slices of the perimeter are "on") ---
         //

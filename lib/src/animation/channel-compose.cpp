@@ -1,6 +1,5 @@
 #include "animation/channel-compose.h"
 #include "util/light-ids.h"
-#include "util/segment-utils.h"
 
 #include <algorithm>
 #include <cmath>
@@ -9,12 +8,6 @@ namespace EdgeLighting
 {
     namespace
     {
-        bool isPreserved(FieldCollection collection)
-        {
-            return collection == FieldCollection::PRESERVED_SEGMENTS ||
-                   collection == FieldCollection::PRESERVED_STOPS;
-        }
-
         // The collections whose @c item names a LIGHT by its stable id: the arcs,
         // the segments and the stop lists under them.
         bool isLightKeyed(FieldCollection collection)
@@ -23,8 +16,8 @@ namespace EdgeLighting
                    collection == FieldCollection::ARC_STOPS || collection == FieldCollection::SEGMENT_STOPS;
         }
 
-        // The FieldIndex that locates @p key. The preserved collections and the
-        // lights are addressed by stable id: it is turned into the element's slot
+        // The FieldIndex that locates @p key. The lights (and their stops) are
+        // addressed by stable id: it is turned into the element's slot
         // here, at apply time, so the binding survives a reindexing (an erase or a
         // reorder) and a composer term collected before one still lands on its
         // light when it resolves after. False when the id (or the rect) is not
@@ -34,8 +27,7 @@ namespace EdgeLighting
             out.rect = key.rect;
             out.item = key.item;
             out.stop = key.stop;
-            const bool preserved = isPreserved(d.collection);
-            if (!preserved && !isLightKeyed(d.collection))
+            if (!isLightKeyed(d.collection))
             {
                 return true;
             }
@@ -45,11 +37,7 @@ namespace EdgeLighting
                 return false;
             }
             int slot = -1;
-            if (preserved)
-            {
-                slot = SegmentUtils::FindPreservedSegment(*rect, static_cast<uint32_t>(key.item));
-            }
-            else if (d.collection == FieldCollection::ARCS || d.collection == FieldCollection::ARC_STOPS)
+            if (d.collection == FieldCollection::ARCS || d.collection == FieldCollection::ARC_STOPS)
             {
                 slot = LightIds::FindIndex(rect->arcs, static_cast<uint32_t>(key.item));
             }
@@ -127,7 +115,6 @@ namespace EdgeLighting
         }
         case FieldCollection::ARCS:
         case FieldCollection::SEGMENTS:
-        case FieldCollection::PRESERVED_SEGMENTS:
         {
             key.rect = neonTarget;
             key.item = index.item;
@@ -141,7 +128,6 @@ namespace EdgeLighting
         }
         case FieldCollection::ARC_STOPS:
         case FieldCollection::SEGMENT_STOPS:
-        case FieldCollection::PRESERVED_STOPS:
         {
             key.rect = neonTarget;
             key.item = index.item;

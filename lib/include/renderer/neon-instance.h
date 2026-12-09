@@ -1451,8 +1451,6 @@ namespace EdgeLighting
         /// every config change; the fields an animation rewrites every frame
         /// (a segment's position, an arc's span) ride the light blocks and
         /// dirty no LUT. See the note at the definition.
-        /// @pre @c mEffectiveSegments holds the merged segment list for
-        ///      @p config.
         void bakeLUTs(const InstanceConfig &config);
 
         /// Make the segment + arc UBOs current and bind them. Called before the
@@ -1462,10 +1460,6 @@ namespace EdgeLighting
         ///
         /// Packs every frame - an unchanged pack uploads nothing - and binds
         /// unconditionally; see the definition.
-        /// @pre @c mEffectiveSegments is current for @p config - i.e.
-        ///      @ref OnConfigChanged has run for any change since the last
-        ///      frame, which the effect guarantees by calling Update before
-        ///      Render. This method deliberately does not refill it.
         void packLightBlocks(const InstanceConfig &config);
 
         /// Bind this rect's segment and arc blocks to their binding points.
@@ -1488,7 +1482,7 @@ namespace EdgeLighting
 
         /// The pack half of @ref packLightBlocks, split out so the gate reads
         /// as one branch rather than wrapping forty lines of std140 packing:
-        /// @c mEffectiveSegments into @c mLightBlocks.segment, one
+        /// @c NeonRectConfig::segmentBoosts into @c mLightBlocks.segment, one
         /// @c vec4(position, invSigma, boost, hasStops) per segment, and
         /// @c NeonRectConfig::arcs into @c mLightBlocks.arc, @c .w the PackArcFlags
         /// bitmask. An upload that repeats the last bytes is skipped and
@@ -1911,11 +1905,6 @@ namespace EdgeLighting
         /// Always allocated at full size; only the first @c uNumSamples entries
         /// are filled, and the shader stops there.
         UniformBuffer mLoopSamplesBlock{"NeonRenderer.LoopSamplesBlock"};
-
-        /// Reusable scratch for the merged transient+preserved segment list
-        /// (Config::FillEffectiveSegments). Held as a member so the per-frame
-        /// UBO pack / dirty check do no heap allocation after warmup.
-        std::vector<SegmentBoost> mEffectiveSegments;
 
         /// Baked colour ring (@c NeonRectConfig::gradientLutSize x 1 RGBA8, sampled
         /// at v = 0.5). The wrapper owns the bake, the cross-fade and the guard

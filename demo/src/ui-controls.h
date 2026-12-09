@@ -258,10 +258,6 @@ namespace EdgeLightingDemo
                       << "  boost " << std::setprecision(2) << s.boost
                       << "  stops " << s.colorStops.size() << "\n";
         }
-        if (!n.preservedSegmentBoosts.empty())
-        {
-            std::cout << "    + " << n.preservedSegmentBoosts.size() << " preserved\n";
-        }
 
         std::cout << "\nResolution " << std::setprecision(2) << config.neon.resolutionScale
                   << (config.neon.resolutionScale < 1.0f ? " (scaled buffer + blit)" : " (full res, direct)")
