@@ -233,7 +233,6 @@ TEST(RequireElementsTest, RefusesWhatAnAnimationMayNotGrowAndASeedThatDoesNotFit
     EXPECT_FALSE(a.RequireElements(FieldCollection::ARCS, FieldIndex(), 2));
     EXPECT_FALSE(a.RequireElements(FieldCollection::SEGMENTS, FieldIndex(), 2));
     EXPECT_FALSE(a.RequireElements(FieldCollection::NEON_RECTS, FieldIndex(), 2));
-    EXPECT_FALSE(a.RequireElements(FieldCollection::PRESERVED_SEGMENTS, FieldIndex(), 2));
     EXPECT_FALSE(a.RequireElements(FieldCollection::NONE, FieldIndex(), 2));
     EXPECT_FALSE(a.RequireElements(FieldCollection::RECT_STOPS, FieldIndex(), -1));
     EXPECT_FALSE(a.RequireElements(FieldCollection::RECT_STOPS, FieldIndex(), 2,

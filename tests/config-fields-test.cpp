@@ -28,12 +28,11 @@ using namespace EdgeLighting;
 #define FIELDS_TRIPWIRE_MESSAGE \
     "a member was added or removed: add or remove its FieldDescriptor, then update this size"
 static_assert(sizeof(NeonConfig) == 32, FIELDS_TRIPWIRE_MESSAGE);
-static_assert(sizeof(NeonRectConfig) == 248, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(NeonRectConfig) == 224, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(RectGeometry) == 24, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(Cutoff) == 12, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(ColorStop) == 20, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(SegmentBoost) == 48, FIELDS_TRIPWIRE_MESSAGE);
-static_assert(sizeof(PreservedSegment) == 56, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(Arc) == 48, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(DebugConfig) == 32, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(DropletsConfig) == 40, FIELDS_TRIPWIRE_MESSAGE);
@@ -65,11 +64,6 @@ namespace
             for (SegmentBoost &segment : rect.segmentBoosts)
             {
                 segment.colorStops.resize(COLLECTION_SIZE);
-            }
-            rect.preservedSegmentBoosts.resize(COLLECTION_SIZE);
-            for (PreservedSegment &preserved : rect.preservedSegmentBoosts)
-            {
-                preserved.segment.colorStops.resize(COLLECTION_SIZE);
             }
         }
         config.spotlight.lamps.resize(COLLECTION_SIZE);
@@ -279,18 +273,6 @@ namespace
         {
             return &rect.segmentBoosts[it].colorStops[st];
         }
-        if (holder == "neon.rects[].preservedSegmentBoosts[]")
-        {
-            return &rect.preservedSegmentBoosts[it];
-        }
-        if (holder == "neon.rects[].preservedSegmentBoosts[].segment")
-        {
-            return &rect.preservedSegmentBoosts[it].segment;
-        }
-        if (holder == "neon.rects[].preservedSegmentBoosts[].segment.colorStops[]")
-        {
-            return &rect.preservedSegmentBoosts[it].segment.colorStops[st];
-        }
         ADD_FAILURE() << "the test does not know the holder '" << holder << "' of " << path;
         return nullptr;
     }
@@ -327,10 +309,6 @@ namespace
         case FieldOwner::SEGMENT_BOOST:
         {
             return *static_cast<const SegmentBoost *>(a) != *static_cast<const SegmentBoost *>(b);
-        }
-        case FieldOwner::PRESERVED_SEGMENT:
-        {
-            return *static_cast<const PreservedSegment *>(a) != *static_cast<const PreservedSegment *>(b);
         }
         case FieldOwner::DEBUG_CONFIG:
         {
@@ -381,10 +359,6 @@ namespace
             {
                 return FieldCollection::ARC_STOPS;
             }
-            if (endsWith("preservedSegmentBoosts[].segment.colorStops[]"))
-            {
-                return FieldCollection::PRESERVED_STOPS;
-            }
             if (endsWith("segmentBoosts[].colorStops[]"))
             {
                 return FieldCollection::SEGMENT_STOPS;
@@ -398,10 +372,6 @@ namespace
         if (endsWith("arcs[]"))
         {
             return FieldCollection::ARCS;
-        }
-        if (endsWith("preservedSegmentBoosts[]") || endsWith("preservedSegmentBoosts[].segment"))
-        {
-            return FieldCollection::PRESERVED_SEGMENTS;
         }
         if (endsWith("segmentBoosts[]"))
         {
@@ -439,13 +409,9 @@ namespace
         {
             return FieldOwner::ARC;
         }
-        if (endsWith("segmentBoosts[]") || endsWith("preservedSegmentBoosts[].segment"))
+        if (endsWith("segmentBoosts[]"))
         {
             return FieldOwner::SEGMENT_BOOST;
-        }
-        if (endsWith("preservedSegmentBoosts[]"))
-        {
-            return FieldOwner::PRESERVED_SEGMENT;
         }
         if (endsWith("rects[]"))
         {
@@ -501,7 +467,6 @@ namespace
         }
         case FieldCollection::ARCS:
         case FieldCollection::SEGMENTS:
-        case FieldCollection::PRESERVED_SEGMENTS:
         {
             visit(&FieldIndex::rect, context);
             visit(&FieldIndex::item, context);
@@ -515,7 +480,6 @@ namespace
         }
         case FieldCollection::ARC_STOPS:
         case FieldCollection::SEGMENT_STOPS:
-        case FieldCollection::PRESERVED_STOPS:
         {
             visit(&FieldIndex::rect, context);
             visit(&FieldIndex::item, context);
@@ -686,9 +650,9 @@ TEST(ConfigFieldsTest, HintsSitOnlyOnTheTypesTheyDescribe)
         }
     }
     // Counts only; WhichFieldsCarryWhichHint pins each field. Pickers in [0, 1]:
-    // the four stop colours plus opaqueColor, wireframeColor and droplets.tint. A hint dropped by mistake
+    // the three stop colours plus opaqueColor, wireframeColor and droplets.tint. A hint dropped by mistake
     // leaves a field drawn as a plain vector.
-    EXPECT_EQ(colors, 4 + 3);
+    EXPECT_EQ(colors, 3 + 3);
     EXPECT_EQ(hdr, 3);
     EXPECT_EQ(positions, 3);
 }
@@ -704,7 +668,7 @@ TEST(ConfigFieldsTest, EnumNamesAreTiedToTheCppValues)
         return (field && field->enumNames && value >= 0 && value < field->enumCount) ? field->enumNames[value] : "";
     };
     for (FieldId id : {FieldId::NEON_RECT_BLEND_SPACE, FieldId::NEON_RECT_ARC_BLEND_SPACE,
-                       FieldId::NEON_RECT_SEGMENT_BLEND_SPACE, FieldId::NEON_RECT_PRESERVED_BLEND_SPACE})
+                       FieldId::NEON_RECT_SEGMENT_BLEND_SPACE})
     {
         EXPECT_EQ(name(id, static_cast<int>(BlendSpace::RGB)), "RGB");
         EXPECT_EQ(name(id, static_cast<int>(BlendSpace::HSV)), "HSV");
@@ -734,7 +698,6 @@ TEST(ConfigFieldsTest, WhichFieldsCarryWhichHint)
         {FieldId::NEON_RECT_STOP_COLOR, FieldHint::COLOR},
         {FieldId::NEON_RECT_ARC_STOP_COLOR, FieldHint::COLOR},
         {FieldId::NEON_RECT_SEGMENT_STOP_COLOR, FieldHint::COLOR},
-        {FieldId::NEON_RECT_PRESERVED_STOP_COLOR, FieldHint::COLOR},
         {FieldId::DEBUG_WIREFRAME_COLOR, FieldHint::COLOR},
         {FieldId::DROPLETS_TINT, FieldHint::COLOR},
         {FieldId::LENS_FLARE_COLOR, FieldHint::COLOR_HDR},
@@ -773,8 +736,8 @@ TEST(ConfigFieldsTest, IntAndIdBoundsAreExact)
 {
     // Doubles, so an int's and the uint32 id's bounds are exact (A4).
     // The ids are identity: 1 .. INT32_MAX, read-only, and the only such leaves
-    // (the preserved id until B6c removes it, an arc's and a segment's since B6a).
-    for (const FieldId id : {FieldId::NEON_RECT_PRESERVED_ID, FieldId::NEON_RECT_ARC_ID, FieldId::NEON_RECT_SEGMENT_ID})
+    // (an arc's and a segment's, since B6a).
+    for (const FieldId id : {FieldId::NEON_RECT_ARC_ID, FieldId::NEON_RECT_SEGMENT_ID})
     {
         EXPECT_EQ(FindField(id)->min, 1.0);
         EXPECT_EQ(FindField(id)->max, 2147483647.0);
@@ -782,8 +745,7 @@ TEST(ConfigFieldsTest, IntAndIdBoundsAreExact)
     }
     for (const FieldDescriptor &field : AllFields())
     {
-        const bool identity = field.id == FieldId::NEON_RECT_PRESERVED_ID || field.id == FieldId::NEON_RECT_ARC_ID ||
-                              field.id == FieldId::NEON_RECT_SEGMENT_ID;
+        const bool identity = field.id == FieldId::NEON_RECT_ARC_ID || field.id == FieldId::NEON_RECT_SEGMENT_ID;
         EXPECT_EQ(field.readOnly, identity) << field.path;
     }
     // Unbounded is exactly +/- FLT_MAX: every finite float is inside.
@@ -812,11 +774,11 @@ TEST(ConfigFieldsTest, TheTableHoldsOneDescriptorPerLeafOfConfig)
 {
     // Counted by hand from config.h (see the B1 entry of the redesign plan):
     // neon 2, rect geometry 5, rect 27, rect stops 2, arcs 4 + 1 id + 2,
-    // segments 4 + 1 id + 2, preserved 1 + 4 + 2, debug 8, droplets 7, lens flare
+    // segments 4 + 1 id + 2, debug 8, droplets 7, lens flare
     // 16, spotlight 2 + clip area 6 + lamp 14.
     size_t count = 0;
     GetFieldDescriptors(count);
-    EXPECT_EQ(count, 110u);
+    EXPECT_EQ(count, 103u);
 }
 
 // --- 2. Field coverage through operator== ----------------------------------
@@ -989,8 +951,8 @@ TEST(ConfigFieldsTest, LocatePointsAtTheNamedMember)
               &config.neon.rects[1].glowRadius);
     EXPECT_EQ(FindField(FieldId::NEON_RECT_ARC_STOP_COLOR)->locate(config, idx),
               &config.neon.rects[1].arcs[1].colorStops[1].color);
-    EXPECT_EQ(FindField(FieldId::NEON_RECT_PRESERVED_STOP_POSITION)->locate(config, idx),
-              &config.neon.rects[1].preservedSegmentBoosts[1].segment.colorStops[1].position);
+    EXPECT_EQ(FindField(FieldId::NEON_RECT_SEGMENT_STOP_POSITION)->locate(config, idx),
+              &config.neon.rects[1].segmentBoosts[1].colorStops[1].position);
     EXPECT_EQ(FindField(FieldId::SPOTLIGHT_LAMP_ANGLE)->locate(config, idx),
               &config.spotlight.lamps[1].angle);
     EXPECT_EQ(FindField(FieldId::NEON_ENABLE)->locate(config, idx), &config.neon.enable);
@@ -1194,8 +1156,8 @@ namespace
 {
     const FieldCollection ALL_COLLECTIONS[] = {
         FieldCollection::NEON_RECTS, FieldCollection::ARCS, FieldCollection::SEGMENTS,
-        FieldCollection::PRESERVED_SEGMENTS, FieldCollection::RECT_STOPS, FieldCollection::ARC_STOPS,
-        FieldCollection::SEGMENT_STOPS, FieldCollection::PRESERVED_STOPS, FieldCollection::LAMPS};
+        FieldCollection::RECT_STOPS, FieldCollection::ARC_STOPS,
+        FieldCollection::SEGMENT_STOPS, FieldCollection::LAMPS};
 
     FieldIndex ParentIndex()
     {
@@ -1205,7 +1167,7 @@ namespace
         return index;
     }
 
-    // A config whose parents exist: one rect with one arc, segment and preserved segment.
+    // A config whose parents exist: one rect with one arc and segment.
     Config MakeParented()
     {
         Config config;
@@ -1213,7 +1175,6 @@ namespace
         NeonRectConfig &rect = config.neon.rects[0];
         rect.arcs.resize(1);
         rect.segmentBoosts.resize(1);
-        rect.preservedSegmentBoosts.resize(1);
         return config;
     }
 }
@@ -1237,10 +1198,9 @@ TEST(ConfigFieldsCollectionsTest, CapsAreTheLibraryConstants)
     EXPECT_EQ(GetCollectionInfo(FieldCollection::NEON_RECTS)->cap, MAX_NEON_RECTS);
     EXPECT_EQ(GetCollectionInfo(FieldCollection::ARCS)->cap, MAX_ARCS);
     EXPECT_EQ(GetCollectionInfo(FieldCollection::SEGMENTS)->cap, MAX_SEGMENT_BOOSTS);
-    EXPECT_EQ(GetCollectionInfo(FieldCollection::PRESERVED_SEGMENTS)->cap, MAX_SEGMENT_BOOSTS);
     EXPECT_EQ(GetCollectionInfo(FieldCollection::LAMPS)->cap, SPOT_MAX_LAMPS);
     for (const FieldCollection stops : {FieldCollection::RECT_STOPS, FieldCollection::ARC_STOPS,
-                                        FieldCollection::SEGMENT_STOPS, FieldCollection::PRESERVED_STOPS})
+                                        FieldCollection::SEGMENT_STOPS})
     {
         EXPECT_EQ(GetCollectionInfo(stops)->cap, MAX_COLOR_STOPS);
     }
@@ -1292,9 +1252,8 @@ TEST(ConfigFieldsCollectionsTest, ParentOutOfRangeCountsMinusOneAndRefusesResize
         EXPECT_FALSE(info.resize(config, parent, 1)) << info.name;
     }
     parent = ParentIndex();
-    parent.item = 1; // past the one arc / segment / preserved segment
-    for (const FieldCollection collection : {FieldCollection::ARC_STOPS, FieldCollection::SEGMENT_STOPS,
-                                             FieldCollection::PRESERVED_STOPS})
+    parent.item = 1; // past the one arc / segment
+    for (const FieldCollection collection : {FieldCollection::ARC_STOPS, FieldCollection::SEGMENT_STOPS})
     {
         const CollectionInfo &info = *GetCollectionInfo(collection);
         EXPECT_TRUE(info.usesItem) << info.name;
@@ -1348,19 +1307,18 @@ TEST(ConfigFieldsCollectionsTest, GrownElementsAreDefaultConstructedAndKeptOnesU
 
 TEST(ConfigFieldsCollectionsTest, EveryGrownColourStopIsPositionZeroOpaqueWhite)
 {
-    // One rule for all four stop collections: the old C ABI's seed stop (a zero
+    // One rule for all three stop collections: the old C ABI's seed stop (a zero
     // stop renders as "dark here").
     Config config = MakeParented();
     const FieldIndex parent = ParentIndex();
     NeonRectConfig &rect = config.neon.rects[0];
     rect.colorStops.clear();
     for (const FieldCollection kind : {FieldCollection::RECT_STOPS, FieldCollection::ARC_STOPS,
-                                       FieldCollection::SEGMENT_STOPS, FieldCollection::PRESERVED_STOPS})
+                                       FieldCollection::SEGMENT_STOPS})
     {
         ASSERT_TRUE(GetCollectionInfo(kind)->resize(config, parent, 3)) << GetCollectionInfo(kind)->name;
     }
-    const std::vector<ColorStop> *grown[] = {&rect.colorStops, &rect.arcs[0].colorStops, &rect.segmentBoosts[0].colorStops,
-                                             &rect.preservedSegmentBoosts[0].segment.colorStops};
+    const std::vector<ColorStop> *grown[] = {&rect.colorStops, &rect.arcs[0].colorStops, &rect.segmentBoosts[0].colorStops};
     for (const std::vector<ColorStop> *stops : grown)
     {
         ASSERT_EQ(stops->size(), 3u);
@@ -1393,8 +1351,7 @@ TEST(ConfigFieldsCollectionsTest, CountMatchesTheVectorTheFieldsLocateInto)
     // The stop vectors sit under item 0 and item 1 of their parents.
     FieldIndex second = parent;
     second.item = 1;
-    for (const FieldCollection stops : {FieldCollection::ARC_STOPS, FieldCollection::SEGMENT_STOPS,
-                                        FieldCollection::PRESERVED_STOPS})
+    for (const FieldCollection stops : {FieldCollection::ARC_STOPS, FieldCollection::SEGMENT_STOPS})
     {
         ASSERT_TRUE(GetCollectionInfo(stops)->resize(config, second, 2));
     }
@@ -1412,7 +1369,7 @@ TEST(ConfigFieldsCollectionsTest, CountMatchesTheVectorTheFieldsLocateInto)
         last.item = 2;
         last.stop = 2;
         if (table[i].collection == FieldCollection::LAMPS || table[i].collection == FieldCollection::ARCS ||
-            table[i].collection == FieldCollection::SEGMENTS || table[i].collection == FieldCollection::PRESERVED_SEGMENTS)
+            table[i].collection == FieldCollection::SEGMENTS)
         {
             EXPECT_EQ(table[i].locate(config, last), nullptr) << table[i].path;
         }

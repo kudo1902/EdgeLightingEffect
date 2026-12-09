@@ -1172,3 +1172,25 @@ TEST(NeonGeometryTest, PackedSegmentCarriesPositionInverseSigmaBoostAndStopFlag)
     EXPECT_FLOAT_EQ(block.segments[0].z, 3.0f);
     EXPECT_FLOAT_EQ(block.segments[0].w, 0.0f);
 }
+
+// Only the first MAX_SEGMENT_BOOSTS segments reach the shader, so a longer
+// list (the renderer reads the config's own vector) must not widen the glow
+// bound past what the shader can emit.
+TEST(NeonGeometryTest, GlowEmissionBoundIgnoresSegmentsPastTheShaderCap)
+{
+    // Arrange
+    InstanceConfig config = MakeConfig(100, 100);
+    std::vector<SegmentBoost> capped(MAX_SEGMENT_BOOSTS);
+    for (SegmentBoost &s : capped)
+    {
+        s.boost = 0.5f;
+    }
+    std::vector<SegmentBoost> longer = capped;
+    SegmentBoost extra;
+    extra.boost = 100.0f;
+    longer.push_back(extra);
+
+    // Act / Assert
+    EXPECT_FLOAT_EQ(NeonGeometry::GetGlowEmissionBound(config, longer),
+                    NeonGeometry::GetGlowEmissionBound(config, capped));
+}

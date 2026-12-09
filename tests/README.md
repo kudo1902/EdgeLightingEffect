@@ -26,7 +26,6 @@ One file per unit, `*-test.cpp`:
 
 - `animation-restore-test.cpp` - `EndAction::RESTORE` (I93): a stopped RESTORE animation writes nothing under an `AnimationManager` (base, host edits and earlier animations show through) and restores once, as an event, when applied standalone; groups, one-shot completion, Play / Reset
 - `clock-test.cpp` - `Clock`, `WrapPeriod`, `GetCyclePhase`, `PhaseAccumulator`
-- `segment-utils-test.cpp` - the preserved/transient segment pools
 - `color-utils-test.cpp` - HSV/HSL conversions, stop blending, sorting, ring sampling
 - `geometry-utils-test.cpp` - corner-radius clamp, perimeter positions, app-to-local
 - `config-test.cpp` - neon rect accessors, rect cap, `IsAnyNeonEnabled`, `operator==`

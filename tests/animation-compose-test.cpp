@@ -7,7 +7,6 @@
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"
 #include "core/config.h"
-#include "util/segment-utils.h"
 
 #include "util/light-ids.h"
 
@@ -297,7 +296,7 @@ TEST(AnimationComposeTest, RefusedBindsAreLoggedNothingAndNeverApplied)
     EXPECT_FALSE(a.Bind(FieldId::NEON_RECT_NUM_SAMPLES, K(1.0f)));          // int
     EXPECT_FALSE(a.Bind(FieldId::NEON_RECT_ENABLE, K(1.0f)));               // bool
     EXPECT_FALSE(a.Bind(FieldId::NEON_RECT_OPAQUE_MODE, K(1.0f)));          // enum
-    EXPECT_FALSE(a.Bind(FieldId::NEON_RECT_PRESERVED_ID, At(0), K(1.0f)));  // uint, read-only
+    EXPECT_FALSE(a.Bind(FieldId::NEON_RECT_ARC_ID, At(0), K(1.0f)));  // uint, read-only
     // a component the leaf does not have
     EXPECT_FALSE(a.Bind(FieldId::SPOTLIGHT_LAMP_POSITION, At(0), 2, K(1.0f))); // vec2
     EXPECT_FALSE(a.Bind(FieldId::NEON_RECT_INTENSITY, FieldIndex(), 1, K(1.0f))); // float
@@ -325,7 +324,7 @@ TEST(AnimationComposeTest, ABindingToAMissingElementIsANoOpUntilTheElementAppear
     ASSERT_TRUE(a->Bind(FieldId::NEON_RECT_ARC_LENGTH, At(4), K(0.5f))); // arc id 4
     ASSERT_TRUE(a->Bind(FieldId::SPOTLIGHT_LAMP_ANGLE, At(2), K(33.0f), ComposeMode::ADD));
     ASSERT_TRUE(a->Bind(FieldId::NEON_RECT_SEGMENT_STOP_POSITION, At(0, 4), K(0.5f)));
-    ASSERT_TRUE(a->Bind(FieldId::NEON_RECT_PRESERVED_BOOST, At(99), K(9.0f)));
+    ASSERT_TRUE(a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, At(99), K(9.0f))); // no such segment id
     Started(a);
     AnimationManager manager;
     manager.Attach(a);
@@ -347,26 +346,27 @@ TEST(AnimationComposeTest, ABindingToAMissingElementIsANoOpUntilTheElementAppear
     EXPECT_EQ(d.neon.rects[0].arcs[3].length, 0.5f);
 }
 
-TEST(AnimationComposeTest, APreservedBindingIsAddressedByIdNotSlot)
+TEST(AnimationComposeTest, ASegmentBindingIsAddressedByIdNotSlot)
 {
     // Arrange
     Config base;
     NeonRectConfig &rect = base.neon.rects[0];
-    const uint32_t first = SegmentUtils::AcquireSegment(rect);
-    const uint32_t second = SegmentUtils::AcquireSegment(rect);
+    rect.segmentBoosts.resize(2);
+    LightIds::AssignMissingIds(rect.segmentBoosts);
+    const uint32_t second = rect.segmentBoosts[1].id;
     auto a = std::make_shared<FieldBoundAnimation>();
-    ASSERT_TRUE(a->Bind(FieldId::NEON_RECT_PRESERVED_BOOST, At(static_cast<int>(second)), K(6.0f)));
+    ASSERT_TRUE(a->Bind(FieldId::NEON_RECT_SEGMENT_BOOST, At(static_cast<int>(second)), K(6.0f)));
     Started(a);
 
-    // Act: release the first entry; the second moves to slot 0
-    ASSERT_TRUE(SegmentUtils::ReleaseSegment(rect, first));
+    // Act: erase the first segment; the second moves to slot 0
+    ASSERT_TRUE(LightIds::EraseById(rect.segmentBoosts, rect.segmentBoosts[0].id));
     Config c = base;
     a->Apply(c);
 
     // Assert
-    ASSERT_EQ(c.neon.rects[0].preservedSegmentBoosts.size(), 1u);
-    EXPECT_EQ(c.neon.rects[0].preservedSegmentBoosts[0].id, second);
-    EXPECT_EQ(c.neon.rects[0].preservedSegmentBoosts[0].segment.boost, 6.0f);
+    ASSERT_EQ(c.neon.rects[0].segmentBoosts.size(), 1u);
+    EXPECT_EQ(c.neon.rects[0].segmentBoosts[0].id, second);
+    EXPECT_EQ(c.neon.rects[0].segmentBoosts[0].boost, 6.0f);
 }
 
 TEST(AnimationComposeTest, OutsideAManagerAddAndMultiplyApplyAtOnceInBindingOrder)

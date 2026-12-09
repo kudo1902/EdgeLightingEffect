@@ -1,7 +1,6 @@
 // The table-driven demo panel (demo-common/src/field-panel.cpp), run headless: an
 // ImGui context with a fixed display size and a font atlas, no GL. Every
-// collection holds two elements with two stops each (the preserved pool
-// included), every header and tree node is forced open and every layer's enable
+// collection holds two elements with two stops each, every header and tree node is forced open and every layer's enable
 // is on, then the test asserts the panel DREW a widget for every field id of the
 // table. The panel's own self-check is static (tree and descriptors); this is
 // the runtime record, which catches a type the dispatcher dropped or a
@@ -36,7 +35,7 @@ namespace
         stops.resize(STOPS);
     }
 
-    /// Two of everything, preserved pool included.
+    /// Two of everything.
     void Populate(EdgeLighting::Config &config)
     {
         config.neon.rects.resize(ELEMENTS);
@@ -54,12 +53,6 @@ namespace
             for (EdgeLighting::SegmentBoost &segment : rect.segmentBoosts)
             {
                 GiveStops(segment.colorStops);
-            }
-            rect.preservedSegmentBoosts.resize(ELEMENTS);
-            for (EdgeLighting::PreservedSegment &preserved : rect.preservedSegmentBoosts)
-            {
-                preserved.id = static_cast<uint32_t>(&preserved - rect.preservedSegmentBoosts.data()) + 1;
-                GiveStops(preserved.segment.colorStops);
             }
         }
         config.spotlight.lamps.resize(ELEMENTS);

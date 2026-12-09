@@ -36,7 +36,6 @@ namespace
     bool LegacyEqual(const ClipArea &a, const ClipArea &b);
     bool LegacyEqual(const ColorStop &a, const ColorStop &b);
     bool LegacyEqual(const SegmentBoost &a, const SegmentBoost &b);
-    bool LegacyEqual(const PreservedSegment &a, const PreservedSegment &b);
     bool LegacyEqual(const Arc &a, const Arc &b);
     bool LegacyEqual(const RectGeometry &a, const RectGeometry &b);
     bool LegacyEqual(const NeonRectConfig &a, const NeonRectConfig &b);
@@ -95,11 +94,6 @@ namespace
                a.id == b.id; // B6a
     }
 
-    bool LegacyEqual(const PreservedSegment &a, const PreservedSegment &b)
-    {
-        return a.id == b.id && LegacyEqual(a.segment, b.segment);
-    }
-
     bool LegacyEqual(const Arc &a, const Arc &b)
     {
         return a.start == b.start &&
@@ -142,7 +136,6 @@ namespace
                LegacyEqualVector(a.colorStops, b.colorStops) &&
                a.hueRotationRate == b.hueRotationRate &&
                LegacyEqualVector(a.segmentBoosts, b.segmentBoosts) &&
-               LegacyEqualVector(a.preservedSegmentBoosts, b.preservedSegmentBoosts) &&
                LegacyEqualVector(a.arcs, b.arcs) &&
                a.colorTransitionDuration == b.colorTransitionDuration;
     }
@@ -397,7 +390,6 @@ namespace
             actions.push_back([rp](Rng &r) { Restructure(r, rp->colorStops); });
             actions.push_back([rp](Rng &r) { Restructure(r, rp->arcs); });
             actions.push_back([rp](Rng &r) { Restructure(r, rp->segmentBoosts); });
-            actions.push_back([rp](Rng &r) { Restructure(r, rp->preservedSegmentBoosts); });
             for (Arc &arc : rect.arcs)
             {
                 CollectStopVectors(arc, actions);
@@ -406,11 +398,6 @@ namespace
             {
                 SegmentBoost *sp = &seg;
                 actions.push_back([sp](Rng &r) { Restructure(r, sp->colorStops); });
-            }
-            for (PreservedSegment &pres : rect.preservedSegmentBoosts)
-            {
-                PreservedSegment *pp = &pres;
-                actions.push_back([pp](Rng &r) { Restructure(r, pp->segment.colorStops); });
             }
         }
         actions[static_cast<size_t>(Pick(rng, static_cast<int>(actions.size())))](rng);
@@ -508,14 +495,6 @@ namespace
             {
                 CheckPair(x.segmentBoosts[i], y.segmentBoosts[i], tally);
                 CheckStops(x.segmentBoosts[i].colorStops, y.segmentBoosts[i].colorStops, tally);
-            }
-            for (size_t i = 0; i < std::min(x.preservedSegmentBoosts.size(), y.preservedSegmentBoosts.size()); ++i)
-            {
-                const PreservedSegment &p = x.preservedSegmentBoosts[i];
-                const PreservedSegment &q = y.preservedSegmentBoosts[i];
-                CheckPair(p, q, tally);
-                CheckPair(p.segment, q.segment, tally);
-                CheckStops(p.segment.colorStops, q.segment.colorStops, tally);
             }
         }
     }
@@ -648,23 +627,6 @@ TEST(ConfigEqualityTest, AThreeDeepLeafCounts)
     EXPECT_TRUE(a.neon.rects[1].arcs[0] == b.neon.rects[1].arcs[0]);
     EXPECT_FALSE(a.neon.rects[1].arcs[1].colorStops[1] == b.neon.rects[1].arcs[1].colorStops[1]);
     EXPECT_EQ(a == b, LegacyEqual(a, b));
-}
-
-TEST(ConfigEqualityTest, ThePreservedSegmentsOwnLeavesAndStopsCount)
-{
-    Config a;
-    a.neon.rects[0].preservedSegmentBoosts.resize(1);
-    a.neon.rects[0].preservedSegmentBoosts[0].segment.colorStops.resize(1);
-    Config b = a;
-    EXPECT_TRUE(a == b);
-    b.neon.rects[0].preservedSegmentBoosts[0].id = 7;
-    EXPECT_FALSE(a == b);
-    b = a;
-    b.neon.rects[0].preservedSegmentBoosts[0].segment.boost = 2.0f;
-    EXPECT_FALSE(a == b);
-    b = a;
-    b.neon.rects[0].preservedSegmentBoosts[0].segment.colorStops[0].position = 0.5f;
-    EXPECT_FALSE(a == b);
 }
 
 // B6a: an arc's and a segment's id is part of their equality (the table derives it),
