@@ -121,21 +121,20 @@ namespace EdgeLighting
         virtual ~SpotlightRenderer() = default;
 
         virtual bool Initialize() override;
-        virtual void Update(float deltaTime, double time, const Config &config) override;
+        virtual void Update(const FrameContext &ctx) override;
 
         /// Phase 1: below scale 1.0, the lamps into @c mScaledBuffer - sized,
         /// bound and cleared here, under no host scissor - and nothing on the
         /// caller's framebuffer. At 1.0 (a clipped lamp pins it there), or
         /// with the layer off, nothing. Restores the framebuffer and viewport
         /// it was handed, and leaves the blend as @ref Render does.
-        virtual void RenderOffscreen(int viewportWidth, int viewportHeight, double time,
-                                     const Config &config) override;
+        virtual void RenderOffscreen(const FrameContext &ctx) override;
 
         /// Phase 2, onto the caller's framebuffer, screened: the scaled buffer
         /// blitted back below 1.0, the lamps themselves at 1.0. A host that
         /// calls it without RenderOffscreen for the same frame
         /// (EdgeLightingEffect never does) gets that phase run first, here.
-        virtual void Render(int viewportWidth, int viewportHeight, double time, const Config &config) override;
+        virtual void Render(const FrameContext &ctx) override;
         virtual void OnConfigChanged(const Config &config) override;
         virtual RendererLayer GetLayer() const override { return RendererLayer::SPOTLIGHT; }
 
@@ -237,7 +236,7 @@ namespace EdgeLighting
         /// carries the scale. @p scaled says the target is the scaled buffer,
         /// which picks @c uDither (see @c mScaledFormat). The caller sets the
         /// target and the blend (UseScreenBlend in the .cpp).
-        void drawLamps(int viewportWidth, int viewportHeight, bool scaled, const Config &config);
+        void drawLamps(int viewportWidth, int viewportHeight, bool scaled);
 
     private:
         ShaderProgram mShaderProgram;

@@ -17,8 +17,8 @@ namespace NeonScaleCheck
     {
     public:
         bool Initialize() override { return true; }
-        void Update(float, double, const EdgeLighting::Config &) override {}
-        void Render(int, int, double, const EdgeLighting::Config &) override
+        void Update(const EdgeLighting::FrameContext &) override {}
+        void Render(const EdgeLighting::FrameContext &) override
         {
             const std::shared_ptr<const EdgeLighting::SharedBuffer> buffer = GetSharedBufferRegistry()->Find(EdgeLighting::SharedBufferId::NEON);
             mReady = buffer && buffer->IsReady();

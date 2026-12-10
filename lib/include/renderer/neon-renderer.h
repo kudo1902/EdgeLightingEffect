@@ -104,7 +104,7 @@ namespace EdgeLighting
 
         /// Per-frame bookkeeping, before @ref Render, for every instance; see
         /// @ref NeonInstance::Update.
-        virtual void Update(float deltaTime, double time, const Config &config) override;
+        virtual void Update(const FrameContext &ctx) override;
 
         /// Phase 1 of the neon's frame, for every instance; see
         /// @ref NeonInstance::RenderOffscreen. Then the shared buffer: which
@@ -112,14 +112,13 @@ namespace EdgeLighting
         /// combine pass. Restores the framebuffer and
         /// viewport it was handed, and returns with @c GL_BLEND on and
         /// @c GL_SRC_ALPHA, @c GL_ONE_MINUS_SRC_ALPHA.
-        virtual void RenderOffscreen(int viewportWidth, int viewportHeight, double time,
-                                     const Config &config) override;
+        virtual void RenderOffscreen(const FrameContext &ctx) override;
 
         /// Phase 2 of the neon's frame, onto the caller's framebuffer,
         /// premultiplied over, for every instance; see
         /// @ref NeonInstance::Render for the passes and the GL state the host
         /// has to supply.
-        virtual void Render(int viewportWidth, int viewportHeight, double time, const Config &config) override;
+        virtual void Render(const FrameContext &ctx) override;
 
         /// The composited configuration changed. Creates or releases instances
         /// to match the configured rect count (a new one is initialised at
@@ -221,7 +220,7 @@ namespace EdgeLighting
         /// Bring @c mInstances to @p count, creating or releasing at the end.
         /// A created instance is handed its config first (so its first
         /// @c Initialize builds from it) and initialised if the renderer is.
-        void resizeInstances(const Config &config, int count);
+        void resizeInstances(int count);
 
         // --- One per rect ------------------------------------------------------
         /// The rects, in z-order - index 0 is the backmost. Never empty:

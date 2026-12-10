@@ -3,6 +3,7 @@
 
 #include "core/config.h"
 #include "core/shared-buffer-registry.h"
+#include "renderer/frame-context.h"
 #include <memory>
 
 namespace EdgeLighting
@@ -46,16 +47,13 @@ namespace EdgeLighting
         virtual bool Initialize() = 0;
 
         /// Called every frame before @ref Render.
-        /// @param deltaTime  Seconds since the last frame.
-        /// @param time       Accumulated clock time in seconds (paused when the clock is paused). A
-        ///                   double, since an effect may run for days: never upload it to a
-        ///                   shader as a float - reduce it on the CPU, in double, to the
-        ///                   bounded phase the shader needs. A phase driven by a
-        ///                   config rate is a @ref PhaseAccumulator, which
-        ///                   integrates the rate (animation/clock.h): `time *
-        ///                   rate` races whenever the rate moves.
-        /// @param config     Current active configuration.
-        virtual void Update(float deltaTime, double time, const Config &config) = 0;
+        /// @param ctx  The frame: @c deltaTime and @c clockTime (see
+        ///             @ref FrameContext). Its target fields are zero here - the
+        ///             effect has no target at update time. The settings are not
+        ///             handed over: they arrive through @ref OnConfigChanged,
+        ///             which the effect calls before the first @c Update of any
+        ///             change it makes.
+        virtual void Update(const FrameContext &ctx) = 0;
 
         /// Phase 1 of a frame: draw whatever this layer draws OFFSCREEN - its
         /// own buffers, and any @ref SharedBuffer it produces - and nothing on
@@ -67,56 +65,39 @@ namespace EdgeLighting
         ///     caller's target, which a tile-based GPU then draws in one
         ///     unbroken run instead of storing and reloading its tiles round
         ///     each offscreen excursion.
-        /// Leaves the caller's framebuffer and viewport bound as it found them,
-        /// and the blend state as @ref Render does. Same arguments as
-        /// @ref Render, for the same frame. Does nothing by default: a layer
-        /// with no offscreen work, or one that keeps it in Render, need not
-        /// override it.
-        virtual void RenderOffscreen(int viewportWidth, int viewportHeight, double time, const Config &config)
-        {
-            (void)viewportWidth;
-            (void)viewportHeight;
-            (void)time;
-            (void)config;
-        }
+        /// Leaves the caller's framebuffer and viewport bound as it found them
+        /// (@c ctx.targetFbo, @c ctx.viewportOrigin, @c ctx.viewportSize), and
+        /// the blend state as @ref Render does. Same context as @ref Render, for
+        /// the same frame. Does nothing by default: a layer with no offscreen
+        /// work, or one that keeps it in Render, need not override it.
+        virtual void RenderOffscreen(const FrameContext &ctx) { (void)ctx; }
 
         /// Phase 2 of a frame: draws the renderer's visual layer onto the
         /// caller's framebuffer, after every layer's @ref RenderOffscreen.
         ///
-        /// @pre The GL viewport is @c (0, 0, viewportWidth, viewportHeight).
-        ///      Renderers may rely on this and may restore it by reconstruction
-        ///      after an offscreen pass, rather than by querying GL_VIEWPORT.
+        /// @pre The effect has bound @c ctx.targetFbo and set the GL viewport to
+        ///      (@c ctx.viewportOrigin, @c ctx.viewportSize); the layer draws
+        ///      into that rectangle and nothing else, relying on the viewport to
+        ///      clip. A pass that retargets (an offscreen buffer) returns to
+        ///      exactly that framebuffer and viewport, rebuilt from @c ctx -
+        ///      never from a query of GL's current state.
         ///
-        ///      This is not merely a tidiness convention - a **sub-viewport is
-        ///      not supported**, because the shaders bake the assumption in.
-        ///      Several read @c gl_FragCoord, which is in WINDOW coordinates,
-        ///      and compare it against uniforms the CPU computes as if the
-        ///      viewport origin were (0, 0) - e.g. black-rect.frag's
-        ///      @c localPos = gl_FragCoord.xy - uRectCenter, where uRectCenter
-        ///      comes from @c Config::geometry::position. Under a viewport at
-        ///      origin (x, y) every such comparison is off by exactly that
-        ///      origin, so the shape would render displaced. Supporting
-        ///      sub-viewports means threading an origin through to those
-        ///      uniforms, not just restoring the viewport more carefully.
+        ///      Shaders that read @c gl_FragCoord (a WINDOW coordinate) subtract
+        ///      the origin, so a layer draws the same pixels wherever in the
+        ///      target the effect's rectangle sits.
         ///
-        ///      The framebuffer, by contrast, is NOT assumed: it may be the
-        ///      default framebuffer or a real FBO (see @c OffscreenCapture), so
-        ///      a multi-pass renderer captures it with @c Framebuffer::GetBoundId
-        ///      and restores exactly that.
+        ///      The host's scissor, blend, cull and write-mask state are the
+        ///      host's: the effect installs no scissor of its own, and a pass
+        ///      that must ignore the host's scissor does so with
+        ///      @c NoScissorScope for its offscreen draws only.
         ///
-        /// @param viewportWidth  Current framebuffer width.
-        /// @param viewportHeight Current framebuffer height.
-        /// @param time       Accumulated clock time in seconds (paused when the clock is paused). A
-        ///                   double, since an effect may run for days: never upload it to a
-        ///                   shader as a float - reduce it on the CPU, in double, to the
-        ///                   bounded phase the shader needs. A phase driven by a
-        ///                   config rate is a @ref PhaseAccumulator, which
-        ///                   integrates the rate (animation/clock.h): `time *
-        ///                   rate` races whenever the rate moves.
-        /// @param config     Current active configuration.
-        virtual void Render(int viewportWidth, int viewportHeight, double time, const Config &config) = 0;
+        /// @param ctx  The frame - see @ref FrameContext.
+        virtual void Render(const FrameContext &ctx) = 0;
 
-        /// Called when the configuration changes (e.g. on key press).
+        /// Called when the configuration changes (e.g. on key press), and once
+        /// when the renderer is registered. The ONLY way settings reach a
+        /// renderer: it keeps what it needs. A renderer driven without an
+        /// @ref EdgeLightingEffect must call this before its first @ref Update.
         /// @param config  The new configuration to adapt to.
         virtual void OnConfigChanged(const Config &config) = 0;
 

@@ -154,14 +154,14 @@ namespace EdgeLighting
         /// speed it was unlikely to be gaining, and keeps the edge it asked
         /// for. @ref SpotlightRenderer::OnConfigChanged logs the transition so
         /// the loss is never silent.
-        float GetClampedSpotScale(const Config &config)
+        float GetClampedSpotScale(const SpotlightConfig &spotlight)
         {
-            if (HasClippedLamp(config.spotlight))
+            if (HasClippedLamp(spotlight))
             {
                 return 1.0f;
             }
 
-            return std::min(std::max(config.spotlight.resolutionScale, MIN_RESOLUTION_SCALE), 1.0f);
+            return std::min(std::max(spotlight.resolutionScale, MIN_RESOLUTION_SCALE), 1.0f);
         }
 
         /// Whether this config gives @c mScaledBuffer anything to do.
@@ -176,9 +176,9 @@ namespace EdgeLighting
         /// @c resolutionScale is what makes the clip pin free here: opting a
         /// lamp into the clip area takes this to false and hands the buffer
         /// back, with no second place to teach about it.
-        bool UsesScaledBuffer(const Config &config)
+        bool UsesScaledBuffer(const SpotlightConfig &spotlight)
         {
-            return config.spotlight.enable && GetClampedSpotScale(config) < 1.0f;
+            return spotlight.enable && GetClampedSpotScale(spotlight) < 1.0f;
         }
 
         /// The spotlight's blend: SCREENED, colour and alpha alike - `dst + src * (1 - dst)` - and the
@@ -708,12 +708,14 @@ namespace EdgeLighting
         return true;
     }
 
-    void SpotlightRenderer::Update(float, double, const Config &)
+    void SpotlightRenderer::Update(const FrameContext &)
     {
     }
 
-    void SpotlightRenderer::RenderOffscreen(int viewportWidth, int viewportHeight, double, const Config &config)
+    void SpotlightRenderer::RenderOffscreen(const FrameContext &ctx)
     {
+        const int viewportWidth = ctx.viewportSize.x;
+        const int viewportHeight = ctx.viewportSize.y;
         // A new frame. What Render reads of it is set below, and stays
         // "nothing to composite" on every early return.
         mFrame = FrameState{};
@@ -724,11 +726,11 @@ namespace EdgeLighting
         // clipped lamp - the strips draw straight onto the caller's
         // framebuffer, in Render. UsesScaledBuffer also says no for a disabled
         // layer.
-        if (!UsesScaledBuffer(config) || mVertexCount <= 0 || viewportWidth <= 0 || viewportHeight <= 0)
+        if (!UsesScaledBuffer(mCurrentSpotlight) || mVertexCount <= 0 || viewportWidth <= 0 || viewportHeight <= 0)
         {
             return;
         }
-        const float scale = GetClampedSpotScale(config);
+        const float scale = GetClampedSpotScale(mCurrentSpotlight);
         const int bufW = std::max(static_cast<int>(static_cast<float>(viewportWidth) * scale), 1);
         const int bufH = std::max(static_cast<int>(static_cast<float>(viewportHeight) * scale), 1);
 
@@ -764,7 +766,7 @@ namespace EdgeLighting
         // The lamps screened into the cleared buffer, as the blit screens the
         // buffer onto the target - see UseScreenBlend.
         UseScreenBlend();
-        drawLamps(viewportWidth, viewportHeight, true, config);
+        drawLamps(viewportWidth, viewportHeight, true);
 
         // Back to the caller's target and viewport, both at once.
         prevTarget.Restore();
@@ -776,22 +778,24 @@ namespace EdgeLighting
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
-    void SpotlightRenderer::Render(int viewportWidth, int viewportHeight, double time, const Config &config)
+    void SpotlightRenderer::Render(const FrameContext &ctx)
     {
-        if (!config.spotlight.enable || mVertexCount <= 0 ||
+        const int viewportWidth = ctx.viewportSize.x;
+        const int viewportHeight = ctx.viewportSize.y;
+        if (!mCurrentSpotlight.enable || mVertexCount <= 0 ||
             viewportWidth <= 0 || viewportHeight <= 0)
         {
             mFrame.prepared = false;
             return;
         }
-        const bool scaled = UsesScaledBuffer(config);
+        const bool scaled = UsesScaledBuffer(mCurrentSpotlight);
 
         // The offscreen phase for this frame, if nothing ran it - a host that
         // drives the renderer without EdgeLightingEffect, which runs every
         // layer's RenderOffscreen before any layer's Render.
         if (scaled && (!mFrame.prepared || mFrame.viewport != glm::ivec2(viewportWidth, viewportHeight)))
         {
-            RenderOffscreen(viewportWidth, viewportHeight, time, config);
+            RenderOffscreen(ctx);
         }
         const bool scaledReady = mFrame.scaledReady;
         mFrame.prepared = false;
@@ -835,7 +839,7 @@ namespace EdgeLighting
         {
             // The direct path: the strips straight onto the caller's
             // framebuffer, under the host's clip.
-            drawLamps(viewportWidth, viewportHeight, false, config);
+            drawLamps(viewportWidth, viewportHeight, false);
         }
 
         // Restore the blend state convention the other renderers leave behind.
@@ -855,7 +859,7 @@ namespace EdgeLighting
         // Here rather than in Render because Render must not be the thing that
         // deletes a framebuffer. Pre-Initialize (AddRenderer calls this)
         // Release no-ops on the buffer it finds unallocated.
-        if (!UsesScaledBuffer(config))
+        if (!UsesScaledBuffer(config.spotlight))
         {
             mScaledBuffer.Release();
         }
@@ -1271,7 +1275,7 @@ namespace EdgeLighting
                         mStripVerts.data());
     }
 
-    void SpotlightRenderer::drawLamps(int viewportWidth, int viewportHeight, bool scaled, const Config &config)
+    void SpotlightRenderer::drawLamps(int viewportWidth, int viewportHeight, bool scaled)
     {
         // A y-FLIPPED ortho: note bottom and top are swapped relative to the
         // one the other renderers build. That is what lets the VBO hold app
@@ -1343,7 +1347,7 @@ namespace EdgeLighting
         // nothing reads them, and skipping them would only buy a branch here
         // in exchange for a stale value the first frame a lamp opts in. There
         // is no area-level enable that could gate them either.
-        const ClipSolve clipSolve = DeriveClip(config.spotlight.clipArea);
+        const ClipSolve clipSolve = DeriveClip(mCurrentSpotlight.clipArea);
         mShaderProgram.SetUniform("uClipRect",
                                   glm::vec4(clipSolve.center.x, clipSolve.center.y,
                                             clipSolve.half.x, clipSolve.half.y));

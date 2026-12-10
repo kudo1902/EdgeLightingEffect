@@ -442,8 +442,10 @@ namespace EdgeLighting
         return true;
     }
 
-    void NeonInstance::Update(float deltaTime, double time)
+    void NeonInstance::Update(const FrameContext &ctx)
     {
+        const float deltaTime = ctx.deltaTime;
+        const double time = ctx.clockTime;
         const InstanceConfig &config = mCurrentConfig;
         // The hue's phase, every frame and before anything can return: a rate
         // that moves while the layer is off or the glow skipped still has to
@@ -489,8 +491,11 @@ namespace EdgeLighting
         }
     }
 
-    void NeonInstance::RenderOffscreen(int viewportWidth, int viewportHeight, double time)
+    void NeonInstance::RenderOffscreen(const FrameContext &ctx)
     {
+        const int viewportWidth = ctx.viewportSize.x;
+        const int viewportHeight = ctx.viewportSize.y;
+        const double time = ctx.clockTime;
         const InstanceConfig &config = mCurrentConfig;
         // A new frame. What Render reads of it is filled in at the end, and
         // stays empty - no blit, no ring - on every early return.
@@ -887,8 +892,10 @@ namespace EdgeLighting
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
-    void NeonInstance::Render(int viewportWidth, int viewportHeight, double time)
+    void NeonInstance::Render(const FrameContext &ctx)
     {
+        const int viewportWidth = ctx.viewportSize.x;
+        const int viewportHeight = ctx.viewportSize.y;
         const InstanceConfig &config = mCurrentConfig;
         if (!config.neon.enable)
         {
@@ -900,7 +907,7 @@ namespace EdgeLighting
         // layer's RenderOffscreen before any layer's Render.
         if (!mFrame.prepared || mFrame.viewport != glm::ivec2(viewportWidth, viewportHeight))
         {
-            RenderOffscreen(viewportWidth, viewportHeight, time);
+            RenderOffscreen(ctx);
         }
         mFrame.prepared = false;
 
@@ -2950,6 +2957,7 @@ namespace EdgeLighting
         mPrograms.fill.SetUniform("uRectSize", glm::vec2(config.geometry.width, config.geometry.height));
         mPrograms.fill.SetUniform("uCornerRadius", GeometryUtils::GetEffectiveCornerRadius(config.geometry));
         mPrograms.fill.SetUniform("uRectCenter", centerFull);
+        mPrograms.fill.SetUniform("uViewportOrigin", glm::vec2(0.0f));
         // The FILL's own cutoff pair, never the glow's - see
         // NeonRectConfig::opaqueInsideCutoff. Same size, sentinel and softness as
         // setupFillGeometry reads, so the ring bounds exactly what this
@@ -3018,6 +3026,7 @@ namespace EdgeLighting
         mPrograms.blit.SetUniform("uRectSize", glm::vec2(config.geometry.width, config.geometry.height));
         mPrograms.blit.SetUniform("uCornerRadius", GeometryUtils::GetEffectiveCornerRadius(config.geometry));
         mPrograms.blit.SetUniform("uRectCenter", centerFull);
+        mPrograms.blit.SetUniform("uViewportOrigin", glm::vec2(0.0f)); // dither and the cut read the window position
         mPrograms.blit.SetUniform("uGlowSide", static_cast<int>(config.neon.glowSide));
         mPrograms.blit.SetUniform("uGlowSideSoftness", config.neon.glowSideSoftness);
         // The four values renderShadePass gives neon.frag, without the scale. A
@@ -3059,6 +3068,10 @@ namespace EdgeLighting
         bindLightBlocks();
         mPrograms.ring.Use();
         uploadNeonUniforms(mPrograms.ring, mvp, 1.0f, huePhase, mRingLimits, false, config);
+        // Only this draw writes the caller's target through neon.frag (pass 1b
+        // is undithered, so it never reads the origin): set here, not in the
+        // shared upload.
+        mPrograms.ring.SetUniform("uViewportOrigin", glm::vec2(0.0f));
 
         // What the gather pass produced, in place of running the loop here -
         // the same buffer pass 1 shaded from, through the same region, here
@@ -3080,6 +3093,7 @@ namespace EdgeLighting
         mPrograms.ringFieldComposite.Use();
         uploadShapeUniforms(mPrograms.ringFieldComposite, mvp, 1.0f, config);
         UploadEdgeMaskUniforms(mPrograms.ringFieldComposite, 1.0f, config, CutReads::ALL);
+        mPrograms.ringFieldComposite.SetUniform("uViewportOrigin", glm::vec2(0.0f));
         mRingField.buffer.BindTexture(7);
         mPrograms.ringFieldComposite.SetUniform("uField", 7);
         mPrograms.ringFieldComposite.SetUniform("uRingLo", layout.origin);

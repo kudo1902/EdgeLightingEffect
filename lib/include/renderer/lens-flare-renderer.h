@@ -44,7 +44,7 @@ namespace EdgeLighting
         virtual ~LensFlareRenderer() = default;
 
         virtual bool Initialize() override;
-        virtual void Update(float deltaTime, double time, const Config &config) override;
+        virtual void Update(const FrameContext &ctx) override;
 
         /// Phase 1: below scale 1.0, the flare into @c mScaledBuffer - sized,
         /// bound and cleared here, under no host scissor - and nothing on the
@@ -52,14 +52,13 @@ namespace EdgeLighting
         /// Restores the framebuffer and viewport it was handed, and leaves
         /// @c GL_BLEND on with @c GL_SRC_ALPHA, @c GL_ONE_MINUS_SRC_ALPHA, as
         /// @ref Render does.
-        virtual void RenderOffscreen(int viewportWidth, int viewportHeight, double time,
-                                     const Config &config) override;
+        virtual void RenderOffscreen(const FrameContext &ctx) override;
 
         /// Phase 2, onto the caller's framebuffer, premultiplied over: the
         /// scaled buffer blitted back below 1.0, the flare itself at 1.0. A
         /// host that calls it without RenderOffscreen for the same frame
         /// (EdgeLightingEffect never does) gets that phase run first, here.
-        virtual void Render(int viewportWidth, int viewportHeight, double time, const Config &config) override;
+        virtual void Render(const FrameContext &ctx) override;
         virtual void OnConfigChanged(const Config &config) override;
         virtual RendererLayer GetLayer() const override { return RendererLayer::LENS_FLARE; }
 
@@ -145,23 +144,26 @@ namespace EdgeLighting
         /// position is in. Sets the program, its uniforms and the ghost block's
         /// binding; the caller sets the target and the blend. @p dither adds
         /// the output noise - for a write to an 8-bit target only.
+        /// @p viewportOrigin is the window position of the effect's (0, 0) in
+        /// the bound target: the caller's sub-viewport origin on the direct
+        /// path, 0 into a reduced buffer of its own.
         void drawFlare(const glm::ivec2 &target, float scale, int viewportWidth, int viewportHeight, double time,
-                       bool dither, const Config &config);
+                       bool dither, const glm::ivec2 &viewportOrigin);
 
         /// uSunPos: the sun on the rect's perimeter, in the
         /// @p viewportWidth x @p viewportHeight viewport's gl_FragCoord px,
         /// times @p scale. @ref drawFlare uploads it and @ref getFlareInputs
         /// keys on it, so the two cannot disagree.
-        static glm::vec2 getSunPosition(float scale, int viewportWidth, int viewportHeight, const Config &config);
+        glm::vec2 getSunPosition(float scale, int viewportWidth, int viewportHeight) const;
 
         /// The rays' phase at @p time, turns in [0, 1): @c mRotation advanced
         /// to @p time. Advancing it twice at one time and rate returns one
         /// phase, so the key and the draw read the same value.
-        float getRotationTurns(double time, const Config &config);
+        float getRotationTurns(double time);
 
         /// The scaled pass's @ref FlareInputs for this frame.
         FlareInputs getFlareInputs(const glm::ivec2 &target, float scale, int viewportWidth, int viewportHeight,
-                                   double time, const Config &config);
+                                   double time);
 
     private:
         ShaderProgram mFlareShader; ///< The flare itself (lens-flare.frag).
@@ -197,6 +199,10 @@ namespace EdgeLighting
         /// hand-picked members would. Deliberately NOT a whole @c Config -
         /// nothing outside @c Config::lensFlare reaches the ghost table.
         LensFlareConfig mCurrentFlare;
+        /// The primary rect, which the sun rides (@ref getSunPosition): the one
+        /// thing outside @c Config::lensFlare the draw reads, kept here so the
+        /// per-frame calls need no Config.
+        RectGeometry mPrimaryGeometry;
         /// Whether @c mGhostBlock has been filled for @c mCurrentFlare. Starts
         /// false so the first bake is unconditional however the renderer is
         /// brought up - @ref Initialize and @ref OnConfigChanged both honour it.

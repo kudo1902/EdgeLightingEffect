@@ -237,6 +237,7 @@ namespace EdgeLighting
         /// right size for the next frame's copy.
         Config mScratchConfig;
         Clock mClock;
+        float mLastDeltaTime = 0.0f; ///< The last Update's step, carried in Render's FrameContext.
         std::unique_ptr<AnimationManager> mAnimationManager;
         /// The layers' shared buffers, handed to every renderer AddRenderer
         /// registers. Shared ownership, because a renderer may outlive the

@@ -1,0 +1,62 @@
+#ifndef _EDGE_LIGHTING_FRAME_CONTEXT_H_
+#define _EDGE_LIGHTING_FRAME_CONTEXT_H_
+
+#include <glm/glm.hpp>
+#include <cstdint>
+
+namespace EdgeLighting
+{
+
+    /// Everything a renderer is told about ONE frame, in one value:
+    /// where it draws, how big, and what time it is. Handed to
+    /// @ref BaseRenderer::Update, @ref BaseRenderer::RenderOffscreen and
+    /// @ref BaseRenderer::Render by @ref EdgeLightingEffect, which builds it once
+    /// per call and is the only one who does.
+    ///
+    /// It carries no settings: those arrive through
+    /// @ref BaseRenderer::OnConfigChanged and nowhere else, so a renderer has one
+    /// place its configuration comes from and the effect has one place that
+    /// decides when it changed.
+    ///
+    /// It carries the TARGET so no pass has to ask GL for it: the effect states
+    /// where the host wants the frame (a framebuffer, and a rectangle of it) and
+    /// a pass that leaves that target restores exactly it, rather than capturing
+    /// whatever happens to be bound. That is what lets a host draw the effect
+    /// into part of a larger target, e.g. a panel of its window - see
+    /// @ref EdgeLightingEffect::Render.
+    ///
+    /// No GL header: the framebuffer is an integer here, so this stays includable
+    /// by a host whose own GL headers collide with the library's loader.
+    typedef struct FrameContext
+    {
+        /// The framebuffer the frame is drawn into, as a GL name (0 is the
+        /// default framebuffer). Valid in @c RenderOffscreen and @c Render; 0
+        /// in @c Update, which has no target yet.
+        uint32_t targetFbo = 0;
+
+        /// Window position of the effect's (0, 0) - the bottom-left corner of
+        /// its frame, y up - in @ref targetFbo. (0, 0) when the effect owns the
+        /// whole target. Same validity as @ref targetFbo.
+        glm::ivec2 viewportOrigin{0};
+
+        /// The effect's frame size in px: the viewport the effect draws into.
+        /// Same validity as @ref targetFbo.
+        glm::ivec2 viewportSize{0};
+
+        /// Seconds since the previous @c Update. A float, as the clock's step
+        /// always was: it feeds the cross-fade and the release timers, which
+        /// have no use for more.
+        float deltaTime = 0.0f;
+
+        /// Accumulated clock time in seconds, paused with the clock. A
+        /// double, since an effect may run for days: never upload it to a
+        /// shader as a float - reduce it on the CPU, in double, to the
+        /// bounded phase the shader needs. A phase driven by a config rate is a
+        /// @ref PhaseAccumulator, which integrates the rate (animation/clock.h):
+        /// `time * rate` races whenever the rate moves.
+        double clockTime = 0.0;
+    } FrameContext;
+
+} // namespace EdgeLighting
+
+#endif // _EDGE_LIGHTING_FRAME_CONTEXT_H_

@@ -7,6 +7,7 @@
 #include "renderer/debug-renderer.h"
 #include "util/log-util.h"
 #include "util/gl-utils.h"
+#include "gl/framebuffer.h"
 #include <utility>   // std::swap - refreshActiveConfig swaps the composite scratch
 #include <algorithm> // std::find / find_if - the renderer- and layer-order checks
 
@@ -51,16 +52,28 @@ namespace EdgeLighting
         mAnimationManager->Update(mClock.Update(deltaTime));
         refreshActiveConfig();
 
-        const double time = mClock.GetTime();
+        // One context for every renderer. No target yet at update time, so
+        // those fields stay zero; Render's context carries the same step.
+        mLastDeltaTime = deltaTime;
+        FrameContext ctx;
+        ctx.deltaTime = deltaTime;
+        ctx.clockTime = mClock.GetTime();
         for (auto &renderer : mRenderers)
         {
-            renderer->Update(deltaTime, time, mActiveConfig);
+            renderer->Update(ctx);
         }
     }
 
     void EdgeLightingEffect::Render(int viewportWidth, int viewportHeight)
     {
-        const double t = mClock.GetTime();
+        FrameContext ctx;
+        // The one query of the bound framebuffer per frame: every pass restores
+        // from this context rather than asking GL again.
+        ctx.targetFbo = Framebuffer::GetBoundId();
+        ctx.viewportOrigin = glm::ivec2(0);
+        ctx.viewportSize = glm::ivec2(viewportWidth, viewportHeight);
+        ctx.deltaTime = mLastDeltaTime;
+        ctx.clockTime = mClock.GetTime();
         // Two phases: every layer's offscreen work first, then every layer's
         // composite. A layer that reads another's shared image (SharedBufferRegistry)
         // then sees this frame's wherever it sits in the order, and the
@@ -68,11 +81,11 @@ namespace EdgeLighting
         // BaseRenderer::RenderOffscreen.
         for (auto &renderer : mRenderers)
         {
-            renderer->RenderOffscreen(viewportWidth, viewportHeight, t, mActiveConfig);
+            renderer->RenderOffscreen(ctx);
         }
         for (auto &renderer : mRenderers)
         {
-            renderer->Render(viewportWidth, viewportHeight, t, mActiveConfig);
+            renderer->Render(ctx);
         }
     }
 

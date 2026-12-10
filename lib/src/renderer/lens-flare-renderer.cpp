@@ -89,9 +89,9 @@ namespace EdgeLighting
         /// the knob is to shade FEWER fragments, and honouring 2.0 would
         /// quietly allocate a buffer four times the viewport. The retired
         /// half-res renderer read the field raw and did exactly that.
-        inline float GetClampedFlareScale(const Config &config)
+        inline float GetClampedFlareScale(const LensFlareConfig &flare)
         {
-            return std::clamp(config.lensFlare.resolutionScale, MIN_FLARE_RESOLUTION_SCALE, 1.0f);
+            return std::clamp(flare.resolutionScale, MIN_FLARE_RESOLUTION_SCALE, 1.0f);
         }
 
         /// Whether this config gives @c mScaledBuffer anything to do.
@@ -108,9 +108,9 @@ namespace EdgeLighting
         /// Only @c enable is a genuine gate on the PASS - Render returns on it
         /// before the scale is even clamped - so inside Render, past that
         /// return, this is exactly @c scale < 1.0.
-        inline bool UsesScaledBuffer(const Config &config)
+        inline bool UsesScaledBuffer(const LensFlareConfig &flare)
         {
-            return config.lensFlare.enable && GetClampedFlareScale(config) < 1.0f;
+            return flare.enable && GetClampedFlareScale(flare) < 1.0f;
         }
 
         /// The size of the target the flare is drawn into at @p scale of the
@@ -268,16 +268,19 @@ namespace EdgeLighting
         return true;
     }
 
-    void LensFlareRenderer::Update(float, double time, const Config &config)
+    void LensFlareRenderer::Update(const FrameContext &ctx)
     {
+        const double time = ctx.clockTime;
         // The rays' rotation, every frame, so a rate that moves while the
         // layer is off is integrated as it moved; drawFlare reads it again.
-        mRotation.AdvanceCyclePhase(time, config.lensFlare.rotationRate);
+        mRotation.AdvanceCyclePhase(time, mCurrentFlare.rotationRate);
     }
 
-    void LensFlareRenderer::RenderOffscreen(int viewportWidth, int viewportHeight, double time,
-                                            const Config &config)
+    void LensFlareRenderer::RenderOffscreen(const FrameContext &ctx)
     {
+        const int viewportWidth = ctx.viewportSize.x;
+        const int viewportHeight = ctx.viewportSize.y;
+        const double time = ctx.clockTime;
         // A new frame. What Render reads of it is set below, and stays
         // "nothing to composite" on every early return.
         mFrame = FrameState{};
@@ -287,11 +290,11 @@ namespace EdgeLighting
         // Only the scaled path draws offscreen: at 1.0 the flare draws straight
         // onto the caller's framebuffer, in Render. UsesScaledBuffer also says
         // no for a disabled layer.
-        if (!UsesScaledBuffer(config))
+        if (!UsesScaledBuffer(mCurrentFlare))
         {
             return;
         }
-        const float scale = GetClampedFlareScale(config);
+        const float scale = GetClampedFlareScale(mCurrentFlare);
         const glm::ivec2 target = GetFlareTargetSize(viewportWidth, viewportHeight, scale);
 
         // Nothing the pass reads has moved since the buffer was drawn: it
@@ -300,7 +303,7 @@ namespace EdgeLighting
         // nothing else writes it. The common case is a still sun with the
         // rays not spinning (rotationRate 0, the default). No capture, no
         // bind, no draw: the caller's target is never left.
-        FlareInputs inputs = getFlareInputs(target, scale, viewportWidth, viewportHeight, time, config);
+        FlareInputs inputs = getFlareInputs(target, scale, viewportWidth, viewportHeight, time);
         if (!mBypass && mScaledCache.drawn && mScaledCache.inputs == inputs && mScaledBuffer.IsValid())
         {
             mFrame.scaledReady = true;
@@ -365,7 +368,8 @@ namespace EdgeLighting
         // pixel (lens-flare-blit.frag).
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        drawFlare(target, scale, viewportWidth, viewportHeight, time, inputs.dither, config);
+        // A reduced buffer is its own target: its fragments start at 0.
+        drawFlare(target, scale, viewportWidth, viewportHeight, time, inputs.dither, glm::ivec2(0));
 
         // Back to the caller's target and viewport, both at once.
         prevTarget.Restore();
@@ -379,9 +383,12 @@ namespace EdgeLighting
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
-    void LensFlareRenderer::Render(int viewportWidth, int viewportHeight, double time, const Config &config)
+    void LensFlareRenderer::Render(const FrameContext &ctx)
     {
-        if (!config.lensFlare.enable)
+        const int viewportWidth = ctx.viewportSize.x;
+        const int viewportHeight = ctx.viewportSize.y;
+        const double time = ctx.clockTime;
+        if (!mCurrentFlare.enable)
         {
             mFrame.prepared = false;
             return;
@@ -391,18 +398,18 @@ namespace EdgeLighting
         // where the flare lands and whether the blit runs - not the blend
         // timeline, and not the uniforms, bar the two that say which
         // resolution is being drawn into.
-        const float scale = GetClampedFlareScale(config);
+        const float scale = GetClampedFlareScale(mCurrentFlare);
         // Past the enable return above, this is `scale < 1.0` - asked through
         // the shared predicate so it cannot disagree with the release gate in
         // OnConfigChanged about which configs want the buffer.
-        const bool scaled = UsesScaledBuffer(config);
+        const bool scaled = UsesScaledBuffer(mCurrentFlare);
 
         // The offscreen phase for this frame, if nothing ran it - a host that
         // drives the renderer without EdgeLightingEffect, which runs every
         // layer's RenderOffscreen before any layer's Render.
         if (scaled && (!mFrame.prepared || mFrame.viewport != glm::ivec2(viewportWidth, viewportHeight)))
         {
-            RenderOffscreen(viewportWidth, viewportHeight, time, config);
+            RenderOffscreen(ctx);
         }
         const bool scaledReady = mFrame.scaledReady;
         mFrame.prepared = false;
@@ -443,7 +450,7 @@ namespace EdgeLighting
             // viewport's own size, under the host's clip - dithered, since
             // this is the write to the 8-bit target.
             drawFlare(GetFlareTargetSize(viewportWidth, viewportHeight, scale), scale, viewportWidth,
-                      viewportHeight, time, true, config);
+                      viewportHeight, time, true, glm::ivec2(0));
         }
 
         // Restore the default alpha blend state for any following renderers -
@@ -456,9 +463,10 @@ namespace EdgeLighting
 
     void LensFlareRenderer::OnConfigChanged(const Config &config)
     {
-        // Almost nothing to cache. Every value this renderer draws from is
-        // read out of the Config that the two phases are handed, and the
-        // support bounds (uBloomRadiusSq, uRingRadiusSq, uRingFloor,
+        // Almost nothing to derive here. Every value this renderer draws from
+        // is read out of mCurrentFlare and mPrimaryGeometry, set below - the
+        // per-frame calls are handed no Config, and the effect notifies this
+        // call on every change before the frame that reads it. The support bounds (uBloomRadiusSq, uRingRadiusSq, uRingFloor,
         // uHexRadiusSq, uHexPx) are genuinely cheap enough to rebuild in
         // drawFlare - they are uniform setters, whose own last-value caching
         // skips the upload when they have not moved.
@@ -475,6 +483,9 @@ namespace EdgeLighting
                                  config.lensFlare.ghostTint != mCurrentFlare.ghostTint;
 
         mCurrentFlare = config.lensFlare;
+        // The sun rides the perimeter of the primary rect: the only other thing
+        // the draw reads from the Config.
+        mPrimaryGeometry = config.GetPrimaryGeometry();
 
         // Gated on the three fields BakeGhostTable reads, not on the whole
         // sub-config: rotationRate, spread and the rest move constantly under
@@ -503,7 +514,7 @@ namespace EdgeLighting
         // that deletes a framebuffer - see Framebuffer::Release on why the deletion
         // wants to be outside a pass. Pre-Initialize (AddRenderer calls this)
         // Release no-ops on the buffer it finds unallocated.
-        if (!UsesScaledBuffer(config))
+        if (!UsesScaledBuffer(mCurrentFlare))
         {
             mScaledBuffer.Release();
             // A released buffer holds nothing to reuse - nor does the one a
@@ -586,8 +597,9 @@ namespace EdgeLighting
     }
 
     void LensFlareRenderer::drawFlare(const glm::ivec2 &target, float scale, int viewportWidth, int viewportHeight,
-                                      double time, bool dither, const Config &config)
+                                      double time, bool dither, const glm::ivec2 &viewportOrigin)
     {
+        const LensFlareConfig &flare = mCurrentFlare;
         mFlareShader.Use();
 
         // The only two scale-dependent uniforms in the whole program. The
@@ -600,15 +612,16 @@ namespace EdgeLighting
         const glm::vec2 resolution(static_cast<float>(target.x), static_cast<float>(target.y));
 
         mFlareShader.SetUniform("uResolution", resolution);
-        mFlareShader.SetUniform("uSunPos", getSunPosition(scale, viewportWidth, viewportHeight, config));
+        mFlareShader.SetUniform("uSunPos", getSunPosition(scale, viewportWidth, viewportHeight));
         // The third uniform the paths differ in, and not one that shapes the
         // light: whether this pass writes an 8-bit target and dithers it.
         mFlareShader.SetUniform("uDither", dither ? 1.0f : 0.0f);
-        mFlareShader.SetUniform("uSunColor", config.lensFlare.color);
-        mFlareShader.SetUniform("uIntensity", config.lensFlare.intensity);
-        mFlareShader.SetUniform("uSpread", config.lensFlare.spread);
-        mFlareShader.SetUniform("uGhostSpacing", config.lensFlare.ghostSpacing);
-        mFlareShader.SetUniform("uGhostSize", config.lensFlare.ghostSize);
+        mFlareShader.SetUniform("uViewportOrigin", glm::vec2(viewportOrigin));
+        mFlareShader.SetUniform("uSunColor", flare.color);
+        mFlareShader.SetUniform("uIntensity", flare.intensity);
+        mFlareShader.SetUniform("uSpread", flare.spread);
+        mFlareShader.SetUniform("uGhostSpacing", flare.ghostSpacing);
+        mFlareShader.SetUniform("uGhostSize", flare.ghostSize);
 
         // ghostOffset / ghostColor / ghostTint reach the shader only through
         // this block, so there are no uniforms of their own to set. The bake
@@ -628,17 +641,17 @@ namespace EdgeLighting
         // The radii go up squared, so the shader's gates are a dot product
         // each. A degenerate ghostSize's FLT_MAX bloom radius squares to +inf,
         // which keeps that gate open as meant.
-        const float bloomRadius = GetGhostBloomRadius(config.lensFlare.ghostSize);
-        const float ringRadius = GetGhostRingRadius(config.lensFlare.ghostSize);
+        const float bloomRadius = GetGhostBloomRadius(flare.ghostSize);
+        const float ringRadius = GetGhostRingRadius(flare.ghostSize);
         const float hexPx = GetHexPixelStep(resolution.y);
         const float hexRadius = GetHexRadius(hexPx);
         mFlareShader.SetUniform("uBloomRadiusSq", bloomRadius * bloomRadius);
         mFlareShader.SetUniform("uRingRadiusSq", ringRadius * ringRadius);
-        mFlareShader.SetUniform("uRingFloor", GetGhostRingFloor(config.lensFlare.ghostSize));
+        mFlareShader.SetUniform("uRingFloor", GetGhostRingFloor(flare.ghostSize));
         mFlareShader.SetUniform("uHexRadiusSq", hexRadius * hexRadius);
         mFlareShader.SetUniform("uHexPx", hexPx);
-        mFlareShader.SetUniform("uFlareCenter", config.lensFlare.flareCenter);
-        mFlareShader.SetUniform("uSize", config.lensFlare.size);
+        mFlareShader.SetUniform("uFlareCenter", flare.flareCenter);
+        mFlareShader.SetUniform("uSize", flare.size);
 
         // The rays' spin, in turns reduced to one turn in double before it
         // becomes a float angle: the shader reads it only through
@@ -648,13 +661,13 @@ namespace EdgeLighting
         // integrated rather than multiplied by the time (mRotation): animated,
         // time * rate spun the rays faster the longer the clock had run.
         constexpr float TWO_PI = 6.28318530717958647692f;
-        mFlareShader.SetUniform("uRotation", getRotationTurns(time, config) * TWO_PI);
+        mFlareShader.SetUniform("uRotation", getRotationTurns(time) * TWO_PI);
         // Quantise the [0, 1] density into an integer slot count for the
         // shader; the shader needs an integer so `abs(sin(a * N/2))` closes
         // cleanly at 2 PI. MAX_RAY_SLOTS caps the top of the range so
         // extreme densities stay artist-friendly (rays too thin to see).
         constexpr int MAX_RAY_SLOTS = 80;
-        float clampedDensity = std::clamp(config.lensFlare.rayDensity, 0.0f, 1.0f);
+        float clampedDensity = std::clamp(flare.rayDensity, 0.0f, 1.0f);
         int slots = std::max(1, static_cast<int>(std::round(clampedDensity * MAX_RAY_SLOTS)));
         mFlareShader.SetUniform("uRayDensity", static_cast<float>(slots));
 
@@ -663,27 +676,26 @@ namespace EdgeLighting
         mFlareShader.Unuse();
     }
 
-    glm::vec2 LensFlareRenderer::getSunPosition(float scale, int viewportWidth, int viewportHeight,
-                                                const Config &config)
+    glm::vec2 LensFlareRenderer::getSunPosition(float scale, int viewportWidth, int viewportHeight) const
     {
-        return GeometryUtils::GetSunFragPosition(config.lensFlare, config.GetPrimaryGeometry(), viewportWidth, viewportHeight) *
+        return GeometryUtils::GetSunFragPosition(mCurrentFlare, mPrimaryGeometry, viewportWidth, viewportHeight) *
                scale;
     }
 
-    float LensFlareRenderer::getRotationTurns(double time, const Config &config)
+    float LensFlareRenderer::getRotationTurns(double time)
     {
-        return mRotation.AdvanceCyclePhase(time, config.lensFlare.rotationRate);
+        return mRotation.AdvanceCyclePhase(time, mCurrentFlare.rotationRate);
     }
 
     LensFlareRenderer::FlareInputs LensFlareRenderer::getFlareInputs(const glm::ivec2 &target, float scale,
                                                                      int viewportWidth, int viewportHeight,
-                                                                     double time, const Config &config)
+                                                                     double time)
     {
         FlareInputs inputs;
-        inputs.flare = config.lensFlare;
+        inputs.flare = mCurrentFlare;
         inputs.target = target;
-        inputs.sunPos = getSunPosition(scale, viewportWidth, viewportHeight, config);
-        inputs.rotationTurns = getRotationTurns(time, config);
+        inputs.sunPos = getSunPosition(scale, viewportWidth, viewportHeight);
+        inputs.rotationTurns = getRotationTurns(time);
         inputs.ghostUploads = mGhostBlock.GetUploadCount();
         inputs.dither = scaledPassDithers();
         return inputs;

@@ -53,19 +53,21 @@ namespace EdgeLighting
         return true;
     }
 
-    void NeonRenderer::Update(float deltaTime, double time, const Config &)
+    void NeonRenderer::Update(const FrameContext &ctx)
     {
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
-            instance->Update(deltaTime, time);
+            instance->Update(ctx);
         }
     }
 
-    void NeonRenderer::RenderOffscreen(int viewportWidth, int viewportHeight, double time, const Config &)
+    void NeonRenderer::RenderOffscreen(const FrameContext &ctx)
     {
+        const int viewportWidth = ctx.viewportSize.x;
+        const int viewportHeight = ctx.viewportSize.y;
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
-            instance->RenderOffscreen(viewportWidth, viewportHeight, time);
+            instance->RenderOffscreen(ctx);
         }
         updateSharedBuffer(viewportWidth, viewportHeight);
         mOffscreenDone = true;
@@ -76,21 +78,23 @@ namespace EdgeLighting
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
-    void NeonRenderer::Render(int viewportWidth, int viewportHeight, double time, const Config &config)
+    void NeonRenderer::Render(const FrameContext &ctx)
     {
+        const int viewportWidth = ctx.viewportSize.x;
+        const int viewportHeight = ctx.viewportSize.y;
         // The offscreen phase for this frame, if nothing ran it - a host that
         // drives the renderer without EdgeLightingEffect. Run here, at the
         // layer, so the shared buffer is combined too; the instances then
         // find their own phase done.
         if (!mOffscreenDone || mOffscreenViewport != glm::ivec2(viewportWidth, viewportHeight))
         {
-            RenderOffscreen(viewportWidth, viewportHeight, time, config);
+            RenderOffscreen(ctx);
         }
         mOffscreenDone = false;
         // Back to front: instance 0 first, each over what is already there.
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
-            instance->Render(viewportWidth, viewportHeight, time);
+            instance->Render(ctx);
         }
     }
 
@@ -233,7 +237,7 @@ namespace EdgeLighting
         return true;
     }
 
-    void NeonRenderer::resizeInstances(const Config &, int count)
+    void NeonRenderer::resizeInstances(int count)
     {
         const int old = static_cast<int>(mInstances.size());
         // Released from the end: identity is the index, so removing rect 1 of
@@ -273,7 +277,7 @@ namespace EdgeLighting
         // buffer not ready, exactly as a disabled layer does.
         const int wanted = std::max(count, 1);
         const int old = static_cast<int>(mInstances.size());
-        resizeInstances(config, wanted);
+        resizeInstances(wanted);
 
         // Each instance gets its own rect and the layer-wide inputs, and
         // nothing else: it cannot see another rect's change, or another

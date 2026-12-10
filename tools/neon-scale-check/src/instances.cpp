@@ -594,10 +594,10 @@ namespace NeonScaleCheck
         {
         public:
             bool Initialize() override { return true; }
-            void Update(float, double, const Config &) override {}
+            void Update(const FrameContext &) override {}
             void OnConfigChanged(const Config &) override {}
             RendererLayer GetLayer() const override { return RendererLayer::CUSTOM; }
-            void Render(int, int, double, const Config &) override
+            void Render(const FrameContext &) override
             {
                 const std::shared_ptr<const SharedBuffer> buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
                 ready = buffer && buffer->IsReady();

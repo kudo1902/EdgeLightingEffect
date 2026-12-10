@@ -82,12 +82,14 @@ namespace EdgeLighting
         return true;
     }
 
-    void DebugRenderer::Update(float deltaTime, double time, const Config &config)
+    void DebugRenderer::Update(const FrameContext &ctx)
     {
+        // Settings arrive through OnConfigChanged only (see BaseRenderer).
+        const Config &config = mCurrentConfig;
         // The strip's hue phase, every frame whether or not it is shown: the
         // neon advances its own the same way, so a rate that moves while the
         // strip is hidden still leaves the two agreeing when it comes back.
-        mHuePhase.AdvanceCyclePhase(time, config.GetPrimaryRectOrDefault().hueRotationRate);
+        mHuePhase.AdvanceCyclePhase(ctx.clockTime, config.GetPrimaryRectOrDefault().hueRotationRate);
 
         // Advances this renderer's own copy of the ring cross-fade. It is
         // handed the same deltaTime as the neon renderer's copy and was baked
@@ -110,12 +112,16 @@ namespace EdgeLighting
         // current stops from the frame it reappears.
         if (IsStripVisible(config))
         {
-            mGradientLUT.Tick(deltaTime);
+            mGradientLUT.Tick(ctx.deltaTime);
         }
     }
 
-    void DebugRenderer::Render(int viewportWidth, int viewportHeight, double time, const Config &config)
+    void DebugRenderer::Render(const FrameContext &ctx)
     {
+        const Config &config = mCurrentConfig;
+        const int viewportWidth = ctx.viewportSize.x;
+        const int viewportHeight = ctx.viewportSize.y;
+        const double time = ctx.clockTime;
         if (!config.debug.enable)
         {
             return;

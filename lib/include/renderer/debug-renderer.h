@@ -57,8 +57,8 @@ namespace EdgeLighting
         virtual ~DebugRenderer() = default;
 
         virtual bool Initialize() override;
-        virtual void Update(float deltaTime, double time, const Config &config) override;
-        virtual void Render(int viewportWidth, int viewportHeight, double time, const Config &config) override;
+        virtual void Update(const FrameContext &ctx) override;
+        virtual void Render(const FrameContext &ctx) override;
         virtual void OnConfigChanged(const Config &config) override;
         virtual RendererLayer GetLayer() const override { return RendererLayer::DEBUG; }
 

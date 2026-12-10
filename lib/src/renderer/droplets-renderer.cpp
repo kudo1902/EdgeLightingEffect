@@ -97,11 +97,11 @@ namespace EdgeLighting
         return true;
     }
 
-    void DropletsRenderer::Update(float, double time, const Config &config)
+    void DropletsRenderer::Update(const FrameContext &ctx)
     {
         // The field's time, every frame, so a speed that moves while the layer
         // is off is integrated as it moved; Render reads it again.
-        advanceDropTime(time, config);
+        advanceDropTime(ctx.clockTime, mCurrentConfig);
     }
 
     double DropletsRenderer::advanceDropTime(double time, const Config &config)
@@ -113,8 +113,12 @@ namespace EdgeLighting
                                  DROPLET_TIME_PERIOD);
     }
 
-    void DropletsRenderer::Render(int viewportWidth, int viewportHeight, double time, const Config &config)
+    void DropletsRenderer::Render(const FrameContext &ctx)
     {
+        // Settings arrive through OnConfigChanged only (see BaseRenderer).
+        const Config &config = mCurrentConfig;
+        const int viewportWidth = ctx.viewportSize.x;
+        const int viewportHeight = ctx.viewportSize.y;
         if (!config.droplets.enable || viewportWidth <= 0 || viewportHeight <= 0)
         {
             return;
@@ -149,12 +153,13 @@ namespace EdgeLighting
         mShaderProgram.SetUniform("uMVP", mvp);
         mShaderProgram.SetUniform("uRectSize", glm::vec2(config.GetPrimaryGeometry().width, config.GetPrimaryGeometry().height));
         mShaderProgram.SetUniform("uRectCenter", rectCenter);
+        mShaderProgram.SetUniform("uViewportOrigin", glm::vec2(0.0f));
         mShaderProgram.SetUniform("uCornerRadius", GeometryUtils::GetEffectiveCornerRadius(config.GetPrimaryGeometry()));
         // The field's own time, wrapped in double before it becomes a float:
         // see DROPLET_HASH_ROWS for why the wrap leaves no seam. The speed is
         // integrated rather than multiplied by the time (mDropTime): a changed
         // speed used to jump the whole field by time * the change.
-        const double dropTime = advanceDropTime(time, config);
+        const double dropTime = advanceDropTime(ctx.clockTime, config);
         mShaderProgram.SetUniform("uDropTime", static_cast<float>(dropTime));
         mShaderProgram.SetUniform("uAmount", config.droplets.amount);
         mShaderProgram.SetUniform("uLanes", std::max(config.droplets.lanes, 1));

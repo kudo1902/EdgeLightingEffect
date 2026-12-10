@@ -585,9 +585,9 @@ namespace EdgeLighting
         /// and gives the glow coverage table back once nothing has read it for
         /// GLOW_COVER_RELEASE_SECONDS of frame time - here and not in
         /// @ref Render, which must not delete a framebuffer.
-        /// @param deltaTime  Seconds since the last frame; the release timer's step.
-        /// @param time       Seconds of clock time, for the hue's phase.
-        void Update(float deltaTime, double time);
+        /// @param ctx  The frame: @c deltaTime is the release timer's step,
+        ///             @c clockTime the hue's phase.
+        void Update(const FrameContext &ctx);
 
         /// Phase 1 of the neon's frame: every pass that draws offscreen, each
         /// only when stale - the emission table (P0), the glow coverage table
@@ -606,7 +606,7 @@ namespace EdgeLighting
         /// only for its offscreen passes, and returns with @c GL_BLEND on and
         /// @c GL_SRC_ALPHA, @c GL_ONE_MINUS_SRC_ALPHA, as @ref Render does.
         /// @pre As @ref Render's.
-        void RenderOffscreen(int viewportWidth, int viewportHeight, double time);
+        void RenderOffscreen(const FrameContext &ctx);
 
         /// Phase 2 of the neon's frame, onto the caller's framebuffer,
         /// premultiplied over: the opaque fill (P2a), the blit (P2b), the edge
@@ -627,17 +627,16 @@ namespace EdgeLighting
         /// supplies: no face culling (or a front face the meshes' winding
         /// survives), a full colour and alpha write mask, @c GL_FUNC_ADD, and
         /// depth test and write off.
-        /// @pre The GL viewport is (0, 0, @p viewportWidth, @p viewportHeight)
-        ///      - see @ref BaseRenderer::Render; and @ref OnConfigChanged has
-        ///      run for any change to @p config, which the effect does before
+        /// @pre The target and viewport @p ctx names are bound - see
+        ///      @ref BaseRenderer::Render; and @ref OnConfigChanged has
+        ///      run for any change to the config, which the effect does before
         ///      it forwards @ref Update.
-        /// @param viewportWidth  The caller's framebuffer width, px.
-        /// @param viewportHeight Its height, px.
-        /// @param time           Seconds of clock time: what the hue rotates by. Reduced
-        ///                       in double to the hue's phase (@c mHuePhase) in
-        ///                       @ref RenderOffscreen, the only form any neon
-        ///                       program is handed (@c uHuePhase).
-        void Render(int viewportWidth, int viewportHeight, double time);
+        /// @param ctx  The frame: @c viewportSize is the caller's frame size
+        ///             and @c clockTime what the hue rotates by, reduced in
+        ///             double to the hue's phase (@c mHuePhase) in
+        ///             @ref RenderOffscreen, the only form any neon program
+        ///             is handed (@c uHuePhase).
+        void Render(const FrameContext &ctx);
 
         /// The composited configuration changed. Records what moved and
         /// rebuilds only what that feeds: the loop samples (the geometry, the
