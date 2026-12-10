@@ -139,6 +139,22 @@ if(_el_flare_has_bypass)
     target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_FLARE_REUSE=1)
 endif()
 
+# `host` drives EdgeLightingEffect::Render(fbo, origin, size) and the
+# FrameContext the renderers take (C1), so it builds only against a library that
+# has them.
+if(EL_ROOT)
+    set(_el_frame_header "${EL_ROOT}/lib/include/renderer/frame-context.h")
+else()
+    set(_el_frame_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/renderer/frame-context.h")
+endif()
+if(EXISTS "${_el_frame_header}")
+    file(STRINGS "${_el_frame_header}" _el_has_frame_context REGEX "FrameContext")
+endif()
+if(_el_has_frame_context)
+    target_sources(neon-scale-check PRIVATE src/host.cpp)
+    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_HOST=1)
+endif()
+
 # `partition` watches the renderer's draws through the pass recorder shared
 # with neon-guide-figures. It needs the generated shaders.h (the recorder
 # replays draws through the library's own neon.vert), which is why the

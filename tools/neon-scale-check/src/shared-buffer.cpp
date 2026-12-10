@@ -102,6 +102,8 @@ namespace NeonScaleCheck
             const int w = seen.texels.x;
             const int h = seen.texels.y;
             std::vector<float> texels(size_t(w) * h * 4, 0.0f);
+            // Outside any frame (no context to read the target from): the
+            // host-side readback saves and restores what is bound itself.
             GLint previous = 0;
             glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous);
             GLuint fbo = 0;

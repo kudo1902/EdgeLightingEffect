@@ -597,7 +597,7 @@ namespace NeonScaleCheck
             void Update(const FrameContext &) override {}
             void OnConfigChanged(const Config &) override {}
             RendererLayer GetLayer() const override { return RendererLayer::CUSTOM; }
-            void Render(const FrameContext &) override
+            void Render(const FrameContext &ctx) override
             {
                 const std::shared_ptr<const SharedBuffer> buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
                 ready = buffer && buffer->IsReady();
@@ -608,9 +608,7 @@ namespace NeonScaleCheck
                     return;
                 }
                 data.assign(size_t(texels.x) * size_t(texels.y) * 4, 0.0f);
-                GLint previous = 0;
-                glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous);
-                GLuint fbo = 0;
+                                GLuint fbo = 0;
                 glGenFramebuffers(1, &fbo);
                 glBindFramebuffer(GL_FRAMEBUFFER, fbo);
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, buffer->GetTextureId(), 0);
@@ -619,7 +617,7 @@ namespace NeonScaleCheck
                     glPixelStorei(GL_PACK_ALIGNMENT, 1);
                     glReadPixels(0, 0, texels.x, texels.y, GL_RGBA, GL_FLOAT, data.data());
                 }
-                glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previous));
+                glBindFramebuffer(GL_FRAMEBUFFER, ctx.targetFbo);
                 glDeleteFramebuffers(1, &fbo);
             }
 

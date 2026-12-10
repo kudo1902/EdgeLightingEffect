@@ -665,6 +665,65 @@ Self-test: planting a 1-ulp change in `IntensityPulse`'s amplitude makes
 `diff` name `lib.IntensityPulse.default`, the frame and
 `neon.rects[].intensity[0,0,0]`.
 
+## `host`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check host [--only CASE] [--dump DIR] [--verbose]
+```
+
+The effect drawn into a SUB-RECTANGLE of a larger target - what a host does
+when it puts the effect in a panel of its window - through
+`EdgeLightingEffect::Render(fbo, origin, size)`, against the same frames drawn
+at origin 0 into a frame-sized target. Built only against a library that has
+`FrameContext` (the same standalone-build gate as the other modes).
+
+Per case (a layer set and config; `neon-s1.0` / `0.5` / `0.25` under a rotating
+hue, `neon-edge`, `neon-cut`, `fill-all`, `fill-cutoff`, `rects2` with the
+combine pass, `droplets`, `flare-s1.0` / `0.5`, `spot-s1.0` / `0.5`, `debug`,
+`all-layers`) and per mode - an aligned origin (128,64), an odd one (173,91),
+the origin alternating between the two every frame, and the odd origin under a
+host scissor - on a 1580 x 920 target prefilled with a position hash:
+
+- **A** the region equals the origin-0 reference BYTE FOR BYTE, all four
+  channels (under the scissor: inside its box; the rest of the region keeps
+  the prefill);
+- **B** every pixel outside the region, the 1 px ring round it included, equals
+  the prefill - a draw the viewport failed to clip, or an offscreen pass that
+  left the wrong viewport behind, shows here;
+- **C** the framebuffer and the viewport after the frame are the ones asked for;
+- **D** a `ContextProbe` renderer before and after the layers is handed the
+  context the host passed (origin, size, target, step, the clock's time), finds
+  the target bound and the viewport set on entry to both phases, and sees zero
+  target fields in `Update`;
+- the neon's shared buffer, read by a tap renderer, equals the reference's.
+
+The tolerance: an ALIGNED origin must match exactly everywhere, which is where
+a missed origin subtraction shows. At the ODD origin five cases (`neon-cut`,
+`flare-s0.5`, `spot-s1.0`, `spot-s0.5`, `all-layers`) may differ by one level
+inside the region: they draw through an interpolated uv (a scaled blit, the
+spotlight's lamp-local strip coordinates) and the GPU interpolates in window
+coordinates, where the rounding depends on the origin's parity. Nothing outside
+the region is ever tolerant. Each case's `oddTolerance` is in `host.cpp`.
+
+### Where `gl_FragCoord` is read (the C1 note)
+
+A shader that draws the caller's target reads window coordinates, which a host
+origin shifts, so each subtracts `uViewportOrigin` (the effect's (0,0) in the
+target; the renderers feed `FrameContext::viewportOrigin`):
+
+| reader | what it does with the position |
+| ------ | ------------------------------ |
+| `black-rect.frag` | the opaque fill's SDF against the rect centre |
+| `neon-blit.frag` | the one-sided cut and cutoffs against the rect centre |
+| `neon-grade.glsl` `neonDither` | the output noise (the blit, the edge ring and the ring field composite) |
+| `droplets.frag` | the band position and the drop grid's uv |
+| `lens-flare.frag` | the uv and the dither, direct path only (its scaled buffer draws at 0) |
+
+Passes that draw their OWN buffer (emission, glow coverage, gather, pass 1b,
+the combine, the field bakes) read `gl_FragCoord` against that buffer and take
+no origin. A new shader that draws the caller's target and reads
+`gl_FragCoord` joins this table and gets a case here.
+
 ## `flare-reuse`
 
 ```bash

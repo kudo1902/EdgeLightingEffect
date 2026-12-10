@@ -62,6 +62,11 @@
 //       layer that reads time match the same frames started at 0, and move.
 //       See clock-check.h.
 //
+//   neon-scale-check host [--only CASE] [--dump DIR]
+//       the effect drawn into a sub-rectangle of a larger target (a host's
+//       panel) against the same frames at origin 0, byte for byte, nothing
+//       outside the region touched. See host.h.
+//
 //   neon-scale-check flare-reuse [--no-time] [--dump DIR]
 //       A differential gate for the lens flare's scaled-buffer reuse: a
 //       scripted sequence drawn with the reuse and with it bypassed
@@ -73,6 +78,7 @@
 
 #include "clock-check.h"
 #include "flare-reuse.h"
+#include "host.h"
 #include "cover.h"
 #include "harness.h"
 #include "partition.h"
@@ -1064,6 +1070,12 @@ int main(int argc, char **argv)
         return PresetsCheck(argc, argv);
     }
 #endif
+#ifdef NEON_SCALE_CHECK_HOST
+    if (argc >= 2 && std::strcmp(argv[1], "host") == 0)
+    {
+        return HostCheck(argc, argv);
+    }
+#endif
 #ifdef NEON_SCALE_CHECK_FLARE_REUSE
     if (argc >= 2 && std::strcmp(argv[1], "flare-reuse") == 0)
     {
@@ -1085,6 +1097,7 @@ int main(int argc, char **argv)
                  "  neon-scale-check mirrors [--only SHORTCUT] [--verbose]\n"
                  "  neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--dither] [--memory] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check clock [--frames K] [--dump DIR] [--verbose]\n"
+                 "  neon-scale-check host [--only CASE] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check flare-reuse [--no-time] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check animation-target [--verbose]\n"
                  "  neon-scale-check presets generate DIR [--only SUBSTRING] | presets diff DIR_A DIR_B [--ignore SUBSTRING]...\n");

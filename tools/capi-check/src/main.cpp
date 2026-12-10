@@ -1058,6 +1058,12 @@ namespace
         float f = 0;
         ExpectCode(el_effect_set_f32(nullptr, EL_CFG_NEON_RESOLUTION_SCALE, nullptr, 0.5f), EL_ERROR_INVALID_HANDLE, "call", "null effect set");
         ExpectCode(el_effect_get_f32(nullptr, EL_CFG_NEON_RESOLUTION_SCALE, nullptr, &f), EL_ERROR_INVALID_HANDLE, "call", "null effect get");
+        // Rendering needs GL, so only the refusals that come before any GL
+        // call are checked here: the handle and the initialised state. The
+        // rectangle refusals sit behind the init check and are exercised by
+        // neon-scale-check host, which has a context.
+        ExpectCode(el_effect_render_to(nullptr, 0, 0, 0, 64, 64), EL_ERROR_INVALID_HANDLE, "call", "render_to on a null effect");
+        ExpectCode(el_effect_render_to(e, 0, 0, 0, 64, 64), EL_ERROR_INVALID_HANDLE, "call", "render_to before init");
         ExpectCode(el_effect_set_f32(e, -1, nullptr, 0.5f), EL_ERROR_INVALID_PARAMETER, "call", "negative field id");
         ExpectCode(el_effect_set_f32(e, 65536, nullptr, 0.5f), EL_ERROR_INVALID_PARAMETER, "call", "id past 16 bits");
         ExpectCode(el_effect_set_f32(e, 9999, nullptr, 0.5f), EL_ERROR_INVALID_PARAMETER, "call", "an id that names nothing");

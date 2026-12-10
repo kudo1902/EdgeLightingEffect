@@ -18,7 +18,7 @@ namespace NeonScaleCheck
     public:
         bool Initialize() override { return true; }
         void Update(const EdgeLighting::FrameContext &) override {}
-        void Render(const EdgeLighting::FrameContext &) override
+        void Render(const EdgeLighting::FrameContext &ctx) override
         {
             const std::shared_ptr<const EdgeLighting::SharedBuffer> buffer = GetSharedBufferRegistry()->Find(EdgeLighting::SharedBufferId::NEON);
             mReady = buffer && buffer->IsReady();
@@ -29,8 +29,6 @@ namespace NeonScaleCheck
                 return;
             }
             mData.assign(size_t(mTexels.x) * size_t(mTexels.y) * 4, 0.0f);
-            GLint previous = 0;
-            glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous);
             GLuint fbo = 0;
             glGenFramebuffers(1, &fbo);
             glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -40,7 +38,7 @@ namespace NeonScaleCheck
                 glPixelStorei(GL_PACK_ALIGNMENT, 1);
                 glReadPixels(0, 0, mTexels.x, mTexels.y, GL_RGBA, GL_FLOAT, mData.data());
             }
-            glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previous));
+            glBindFramebuffer(GL_FRAMEBUFFER, ctx.targetFbo);
             glDeleteFramebuffers(1, &fbo);
         }
         void OnConfigChanged(const EdgeLighting::Config &) override {}
