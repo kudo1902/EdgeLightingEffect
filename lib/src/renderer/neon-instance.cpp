@@ -585,18 +585,14 @@ namespace EdgeLighting
                            ensureGlowCoverBuffer(!mCurrentConfig.neon.segmentBoosts.empty())));
 
         // The render target this renderer was handed - framebuffer AND
-        // viewport, saved as a pair because the offscreen phase has to put both
-        // back. The framebuffer is not always the window's: an offscreen frame
-        // capture (@ref OffscreenCapture) binds a real FBO, so a retargeting
-        // pass must return to what was bound rather than assuming 0. Read
-        // BEFORE any pass binds a target of its own - querying later would
-        // capture that.
+        // viewport - is @p ctx's, and every pass that retargets puts both back
+        // from it (RestoreTarget); nothing here asks GL what is bound. It is
+        // the caller's target, not always the window's: an offscreen frame
+        // capture (@ref OffscreenCapture) binds a real FBO.
         //
-        // Only on a frame whose offscreen phase draws anything: one that
-        // reuses its offscreen buffers (mOffscreen.reusable) and bakes no field
-        // never leaves the caller's framebuffer, so there is nothing to come
-        // back to. The target comes from @p ctx (RestoreTarget), never from a
-        // query of GL.
+        // The restore is only needed on a frame whose offscreen phase draws
+        // anything: one that reuses its offscreen buffers (mOffscreen.reusable)
+        // and bakes no field never leaves the caller's framebuffer.
         // Scaled rect-local px -> gather buffer uv, for pass 1b. Set with the
         // gather's region below.
         UVMap gatherUV;
@@ -612,7 +608,7 @@ namespace EdgeLighting
         // What the offscreen phase has to draw this frame. The light blocks
         // are packed first, because the emission table's staleness reads
         // their upload counts - the pack touches no framebuffer state, so the
-        // target is still the caller's for the capture below.
+        // target is still the caller's at the restore below.
         if (glowReady)
         {
             packLightBlocks(config);
@@ -639,7 +635,7 @@ namespace EdgeLighting
             !glowCoverUnread(config);
         // Passes 1a and 1b not at all when what their buffers already hold is
         // what they would draw - see mOffscreen.reusable. Then the frame never
-        // leaves the caller's framebuffer, so there is no target to capture
+        // leaves the caller's framebuffer, so there is no target to restore
         // either.
         //
         // The reduced buffer's layout is derived first, since a re-laid-out
@@ -2311,8 +2307,10 @@ namespace EdgeLighting
         mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
         mPrograms.emission.Unuse();
 
-        // Hand the framebuffer and viewport back exactly as found. Blend mode
-        // is untouched here - it is a phase property owned by Render.
+        // Hand the framebuffer and viewport back from the context. Blend mode
+        // is untouched here - it is a phase property owned by Render. (The
+        // pass restores itself rather than leaving it to RenderOffscreen's
+        // final restore, which a failure path before it would skip.)
         RestoreTarget(ctx);
 
         // What the buffer now holds. Recorded by the only writer of it, so the
@@ -2488,6 +2486,8 @@ namespace EdgeLighting
         }
         glColorMask(hostMask[0], hostMask[1], hostMask[2], hostMask[3]);
 
+        // Stays although RenderOffscreen restores after its passes: a pass
+        // that returns early on a failure never reaches that one.
         RestoreTarget(ctx);
         mGlowCover.dirtyArcPieces = 0;
         mGlowCover.dirtySegmentPieces = 0;

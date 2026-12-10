@@ -679,7 +679,9 @@ at origin 0 into a frame-sized target. Built only against a library that has
 
 Per case (a layer set and config; `neon-s1.0` / `0.5` / `0.25` under a rotating
 hue, `neon-edge`, `neon-cut`, `fill-all`, `fill-cutoff`, `rects2` with the
-combine pass, `droplets`, `flare-s1.0` / `0.5`, `spot-s1.0` / `0.5`, `debug`,
+combine pass, `ring-pass` (the ring field bypassed, so the plain ring pass draws)
+and `ring-translucent`, `neon-overrun` and `droplets-overrun` (larger than the
+frame), `wireframe-boundary`, `droplets`, `flare-s1.0` / `0.5`, `spot-s1.0` / `0.5`, `debug`,
 `all-layers`) and per mode - an aligned origin (128,64), an odd one (173,91),
 the origin alternating between the two every frame, and the odd origin under a
 host scissor - on a 1580 x 920 target prefilled with a position hash:
@@ -698,8 +700,8 @@ host scissor - on a 1580 x 920 target prefilled with a position hash:
 - the neon's shared buffer, read by a tap renderer, equals the reference's.
 
 The tolerance: an ALIGNED origin must match exactly everywhere, which is where
-a missed origin subtraction shows. At the ODD origin five cases (`neon-cut`,
-`flare-s0.5`, `spot-s1.0`, `spot-s0.5`, `all-layers`) may differ by one level
+a missed origin subtraction shows. At the ODD origin seven cases (`neon-cut`,
+`ring-pass`, `ring-translucent`, `flare-s0.5`, `spot-s1.0`, `spot-s0.5`, `all-layers`) may differ by one level
 inside the region: they draw through an interpolated uv (a scaled blit, the
 spotlight's lamp-local strip coordinates) and the GPU interpolates in window
 coordinates, where the rounding depends on the origin's parity. Nothing outside

@@ -323,7 +323,7 @@ namespace EdgeLighting
         // capture (@ref OffscreenCapture) binds a real FBO, so returning to 0
         // would redirect every later layer to the window. The pass puts back
         // the target the context names (RestoreTarget) rather than asking GL.
-        
+
         // mScaledBuffer is a reduced-size copy of the viewport, so a host
         // scissor box - in the CALLER's window coordinates - lands on the
         // wrong texels of it. The clear and the flare draw would skip

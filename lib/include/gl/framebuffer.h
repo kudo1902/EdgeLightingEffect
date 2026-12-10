@@ -19,15 +19,16 @@ namespace EdgeLighting
     /// framebuffer share its size, format and filter.
     ///
     /// Typical use is "render to texture, then sample it in a later pass".
-    /// Save the caller's target rather than assuming the default framebuffer -
-    /// under an @c OffscreenCapture it is a real FBO:
+    /// Restore the caller's target from the context rather than assuming the
+    /// default framebuffer or a viewport at the origin - under an
+    /// @c OffscreenCapture it is a real FBO, and a host may draw into a
+    /// sub-rectangle:
     /// @code
-    ///     const GLuint prev = Framebuffer::GetBoundId();
+    ///     // ctx is the FrameContext the renderer was handed: its target, not a query of GL
     ///     mBuffer.Resize(w, h);   // no-op when size unchanged
     ///     mBuffer.Bind();         // sets framebuffer AND viewport
     ///     // ... draw ...
-    ///     Framebuffer::BindId(prev);
-    ///     glViewport(0, 0, w, h); // Bind() changed it; put it back
+    ///     RestoreTarget(ctx);     // Bind() changed both; put them back from the context
     ///     mBuffer.BindTexture(0); // sample the result in the next pass
     /// @endcode
     ///
@@ -295,10 +296,8 @@ namespace EdgeLighting
         ///       without a matching viewport is a half-configured state. A pass
         ///       that calls this must therefore restore BOTH (see
         ///       @ref GetBoundId / @ref BindId for the framebuffer half).
-        ///       @c BaseRenderer::Render's @pre permits either capture or
-        ///       reconstruction for the viewport half; this library's passes
-        ///       capture, which under that precondition is the same four
-        ///       integers and one fewer assumption to carry.
+        ///       The library's passes restore both halves from the
+        ///       @ref FrameContext (@ref RestoreTarget), so neither is a query.
         void Bind() const
         {
             glBindFramebuffer(GL_FRAMEBUFFER, mFbo);

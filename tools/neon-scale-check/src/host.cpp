@@ -9,6 +9,8 @@
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
 #include "renderer/frame-context.h"
+#include "renderer/neon-instance.h"
+#include "renderer/neon-renderer.h"
 #include "util/capture-util.h"
 
 #include <algorithm>
@@ -76,6 +78,11 @@ namespace NeonScaleCheck
             /// chooses can be snapped here. An ALIGNED origin is always exact,
             /// which is where a missing origin subtraction shows.
             int oddTolerance = 0;
+            /// NeonBypass bits set on the neon of BOTH effects, so the two draw
+            /// the same passes: RING_FIELD keeps the plain edge ring pass
+            /// drawing, which every settled case otherwise replaces with the ring
+            /// field's composite.
+            uint32_t bypass = 0;
         } HostCase;
 
         /// How the host places the effect for one run of frames.
@@ -366,6 +373,16 @@ namespace NeonScaleCheck
                         std::exit(2);
                     }
                 }
+                if (c.bypass != 0)
+                {
+                    for (const std::shared_ptr<BaseRenderer> &r : effect.GetRenderers())
+                    {
+                        if (const std::shared_ptr<NeonRenderer> neonRenderer = std::dynamic_pointer_cast<NeonRenderer>(r))
+                        {
+                            neonRenderer->SetBypass(c.bypass);
+                        }
+                    }
+                }
                 if (host)
                 {
                     mProbeAfter = std::make_shared<ContextProbe>(&effect);
@@ -584,6 +601,52 @@ namespace NeonScaleCheck
                 second.colorStops = {Stop(0.0f, 1.0f, 0.5f, 0.1f), Stop(0.5f, 0.2f, 1.0f, 0.4f)};
                 c.neon.rects.push_back(second);
                 cases.push_back({"rects2", neon, c, 3, true});
+            }
+
+            // The plain edge ring pass (P2c) with the ring field switched off:
+            // without it every case above settles on the ring field's composite
+            // and the ring program's own origin is never read. The second case
+            // reaches the same pass the way a config does, a gradient stop that
+            // is not opaque.
+            cases.push_back({"ring-pass", neon, neonScene(0.5f, 0.0f), 2, true, 1, static_cast<uint32_t>(NeonBypass::RING_FIELD)});
+            {
+                Config c = neonScene(0.5f, 0.5f);
+                c.neon.rects[0].colorStops = {ColorStop{0.0f, glm::vec4(0.2f, 0.9f, 1.0f, 0.6f)},
+                                              ColorStop{0.5f, glm::vec4(1.0f, 0.3f, 0.9f, 1.0f)}};
+                cases.push_back({"ring-translucent", neon, c, 3, true, 1});
+            }
+
+            // A rect larger than the frame on every side: its glow quad, the ring
+            // and the blit all overrun the region, and the viewport has to clip them.
+            {
+                Config c = neonScene(0.5f, 0.0f);
+                c.neon.rects[0].geometry.position = glm::vec2(-120.0f, -90.0f);
+                c.neon.rects[0].geometry.width = FRAME_WIDTH + 240.0f;
+                c.neon.rects[0].geometry.height = FRAME_HEIGHT + 180.0f;
+                c.neon.rects[0].glowRadius = 80.0f;
+                cases.push_back({"neon-overrun", neon, c, 2, true});
+            }
+            {
+                Config c = BaseConfig();
+                c.neon.enable = false;
+                c.droplets.enable = true;
+                c.neon.rects[0].geometry.position = glm::vec2(-100.0f, -80.0f);
+                c.neon.rects[0].geometry.width = FRAME_WIDTH + 200.0f;
+                c.neon.rects[0].geometry.height = FRAME_HEIGHT + 160.0f;
+                cases.push_back({"droplets-overrun", {RendererLayer::DROPLETS}, c, 3, false});
+            }
+            // The debug wireframe exactly on the frame's boundary: its line
+            // loop sits on the region's edge pixels, where a wrong viewport or
+            // origin writes into the 1 px ring beyond.
+            {
+                Config c = BaseConfig();
+                c.neon.enable = false;
+                c.neon.rects[0].geometry.position = glm::vec2(0.0f, 0.0f);
+                c.neon.rects[0].geometry.width = static_cast<float>(FRAME_WIDTH);
+                c.neon.rects[0].geometry.height = static_cast<float>(FRAME_HEIGHT);
+                c.debug.enable = true;
+                c.debug.showWireframe = true;
+                cases.push_back({"wireframe-boundary", {RendererLayer::NEON, RendererLayer::DEBUG}, c, 2, false});
             }
 
             {

@@ -1060,8 +1060,11 @@ namespace
         ExpectCode(el_effect_get_f32(nullptr, EL_CFG_NEON_RESOLUTION_SCALE, nullptr, &f), EL_ERROR_INVALID_HANDLE, "call", "null effect get");
         // Rendering needs GL, so only the refusals that come before any GL
         // call are checked here: the handle and the initialised state. The
-        // rectangle refusals sit behind the init check and are exercised by
-        // neon-scale-check host, which has a context.
+        // rectangle refusals (non-positive size, negative origin) sit behind
+        // the init check, and the success path draws; both need an initialised
+        // effect and so a GL context, which this tool does not have, and NO
+        // existing tool covers them: neon-scale-check host calls the C++
+        // Render(fbo, origin, size), not the C export.
         ExpectCode(el_effect_render_to(nullptr, 0, 0, 0, 64, 64), EL_ERROR_INVALID_HANDLE, "call", "render_to on a null effect");
         ExpectCode(el_effect_render_to(e, 0, 0, 0, 64, 64), EL_ERROR_INVALID_HANDLE, "call", "render_to before init");
         ExpectCode(el_effect_set_f32(e, -1, nullptr, 0.5f), EL_ERROR_INVALID_PARAMETER, "call", "negative field id");

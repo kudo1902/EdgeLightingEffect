@@ -52,8 +52,9 @@ precision highp float;
 // lamp's frame - or, for the clip area, in app space through vApp. That is why
 // the y-flip in Render is free, why SpotlightConfig::resolutionScale needs no
 // uniform to shape the light (uDither below only says whether THIS pass
-// dithers), and why the sub-viewport caveat in BaseRenderer's doc comment does
-// not apply here.
+// dithers), and why a host's viewport origin (FrameContext::viewportOrigin,
+// which the shaders that DO read gl_FragCoord subtract as uViewportOrigin)
+// needs nothing here: the viewport transform places the strips.
 //
 // One caveat of its own, and the clip is the whole of it: reading app space
 // rather than gl_FragCoord keeps the mask's GEOMETRY identical at any scale,

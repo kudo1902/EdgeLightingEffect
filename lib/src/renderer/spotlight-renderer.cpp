@@ -735,12 +735,11 @@ namespace EdgeLighting
         const int bufH = std::max(static_cast<int>(static_cast<float>(viewportHeight) * scale), 1);
 
         // The render target this renderer was handed - framebuffer AND
-        // viewport, saved as a pair because this phase has to put both back.
-        // The framebuffer is not always the window's: an offscreen frame
-        // capture binds a real FBO, so returning to 0 would redirect every
-        // later layer to the window. The pass puts back the target the context
-        // names (RestoreTarget) rather than asking GL.
-        
+        // viewport - is the context's, and this phase puts both back from it
+        // (RestoreTarget) rather than asking GL. It is not always the
+        // window's: an offscreen frame capture binds a real FBO, so returning
+        // to 0 would redirect every later layer to the window.
+
         // mScaledBuffer is a reduced-size copy of the viewport, so a host
         // scissor box - in the CALLER's window coordinates - lands on the
         // wrong texels of it. See GLUtils::NoScissorScope. The host's clip is

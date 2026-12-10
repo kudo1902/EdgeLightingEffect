@@ -1332,8 +1332,7 @@ namespace EdgeLighting
             /// a still frame meets too; pass 1b has no other. So what this flag
             /// alone saves is pass 1b's shading - the glow's field serves only hue
             /// and intensity frames, and is not consulted on a frame that reuses
-            /// the buffers - and the trip off the caller's framebuffer and back,
-            /// with the target capture it takes.
+            /// the buffers - and the trip off the caller's framebuffer and back.
             ///
             /// Both passes are pure functions of the config, the viewport, the two
             /// tables they read (emission, glow coverage) and - only through the
