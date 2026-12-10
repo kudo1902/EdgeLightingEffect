@@ -5,6 +5,30 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-10 - C1: renderers take a FrameContext, and the effect draws into a sub-rectangle
+
+On `feature/neon-multi-rect`; commits 23fc81f (C1.1, the shaders subtract
+`uViewportOrigin`), b30226d (C1.2 and C1.3, renderers on `FrameContext` and keeping
+their own settings, tool probes), 843daa6 (C1.4, restore from the context,
+`Render(fbo, origin, size)`, `el_effect_render_to`) and b173e8e (C1.5,
+`neon-scale-check host`), plus the follow-up that closed the review. `BaseRenderer`
+no longer receives a `Config` per frame and no renderer queries GL for its target:
+`RestoreTarget(ctx)` replaces `RenderTargetState` and every per-pass capture, the
+opaque fill's `GL_VIEWPORT` query is gone, and a host can place the effect in a panel
+of a larger target (C ABI: 89 exports). Five shader `gl_FragCoord` readers on the caller's
+target now take the origin (fill, blit cut, the dither shared by blit / ring / ring
+field, droplets, flare). Gates: every previous gate byte-identical at origin 0 against
+the B6 baselines; `host` (20 cases, four placement modes) exact at an aligned origin
+and within one level at an odd one for seven interpolated-uv cases, nothing outside the
+region ever touched. Mutation tests: each origin subtraction, a dropped restore and a
+negated ring origin fail the matching case. Review: no critical or high finding; the
+follow-up added the plain-ring-pass, overrun and wireframe-boundary cases and fixed
+stale comments. Open: drawing to the default framebuffer and `el_effect_render_to`'s
+success path are not covered by any tool. Detail: C1 in
+[`../design/architecture-redesign-plan.md`](../design/architecture-redesign-plan.md),
+section 14 of [`../guides/upgrade-notes.md`](../guides/upgrade-notes.md) and the `host`
+section of [`../../tools/neon-scale-check/README.md`](../../tools/neon-scale-check/README.md).
+
 ## 2026-12-09 - B6: one pool of lights, addressed by id
 
 On `feature/neon-multi-rect`; commits f67b4e6 (B6.0), 85c1e47 and 132ca56 (B6a),

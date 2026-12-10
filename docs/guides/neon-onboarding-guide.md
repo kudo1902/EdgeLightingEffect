@@ -294,9 +294,11 @@ Things to know:
   viewport draws garbage. `Framebuffer::Bind()` sets both.
 - **Restore what you were handed.** A renderer that switches to its own FBO
   must switch back to whatever was bound before, which is not necessarily the
-  window (a frame capture binds a real FBO). The code captures it with
-  `RenderTargetState::Capture()` / `Framebuffer::GetBoundId()` and restores it
-  afterwards, never with `BindDefault()`.
+  window (a frame capture binds a real FBO). The effect asks GL
+  which FBO is bound once per frame and hands it, with the viewport, to every
+  renderer in the `FrameContext`; a pass restores both with `RestoreTarget(ctx)`,
+  never with `BindDefault()` and never by querying GL again. The viewport need not
+  start at (0, 0): a host can draw the effect into a sub-rectangle.
 - **Completeness.** A framebuffer is only usable if the driver accepts its
   attachments' formats (`glCheckFramebufferStatus`). RGBA8 is always accepted;
   RGBA16F needs an extension on GLES 3.0. `Framebuffer::Resize` returns false
@@ -620,7 +622,7 @@ RAII wrappers in `lib/include/gl/`:
 | `Framebuffer` | FBO + 1-3 colour textures | `Resize` is a no-op when nothing changed, so call it every frame; a format, filter or size change reallocates. `Bind()` also sets the viewport. `Release()` frees memory; never while the FBO is bound mid-pass. |
 | `UniformBuffer` | a std140 UBO | `SetData` skips identical bytes; the caller does the std140 packing. |
 | `Texture` / `Texture2D` | a 2D texture | Uploads switch the active unit to 0; `BaseLUT::Upload` saves and restores it. |
-| `RenderTargetState` (in `framebuffer.h`) | saved framebuffer + viewport | `Capture()` before going offscreen, `Restore()` after. |
+| `RestoreTarget(ctx)` (in `framebuffer.h`) | the caller's framebuffer + viewport, from the `FrameContext` | Called after an offscreen pass; nothing is captured from GL. |
 
 `lib/include/util/capture-util.h` (`OffscreenCapture`, `CaptureUtil::Read*`,
 `WritePNG`) is how to grab pixels for debugging (Part 9.2).
@@ -1474,7 +1476,7 @@ RenderOffscreen
  |- reuseOffscreen = mOffscreen.reusable && !emissionStale && !glowCoverStale && same viewport
  |- field     = mGlowField.schedule.Decide()     // if IsFieldEligible, it fills its region, !reuseOffscreen
  |- ringField = mRingField.schedule.Decide()     // if IsRingFieldEligible and the ring is not empty
- |- if !reuseOffscreen || field.bake || ringField.bake: prevTarget = RenderTargetState::Capture()
+ |- if !reuseOffscreen || field.bake || ringField.bake: (restore from ctx after the passes below)
  |
  |- if glowReady:
  |    if emissionStale:  [blend off] P0 emission table
@@ -1549,7 +1551,7 @@ P1a and P1b are skipped as a pair when `mOffscreen.reusable` holds (no change
 to `config.neon` or `config.geometry` since they last drew), P0 is not stale,
 P0b need not bake and the viewport is the one they drew for: their buffers
 already hold what they would draw, and the frame never leaves the caller's
-framebuffer (no `RenderTargetState` capture either, unless a field bakes). P1a
+framebuffer (no `RestoreTarget(ctx)` either, unless a field bakes). P1a
 alone is also skipped while what it last drew still answers - the same
 `GatherInputs` over a quad covering this frame's (`mGather.cache`, I55) - which
 is where an intensity or bloom animation settles.
@@ -1705,7 +1707,7 @@ Part 7.3 walks through it.
 | - | - |
 | **Purpose** | Pre-compute, once per sample, everything the gather needs that does not depend on the pixel. |
 | **Runs** | Only when `isEmissionTableStale`: an input it binds moved (a uniform, a LUT re-bake or cross-fade frame, a light-block repack), or the hue is rotating. |
-| **Target** | `mEmission.buffer`, 128 x 2 texels, RGBA16F (RGBA8 fallback), `GL_NEAREST`. Its own `RenderTargetState` is captured and restored. |
+| **Target** | `mEmission.buffer`, 128 x 2 texels, RGBA16F (RGBA8 fallback), `GL_NEAREST`. It restores the caller's target from the context (`RestoreTarget(ctx)`). |
 | **State** | Blend off. Scissor off (`NoScissorScope`: the host's scissor box is in window coordinates). No clear: the quad covers every texel. |
 | **Geometry** | `mFullscreenVertexArray`, identity MVP: one fragment per texel. |
 | **Uniforms** | `uMVP` (identity), `uHuePhase`, `uNumSamples`. |
@@ -1733,7 +1735,7 @@ weight: 1, then 0.6 for the dimmer arc, 0 in the gaps), row 1's colour
 | - | - |
 | **Purpose** | Pre-compute, for each of the eight pieces of the emitter, how lit that piece is as the halo and the bloom see it from any fragment position round it, so each piece can scale its glow by its own coverage (Part 3.6). |
 | **Runs** | Only when a dirty mask is set (a change to the arcs, the segments, the rect's width, height, corner radius or winding, or `glowRadius`), and then only over the PIECES that change reaches - a light's old and new support, or all eight for a shape change (I42) - and only for the light TYPE that changed: a piece only the arcs dirtied integrates and writes its arc channels alone, under `glColorMask`. Never on time, nor under an intensity, colour or other-layer animation - but every frame under an animation of one of those inputs (0.14-0.27 ms a frame in all on an AMD Radeon Pro 5300M, one arc to three arcs and two segments - about half what V20's table cost). Skipped on a ring lit uniformly - one full arc, no segments - which never reads it (`IsGlowCoverUnread`); its program and its buffer are built on the first frame that bakes (`ensureGlowCoverProgram`, `ensureGlowCoverBuffer`), not in `Initialize`, and the buffer is released when the layer is disabled. |
-| **Target** | `mGlowCover.buffer`, `mGlowCover.layout.width` x 128 texels (256-1024, `GetGlowCoverWidth`): RGBA16F, 1.0 MB at 1024 (RGBA8 fallback) - or RG16F, half that (RG8 fallback) while the config has no segments - `GL_LINEAR`. Released by `Update` after 5 s unread. Its own `RenderTargetState` is captured and restored. When the segments have a table of their own (I60), this pass bakes the arcs' channels only, and two more follow it: **P0s** bakes the dirty segment pieces into `mGlowCover.segBuffer` - the same program, `uBakeTarget` 1, the segment table's own `uGlowCoverLayout` and `uGlowCoverSplit` - and **P0f** (`neon-glow-cover-fill.frag`) copies them into this table's .b / .a under `glColorMask(false, false, true, true)`, decoding each texel through this table's layout and fetching it from the segment table through its own. |
+| **Target** | `mGlowCover.buffer`, `mGlowCover.layout.width` x 128 texels (256-1024, `GetGlowCoverWidth`): RGBA16F, 1.0 MB at 1024 (RGBA8 fallback) - or RG16F, half that (RG8 fallback) while the config has no segments - `GL_LINEAR`. Released by `Update` after 5 s unread. It restores the caller's target from the context (`RestoreTarget(ctx)`). When the segments have a table of their own (I60), this pass bakes the arcs' channels only, and two more follow it: **P0s** bakes the dirty segment pieces into `mGlowCover.segBuffer` - the same program, `uBakeTarget` 1, the segment table's own `uGlowCoverLayout` and `uGlowCoverSplit` - and **P0f** (`neon-glow-cover-fill.frag`) copies them into this table's .b / .a under `glColorMask(false, false, true, true)`, decoding each texel through this table's layout and fetching it from the segment table through its own. |
 | **State** | Blend off. Scissor off. No clear: the quad covers every texel. |
 | **Geometry** | `mFullscreenVertexArray`: identity MVP when every piece is dirty, one fragment per texel; otherwise one draw per dirty band through an MVP onto that band's straight, corner or both - texel-aligned rectangles, so it writes exactly their texels and no scissor state is touched. |
 | **Uniforms** | `uMVP` (identity), `uHeadFeather`, `uTailFeather`, `uHaloWidth`, `uBloomWidth`, `uStraightSize`, `uRadius` - all lengths as fractions of the full-res perimeter, which is what lets both resolution paths share the table - `uWinding`, which places each piece on the perimeter, and `uGlowCoverSplit`, each band's split between its straight and its corner. |
@@ -2554,7 +2556,8 @@ scaled path ships to.
    filament reach, the cull distances) without changing the CPU side. The
    quad then clips lit pixels.
 7. **Binding the default framebuffer after an offscreen pass.** Return to
-   what you were handed (`RenderTargetState`).
+   what you were handed: `RestoreTarget(ctx)`, which also puts back a viewport
+   that does not start at (0, 0).
 8. **Forgetting the host's GL state.** The library assumes culling off, a full
    colour mask, `GL_FUNC_ADD` and no depth test (Part 2.3).
 9. **"Cleaning up" a load-bearing oddity:** `invariant gl_Position`, the two

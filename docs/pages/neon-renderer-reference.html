@@ -1226,9 +1226,8 @@ fragColor = vec4(result, alpha);</code></pre>
 
       <h3>Framebuffer discipline</h3>
 
-<pre><code>prevTarget = RenderTargetState::Capture();   // before the offscreen passes
-...
-prevTarget.Restore();                        // before the fill, the blit and the ring</code></pre>
+<pre><code>...                                          // the offscreen passes
+RestoreTarget(ctx);                          // the caller's FBO and viewport, from the context; before the fill, the blit and the ring</code></pre>
 
       <p>Restore the framebuffer - and viewport - the renderer was <em>handed</em>, never <code>BindDefault()</code>. During a frame capture the "backbuffer" is a real FBO, so binding the default one sends the composite to the window and the captured image comes back empty.</p>
     </section>
@@ -1553,7 +1552,7 @@ float glow = 0.1 / (pow(sDist * 4.0,  0.5)        + GLOW_SOFT);   // 0.10</code>
           <text x="530" y="176" class="dg-t2" text-anchor="middle">every layer&#8217;s, before any layer&#8217;s Render; returns at once with the layer off or opaqueOnly</text>
           <text x="200" y="216" class="dg-h">Phase 1 - offscreen, blending off, each pass only when stale</text>
           <rect x="200" y="226" width="660" height="46" class="dg-box"/>
-          <text x="212" y="246" class="dg-t">ensureGlowPrograms; packLightBlocks; RenderTargetState::Capture()</text>
+          <text x="212" y="246" class="dg-t">ensureGlowPrograms; packLightBlocks</text>
           <text x="212" y="262" class="dg-t2">programs on first use; blocks packed every frame, uploaded if changed; target saved</text>
           <line x1="530" y1="272" x2="530" y2="286" class="dg-line" marker-end="url(#fa2)"/>
           <rect x="200" y="288" width="660" height="46" class="dg-box"/>

@@ -468,7 +468,7 @@
             <tr><td class="mono nw">lib/include/core/</td><td>The orchestrator (<code>edge-lighting.h</code>), the whole configuration (<code>config.h</code>), and the shared-buffer types (<code>shared-buffer.h</code>, <code>shared-buffer-registry.h</code>).</td></tr>
             <tr><td class="mono nw">lib/include/renderer/</td><td><code>BaseRenderer</code> and its five subclasses; the four tuning headers that C++ and GLSL both include; the LUT wrappers (<code>BaseLUT</code>, <code>GradientRingLUT</code>, <code>SpanAtlasLUT</code>).</td></tr>
             <tr><td class="mono nw">lib/include/animation/</td><td><code>Clock</code> and <code>PhaseAccumulator</code>, the <code>Modulator</code> family, <code>Animation</code> and its presets, <code>FieldBoundAnimation</code>, <code>AnimationManager</code>.</td></tr>
-            <tr><td class="mono nw">lib/include/gl/</td><td>Move-only RAII wrappers: <code>ShaderProgram</code>, <code>Framebuffer</code> (with <code>RenderTargetState</code>), <code>UniformBuffer</code>, <code>VertexArray</code>, <code>Texture</code> / <code>Texture2D</code>; <code>gl-header.h</code>, the one include for GLAD.</td></tr>
+            <tr><td class="mono nw">lib/include/gl/</td><td>Move-only RAII wrappers: <code>ShaderProgram</code>, <code>Framebuffer</code> , <code>UniformBuffer</code>, <code>VertexArray</code>, <code>Texture</code> / <code>Texture2D</code>; <code>gl-header.h</code>, the one include for GLAD.</td></tr>
             <tr><td class="mono nw">lib/include/util/</td><td>Geometry (<code>GetPointOnRectangle</code>), colour sampling, segment merging, GL scope guards, offscreen capture, logging.</td></tr>
             <tr><td class="mono nw">lib/src/</td><td>The definitions, mirroring the include tree. <code>neon-renderer.cpp</code> (about 5000 lines) is most of it.</td></tr>
             <tr><td class="mono nw">lib/capi/</td><td>The flat <code>extern "C"</code> surface built as <code>libedge-lighting-c.dylib</code>.</td></tr>
@@ -719,7 +719,7 @@
     <section id="s4">
       <h2 class="sec"><span class="num">04</span> One frame through the effect</h2>
 
-      <p>A host makes two calls per frame - <code>Update(dt)</code>, then <code>Render(w, h)</code> - and optionally <code>SetConfig</code> before them. Figure 3 is what the effect does with them.</p>
+      <p>A host makes two calls per frame - <code>Update(dt)</code>, then <code>Render(w, h)</code> - and optionally <code>SetConfig</code> before them. To draw into a sub-rectangle of a target it calls <code>Render(fbo, origin, size)</code> instead (C: <code>el_effect_render_to</code>); <code>Render(w, h)</code> is that call at origin 0 on whatever FBO is bound. Figure 3 is what the effect does with them.</p>
 
       <figure>
         <svg viewBox="0 0 1060 560" role="img" aria-label="Sequence diagram with four lifelines: host, EdgeLightingEffect, AnimationManager and the renderers. Update: the clock ticks, the manager advances, refreshActiveConfig composites and swaps, OnConfigChanged goes to every renderer only if the composite changed, then every renderer's Update. Render: every renderer's RenderOffscreen, then every renderer's Render; a reader samples a shared buffer during Render.">
@@ -767,18 +767,18 @@
           <text x="370" y="306" class="dg-t2">only when the composite differs from the last one</text>
 
           <line x1="360" y1="338" x2="878" y2="338" class="dg-line" marker-end="url(#cd3a)"/>
-          <text x="370" y="331" class="dg-t">Update(dt, t, active)</text>
+          <text x="370" y="331" class="dg-t">Update(ctx)</text>
           <text x="370" y="352" class="dg-t2">every frame: phases, cross-fades, timed releases - no drawing</text>
 
           <line x1="100" y1="392" x2="358" y2="392" class="dg-line-a" marker-end="url(#cd3b)"/>
           <text x="110" y="385" class="dg-t">Render(w, h)</text>
 
           <line x1="360" y1="428" x2="878" y2="428" class="dg-line" marker-end="url(#cd3a)"/>
-          <text x="370" y="421" class="dg-t">RenderOffscreen(w, h, t, active)</text>
+          <text x="370" y="421" class="dg-t">RenderOffscreen(ctx)</text>
           <text x="370" y="442" class="dg-t2">phase 1, every layer: offscreen passes; a producer marks its shared buffer ready</text>
 
           <line x1="360" y1="478" x2="878" y2="478" class="dg-line" marker-end="url(#cd3a)"/>
-          <text x="370" y="471" class="dg-t">Render(w, h, t, active)</text>
+          <text x="370" y="471" class="dg-t">Render(ctx)</text>
           <text x="370" y="492" class="dg-t2">phase 2, every layer: composite onto the caller's framebuffer</text>
 
           <rect x="740" y="508" width="300" height="34" class="dg-box"/>
@@ -817,11 +817,11 @@
         <table>
           <thead><tr><th>Call</th><th>When</th><th>May</th><th>Must not</th></tr></thead>
           <tbody>
-            <tr><td class="mono nw">Initialize()</td><td>once, or at <code>AddRenderer</code> when late</td><td>compile the programs every frame needs, allocate fixed-size GL objects, claim a shared-buffer slot. Return false to be dropped.</td><td>assume any config beyond the last <code>OnConfigChanged</code> - it builds from the one it stored.</td></tr>
+            <tr><td class="mono nw">Initialize()</td><td>once, or at <code>AddRenderer</code> when late</td><td>compile the programs every frame needs, allocate fixed-size GL objects, claim a shared-buffer slot. Return false to be dropped.</td><td>assume any config beyond the last <code>OnConfigChanged</code> - it builds from the one it stored. Settings reach a renderer only there; <code>ctx</code> (<code>FrameContext</code>: target FBO, viewport origin and size, delta and clock time) carries no config.</td></tr>
             <tr><td class="mono nw">OnConfigChanged(cfg)</td><td>when the composite changed; at registration; possibly twice a frame; possibly before <code>Initialize</code></td><td>record what moved, rebuild CPU-side data and geometry, release buffers the config no longer uses</td><td>draw; overwrite a dirty flag a previous call set; rebuild GL objects before initialisation.</td></tr>
-            <tr><td class="mono nw">Update(dt, t, cfg)</td><td>every frame, before <code>Render</code></td><td>advance phases and fades, run timers, release a buffer that went unread</td><td>draw.</td></tr>
-            <tr><td class="mono nw">RenderOffscreen(w, h, t, cfg)</td><td>every frame, phase 1. Default: nothing.</td><td>draw its own buffers, write and <code>MarkReady</code> a shared buffer</td><td>draw on the caller's framebuffer; leave the framebuffer, viewport or blend state other than it found / <code>Render</code> leaves them.</td></tr>
-            <tr><td class="mono nw">Render(w, h, t, cfg)</td><td>every frame, phase 2</td><td>composite onto the caller's framebuffer; read other layers' shared buffers</td><td>draw offscreen (it splits the tiler's run); delete a framebuffer - <code>Framebuffer::Release</code> on a bound target reverts the binding to 0.</td></tr>
+            <tr><td class="mono nw">Update(ctx)</td><td>every frame, before <code>Render</code></td><td>advance phases and fades, run timers, release a buffer that went unread</td><td>draw.</td></tr>
+            <tr><td class="mono nw">RenderOffscreen(ctx)</td><td>every frame, phase 1. Default: nothing.</td><td>draw its own buffers, write and <code>MarkReady</code> a shared buffer</td><td>draw on the caller's framebuffer; leave the framebuffer, viewport or blend state other than the context names / <code>Render</code> leaves them.</td></tr>
+            <tr><td class="mono nw">Render(ctx)</td><td>every frame, phase 2</td><td>composite onto the caller's framebuffer; read other layers' shared buffers</td><td>draw offscreen (it splits the tiler's run); delete a framebuffer - <code>Framebuffer::Release</code> on a bound target reverts the binding to 0.</td></tr>
             <tr><td class="mono nw">GetLayer()</td><td>any time</td><td>return its <code>RendererLayer</code>; a host's own renderer returns <code>CUSTOM</code></td><td>be left out - pure virtual on purpose, or the layer calls could not reach it.</td></tr>
           </tbody>
         </table>
@@ -843,8 +843,8 @@
         <table>
           <thead><tr><th>State</th><th>Owner</th><th>Rule</th></tr></thead>
           <tbody>
-            <tr><td>Framebuffer binding</td><td>the host</td><td>A pass that retargets captures the binding <em>and</em> the viewport (<code>RenderTargetState::Capture</code>) before its first bind and restores both after - never framebuffer 0, because during an <code>OffscreenCapture</code> the "backbuffer" is a real FBO.</td></tr>
-            <tr><td>Viewport</td><td>the host</td><td>Must be <code>(0, 0, w, h)</code>: shaders compare <code>gl_FragCoord</code> against uniforms computed for a viewport at the origin, so a sub-viewport is not supported.</td></tr>
+            <tr><td>Framebuffer binding</td><td>the host</td><td>The effect asks GL which FBO is bound once per frame (<code>Render(w, h)</code>) and hands it to every renderer in the <code>FrameContext</code>. A pass that retargets restores the binding <em>and</em> the viewport from it (<code>RestoreTarget(ctx)</code>) - never framebuffer 0 and never a query, because during an <code>OffscreenCapture</code> the "backbuffer" is a real FBO.</td></tr>
+            <tr><td>Viewport</td><td>the host</td><td>Set by the effect from <code>Render(fbo, origin, size)</code> (<code>Render(w, h)</code> is origin 0) and put back from the context after every offscreen pass. It places and clips every draw; a shader that reads <code>gl_FragCoord</code> on the caller's target subtracts <code>uViewportOrigin</code> (fill, blit cut, the output dither, droplets, the flare's direct path), so a host may draw into a sub-rectangle.</td></tr>
             <tr><td>Blend enable and function</td><td>each renderer's two phase methods</td><td>Set immediately before each pass that depends on it; every layer leaves <code>GL_BLEND</code> on with <code>GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA</code>. Offscreen data passes disable it themselves rather than inheriting it.</td></tr>
             <tr><td>Scissor</td><td>the host</td><td>Lifted only for an offscreen pass (<code>GLUtils::NoScissorScope</code>) - a host box in window pixels lands on the wrong texels of a reduced buffer - and put back.</td></tr>
             <tr><td>Colour mask</td><td>the host</td><td>Must be full RGBA. The coverage bake narrows it per light type and restores the host's.</td></tr>
@@ -893,7 +893,7 @@
     <section id="s7">
       <h2 class="sec"><span class="num">07</span> Time and phases</h2>
 
-      <p>An effect may run for days. <code>Clock</code> (<code>animation/clock.h</code>) keeps its time in <code>double</code>; its <code>Update(dt)</code> adds <code>dt</code> while playing and returns it, or returns 0 while paused. Every renderer's <code>time</code> parameter is that double. A float accumulator stepped 10 s of 60 fps frames by 9.375 s after half a day and froze past 2<sup>19</sup> s (about 6.07 days).</p>
+      <p>An effect may run for days. <code>Clock</code> (<code>animation/clock.h</code>) keeps its time in <code>double</code>; its <code>Update(dt)</code> adds <code>dt</code> while playing and returns it, or returns 0 while paused. Every renderer's <code>FrameContext::clockTime</code> is that double. A float accumulator stepped 10 s of 60 fps frames by 9.375 s after half a day and froze past 2<sup>19</sup> s (about 6.07 days).</p>
 
       <p><strong>No shader is handed an absolute time.</strong> Each renderer reduces it on the CPU, in double, to the bounded phase its shader reads, and each phase driven by a config rate is a <code>PhaseAccumulator</code>: the rate <em>integrated</em> over clock time, re-anchored whenever the rate changes, wrapped to its period. Not <code>time * rate</code>, whose slope under a moving rate is <code>rate + time * d(rate)/dt</code> - a minute into the clock the <code>HueRotationEaseReverse</code> preset moved the hue 0.44 turn a frame against the 0.013 its rate allows. While a rate holds, the accumulator returns exactly <code>GetCyclePhase</code> / <code>WrapPeriod</code>, so a constant rate renders as it always did; a rate set to 0 holds the phase where it stopped.</p>
 
@@ -1313,7 +1313,7 @@ if (neon &amp;&amp; neon-&gt;IsReady())
             <tr><td class="mono nw">ShaderProgram</td><td class="mono nw">gl/shader-program.h</td><td>Compiles and links in its constructor, logging errors with the program's name; <code>IsValid()</code> says whether it built. Caches each uniform's location - keyed by <code>string_view</code>s into a <code>deque</code> of names, so a lookup builds no string (I81) - and each uniform's last value by type, skipping an unchanged upload. A missing uniform logs once.</td></tr>
             <tr><td class="mono nw">UniformBuffer</td><td class="mono nw">gl/uniform-buffer.h</td><td><code>SetData</code> compares the bytes with the last upload and skips an identical one; <code>GetUploadCount</code> counts only uploads that changed the contents - the version the skip keys read. <code>BindBase(point)</code>.</td></tr>
             <tr><td class="mono nw">Framebuffer</td><td class="mono nw">gl/framebuffer.h</td><td>One to three colour attachments. <code>Resize</code> early-outs while size, format, filter and attachment count hold, and destroys the attachment on failure. <code>Bind</code> sets the viewport with the target. <code>ClearBuffer</code> / <code>ClearBufferRect</code>; static <code>GetBoundId</code> / <code>BindId</code>; <code>Release</code> - never on the bound target mid-pass.</td></tr>
-            <tr><td class="mono nw">RenderTargetState</td><td class="mono nw">gl/framebuffer.h</td><td><code>Capture()</code> reads the draw framebuffer and the viewport as a pair; <code>Restore()</code> puts both back, and is a no-op on a state never captured - so a path that never leaves the target pays neither the queries nor a bogus restore.</td></tr>
+            <tr><td class="mono nw">RestoreTarget</td><td class="mono nw">gl/framebuffer.h</td><td>Free function: <code>BindId(ctx.targetFbo)</code> and <code>glViewport(origin, size)</code> from a <code>FrameContext</code> - both halves from the context, nothing read back from GL, so a path that never leaves the target pays no query.</td></tr>
             <tr><td class="mono nw">VertexArray</td><td class="mono nw">gl/vertex-array.h</td><td>A VAO and its one VBO. The neon declares each mesh's attribute format once in <code>Initialize</code> and afterwards only re-uploads vertices.</td></tr>
             <tr><td class="mono nw">Texture, Texture2D</td><td class="mono nw">gl/texture*.h</td><td>A texture name; data, sub-data and parameter setters.</td></tr>
             <tr><td class="mono nw">BaseLUT</td><td class="mono nw">renderer/base-lut.h</td><td>An RGBA8 table: respecifies on a size change, otherwise sub-uploads; sets parameters only when they change; restores the active unit and the binding it found; counts uploads.</td></tr>

@@ -713,3 +713,40 @@ one, its exports and its fields are gone.
   pool used to come first); only the first `MAX_SEGMENT_BOOSTS` reach the shader.
 - **An id is part of equality.** An id-only change re-runs the LUT bakes (CPU
   only, nothing drawn differently).
+
+## 14. Renderers take a `FrameContext`, and the effect can draw into a sub-rectangle (C1)
+
+For a host that wrote its own `BaseRenderer`, or that draws the effect into part of
+a larger target.
+
+- **A custom `BaseRenderer` changes signature.** `Update`, `RenderOffscreen` and
+  `Render` take `const FrameContext &ctx` (`renderer/frame-context.h`: `targetFbo`,
+  `viewportOrigin`, `viewportSize`, `deltaTime` as a float, `clockTime` as a
+  double) instead of `(dt, time, const Config &)` / `(w, h, time, const Config &)`.
+  Settings reach a renderer ONLY through `OnConfigChanged`: keep a copy of what you
+  read, never expect a config per frame. In `Update` the target fields are zero (no
+  target exists yet). A pass that retargets restores with `RestoreTarget(ctx)`
+  (`gl/framebuffer.h`), which binds `ctx.targetFbo` and sets the viewport
+  `(origin, size)`; `RenderTargetState` is gone, and so is asking GL which FBO is
+  bound (the effect asks once per frame).
+- **`Render(w, h)` now sets the viewport.** It binds nothing new (the FBO that is
+  bound), sets the viewport `(0, 0, w, h)` and leaves it there. A host that drew with
+  a viewport origin other than 0 and relied on the effect following it must call
+  `Render(fbo, origin, size)` (C: `el_effect_render_to(effect, fbo, originX, originY,
+  w, h)`) - the effect binds `fbo`, sets `(origin, size)` and draws into that
+  rectangle. A host scissor stays the host's; the effect installs none of its own.
+  `el_effect_render` keeps its signature, and the new export brings the count to 89.
+  `el_effect_render_to` refuses a NULL or uninitialised effect (`EL_ERROR_INVALID_HANDLE`),
+  a non-positive size and a negative origin (`EL_ERROR_INVALID_PARAMETER`).
+- **A shader that reads `gl_FragCoord` while drawing the caller's target subtracts
+  `uViewportOrigin`** (the library's five do). A host shader added to the layer stack
+  has the same rule; a pass that draws its own buffer takes none.
+- **The shared buffer is unchanged.** It is still the neon's reduced buffer over the
+  whole viewport at the resolution scale, in grid texels with its origin at 0 - a
+  reader maps `gl_FragCoord.xy - uViewportOrigin` over `GetViewport()`.
+- **Pixels.** At origin 0 every frame is byte-identical to before. In a sub-rectangle
+  the region equals the origin-0 frame byte for byte at an even-aligned origin; at an
+  odd origin a few layers that draw through an interpolated uv (the scaled blits, the
+  spotlight, the neon's cut and ring) may differ by ONE level on some pixels, from the
+  GPU's interpolation rounding in window coordinates. Nothing outside the rectangle is
+  touched. `neon-scale-check host` is the gate.

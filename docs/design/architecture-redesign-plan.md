@@ -546,6 +546,49 @@ host's conditions) draws it into a sub-viewport of an FBO at a non-zero
 origin - which needs every `gl_FragCoord` reader to subtract `uViewportOrigin`; list
 them in the step's notes.
 
+(Built, 2026-12-10; commits 23fc81f (C1.1, shaders), b30226d (C1.2 and C1.3,
+renderers and tools), 843daa6 (C1.4), b173e8e (C1.5) and the follow-up that
+closed the review.) Decisions taken, each the plan's recommendation: ONE
+`FrameContext` (`renderer/frame-context.h`: `targetFbo`, `viewportOrigin`,
+`viewportSize`, `deltaTime` as a float, `clockTime` as a double), handed to
+`Update` too, where the target fields are zero; `Render(w, h)` stays and queries
+the bound FBO ONCE, then calls the new `Render(fbo, origin, size)`, which binds
+the FBO and sets the viewport; the C ABI gains `el_effect_render_to` (89 exports;
+`el_effect_render` untouched); `RenderTargetState` and every per-pass capture are
+deleted in favour of `RestoreTarget(ctx)`; the effect installs no scissor of its
+own (a host scissor is the host's, and the opaque fill's clear intersects the
+context rectangle with it); offscreen caches stay keyed by size, never origin.
+The `gl_FragCoord` readers that draw the caller's target subtract
+`uViewportOrigin` (`black-rect.frag`; `neon-blit.frag`; `neonDither` in
+`neon-grade.glsl`, which the blit, the edge ring and the ring field's composite
+share; `droplets.frag`; `lens-flare.frag` on its direct path, its scaled buffer
+drawing at 0); the passes that draw their own buffer (emission, glow coverage,
+gather, pass 1b, the field bakes, the combine) read `gl_FragCoord` against that
+buffer and take none. Gates: every previous gate byte-identical at origin 0
+against the B6 baselines (sequence digests, `cover` at 0 levels, presets), plus
+`host`: 20 cases at an aligned origin (128,64), an odd one (173,91), an origin
+alternating every frame, and the odd origin under a host scissor, each region
+against the origin-0 reference, the prefill untouched outside it (the 1 px ring
+included), FBO and viewport restored, and a probe renderer checking the context.
+**Tolerance:** an aligned origin is byte-exact in every case. At an odd origin
+seven cases (the one-sided cut, the plain ring pass, the translucent ring, the
+scaled flare, both spotlight scales, all layers) may differ by one level inside
+the region: they draw through an interpolated uv and the GPU interpolates in
+window coordinates, where the rounding depends on the origin's parity (the same
+property the neon's `REGION_ORIGIN_SNAP` exists for). Nothing outside the region
+is ever tolerant. Mutation tests: removing each `uViewportOrigin` subtraction in
+turn, a dropped restore, and a negated origin on the plain ring pass each fail
+the matching case, so the aligned (exact) mode is what carries them; a CONSTANT
+offset added to the origin is invisible by design, since the reference and the
+host shift together. Review: no critical or high finding; the follow-up added the
+cases the review found missing (the plain ring pass, a rect and droplets
+overrunning the frame, the wireframe on the frame boundary), corrected stale
+comments and a capi-check comment. Not covered: drawing to the default
+framebuffer (the tool's hidden window has no framebuffer it can read back
+reliably), and `el_effect_render_to`'s rectangle refusals and success path, which
+need GL and no tool calls the C export. See `upgrade-notes.md` section 14 and the
+`host` section of `tools/neon-scale-check/README.md`.
+
 **C2. A renderer registry.** Renderers register a factory with
 `RendererRegistry` (a static registrar per renderer translation unit, pulled
 in by the library target), so `edge-lighting.cpp` includes no concrete

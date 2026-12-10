@@ -62,9 +62,11 @@ Two calls per frame, from the host:
 2. Rebuild the active config (`refreshActiveConfig()`).
 3. If the active config actually changed, call `OnConfigChanged(active)` on
    every renderer.
-4. Call `Update(dt, clockTime, active)` on every renderer.
+4. Call `Update(ctx)` on every renderer, `ctx` being a `FrameContext`
+   (`renderer/frame-context.h`: delta time, clock time, and a target that is zero
+   here, since `Update` has none).
 
-`clockTime` is a `double` (`Clock`, and `BaseRenderer`'s `time` parameter):
+`clockTime` is a `double` (`Clock`, and `FrameContext::clockTime`):
 an effect may run for days, and a float clock stops moving at 60 fps past 2^19
 s (~6.07 days). No shader is handed it. Each renderer reduces it on the CPU, in
 double, to the bounded phase its shader reads: the neon's `uHuePhase`, the
@@ -414,11 +416,12 @@ directly in renderer code.
 
 Two rules that are easy to get wrong:
 
-- **A multi-pass renderer must return to the framebuffer it was handed**, not to
-  `BindDefault()`. Snapshot `Framebuffer::GetBoundId()` before the offscreen
-  pass and `Framebuffer::BindId(prev)` after. During a frame capture the
-  "backbuffer" is a real FBO, and binding the default one sends the composite to
-  the window while the capture comes back empty.
+- **A multi-pass renderer must return to the target it was handed**, not to
+  `BindDefault()`: `RestoreTarget(ctx)` after the offscreen pass, which binds
+  `ctx.targetFbo` and sets the viewport `(ctx.viewportOrigin, ctx.viewportSize)`.
+  The effect queries the bound FBO once per frame; no renderer does. During a
+  frame capture the "backbuffer" is a real FBO, and binding the default one sends
+  the composite to the window while the capture comes back empty.
 - **To grab pixels, use [`util/capture-util.h`](../../lib/include/util/capture-util.h)**
   (`OffscreenCapture` plus `CaptureUtil::Read*` / `WritePNG`), never
   `glReadPixels` on the window's default framebuffer: post-swap backbuffer
@@ -440,18 +443,19 @@ every renderer builds its MVP the same way, so rect-local vertices land where
 the app placed the rect. (The spotlight keeps app coordinates in its VBO and
 flips in its ortho instead.)
 
-**The viewport origin is assumed to be (0, 0).** `BaseRenderer::Render` takes
-the viewport's SIZE, never its origin, and that is baked into the shaders, not
-just the C++: several read `gl_FragCoord`, which is in window coordinates, against
-uniforms the CPU computes as if the viewport started at the window's origin -
-`black-rect.frag`'s `gl_FragCoord.xy - uRectCenter` is the plainest case, and
-the blit's cut is another. Render into a viewport at `(x, y)` and every such
-comparison is off by exactly that, so the fill and the cut draw displaced from
-the glow. A sub-viewport is not supported; supporting one means threading an
-origin into those uniforms, not restoring the viewport more carefully. The
-framebuffer is the opposite case, because it genuinely varies (the default one,
-or an `OffscreenCapture` FBO): a multi-pass renderer restores exactly the one
-it was handed (section 10).
+**The viewport need not start at (0, 0).** A host can draw the effect into a
+sub-rectangle of a target: `EdgeLightingEffect::Render(fbo, origin, size)` (C:
+`el_effect_render_to`) binds the FBO and sets the viewport, and the context carries
+the origin to every renderer (`FrameContext::viewportOrigin`). The viewport
+transform places and clips every draw, so only the shaders that read
+`gl_FragCoord` - window coordinates - while drawing the CALLER'S target have to
+undo the origin: the fill (`black-rect.frag`), the blit's cut (`neon-blit.frag`),
+the output dither (`neonDither`, shared by the blit, the edge ring and the ring
+field's composite), `droplets.frag`, and `lens-flare.frag` on its direct path. Each
+subtracts the `uViewportOrigin` uniform, set from the context; a pass that draws its
+own buffer reads `gl_FragCoord` against that buffer and takes none. The offscreen
+caches stay keyed by size, never origin. The framebuffer and the viewport are both
+restored from the context (section 10).
 
 ## 12. The demos
 
