@@ -321,11 +321,9 @@ namespace EdgeLighting
         // viewport, saved as a pair because this phase has to put both back.
         // The framebuffer is not always the window's: an offscreen frame
         // capture (@ref OffscreenCapture) binds a real FBO, so returning to 0
-        // would redirect every later layer to the window. Read BEFORE the
-        // resize below. Same shape, same reasoning, as
-        // NeonRenderer::RenderOffscreen.
-        const RenderTargetState prevTarget = RenderTargetState::Capture();
-
+        // would redirect every later layer to the window. The pass puts back
+        // the target the context names (RestoreTarget) rather than asking GL.
+        
         // mScaledBuffer is a reduced-size copy of the viewport, so a host
         // scissor box - in the CALLER's window coordinates - lands on the
         // wrong texels of it. The clear and the flare draw would skip
@@ -372,7 +370,7 @@ namespace EdgeLighting
         drawFlare(target, scale, viewportWidth, viewportHeight, time, inputs.dither, glm::ivec2(0));
 
         // Back to the caller's target and viewport, both at once.
-        prevTarget.Restore();
+        RestoreTarget(ctx);
         mFrame.scaledReady = true;
         mScaledCache.drawn = true;
         mScaledCache.inputs = inputs;
@@ -450,7 +448,7 @@ namespace EdgeLighting
             // viewport's own size, under the host's clip - dithered, since
             // this is the write to the 8-bit target.
             drawFlare(GetFlareTargetSize(viewportWidth, viewportHeight, scale), scale, viewportWidth,
-                      viewportHeight, time, true, glm::ivec2(0));
+                      viewportHeight, time, true, ctx.viewportOrigin);
         }
 
         // Restore the default alpha blend state for any following renderers -

@@ -1665,7 +1665,7 @@ namespace EdgeLighting
         /// @pre @c mEmission.buffer is allocated, which @ref Initialize
         ///      guarantees for the renderer's lifetime - hence no failure to
         ///      report and nothing to allocate here.
-        void renderEmissionPass(int viewportWidth, int viewportHeight, float huePhase, const InstanceConfig &config);
+        void renderEmissionPass(const FrameContext &ctx, float huePhase, const InstanceConfig &config);
 
         /// Pass 0b: bake the glow coverage table into @c mGlowCover.buffer -
         /// for each piece of the emitter, the arcs' and the segments' coverage
@@ -1680,7 +1680,7 @@ namespace EdgeLighting
         /// that type alone and writes its channels under @c glColorMask,
         /// restoring the host's mask after.
         /// @pre Blending disabled, and the light blocks packed this frame.
-        void renderGlowCoverPass(const InstanceConfig &config);
+        void renderGlowCoverPass(const FrameContext &ctx, const InstanceConfig &config);
 
         /// Pass 1a: the gather, into @c mGather.buffer (@p texels, at
         /// GetGatherScale), over @c mGatherMesh, drawn through @p mvp - the
@@ -1790,7 +1790,7 @@ namespace EdgeLighting
         /// for the fullscreen quad, shader and all - when @c GL_STENCIL_TEST
         /// or @c GL_DEPTH_TEST is enabled, since a clear ignores both and would
         /// paint through a mask the host set up to clip this pass.
-        void renderFillPass(int viewportWidth, int viewportHeight, const InstanceConfig &config);
+        void renderFillPass(const FrameContext &ctx, const InstanceConfig &config);
 
         /// Pass 2b: bilinear composite of the reduced buffer onto the caller's
         /// framebuffer, AND the one-sided glow cut and the inside/outside
@@ -1810,7 +1810,7 @@ namespace EdgeLighting
         /// @pre Premultiplied-over blending, and the caller's framebuffer and
         ///      full-resolution viewport are restored.
         void renderBlitPass(const glm::mat4 &mvp, const glm::vec2 &centerFull, const UVMap &scaledUV,
-                            const InstanceConfig &config);
+                            const glm::ivec2 &viewportOrigin, const InstanceConfig &config);
 
         /// Pass 2c: the edge ring. Re-shades the ring at FULL resolution with
         /// @c mPrograms.ring, which takes the gather's result from
@@ -1822,7 +1822,8 @@ namespace EdgeLighting
         /// shares its edges with what pass 2b drew, through the same @p mvp.
         /// @pre Premultiplied-over blending; the caller's framebuffer and
         ///      full-resolution viewport are restored; pass 1 succeeded.
-        void renderRingPass(const glm::mat4 &mvp, const UVMap &gatherUV, float huePhase, const InstanceConfig &config);
+        void renderRingPass(const glm::mat4 &mvp, const UVMap &gatherUV, float huePhase, const glm::ivec2 &viewportOrigin,
+                            const InstanceConfig &config);
 
         /// Pass 2r: in pass 2c's place, @c mRingMesh drawn through
         /// @p mvp - the matrix the blit drew with, so the partition holds -
@@ -1832,7 +1833,7 @@ namespace EdgeLighting
         /// @pre Premultiplied-over blending; the caller's framebuffer and
         ///      full-resolution viewport are restored.
         void renderRingFieldCompositePass(const glm::mat4 &mvp, const UVMap &gatherUV, float gain,
-                                          const InstanceConfig &config);
+                                          const glm::ivec2 &viewportOrigin, const InstanceConfig &config);
 
         // --- Lifecycle, and what a config change leaves for the next frame ----
         /// The configuration the last @ref OnConfigChanged was handed. That

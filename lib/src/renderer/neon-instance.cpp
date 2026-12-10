@@ -595,12 +595,8 @@ namespace EdgeLighting
         // Only on a frame whose offscreen phase draws anything: one that
         // reuses its offscreen buffers (mOffscreen.reusable) and bakes no field
         // never leaves the caller's framebuffer, so there is nothing to come
-        // back to.
-        //
-        // @ref renderEmissionPass captures its own rather than being handed
-        // this one: a pass restores what IT finds, which is what keeps it
-        // correct wherever it is called from.
-        RenderTargetState prevTarget;
+        // back to. The target comes from @p ctx (RestoreTarget), never from a
+        // query of GL.
         // Scaled rect-local px -> gather buffer uv, for pass 1b. Set with the
         // gather's region below.
         UVMap gatherUV;
@@ -706,10 +702,6 @@ namespace EdgeLighting
                 }
             }
         }
-        if (!reuseOffscreen || field.bake || ringField.bake)
-        {
-            prevTarget = RenderTargetState::Capture();
-        }
 
         // ===== Offscreen phase ===============================================
         if (glowReady)
@@ -722,14 +714,14 @@ namespace EdgeLighting
                 // own blend mode, so leaving this off changes nothing
                 // downstream.
                 glDisable(GL_BLEND);
-                renderEmissionPass(viewportWidth, viewportHeight, huePhase, config);
+                renderEmissionPass(ctx, huePhase, config);
             }
 
             // --- Pass 0b: the glow coverage table, when glowCoverStale says.
             if (glowCoverStale)
             {
                 glDisable(GL_BLEND);
-                renderGlowCoverPass(config);
+                renderGlowCoverPass(ctx, config);
             }
 
             // How pass 1f runs: bake the field over @p region - its own, a
@@ -852,7 +844,7 @@ namespace EdgeLighting
                 // Unconditional: the pass may have bound its target before
                 // failing, and leaving the caller on our buffer would silently
                 // redirect every renderer after this one.
-                prevTarget.Restore();
+                RestoreTarget(ctx);
             }
         }
         // What the offscreen buffers hold from here on: this frame's passes 1a
@@ -925,7 +917,7 @@ namespace EdgeLighting
             {
                 glEnable(GL_BLEND);
                 glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-                renderFillPass(viewportWidth, viewportHeight, config);
+                renderFillPass(ctx, config);
             }
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -943,7 +935,7 @@ namespace EdgeLighting
         // blit and the ring.
         if (config.neon.opaqueMode != OpaqueMode::NONE)
         {
-            renderFillPass(viewportWidth, viewportHeight, config);
+            renderFillPass(ctx, config);
         }
 
         if (mFrame.glowReady)
@@ -964,14 +956,15 @@ namespace EdgeLighting
                 glm::ortho(0.0f, static_cast<float>(viewportWidth), 0.0f, static_cast<float>(viewportHeight),
                            -1.0f, 1.0f) *
                 glm::translate(glm::mat4(1.0f), glm::vec3(centerFull, 0.0f));
-            renderBlitPass(fullResMvp, centerFull, mFrame.scaledUV, config);
+            renderBlitPass(fullResMvp, centerFull, mFrame.scaledUV, ctx.viewportOrigin, config);
             if (mFrame.ringField.use)
             {
-                renderRingFieldCompositePass(fullResMvp, mFrame.gatherUVFull, mFrame.ringField.gain, config);
+                renderRingFieldCompositePass(fullResMvp, mFrame.gatherUVFull, mFrame.ringField.gain, ctx.viewportOrigin,
+                                             config);
             }
             else
             {
-                renderRingPass(fullResMvp, mFrame.gatherUVFull, mFrame.huePhase, config);
+                renderRingPass(fullResMvp, mFrame.gatherUVFull, mFrame.huePhase, ctx.viewportOrigin, config);
             }
         }
 
@@ -2279,22 +2272,14 @@ namespace EdgeLighting
         shader.SetUniform("uGatherUVOffset", gatherUV.offset);
     }
 
-    void NeonInstance::renderEmissionPass(int viewportWidth, int viewportHeight,
-                                          float huePhase, const InstanceConfig &config)
+    void NeonInstance::renderEmissionPass(const FrameContext &ctx, float huePhase, const InstanceConfig &config)
     {
-        // The render target handed to this pass - framebuffer AND viewport,
-        // both of which the bind below replaces. NOT necessarily the window's
-        // framebuffer: an offscreen frame capture (@ref OffscreenCapture) hands
-        // this renderer a real FBO, and the gather that follows has no bind of
-        // its own, so returning to 0 here would redirect the whole neon pass to
-        // the window and leave the capture empty.
-        //
-        // Capturing the viewport rather than reconstructing it matters a
-        // little more here than at the other sites, because this pass can be
-        // SKIPPED: anything a run frame leaves behind that a skipped frame does
-        // not is a difference the glow can show, and "hand back what you
-        // found" needs no precondition to hold for the two to agree.
-        const RenderTargetState prevTarget = RenderTargetState::Capture();
+        // The target handed to this pass (@p ctx) - framebuffer AND viewport,
+        // both of which the bind below replaces - is put back from the
+        // context on the way out. NOT necessarily the window's framebuffer:
+        // an offscreen frame capture (@ref OffscreenCapture) or a host's own
+        // target is a real FBO, and the gather that follows has no bind of its
+        // own, so returning to 0 here would redirect the whole neon pass.
 
         // The emission table's axes are sample index and row, not pixels, so a
         // host scissor box - which is in the CALLER's window coordinates -
@@ -2328,7 +2313,7 @@ namespace EdgeLighting
 
         // Hand the framebuffer and viewport back exactly as found. Blend mode
         // is untouched here - it is a phase property owned by Render.
-        prevTarget.Restore();
+        RestoreTarget(ctx);
 
         // What the buffer now holds. Recorded by the only writer of it, so the
         // staleness test upstream can never describe a bake that did not run.
@@ -2338,12 +2323,11 @@ namespace EdgeLighting
         ++mEmission.bake.version;
     }
 
-    void NeonInstance::renderGlowCoverPass(const InstanceConfig &config)
+    void NeonInstance::renderGlowCoverPass(const FrameContext &ctx, const InstanceConfig &config)
     {
-        // Hand back the framebuffer and viewport exactly as found, and keep a
+        // Hand back the framebuffer and viewport from @p ctx, and keep a
         // host scissor off the table's texels - both for the reasons
         // renderEmissionPass gives.
-        const RenderTargetState prevTarget = RenderTargetState::Capture();
         GLUtils::NoScissorScope noScissor;
 
         // Every length as a fraction of the full-res perimeter, which is what
@@ -2504,7 +2488,7 @@ namespace EdgeLighting
         }
         glColorMask(hostMask[0], hostMask[1], hostMask[2], hostMask[3]);
 
-        prevTarget.Restore();
+        RestoreTarget(ctx);
         mGlowCover.dirtyArcPieces = 0;
         mGlowCover.dirtySegmentPieces = 0;
     }
@@ -2760,8 +2744,10 @@ namespace EdgeLighting
         return true;
     }
 
-    void NeonInstance::renderFillPass(int viewportWidth, int viewportHeight, const InstanceConfig &config)
+    void NeonInstance::renderFillPass(const FrameContext &ctx, const InstanceConfig &config)
     {
+        const int viewportWidth = ctx.viewportSize.x;
+        const int viewportHeight = ctx.viewportSize.y;
         // The fragment shader shapes the black coverage from an analytic
         // rounded-box SDF read off gl_FragCoord (highp - exact on Mali/Tizen):
         //   ALL     -> black everywhere (whole viewport opaque).
@@ -2867,24 +2853,17 @@ namespace EdgeLighting
             GLint prevBox[4];
             glGetIntegerv(GL_SCISSOR_BOX, prevBox);
 
-            // The box starts at the VIEWPORT, and the viewport is QUERIED
-            // rather than assumed to be (0, 0, viewportWidth, viewportHeight).
-            // A fullscreen NDC quad - what this clear replaced - is clipped to
-            // wherever the viewport actually sits, so reproducing that is the
-            // whole job here. Assuming the origin instead meant a host drawing
-            // through glViewport(x, y, w, h) with a non-zero origin got a
-            // different rectangle erased than the one it asked the effect to
-            // draw into; erased, note, not merely clipped, which is the worse
-            // way round to be wrong. This IS the host's viewport: Render has
-            // already put back the target and viewport the offscreen phase
-            // moved off (prevTarget.Restore).
-            GLint vp[4];
-            glGetIntegerv(GL_VIEWPORT, vp);
-
-            GLint clearX = vp[0];
-            GLint clearY = vp[1];
-            GLint clearW = vp[2];
-            GLint clearH = vp[3];
+            // The box starts at the frame's own rectangle of the target - the
+            // viewport the effect set (ctx.viewportOrigin, ctx.viewportSize) -
+            // so the clear erases exactly what a fullscreen NDC quad (what it
+            // replaced) would cover, and a host drawing the effect into a
+            // sub-rectangle of a larger target never has the rest of it
+            // erased. Taken from the context, not queried: the effect is what
+            // set the viewport.
+            GLint clearX = ctx.viewportOrigin.x;
+            GLint clearY = ctx.viewportOrigin.y;
+            GLint clearW = ctx.viewportSize.x;
+            GLint clearH = ctx.viewportSize.y;
             if (prevScissor)
             {
                 const GLint maxX = std::min(clearX + clearW, prevBox[0] + prevBox[2]);
@@ -2957,7 +2936,7 @@ namespace EdgeLighting
         mPrograms.fill.SetUniform("uRectSize", glm::vec2(config.geometry.width, config.geometry.height));
         mPrograms.fill.SetUniform("uCornerRadius", GeometryUtils::GetEffectiveCornerRadius(config.geometry));
         mPrograms.fill.SetUniform("uRectCenter", centerFull);
-        mPrograms.fill.SetUniform("uViewportOrigin", glm::vec2(0.0f));
+        mPrograms.fill.SetUniform("uViewportOrigin", glm::vec2(ctx.viewportOrigin));
         // The FILL's own cutoff pair, never the glow's - see
         // NeonRectConfig::opaqueInsideCutoff. Same size, sentinel and softness as
         // setupFillGeometry reads, so the ring bounds exactly what this
@@ -2984,7 +2963,7 @@ namespace EdgeLighting
     }
 
     void NeonInstance::renderBlitPass(const glm::mat4 &mvp, const glm::vec2 &centerFull, const UVMap &scaledUV,
-                                      const InstanceConfig &config)
+                                      const glm::ivec2 &viewportOrigin, const InstanceConfig &config)
     {
         // Bilinear upscaling of premultiplied alpha is fringe-free; the blit
         // shader composites over whatever is on the target already (the black
@@ -3026,7 +3005,7 @@ namespace EdgeLighting
         mPrograms.blit.SetUniform("uRectSize", glm::vec2(config.geometry.width, config.geometry.height));
         mPrograms.blit.SetUniform("uCornerRadius", GeometryUtils::GetEffectiveCornerRadius(config.geometry));
         mPrograms.blit.SetUniform("uRectCenter", centerFull);
-        mPrograms.blit.SetUniform("uViewportOrigin", glm::vec2(0.0f)); // dither and the cut read the window position
+        mPrograms.blit.SetUniform("uViewportOrigin", glm::vec2(viewportOrigin)); // dither and the cut read the window position
         mPrograms.blit.SetUniform("uGlowSide", static_cast<int>(config.neon.glowSide));
         mPrograms.blit.SetUniform("uGlowSideSoftness", config.neon.glowSideSoftness);
         // The four values renderShadePass gives neon.frag, without the scale. A
@@ -3047,7 +3026,8 @@ namespace EdgeLighting
         mPrograms.blit.Unuse();
     }
 
-    void NeonInstance::renderRingPass(const glm::mat4 &mvp, const UVMap &gatherUV, float huePhase, const InstanceConfig &config)
+    void NeonInstance::renderRingPass(const glm::mat4 &mvp, const UVMap &gatherUV, float huePhase,
+                                      const glm::ivec2 &viewportOrigin, const InstanceConfig &config)
     {
         if (mRingMesh.count == 0)
         {
@@ -3071,7 +3051,7 @@ namespace EdgeLighting
         // Only this draw writes the caller's target through neon.frag (pass 1b
         // is undithered, so it never reads the origin): set here, not in the
         // shared upload.
-        mPrograms.ring.SetUniform("uViewportOrigin", glm::vec2(0.0f));
+        mPrograms.ring.SetUniform("uViewportOrigin", glm::vec2(viewportOrigin));
 
         // What the gather pass produced, in place of running the loop here -
         // the same buffer pass 1 shaded from, through the same region, here
@@ -3083,7 +3063,7 @@ namespace EdgeLighting
     }
 
     void NeonInstance::renderRingFieldCompositePass(const glm::mat4 &mvp, const UVMap &gatherUV, float gain,
-                                                    const InstanceConfig &config)
+                                                    const glm::ivec2 &viewportOrigin, const InstanceConfig &config)
     {
         // The ring the blit left its hole for, through the blit's matrix, each
         // fragment reading its own pixel's texel of the packed field - and,
@@ -3093,7 +3073,7 @@ namespace EdgeLighting
         mPrograms.ringFieldComposite.Use();
         uploadShapeUniforms(mPrograms.ringFieldComposite, mvp, 1.0f, config);
         UploadEdgeMaskUniforms(mPrograms.ringFieldComposite, 1.0f, config, CutReads::ALL);
-        mPrograms.ringFieldComposite.SetUniform("uViewportOrigin", glm::vec2(0.0f));
+        mPrograms.ringFieldComposite.SetUniform("uViewportOrigin", glm::vec2(viewportOrigin));
         mRingField.buffer.BindTexture(7);
         mPrograms.ringFieldComposite.SetUniform("uField", 7);
         mPrograms.ringFieldComposite.SetUniform("uRingLo", layout.origin);

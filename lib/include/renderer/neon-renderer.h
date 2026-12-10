@@ -199,7 +199,7 @@ namespace EdgeLighting
         /// Choose the shared buffer for this frame and make it hold the
         /// frame: see the class note. Run after every instance's
         /// RenderOffscreen.
-        void updateSharedBuffer(int viewportWidth, int viewportHeight);
+        void updateSharedBuffer(const FrameContext &ctx);
 
         /// Point the registry slot at @p buffer, logging a change once.
         void registerShared(const std::shared_ptr<SharedBuffer> &buffer);
@@ -207,7 +207,7 @@ namespace EdgeLighting
         /// Draw @p ready's buffers into @c mCombined, back to front,
         /// premultiplied over. Restores the framebuffer, viewport, scissor
         /// and blend state it was handed. False if it could not draw.
-        bool renderCombinePass(const std::vector<NeonInstance *> &ready, const glm::ivec2 &viewport);
+        bool renderCombinePass(const FrameContext &ctx, const std::vector<NeonInstance *> &ready);
 
         /// @ref Initialize has succeeded: an instance created after it is
         /// initialised on creation.

@@ -2,6 +2,7 @@
 #define _EDGE_LIGHTING_FRAMEBUFFER_H_
 
 #include "gl/gl-header.h"
+#include "renderer/frame-context.h"
 #include "util/log-util.h"
 #include <string>
 #include <utility>
@@ -388,21 +389,15 @@ namespace EdgeLighting
         ///
         /// @note This is a GL state query, and a state query can force a driver
         ///       sync - on a tile-based GPU (the Mali / Tizen targets) that is
-        ///       the kind of call that stalls a pipeline. It is called once per
-        ///       frame per multi-pass renderer, which is cheap enough that no
-        ///       measurement has justified removing it.
+        ///       the kind of call that stalls a pipeline. The effect asks it ONCE
+        ///       per frame (@c EdgeLightingEffect::Render(w, h)) and hands the
+        ///       answer to every renderer in the @ref FrameContext; no renderer
+        ///       queries it (review finding I5).
         ///
         ///       Do NOT "optimise" it back to @ref BindDefault. The reason this
         ///       exists is that "the target I was handed" is a real FBO under an
         ///       @c OffscreenCapture, and assuming 0 sends the renderer's output
         ///       to the window while the capture comes back empty.
-        ///
-        ///       The query-free alternative is to thread the caller's target
-        ///       through @c BaseRenderer::Render instead of asking GL for it.
-        ///       That is a breaking change to the renderer plugin API - six
-        ///       renderers and both demos - and is deliberately not taken
-        ///       without a profile showing this query on the critical path.
-        ///       See docs/records/review-findings.md I5.
         static GLuint GetBoundId()
         {
             GLint id = 0;
@@ -487,60 +482,21 @@ namespace EdgeLighting
         std::string mName = "unnamed";
     };
 
-    /// The render target a pass was handed: framebuffer id AND viewport box.
+    /// Put the caller's target back: the framebuffer AND the viewport box the
+    /// effect handed the frame (@ref FrameContext), both at once - one function
+    /// because the two travel together (@ref Framebuffer::Bind writes both, and
+    /// a bound target without a matching viewport is a half-configured state),
+    /// so anything that retargets owes the caller both.
     ///
-    /// One type because the two travel together - @ref Framebuffer::Bind
-    /// writes both, since a bound target without a matching viewport is a
-    /// half-configured state, so anything that puts one back owes the other.
-    /// Saving them as a pair is what stops a restore from being half done.
-    ///
-    /// Captured rather than reconstructed as @c (0, 0, width, height).
-    /// @c BaseRenderer::Render's @pre fixes the viewport there and permits
-    /// either, so under that precondition the two agree; capture is simply one
-    /// fewer assumption to carry, and it earns most where a pass can be
-    /// SKIPPED, since a run frame and a skipped frame have to leave the same
-    /// state behind.
-    ///
-    /// Two queries, so capture only where something actually retargets:
-    /// @code
-    ///     RenderTargetState prev;              // captures nothing
-    ///     if (scaled) { prev = RenderTargetState::Capture(); }
-    ///     // ... offscreen work ...
-    ///     prev.Restore();                      // no-op unless captured
-    /// @endcode
-    /// An uncaptured state restores nothing, so a path that never leaves the
-    /// caller's target pays neither the queries nor a bogus restore to
-    /// framebuffer 0 at a zero-size viewport.
-    typedef struct RenderTargetState
+    /// Rebuilt from the context rather than captured from GL: the effect
+    /// states where the frame goes, so no pass asks, and a pass that is SKIPPED
+    /// leaves the same state a pass that ran restores, with no query in
+    /// either. Nothing to restore for a path that never leaves the target.
+    inline void RestoreTarget(const FrameContext &ctx)
     {
-        /// Read the framebuffer and viewport currently bound for DRAWING.
-        /// Call before anything binds a target of its own.
-        static RenderTargetState Capture()
-        {
-            RenderTargetState state;
-            state.fbo = Framebuffer::GetBoundId();
-            glGetIntegerv(GL_VIEWPORT, state.viewport);
-            state.captured = true;
-            return state;
-        }
-
-        /// Put both back, exactly as found. A no-op on a state that was never
-        /// @ref Capture d - see the class note for why that matters.
-        void Restore() const
-        {
-            if (!captured)
-            {
-                return;
-            }
-
-            Framebuffer::BindId(fbo);
-            glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        }
-
-        GLuint fbo = 0;
-        GLint viewport[4] = {0, 0, 0, 0};
-        bool captured = false; ///< False on a default-constructed state; see @ref Restore.
-    } RenderTargetState;
+        Framebuffer::BindId(ctx.targetFbo);
+        glViewport(ctx.viewportOrigin.x, ctx.viewportOrigin.y, ctx.viewportSize.x, ctx.viewportSize.y);
+    }
 
 } // namespace EdgeLighting
 

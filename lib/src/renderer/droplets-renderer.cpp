@@ -153,7 +153,7 @@ namespace EdgeLighting
         mShaderProgram.SetUniform("uMVP", mvp);
         mShaderProgram.SetUniform("uRectSize", glm::vec2(config.GetPrimaryGeometry().width, config.GetPrimaryGeometry().height));
         mShaderProgram.SetUniform("uRectCenter", rectCenter);
-        mShaderProgram.SetUniform("uViewportOrigin", glm::vec2(0.0f));
+        mShaderProgram.SetUniform("uViewportOrigin", glm::vec2(ctx.viewportOrigin));
         mShaderProgram.SetUniform("uCornerRadius", GeometryUtils::GetEffectiveCornerRadius(config.GetPrimaryGeometry()));
         // The field's own time, wrapped in double before it becomes a float:
         // see DROPLET_HASH_ROWS for why the wrap leaves no seam. The speed is

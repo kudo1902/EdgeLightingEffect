@@ -158,6 +158,25 @@ extern "C"
     EL_API el_result_e el_effect_render(el_effect_handle_t effect,
                                         int32_t viewportWidth, int32_t viewportHeight);
 
+    /** @brief Draw every enabled renderer into a rectangle of a named framebuffer.
+     *  @details For a host that draws the effect into PART of a larger target
+     *           (a panel of its window). Binds @p targetFbo, sets the viewport
+     *           to the rectangle and draws; every layer is clipped to it, and
+     *           the frame is the one @ref el_effect_render draws into a whole
+     *           target, pixel for pixel. The host's scissor, blend and write-mask
+     *           state stay the host's. Leaves @p targetFbo and the viewport bound.
+     *  @param targetFbo GL framebuffer name (0 = the default framebuffer).
+     *  @param originX   Left edge of the effect's frame in the target, px.
+     *  @param originY   Bottom edge (y up), px.
+     *  @param width     Frame width, px.
+     *  @param height    Frame height, px.
+     *  @returns @ref EL_ERROR_INVALID_HANDLE for a NULL or uninitialised effect;
+     *           @ref EL_ERROR_INVALID_PARAMETER for a width or height <= 0 or a
+     *           negative origin. */
+    EL_API el_result_e el_effect_render_to(el_effect_handle_t effect, uint32_t targetFbo,
+                                           int32_t originX, int32_t originY,
+                                           int32_t width, int32_t height);
+
     /** @} */
 
     /** @name Clock control

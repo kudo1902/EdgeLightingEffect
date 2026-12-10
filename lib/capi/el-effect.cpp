@@ -251,6 +251,34 @@ el_result_e el_effect_render(el_effect_handle_t effect,
     }
 }
 
+el_result_e el_effect_render_to(el_effect_handle_t effect, uint32_t targetFbo,
+                                int32_t originX, int32_t originY,
+                                int32_t width, int32_t height)
+{
+    VALIDATE_EFFECT_PTR(effect, "el_effect_render_to");
+    if (!IsInitialized(effect, "el_effect_render_to"))
+    {
+        return EL_ERROR_INVALID_HANDLE;
+    }
+    // An empty frame or an origin off the target is a caller error, refused
+    // before any GL state is touched.
+    if (width <= 0 || height <= 0 || originX < 0 || originY < 0)
+    {
+        LOG_E("el_effect_render_to: bad rectangle origin (%d, %d) size %d x %d", originX, originY, width, height);
+        return EL_ERROR_INVALID_PARAMETER;
+    }
+    try
+    {
+        effect->impl->Render(targetFbo, glm::ivec2(originX, originY), glm::ivec2(width, height));
+        return EL_SUCCESS;
+    }
+    catch (const std::exception &e)
+    {
+        LOG_E("exception: %s", e.what());
+        return mapExceptionToResult(e);
+    }
+}
+
 el_result_e el_effect_clock_play(el_effect_handle_t effect)
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_clock_play");

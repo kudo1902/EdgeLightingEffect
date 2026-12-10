@@ -66,14 +66,25 @@ namespace EdgeLighting
 
     void EdgeLightingEffect::Render(int viewportWidth, int viewportHeight)
     {
+        // The one query of the bound framebuffer per frame, for a host that
+        // draws into whatever is bound with the effect at the target's origin.
+        // A host that knows its target says so with the overload below and no
+        // query is made.
+        Render(Framebuffer::GetBoundId(), glm::ivec2(0), glm::ivec2(viewportWidth, viewportHeight));
+    }
+
+    void EdgeLightingEffect::Render(uint32_t targetFbo, const glm::ivec2 &origin, const glm::ivec2 &size)
+    {
         FrameContext ctx;
-        // The one query of the bound framebuffer per frame: every pass restores
-        // from this context rather than asking GL again.
-        ctx.targetFbo = Framebuffer::GetBoundId();
-        ctx.viewportOrigin = glm::ivec2(0);
-        ctx.viewportSize = glm::ivec2(viewportWidth, viewportHeight);
+        ctx.targetFbo = targetFbo;
+        ctx.viewportOrigin = origin;
+        ctx.viewportSize = size;
         ctx.deltaTime = mLastDeltaTime;
         ctx.clockTime = mClock.GetTime();
+        // The context is the single source of truth for where the frame goes,
+        // so the effect binds it rather than relying on a precondition a host
+        // can get wrong; every pass then restores exactly this.
+        RestoreTarget(ctx);
         // Two phases: every layer's offscreen work first, then every layer's
         // composite. A layer that reads another's shared image (SharedBufferRegistry)
         // then sees this frame's wherever it sits in the order, and the

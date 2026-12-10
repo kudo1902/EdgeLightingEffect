@@ -83,7 +83,31 @@ namespace EdgeLighting
         ///        composite (BaseRenderer::Render).
         /// @param viewportWidth  Current framebuffer width in pixels.
         /// @param viewportHeight Current framebuffer height in pixels.
+        ///
+        /// Draws into the framebuffer currently bound, with the effect's
+        /// frame at that target's origin: it queries the bound framebuffer
+        /// ONCE and forwards to the overload below. It also SETS the viewport
+        /// to (0, 0, @p viewportWidth, @p viewportHeight), so a host that kept
+        /// another viewport sees it replaced.
         void Render(int viewportWidth, int viewportHeight);
+
+        /// @brief As @ref Render(int, int), but into a named target: the
+        ///        effect's frame is the rectangle @p size px at @p origin
+        ///        (window px, y up, of the effect's (0, 0)) of framebuffer
+        ///        @p targetFbo, which lets a host draw it into part of a larger
+        ///        target - a panel of its window.
+        ///
+        /// Binds @p targetFbo and sets the viewport to that rectangle, draws
+        /// every layer into it and leaves both bound. Every shader that reads
+        /// a window position subtracts @p origin, so the frame is the one a
+        /// whole target at origin 0 draws, pixel for pixel. The viewport clips
+        /// the draw, so nothing outside the rectangle is touched; the host's
+        /// scissor, blend, cull and write-mask state stay the host's (the
+        /// effect installs no scissor of its own).
+        /// @param targetFbo GL framebuffer name (0 = the default framebuffer).
+        /// @param origin    Bottom-left of the effect's frame in the target, px.
+        /// @param size      The effect's frame size, px.
+        void Render(uint32_t targetFbo, const glm::ivec2 &origin, const glm::ivec2 &size);
 
         /// @brief Replace the base configuration and notify all renderers.
         ///

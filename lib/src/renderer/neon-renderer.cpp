@@ -69,7 +69,7 @@ namespace EdgeLighting
         {
             instance->RenderOffscreen(ctx);
         }
-        updateSharedBuffer(viewportWidth, viewportHeight);
+        updateSharedBuffer(ctx);
         mOffscreenDone = true;
         mOffscreenViewport = glm::ivec2(viewportWidth, viewportHeight);
         // Every call leaves the blend state a frame of this layer leaves: the
@@ -112,7 +112,7 @@ namespace EdgeLighting
               buffer == mCombined ? "the combined buffer of the rects drawing" : "one rect's own reduced buffer");
     }
 
-    void NeonRenderer::updateSharedBuffer(int viewportWidth, int viewportHeight)
+    void NeonRenderer::updateSharedBuffer(const FrameContext &ctx)
     {
         // The rects that drew an image this frame, back to front. "Ready" is
         // each buffer's own account: a disabled rect releases its buffer, the
@@ -133,7 +133,7 @@ namespace EdgeLighting
         if (ready.size() >= 2 || (ready.size() == 1 && !ready.front()->GetScaledBuffer()->IsGridWide()))
         {
             registerShared(mCombined);
-            if (!renderCombinePass(ready, glm::ivec2(viewportWidth, viewportHeight)))
+            if (!renderCombinePass(ctx, ready))
             {
                 mCombined->MarkNotReady();
                 mCombineKeyValid = false;
@@ -154,8 +154,9 @@ namespace EdgeLighting
         registerShared(ready.empty() ? mInstances.front()->GetScaledBuffer() : ready.front()->GetScaledBuffer());
     }
 
-    bool NeonRenderer::renderCombinePass(const std::vector<NeonInstance *> &ready, const glm::ivec2 &viewport)
+    bool NeonRenderer::renderCombinePass(const FrameContext &ctx, const std::vector<NeonInstance *> &ready)
     {
+        const glm::ivec2 viewport = ctx.viewportSize;
         // The skip: what the combined buffer holds is a pure function of the
         // buffers it was drawn from, and each says whether it changed
         // (SharedBuffer::GetVersion moves on every write and on none else).
@@ -190,9 +191,9 @@ namespace EdgeLighting
                                 std::max(bounds.w, w.w));
         }
 
-        // Hand the framebuffer, viewport and scissor back as found; the
-        // host's clip means nothing on a viewport-sized buffer of ours.
-        const RenderTargetState prevTarget = RenderTargetState::Capture();
+        // Hand the framebuffer and viewport back from the context and keep
+        // the host's scissor off; its clip means nothing on a viewport-sized
+        // buffer of ours.
         GLUtils::NoScissorScope noScissor(true);
         if ((mBypass & static_cast<uint32_t>(NeonBypass::CLEAR)) != 0)
         {
@@ -200,7 +201,7 @@ namespace EdgeLighting
         }
         if (!mCombined->BeginWrite(texels, bounds))
         {
-            prevTarget.Restore();
+            RestoreTarget(ctx);
             return false;
         }
 
@@ -229,7 +230,7 @@ namespace EdgeLighting
         }
         mPrograms.combine.Unuse();
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        prevTarget.Restore();
+        RestoreTarget(ctx);
 
         mCombined->MarkReady(viewport);
         mCombineKey = key;

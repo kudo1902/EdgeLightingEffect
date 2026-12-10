@@ -738,10 +738,9 @@ namespace EdgeLighting
         // viewport, saved as a pair because this phase has to put both back.
         // The framebuffer is not always the window's: an offscreen frame
         // capture binds a real FBO, so returning to 0 would redirect every
-        // later layer to the window. Read BEFORE the resize below. Same shape,
-        // same reasoning, as LensFlareRenderer::RenderOffscreen.
-        const RenderTargetState prevTarget = RenderTargetState::Capture();
-
+        // later layer to the window. The pass puts back the target the context
+        // names (RestoreTarget) rather than asking GL.
+        
         // mScaledBuffer is a reduced-size copy of the viewport, so a host
         // scissor box - in the CALLER's window coordinates - lands on the
         // wrong texels of it. See GLUtils::NoScissorScope. The host's clip is
@@ -769,7 +768,7 @@ namespace EdgeLighting
         drawLamps(viewportWidth, viewportHeight, true);
 
         // Back to the caller's target and viewport, both at once.
-        prevTarget.Restore();
+        RestoreTarget(ctx);
         mFrame.scaledReady = true;
 
         // The blend state this layer's Render leaves, for the layers that
