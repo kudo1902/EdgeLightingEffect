@@ -12,6 +12,14 @@
 
 precision highp float;
 
+// Window position of the effect's (0, 0) in the target the caller draws into
+// (its sub-viewport origin; (0, 0) for a whole target). Subtracted from
+// gl_FragCoord wherever a fragment's position is read, so the effect's
+// output is a function of the pixel's place in the EFFECT's frame, not the
+// window's. Set by every pass that draws the caller's target; a program that
+// includes this chunk and never reads it (the bakes) simply has no such uniform.
+uniform vec2 uViewportOrigin;
+
 // Hue-preserving Reinhard: tonemap the peak channel and scale the others by
 // the same ratio. Per-channel tonemap desaturates warm mixes (orange -> peach)
 // because R saturates while G/B are still linear; scaling by the peak's
@@ -38,6 +46,6 @@ vec3 neonDither(vec3 c) {
     if (OUTPUT_DITHER_LSB <= 0.0) {
         return c;
     }
-    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy - uViewportOrigin, vec2(0.06711056, 0.00583715))));
     return c + (n - 0.5) * (OUTPUT_DITHER_LSB / 255.0);
 }

@@ -57,7 +57,8 @@ out vec4 fragColor;
 
 uniform vec2  uRectSize;
 uniform float uCornerRadius;
-uniform vec2  uRectCenter;     // rect centre in window pixels (gl_FragCoord space, y-up)
+uniform vec2  uRectCenter;     // rect centre in the effect's frame (gl_FragCoord space less uViewportOrigin, y-up)
+uniform vec2  uViewportOrigin; // window position of the effect's (0, 0); 0 for a whole target
 uniform int   uOpaqueMode;
 uniform float uInsideCutoff;          // Cutoff::size: positive distance INSIDE the edge where the inside fade starts. Disabled sides collapse to a huge sentinel CPU-side.
 uniform float uInsideCutoffSoftness;  // feather width in px, running on from uInsideCutoff toward the centre (NeonRectConfig::opaqueInsideCutoff.softness).
@@ -92,7 +93,7 @@ void main() {
     // through at coverage 0 and writes transparent black, which is the correct
     // no-op for this pass's blend.
 
-    vec2  localPos = gl_FragCoord.xy - uRectCenter;
+    vec2  localPos = gl_FragCoord.xy - uViewportOrigin - uRectCenter;
     vec2  halfSize = uRectSize * 0.5;
     float d        = sdRoundBox(localPos, halfSize, uCornerRadius);
 

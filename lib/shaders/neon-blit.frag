@@ -136,7 +136,7 @@ void main() {
     float cut = 1.0;
     if (uGlowSide != GLOW_SIDE_BOTH || cutIn || cutOut)
     {
-        vec2  p        = gl_FragCoord.xy - uRectCenter;
+        vec2  p        = gl_FragCoord.xy - uViewportOrigin - uRectCenter;
         vec2  halfSize = uRectSize * 0.5;
         float d        = sdRoundBox(p, halfSize, uCornerRadius);
         float aa       = max(sdRoundBoxFwidth(p, halfSize, uCornerRadius), 1e-6);

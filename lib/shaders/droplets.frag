@@ -89,7 +89,8 @@ in vec2 vPos; ///< Rect-local px from the band quad; we drive UVs off gl_FragCoo
 out vec4 fragColor;
 
 uniform vec2  uRectSize;          ///< Rect size (px).
-uniform vec2  uRectCenter;        ///< Rect centre (px) in framebuffer space.
+uniform vec2  uRectCenter;        ///< Rect centre (px) in the effect's frame.
+uniform vec2  uViewportOrigin;    ///< Window position of the effect's (0, 0); 0 for a whole target.
 uniform float uCornerRadius;
 /// The droplet field's own time: clock time * DROPLET_TIME_SCALE * speed,
 /// wrapped into [0, DROPLET_TIME_PERIOD) on the CPU in double, so it stays
@@ -307,7 +308,8 @@ vec2 Drops(vec2 uv, float t, float l0, float l1, float l2, float uvToPx) {
 // ---------------------------------------------------------------------------
 
 void main() {
-    vec2 p = gl_FragCoord.xy - uRectCenter; ///< Rect-local pixels.
+    vec2 fragPx = gl_FragCoord.xy - uViewportOrigin; ///< Position in the effect's frame.
+    vec2 p = fragPx - uRectCenter; ///< Rect-local pixels.
     vec2 halfSize = uRectSize * 0.5;
     float bandWidth = max(uBandWidth, 1.0);
 
@@ -350,7 +352,7 @@ void main() {
     float lanes = float(max(uLanes, 1));
     float cellPx = bandWidth / lanes;
     float uvToPx = CELL_UV * cellPx;
-    vec2 uv = gl_FragCoord.xy / uvToPx;
+    vec2 uv = fragPx / uvToPx;
 
     float t = uDropTime;
 

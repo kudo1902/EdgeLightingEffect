@@ -43,7 +43,8 @@ precision highp float;
 out vec4 fragColor;
 
 uniform vec2  uResolution;   // Viewport in pixels; used for aspect + normalisation.
-uniform vec2  uSunPos;       // Sun centre in gl_FragCoord pixels (y-up).
+uniform vec2  uSunPos;       // Sun centre in the effect's frame, pixels (y-up).
+uniform vec2  uViewportOrigin; // Window position of the effect's (0, 0) in the target this pass draws; 0 for an offscreen buffer.
 uniform vec4  uSunColor;     // Sun-core / rays tint. Ghosts stay procedural.
 uniform float uIntensity;    // Master brightness multiplier.
 uniform float uSpread;       // Ghost strength (0 = suppress ghosts, 1 = reference look).
@@ -221,7 +222,8 @@ float rayLength(float slot)
 
 void main()
 {
-    vec2  uv     = gl_FragCoord.xy / uResolution - 0.5;
+    vec2  fragPx = gl_FragCoord.xy - uViewportOrigin;
+    vec2  uv     = fragPx / uResolution - 0.5;
     vec2  sunUV  = uSunPos         / uResolution - 0.5;
     float aspect = uResolution.x / uResolution.y;
     uv.x    *= aspect;
@@ -356,7 +358,7 @@ void main()
     // 0 stays 0 on any target) and, on the half-float buffer, left to the
     // blit - see lens-flare-dither.glsl.
     if (uDither > 0.0 && alpha > 0.0) {
-        color = max(color + flareDitherOffset(gl_FragCoord.xy), 0.0);
+        color = max(color + flareDitherOffset(fragPx), 0.0);
     }
     fragColor = vec4(color, alpha);
 }
