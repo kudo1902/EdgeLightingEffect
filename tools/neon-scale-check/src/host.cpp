@@ -1,3 +1,4 @@
+#include "probe-id.h"
 #include "host.h"
 
 #include "buffer-probe.h"
@@ -120,7 +121,9 @@ namespace NeonScaleCheck
 
             bool Initialize() override { return true; }
             void OnConfigChanged(const Config &) override {}
-            RendererLayer GetLayer() const override { return RendererLayer::CUSTOM; }
+            /// Registered so the effect accepts this probe; one id per probe.
+            const RendererId mId = ToolsCommon::NewProbeId();
+            RendererId GetRendererId() const override { return mId; }
 
             void Update(const FrameContext &ctx) override
             {

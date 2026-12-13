@@ -1,3 +1,4 @@
+#include "probe-id.h"
 #include "instances.h"
 
 #include "harness.h"
@@ -596,7 +597,9 @@ namespace NeonScaleCheck
             bool Initialize() override { return true; }
             void Update(const FrameContext &) override {}
             void OnConfigChanged(const Config &) override {}
-            RendererLayer GetLayer() const override { return RendererLayer::CUSTOM; }
+            /// Registered so the effect accepts this probe; one id per probe.
+            const RendererId mId = ToolsCommon::NewProbeId();
+            RendererId GetRendererId() const override { return mId; }
             void Render(const FrameContext &ctx) override
             {
                 const std::shared_ptr<const SharedBuffer> buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);

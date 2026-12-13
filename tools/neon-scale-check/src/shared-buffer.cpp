@@ -1,3 +1,4 @@
+#include "probe-id.h"
 #include "shared-buffer.h"
 
 #include "harness.h"
@@ -76,7 +77,9 @@ namespace NeonScaleCheck
                 }
             }
             void OnConfigChanged(const Config &) override {}
-            RendererLayer GetLayer() const override { return RendererLayer::CUSTOM; }
+            /// Registered so the effect accepts this probe; one id per probe.
+            const RendererId mId = ToolsCommon::NewProbeId();
+            RendererId GetRendererId() const override { return mId; }
 
             /// What the last Render was handed.
             const Seen &Last() const { return mSeen; }

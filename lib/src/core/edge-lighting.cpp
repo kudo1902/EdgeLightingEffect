@@ -1,10 +1,6 @@
 #include "core/edge-lighting.h"
 #include "animation/animation-manager.h"
-#include "renderer/neon-renderer.h"
-#include "renderer/droplets-renderer.h"
-#include "renderer/lens-flare-renderer.h"
-#include "renderer/spotlight-renderer.h"
-#include "renderer/debug-renderer.h"
+#include "renderer/renderer-registry.h"
 #include "util/log-util.h"
 #include "util/gl-utils.h"
 #include "gl/framebuffer.h"
@@ -125,6 +121,24 @@ namespace EdgeLighting
             return;
         }
 
+        const RendererId id = renderer->GetRendererId();
+        if (!RendererRegistry::Instance().IsKnown(id))
+        {
+            LOG_E("EdgeLightingEffect: renderer id 0x%x is not registered (a probe needs "
+                  "RendererRegistry::AllocateId) - not added.",
+                  static_cast<unsigned>(id));
+            return;
+        }
+        for (const auto &held : mRenderers)
+        {
+            if (held->GetRendererId() == id)
+            {
+                LOG_E("EdgeLightingEffect: renderer id 0x%x is already registered - not added.",
+                      static_cast<unsigned>(id));
+                return;
+            }
+        }
+
         // The shared buffers first, so the renderer holds them from its
         // Initialize on: a producer publishes into them, a reader reads them.
         renderer->setSharedBufferRegistry(mSharedBufferRegistry);
@@ -184,62 +198,19 @@ namespace EdgeLighting
         return true;
     }
 
-    std::shared_ptr<BaseRenderer> EdgeLightingEffect::CreateRenderer(RendererLayer layer)
+    std::vector<RendererId> EdgeLightingEffect::GetDefaultLayerOrder()
     {
-        switch (layer)
-        {
-        case RendererLayer::NEON:
-        {
-            return std::make_shared<NeonRenderer>();
-        }
-        case RendererLayer::DROPLETS:
-        {
-            return std::make_shared<DropletsRenderer>();
-        }
-        case RendererLayer::LENS_FLARE:
-        {
-            return std::make_shared<LensFlareRenderer>();
-        }
-        case RendererLayer::SPOTLIGHT:
-        {
-            return std::make_shared<SpotlightRenderer>();
-        }
-        case RendererLayer::DEBUG:
-        {
-            return std::make_shared<DebugRenderer>();
-        }
-        case RendererLayer::CUSTOM:
-        default:
-        {
-            return nullptr;
-        }
-        }
+        return RendererRegistry::Instance().GetDefaultOrder();
     }
 
-    const std::vector<RendererLayer> &EdgeLightingEffect::GetDefaultLayerOrder()
+    bool EdgeLightingEffect::IsValidLayerList(const std::vector<RendererId> &order)
     {
-        // The order the demo and the C ABI's mask-based init have always
-        // registered in. Also the list of every named layer: IsValidLayerList
-        // reads "known" off it, so a new layer is added here and in
-        // CreateRenderer - nowhere else.
-        static const std::vector<RendererLayer> ORDER = {
-            RendererLayer::NEON,
-            RendererLayer::DROPLETS,
-            RendererLayer::LENS_FLARE,
-            RendererLayer::SPOTLIGHT,
-            RendererLayer::DEBUG,
-        };
-        return ORDER;
-    }
-
-    bool EdgeLightingEffect::IsValidLayerList(const std::vector<RendererLayer> &order)
-    {
-        const std::vector<RendererLayer> &known = GetDefaultLayerOrder();
+        const RendererRegistry &registry = RendererRegistry::Instance();
         for (size_t i = 0; i < order.size(); i++)
         {
-            if (std::find(known.begin(), known.end(), order[i]) == known.end())
+            if (!registry.IsKnown(order[i]))
             {
-                LOG_E("EdgeLightingEffect: layer entry %zu (0x%x) names no layer.",
+                LOG_E("EdgeLightingEffect: layer entry %zu (0x%x) names no renderer.",
                       i, static_cast<unsigned>(order[i]));
                 return false;
             }
@@ -253,86 +224,64 @@ namespace EdgeLighting
         return true;
     }
 
-    bool EdgeLightingEffect::AddRenderer(RendererLayer layer)
+    bool EdgeLightingEffect::AddRenderer(RendererId id)
     {
-        // One renderer per named layer, or the layer calls could not tell
-        // which of two to move.
-        for (const auto &renderer : mRenderers)
-        {
-            if (renderer->GetLayer() == layer && layer != RendererLayer::CUSTOM)
-            {
-                LOG_E("EdgeLightingEffect: layer 0x%x is already registered - not added.",
-                      static_cast<unsigned>(layer));
-                return false;
-            }
-        }
-        std::shared_ptr<BaseRenderer> renderer = CreateRenderer(layer);
+        std::shared_ptr<BaseRenderer> renderer = RendererRegistry::Instance().Create(id);
         if (!renderer)
         {
-            LOG_E("EdgeLightingEffect: 0x%x names no renderer - not added.",
-                  static_cast<unsigned>(layer));
+            LOG_E("EdgeLightingEffect: 0x%x names no creatable renderer - not added.",
+                  static_cast<unsigned>(id));
+            return false;
+        }
+        if (renderer->GetRendererId() != id)
+        {
+            LOG_E("EdgeLightingEffect: the renderer made for 0x%x reports id 0x%x - not added.",
+                  static_cast<unsigned>(id), static_cast<unsigned>(renderer->GetRendererId()));
             return false;
         }
         const size_t before = mRenderers.size();
         AddRenderer(renderer);
-        // AddRenderer(ptr) drops a late registration that fails to initialise.
+        // AddRenderer(ptr) drops a duplicate and a late registration that
+        // fails to initialise.
         return mRenderers.size() > before;
     }
 
-    std::vector<RendererLayer> EdgeLightingEffect::GetLayerOrder() const
+    std::vector<RendererId> EdgeLightingEffect::GetLayerOrder() const
     {
-        std::vector<RendererLayer> order;
+        std::vector<RendererId> order;
         order.reserve(mRenderers.size());
         for (const auto &renderer : mRenderers)
         {
-            if (renderer->GetLayer() != RendererLayer::CUSTOM)
-            {
-                order.push_back(renderer->GetLayer());
-            }
+            order.push_back(renderer->GetRendererId());
         }
         return order;
     }
 
-    bool EdgeLightingEffect::SetLayerOrder(const std::vector<RendererLayer> &order)
+    bool EdgeLightingEffect::SetLayerOrder(const std::vector<RendererId> &order)
     {
         if (!IsValidLayerList(order))
         {
             return false;
         }
-        const std::vector<RendererLayer> current = GetLayerOrder();
-        if (order.size() != current.size())
+        std::vector<std::shared_ptr<BaseRenderer>> renderers;
+        renderers.reserve(order.size());
+        for (RendererId want : order)
         {
-            LOG_E("EdgeLightingEffect: SetLayerOrder given %zu layers, %zu registered - "
-                  "order unchanged.",
-                  order.size(), current.size());
-            return false;
-        }
-
-        // Refill the named slots in the new order; custom renderers keep
-        // theirs. Both lists are duplicate-free and the same size, so finding
-        // every entry of `order` makes it a permutation of `current`.
-        std::vector<std::shared_ptr<BaseRenderer>> renderers = mRenderers;
-        size_t next = 0;
-        for (auto &slot : renderers)
-        {
-            if (slot->GetLayer() == RendererLayer::CUSTOM)
-            {
-                continue;
-            }
-            const RendererLayer want = order[next++];
             auto it = std::find_if(mRenderers.begin(), mRenderers.end(),
                                    [want](const std::shared_ptr<BaseRenderer> &renderer)
                                    {
-                                       return renderer->GetLayer() == want;
+                                       return renderer->GetRendererId() == want;
                                    });
             if (it == mRenderers.end())
             {
-                LOG_E("EdgeLightingEffect: layer 0x%x is not registered - order unchanged.",
+                LOG_E("EdgeLightingEffect: renderer 0x%x is not registered here - order unchanged.",
                       static_cast<unsigned>(want));
                 return false;
             }
-            slot = *it;
+            renderers.push_back(*it);
         }
+        // SetRendererOrder checks the size, so a list that leaves one out is
+        // refused there.
         return SetRendererOrder(renderers);
     }
 

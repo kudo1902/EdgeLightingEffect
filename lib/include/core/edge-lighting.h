@@ -151,6 +151,10 @@ namespace EdgeLighting
         /// Either way the renderer is handed the current active config
         /// immediately, so its first frame is not a blank one.
         ///
+        /// Refused (logged, nothing added) if the renderer's
+        /// @ref BaseRenderer::GetRendererId is NONE or not registered, or
+        /// another renderer already holds it.
+        ///
         /// @param renderer Shared pointer to a @ref BaseRenderer subclass.
         void AddRenderer(std::shared_ptr<BaseRenderer> renderer);
 
@@ -183,47 +187,43 @@ namespace EdgeLighting
 
         /// @name Layers
         ///
-        /// The same list addressed by @ref RendererLayer instead of by
-        /// pointer, so a host can build and reorder the stack without holding
-        /// on to the renderers. Every order here is BOTTOM FIRST.
-        ///
-        /// These calls see only the library's own layers. A renderer whose
-        /// @ref BaseRenderer::GetLayer is @ref RendererLayer::CUSTOM is left
-        /// out of @ref GetLayerOrder and keeps its position through every
-        /// reorder; the named layers move around it, within the slots they
-        /// already occupy. Use @ref SetRendererOrder to move a custom one.
+        /// The same list addressed by @ref RendererId instead of by pointer,
+        /// so a host can build and reorder the stack without holding on to the
+        /// renderers. Every order here is BOTTOM FIRST. The ids are the ones
+        /// of @ref RendererRegistry: a built-in's is its @ref RendererLayer
+        /// bit, a host's own renderer has one from @c Register / @c AllocateId.
+        /// The layer calls cover every registered renderer, customs included,
+        /// as ONE permutation.
         ///@{
 
-        /// The renderer for @p layer, or nullptr for @ref RendererLayer::CUSTOM
-        /// or a value that names no layer.
-        static std::shared_ptr<BaseRenderer> CreateRenderer(RendererLayer layer);
-
         /// The default compositing order, bottom first: neon, droplets, lens
-        /// flare, spotlight, debug. The debug overlays go last because they
-        /// annotate the layers under them.
-        static const std::vector<RendererLayer> &GetDefaultLayerOrder();
+        /// flare, spotlight, debug (the registry's built-in order). The debug
+        /// overlays go last because they annotate the layers under them.
+        static std::vector<RendererId> GetDefaultLayerOrder();
 
-        /// Whether @p order is a well-formed layer list: every entry a named
-        /// layer (not CUSTOM, not an unknown value), none repeated. Logs the
-        /// first problem.
-        static bool IsValidLayerList(const std::vector<RendererLayer> &order);
+        /// Whether @p order is a well-formed layer list: every entry a
+        /// registered id, none repeated. Logs the first problem.
+        static bool IsValidLayerList(const std::vector<RendererId> &order);
 
-        /// Creates the renderer for @p layer and registers it through
-        /// @ref AddRenderer, with the same initialise-if-late contract.
-        /// @returns false if @p layer names no renderer, is already
-        ///          registered, or failed to initialise.
-        bool AddRenderer(RendererLayer layer);
+        /// Creates the renderer for @p id from @ref RendererRegistry and
+        /// registers it through @ref AddRenderer, with the same
+        /// initialise-if-late contract.
+        /// @returns false if @p id names no renderer with a factory, is
+        ///          already registered, or failed to initialise.
+        bool AddRenderer(RendererId id);
 
-        /// The named layers, bottom first. Custom renderers are skipped, and a
-        /// layer whose renderer failed to initialise is absent - this is what
-        /// @ref Render draws.
-        std::vector<RendererLayer> GetLayerOrder() const;
+        /// Convenience for a built-in layer.
+        bool AddRenderer(RendererLayer layer) { return AddRenderer(ToId(layer)); }
 
-        /// Re-orders the named layers. @p order must name every layer in
+        /// Every registered renderer's id, bottom first - what @ref Render
+        /// draws (a renderer that failed to initialise is absent).
+        std::vector<RendererId> GetLayerOrder() const;
+
+        /// Re-orders the renderers. @p order must name every id in
         /// @ref GetLayerOrder exactly once and nothing else; anything else is
         /// refused and changes nothing. Same cost and timing as
         /// @ref SetRendererOrder.
-        bool SetLayerOrder(const std::vector<RendererLayer> &order);
+        bool SetLayerOrder(const std::vector<RendererId> &order);
 
         ///@}
 

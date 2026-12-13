@@ -1,0 +1,102 @@
+#ifndef _EDGE_LIGHTING_RENDERER_REGISTRY_H_
+#define _EDGE_LIGHTING_RENDERER_REGISTRY_H_
+
+#include "renderer/renderer-id.h"
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace EdgeLighting
+{
+
+    class BaseRenderer;
+
+    /// The directory of renderers the effect can create by id, and the one
+    /// place that knows which concrete classes exist.
+    ///
+    /// @ref EdgeLightingEffect names no renderer class: @c AddRenderer(id)
+    /// asks the registry for one. The library's own five are listed in
+    /// @c RegisterBuiltinRenderers (renderer/builtin-renderers.cpp), called
+    /// once from @ref Instance - an explicit table rather than a static
+    /// registrar per translation unit, because an object file of a static
+    /// library that nothing references is dropped by the linker, registrar
+    /// and all. A host registers its own with @ref Register, from its own
+    /// code (a static registrar in a host EXECUTABLE works, in a host static
+    /// library it has the same dropping problem).
+    ///
+    /// Each copy of the library has its own registry: the C dylib's, and the
+    /// static library a C++ host links. A renderer registered in one is
+    /// invisible to the other, which is right - C has no way to name one.
+    class RendererRegistry
+    {
+    public:
+        /// Builds a renderer. Runs where the host calls
+        /// @ref EdgeLightingEffect::AddRenderer. The library's own renderers
+        /// create GL objects in their constructors (their @c VertexArray
+        /// members), so a context must be current for a built-in; a host's
+        /// own factory need not touch GL.
+        using Factory = std::function<std::shared_ptr<BaseRenderer>()>;
+
+        /// An EMPTY registry (tests build their own); @ref Instance is the
+        /// process-wide one with the built-ins in it.
+        RendererRegistry() = default;
+
+        /// The process-wide registry, the built-ins registered on first use.
+        static RendererRegistry &Instance();
+
+        /// Registers a host's renderer under a fresh id (bit 31 set).
+        /// @return the id, or @ref RendererId::NONE for an empty or already
+        ///         used name or a null factory.
+        RendererId Register(const std::string &name, Factory factory);
+
+        /// Reserves an id and a name with no factory, for a renderer a host
+        /// builds itself and adds by pointer (a probe holding state): the
+        /// effect refuses a renderer whose id is not known.
+        RendererId AllocateId(const std::string &name);
+
+        /// Registers a library layer under its fixed id (the layer's bit) and
+        /// appends it to the default order. Used by the built-in table only.
+        /// @return false for an id or name already used, an empty name or a
+        ///         null factory.
+        bool RegisterBuiltin(RendererLayer layer, const std::string &name, Factory factory);
+
+        /// A new renderer for @p id, or nullptr if it is unknown or was
+        /// reserved without a factory.
+        std::shared_ptr<BaseRenderer> Create(RendererId id) const;
+
+        bool IsKnown(RendererId id) const;
+
+        /// The registered name, or an empty string for an unknown id (by
+        /// value: the registry may grow while the caller holds it).
+        std::string GetName(RendererId id) const;
+
+        /// The id registered under @p name, or @ref RendererId::NONE.
+        RendererId Find(const std::string &name) const;
+
+        /// The built-ins in @ref RegisterBuiltin order: the default
+        /// compositing order, bottom first. Customs never enter it.
+        std::vector<RendererId> GetDefaultOrder() const;
+
+    private:
+        typedef struct Entry
+        {
+            RendererId id;
+            std::string name;
+            Factory factory;
+        } Entry;
+
+        const Entry *findLocked(RendererId id) const;
+        bool nameTakenLocked(const std::string &name) const;
+
+        mutable std::mutex mMutex;
+        std::vector<Entry> mEntries;
+        std::vector<RendererId> mDefaultOrder;
+        uint32_t mNextCustom = 1;
+    };
+
+} // namespace EdgeLighting
+
+#endif // _EDGE_LIGHTING_RENDERER_REGISTRY_H_

@@ -136,7 +136,7 @@ namespace EdgeLighting
         /// (EdgeLightingEffect never does) gets that phase run first, here.
         virtual void Render(const FrameContext &ctx) override;
         virtual void OnConfigChanged(const Config &config) override;
-        virtual RendererLayer GetLayer() const override { return RendererLayer::SPOTLIGHT; }
+        virtual RendererId GetRendererId() const override { return ToId(RendererLayer::SPOTLIGHT); }
 
     private:
         /// What @ref RenderOffscreen leaves for @ref Render in the same frame.

@@ -128,8 +128,8 @@ namespace EdgeLighting
         /// before @ref Initialize.
         virtual void OnConfigChanged(const Config &config) override;
 
-        /// @return @ref RendererLayer::NEON.
-        virtual RendererLayer GetLayer() const override { return RendererLayer::NEON; }
+        /// @return the id of @ref RendererLayer::NEON.
+        virtual RendererId GetRendererId() const override { return ToId(RendererLayer::NEON); }
 
         /// Bypass the skips and reuses @p mask names (bits of @ref NeonBypass)
         /// from the next frame on, in every instance - a verification hook;

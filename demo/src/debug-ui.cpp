@@ -359,29 +359,39 @@ void DebugUI::buildNeonRectsSection(EdgeLighting::Config &cfg)
 void DebugUI::buildLayerOrderSection(EdgeLighting::EdgeLightingEffect &effect)
 {
     std::vector<uint32_t> order;
-    for (EdgeLighting::RendererLayer layer : effect.GetLayerOrder())
+    for (EdgeLighting::RendererId id : effect.GetLayerOrder())
     {
-        order.push_back(static_cast<uint32_t>(layer));
+        order.push_back(static_cast<uint32_t>(id));
     }
 
-    // The library's default order, narrowed to what is registered here.
+    // The library's default order, narrowed to what is registered here, then
+    // any host-registered renderer (not in the default) on top in its current
+    // relative order - the layer calls take ONE permutation of everything
+    // registered, so Default must not drop them.
     std::vector<uint32_t> defaults;
-    for (EdgeLighting::RendererLayer layer : EdgeLighting::EdgeLightingEffect::GetDefaultLayerOrder())
+    for (EdgeLighting::RendererId id : EdgeLighting::EdgeLightingEffect::GetDefaultLayerOrder())
     {
-        if (std::find(order.begin(), order.end(), static_cast<uint32_t>(layer)) != order.end())
+        if (std::find(order.begin(), order.end(), static_cast<uint32_t>(id)) != order.end())
         {
-            defaults.push_back(static_cast<uint32_t>(layer));
+            defaults.push_back(static_cast<uint32_t>(id));
+        }
+    }
+    for (uint32_t id : order)
+    {
+        if (std::find(defaults.begin(), defaults.end(), id) == defaults.end())
+        {
+            defaults.push_back(id);
         }
     }
 
     if (DemoCommon::DrawLayerOrderPanel(order, defaults))
     {
-        std::vector<EdgeLighting::RendererLayer> layers;
-        for (uint32_t bit : order)
+        std::vector<EdgeLighting::RendererId> ids;
+        for (uint32_t id : order)
         {
-            layers.push_back(static_cast<EdgeLighting::RendererLayer>(bit));
+            ids.push_back(static_cast<EdgeLighting::RendererId>(id));
         }
-        effect.SetLayerOrder(layers);
+        effect.SetLayerOrder(ids);
     }
 }
 

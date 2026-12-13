@@ -1,11 +1,6 @@
 #include "gl/gl-header.h"
 #include <GLFW/glfw3.h>
 #include "core/edge-lighting.h"
-#include "renderer/neon-renderer.h"
-#include "renderer/debug-renderer.h"
-#include "renderer/droplets-renderer.h"
-#include "renderer/lens-flare-renderer.h"
-#include "renderer/spotlight-renderer.h"
 #include "animation/animation-recipes.h"
 #include "debug-ui.h"
 #include "background-quad.h"
@@ -103,19 +98,13 @@ int main()
     // --- Effect setup ---
     gEffect = std::make_unique<EdgeLighting::EdgeLightingEffect>();
 
-    auto lensFlareRenderer = std::make_shared<EdgeLighting::LensFlareRenderer>();
-    auto spotlightRenderer = std::make_shared<EdgeLighting::SpotlightRenderer>();
-    auto neonRenderer = std::make_shared<EdgeLighting::NeonRenderer>();
-    auto debugRenderer = std::make_shared<EdgeLighting::DebugRenderer>();
-    auto dropletsRenderer = std::make_shared<EdgeLighting::DropletsRenderer>();
-
-    gEffect->AddRenderer(neonRenderer);
-    gEffect->AddRenderer(dropletsRenderer);
-    gEffect->AddRenderer(lensFlareRenderer);
-    // After the neon, whose opaque fill would paint over the cones, and
-    // before the debug overlays, which annotate every layer under them.
-    gEffect->AddRenderer(spotlightRenderer);
-    gEffect->AddRenderer(debugRenderer);
+    // The default stack: neon, droplets, lens flare, then the spotlight (after
+    // the neon, whose opaque fill would paint over the cones, and before the
+    // debug overlays, which annotate every layer under them), debug last.
+    for (EdgeLighting::RendererId id : EdgeLighting::EdgeLightingEffect::GetDefaultLayerOrder())
+    {
+        gEffect->AddRenderer(id);
+    }
 
     EdgeLighting::Config config;
     config.neon.rects[0].geometry.width = displayW / 2;

@@ -47,7 +47,7 @@ namespace EdgeLighting
         virtual void Update(const FrameContext &ctx) override;
         virtual void Render(const FrameContext &ctx) override;
         virtual void OnConfigChanged(const Config &config) override;
-        virtual RendererLayer GetLayer() const override { return RendererLayer::DROPLETS; }
+        virtual RendererId GetRendererId() const override { return ToId(RendererLayer::DROPLETS); }
 
     private:
         bool setupShaders();

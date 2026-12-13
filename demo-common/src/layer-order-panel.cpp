@@ -3,12 +3,14 @@
 #include "imgui.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <string>
 
 namespace DemoCommon
 {
     namespace
     {
-        const char *LayerName(uint32_t layer)
+        std::string LayerName(uint32_t layer)
         {
             switch (layer)
             {
@@ -34,7 +36,11 @@ namespace DemoCommon
             }
             default:
             {
-                return "Unknown";
+                // A renderer the host registered itself: only its id is known
+                // here (bit 31 set), so show that.
+                char buffer[32];
+                std::snprintf(buffer, sizeof(buffer), "Custom 0x%x", layer);
+                return buffer;
             }
             }
         }
@@ -75,7 +81,7 @@ namespace DemoCommon
             }
             ImGui::EndDisabled();
             ImGui::SameLine();
-            ImGui::Text("%d  %s%s", i, LayerName(order[static_cast<size_t>(i)]),
+            ImGui::Text("%d  %s%s", i, LayerName(order[static_cast<size_t>(i)]).c_str(),
                         i == 0 ? "  (bottom)" : (i == count - 1 ? "  (top)" : ""));
             ImGui::PopID();
         }

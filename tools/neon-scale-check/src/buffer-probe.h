@@ -1,6 +1,7 @@
 #ifndef _NEON_SCALE_CHECK_BUFFER_PROBE_H_
 #define _NEON_SCALE_CHECK_BUFFER_PROBE_H_
 
+#include "probe-id.h"
 #include "core/shared-buffer-registry.h"
 #include "core/shared-buffer.h"
 #include "gl/gl-header.h"
@@ -42,7 +43,9 @@ namespace NeonScaleCheck
             glDeleteFramebuffers(1, &fbo);
         }
         void OnConfigChanged(const EdgeLighting::Config &) override {}
-        EdgeLighting::RendererLayer GetLayer() const override { return EdgeLighting::RendererLayer::CUSTOM; }
+        /// Registered so the effect accepts this probe; one id per probe.
+        const EdgeLighting::RendererId mId = ToolsCommon::NewProbeId();
+        EdgeLighting::RendererId GetRendererId() const override { return mId; }
 
         /// Whether the last Render was handed a ready buffer.
         bool IsReady() const { return mReady; }

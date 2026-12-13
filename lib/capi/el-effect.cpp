@@ -2,13 +2,13 @@
 
 namespace
 {
-    /// Copies a C layer array into RendererLayers, checking only its C shape:
+    /// Copies a C layer array into RendererIds, checking only its C shape:
     /// a non-negative count and a non-null array when the count is not zero.
     /// The flag values are the enum's (see the static_asserts in
     /// capi-internal.h); whether each names exactly one layer, once, is
     /// EdgeLightingEffect::IsValidLayerList's to judge.
     bool CopyLayerArray(const uint32_t *order, int32_t count, const char *fn,
-                        std::vector<EdgeLighting::RendererLayer> &out)
+                        std::vector<EdgeLighting::RendererId> &out)
     {
         if (count < 0 || (count > 0 && !order))
         {
@@ -18,7 +18,7 @@ namespace
         out.clear();
         for (int32_t i = 0; i < count; i++)
         {
-            out.push_back(static_cast<EdgeLighting::RendererLayer>(order[i]));
+            out.push_back(static_cast<EdgeLighting::RendererId>(order[i]));
         }
         return true;
     }
@@ -26,10 +26,10 @@ namespace
     /// Fresh effect, then the layers in @p order, then Initialize. A renderer
     /// that fails is dropped by Initialize and the rest keep running.
     /// Re-initialising a handle replaces its whole stack.
-    el_result_e InitLayers(el_effect_handle_t effect, const std::vector<EdgeLighting::RendererLayer> &order)
+    el_result_e InitLayers(el_effect_handle_t effect, const std::vector<EdgeLighting::RendererId> &order)
     {
         effect->impl = std::make_unique<EdgeLighting::EdgeLightingEffect>();
-        for (EdgeLighting::RendererLayer layer : order)
+        for (EdgeLighting::RendererId layer : order)
         {
             effect->impl->AddRenderer(layer);
         }
@@ -100,8 +100,8 @@ el_result_e el_effect_init_with_renderers(el_effect_handle_t effect, uint32_t re
     try
     {
         // The mask decides INCLUSION only; the order is the default one.
-        std::vector<EdgeLighting::RendererLayer> order;
-        for (EdgeLighting::RendererLayer layer : EdgeLighting::EdgeLightingEffect::GetDefaultLayerOrder())
+        std::vector<EdgeLighting::RendererId> order;
+        for (EdgeLighting::RendererId layer : EdgeLighting::EdgeLightingEffect::GetDefaultLayerOrder())
         {
             if (rendererMask & static_cast<uint32_t>(layer))
             {
@@ -126,7 +126,7 @@ el_result_e el_effect_init_with_renderer_order(el_effect_handle_t effect,
     {
         // Validated BEFORE InitLayers replaces the effect, so a malformed
         // list leaves any previous stack running.
-        std::vector<EdgeLighting::RendererLayer> layers;
+        std::vector<EdgeLighting::RendererId> layers;
         if (!CopyLayerArray(order, count, "el_effect_init_with_renderer_order", layers) ||
             !EdgeLighting::EdgeLightingEffect::IsValidLayerList(layers))
         {
@@ -152,7 +152,7 @@ el_result_e el_effect_set_renderer_order(el_effect_handle_t effect,
     }
     try
     {
-        std::vector<EdgeLighting::RendererLayer> layers;
+        std::vector<EdgeLighting::RendererId> layers;
         if (!CopyLayerArray(order, count, "el_effect_set_renderer_order", layers) ||
             !effect->impl->SetLayerOrder(layers))
         {
@@ -179,8 +179,8 @@ el_result_e el_effect_get_renderer_at(el_effect_handle_t effect, int32_t index, 
 {
     VALIDATE_EFFECT_PTR(effect, "el_effect_get_renderer_at");
     VALIDATE_OUT_PTR(outLayer, "el_effect_get_renderer_at");
-    const std::vector<EdgeLighting::RendererLayer> order =
-        effect->impl ? effect->impl->GetLayerOrder() : std::vector<EdgeLighting::RendererLayer>();
+    const std::vector<EdgeLighting::RendererId> order =
+        effect->impl ? effect->impl->GetLayerOrder() : std::vector<EdgeLighting::RendererId>();
     if (index < 0 || static_cast<size_t>(index) >= order.size())
     {
         LOG_E("el_effect_get_renderer_at: index %d out of range (size=%zu)", index, order.size());

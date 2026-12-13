@@ -60,7 +60,7 @@ namespace EdgeLighting
         /// (EdgeLightingEffect never does) gets that phase run first, here.
         virtual void Render(const FrameContext &ctx) override;
         virtual void OnConfigChanged(const Config &config) override;
-        virtual RendererLayer GetLayer() const override { return RendererLayer::LENS_FLARE; }
+        virtual RendererId GetRendererId() const override { return ToId(RendererLayer::LENS_FLARE); }
 
         /// With @p bypass, @ref RenderOffscreen redraws the scaled buffer on
         /// every frame instead of reusing one whose @ref FlareInputs held - a

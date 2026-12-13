@@ -181,6 +181,8 @@ add_library(edge-lighting STATIC
     src/core/edge-lighting.cpp
     src/core/shared-buffer-registry.cpp
     src/core/shared-buffer.cpp
+    src/renderer/renderer-registry.cpp
+    src/renderer/builtin-renderers.cpp
     src/renderer/neon-renderer.cpp
     src/renderer/neon-instance.cpp
     src/renderer/neon-programs.cpp
@@ -199,6 +201,7 @@ target_include_directories(edge-lighting PUBLIC
 )
 target_include_directories(edge-lighting PRIVATE
     ${EXTERNAL_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
 target_link_libraries(edge-lighting PUBLIC glad)
