@@ -589,12 +589,39 @@ reliably), and `el_effect_render_to`'s rectangle refusals and success path, whic
 need GL and no tool calls the C export. See `upgrade-notes.md` section 14 and the
 `host` section of `tools/neon-scale-check/README.md`.
 
-**C2. A renderer registry.** Renderers register a factory with
-`RendererRegistry` (a static registrar per renderer translation unit, pulled
-in by the library target), so `edge-lighting.cpp` includes no concrete
-renderer. `RendererLayer` stays an enum for the C ABI's bit flags; a custom
-renderer gets a registry id instead of `CUSTOM`. Done when adding a layer
-touches no core file.
+**C2. A renderer registry. BUILT 2026-12-11 / 2026-12-13** (commits 9616316,
+158e5c8, plus the review follow-up). Renderers are created by id from
+`RendererRegistry` (`renderer/renderer-registry.h`), so `edge-lighting.cpp`
+includes no concrete renderer. `RendererLayer` (now in `renderer/renderer-id.h`)
+stays an enum of the five built-ins, whose `RendererId` is the layer bit and so the
+C ABI's flag; `CUSTOM` is gone and a host's renderer gets an id `0x80000000 | n`
+from `Register` / `AllocateId`. `GetLayer` became `GetRendererId`; the layer calls
+cover customs as one permutation; `AddRenderer(ptr)` refuses an unregistered or
+duplicate id. **Decision: a hand-listed table, not a static registrar per
+translation unit** (the original wording of this step): the built-ins are listed in
+`lib/src/renderer/builtin-renderers.cpp` and registered by
+`RendererRegistry::Instance()`, because an object file of a static library nothing
+references is dropped by the linker, registrar included, and forcing it needs
+`--whole-archive` / `-force_load` per consumer (CMake 3.24's
+`$<LINK_LIBRARY:WHOLE_ARCHIVE>`; we declare 3.15, and Tizen's toolchain differs). A
+new built-in is one line there, its enumerator, its CMake source and, only for a C
+flag, one `el-types.h` constant. **Done-when check:** ctest `core-renderer-free`
+(`tools/check-core-renderer-free.py`) fails if `lib/src/core`, `lib/include/core`
+or `lib/capi` includes any renderer header outside an allow-list (any include
+spelling) or names a concrete class. **Finding:** the plan assumed renderer
+constructors touch no GL; every built-in's does (its `VertexArray` members), so the
+CPU registry test checks ids and order but never `Create`s a built-in, and
+`neon-scale-check host` covers creation. **Gates:** every previous gate
+byte-identical (check, three sequence digests, cover `--max 0`, presets, instances,
+shared-buffer, partition, mirrors, clock, flare-reuse, animation-target, host),
+89 exports, ctest 386 with the registry tests (duplicates, default order, id
+parity, custom add / permute / refuse, an id-reporting mismatch, the id counter's
+limit) and mutation tests (a duplicate accepted, the default order swapped, a core
+include in each spelling, the mismatch check removed). **Review:** no critical or
+high finding; the follow-up documented why an unregistered / duplicate id is
+refused, made the process-wide, register-once rule explicit, guarded the id
+counter, made a refused built-in registration loud, and widened the include check.
+See `upgrade-notes.md` section 15.
 
 **C3. Time has one owner.** The gradient cross-fade becomes an overlay the
 neon's config owns as data (`colorTransition { from, to, startTime,

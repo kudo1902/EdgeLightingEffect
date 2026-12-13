@@ -123,12 +123,16 @@ dense bit and never renumbers it.
 
 That list is only the DEFAULT order, though: layers composite by blending, so a
 layer lands on whatever was drawn before it, and a host can choose differently.
-The core owns the order: every renderer names its layer
-(`BaseRenderer::GetLayer` returns a `RendererLayer`), and `EdgeLightingEffect`
-builds and reorders by layer - `AddRenderer(RendererLayer)`, `GetLayerOrder`,
-`SetLayerOrder`, `GetDefaultLayerOrder` - with `SetRendererOrder` underneath for
-a host's own `CUSTOM` renderers, which the layer calls leave in place. The C
-ABI's flag bits are the same values, so its calls only forward:
+The core owns the order: every renderer has a `RendererId`
+(`BaseRenderer::GetRendererId`), registered in `RendererRegistry`, and
+`EdgeLightingEffect` builds and reorders by id - `AddRenderer(RendererId)`,
+`GetLayerOrder`, `SetLayerOrder`, `GetDefaultLayerOrder` - with
+`SetRendererOrder` underneath for pointers. A built-in's id is its
+`RendererLayer` bit; a host's own renderer registers once and gets an id with
+bit 31 set, and the layer calls treat every registered renderer, customs
+included, as one permutation. The effect names no concrete renderer: the five
+are listed in `lib/src/renderer/builtin-renderers.cpp`. The C
+ABI's flag bits are the same values as the built-in ids, so its calls only forward:
 `el_effect_init_with_renderer_order` registers the listed layers, bottom first;
 `el_effect_set_renderer_order` reorders an initialised effect with no re-init;
 `el_effect_get_renderer_count` / `el_effect_get_renderer_at` read it back. The

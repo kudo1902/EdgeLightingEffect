@@ -199,7 +199,7 @@ clock stepped by 1/60 s ran slow after half a day of uptime (10 s of frames
 moved it 9.375 s) and stopped altogether past 2^19 s (~6.07 days), freezing
 the hue rotation, the droplets and the flare's rays.
 
-- **A host renderer (`RendererLayer::CUSTOM`) no longer compiles** until its
+- **A host renderer (then `RendererLayer::CUSTOM`; since C2, section 15, an id from the registry) no longer compiled** until its
   overrides take `double time` - with `override` the compiler says so; without
   it the class is abstract. That is the only source break, and it is C++ only:
   the C ABI has no clock-time function, and no exported signature changed.
@@ -750,3 +750,32 @@ a larger target.
   spotlight, the neon's cut and ring) may differ by ONE level on some pixels, from the
   GPU's interpolation rounding in window coordinates. Nothing outside the rectangle is
   touched. `neon-scale-check host` is the gate.
+
+## 15. Renderers have registry ids (C2)
+
+For a host that wrote its own `BaseRenderer`, or that reads the layer order in C++.
+A C host is unaffected: no export changed (89), and `el_renderer_flags_e` is the same
+values.
+
+- **`RendererLayer::CUSTOM` is gone, and `RendererLayer` moved** from
+  `base-renderer.h` to `renderer/renderer-id.h` (still included by `base-renderer.h`);
+  it names only the five built-ins.
+- **`BaseRenderer::GetLayer()` is now `GetRendererId()`**, returning a `RendererId`.
+  A built-in returns `ToId(RendererLayer::X)`. A host renderer returns an id it got from
+  `RendererRegistry::Instance()`: `Register("name", factory)` (the effect can then create
+  it with `AddRenderer(id)`) or `AllocateId("name")` (a renderer you build yourself and
+  add by pointer). Ids are `0x80000000 | n`, so they never equal a layer flag.
+- **Register once per process.** Names and ids are never forgotten; registering the same
+  name again returns `RendererId::NONE`. A host with several effects registers once and
+  reuses the id (`Find(name)` first).
+- **One renderer per id per effect.** `AddRenderer(ptr)` refuses (logged, nothing
+  added, no exception or return value) a renderer whose id is `NONE`, unregistered or
+  already in the stack - a probe that forgot `AllocateId` fails loudly in the log.
+  Two probes in one effect need two ids.
+- **The layer calls now cover customs.** `GetLayerOrder` returns every registered
+  renderer's id and `SetLayerOrder` takes one permutation of them; customs no longer
+  "keep their slot". `GetDefaultLayerOrder()` returns by value; `CreateRenderer` is gone
+  (`AddRenderer(id)` replaces it). `AddRenderer(RendererLayer)` still compiles.
+- **Constructing a built-in needs a GL context** (it always did: the members create
+  vertex arrays), which `AddRenderer(id)` of a built-in inherits.
+

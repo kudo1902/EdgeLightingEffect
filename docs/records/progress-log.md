@@ -5,6 +5,26 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-13 - C2: renderers come from a registry
+
+On `feature/neon-multi-rect`; commits 9616316 (the registry, `GetRendererId`, the
+core and C ABI on ids) and 158e5c8 (the tests and the `core-renderer-free` check),
+plus the review follow-up. `EdgeLightingEffect` no longer includes or names a
+concrete renderer: `AddRenderer(RendererId)` asks `RendererRegistry`, which
+`Instance()` fills from the hand-listed table in `builtin-renderers.cpp`
+(a static registrar per file would be dropped by the linker out of the static
+library). A built-in's id is its `RendererLayer` bit (the C flag); a host's own
+renderer registers once for an id with bit 31 set; `CUSTOM` and `GetLayer` are gone;
+the layer calls take one permutation of every registered id; `AddRenderer(ptr)`
+refuses an unregistered or duplicate id. Found: every built-in's constructor
+creates GL objects, so the CPU test cannot `Create` one (covered by `host`). Gates:
+all previous gates byte-identical, 89 exports, 386 ctest tests; mutation tests on
+the registry, the default order, the core-include check (all spellings) and the
+id-mismatch refusal. Review: no critical or high; the follow-up made the
+register-once rule explicit, guarded the custom-id counter, logged a refused
+built-in registration and tightened the include check. Open: C3, C4. See
+`upgrade-notes.md` section 15 and `architecture-redesign-plan.md` C2.
+
 ## 2026-12-10 - C1: renderers take a FrameContext, and the effect draws into a sub-rectangle
 
 On `feature/neon-multi-rect`; commits 23fc81f (C1.1, the shaders subtract

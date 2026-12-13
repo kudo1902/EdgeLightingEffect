@@ -589,7 +589,7 @@ Every layer subclasses `BaseRenderer` (`lib/include/renderer/base-renderer.h`):
 | `OnConfigChanged(cfg)` | on a real change | mark what is stale and rebuild it (Part 5.3) |
 | `Update(dt, t, cfg)` | every frame | advance the colour cross-fade |
 | `Render(w, h, t, cfg)` | every frame | run the pass schedule (Part 5.5) |
-| `GetLayer()` | any time | returns `RendererLayer::NEON` |
+| `GetRendererId()` | any time | returns `ToId(RendererLayer::NEON)` |
 
 `AddRenderer` calls `OnConfigChanged` once immediately, so a renderer must
 accept it before `Initialize` (the neon stores the config and builds from it
