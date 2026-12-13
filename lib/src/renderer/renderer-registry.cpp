@@ -76,6 +76,14 @@ namespace EdgeLighting
             LOG_E("RendererRegistry: '%s' is already registered.", name.c_str());
             return RendererId::NONE;
         }
+        // The counter must stay below bit 31 (which CUSTOM_ID_BIT supplies) and
+        // never wrap to 0: either would mint an id equal to a layer flag or
+        // NONE. A refusal is the only safe answer once it is spent.
+        if (mNextCustom == 0 || (mNextCustom & CUSTOM_ID_BIT) != 0)
+        {
+            LOG_E("RendererRegistry: custom ids exhausted - '%s' not registered.", name.c_str());
+            return RendererId::NONE;
+        }
         const RendererId id = static_cast<RendererId>(CUSTOM_ID_BIT | mNextCustom++);
         mEntries.push_back(Entry{id, name, nullptr});
         return id;

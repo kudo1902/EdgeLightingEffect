@@ -121,6 +121,12 @@ namespace EdgeLighting
             return;
         }
 
+        // The layer-order calls address a renderer by its id and treat the
+        // stack as a PERMUTATION of the ids, which only holds if every id is
+        // registered and appears once per effect. (Before the registry a
+        // CUSTOM renderer was exempt from both and kept its slot by special
+        // case; now it has an id like any other.) So an unregistered or
+        // repeated id is refused here rather than corrupting a later reorder.
         const RendererId id = renderer->GetRendererId();
         if (!RendererRegistry::Instance().IsKnown(id))
         {

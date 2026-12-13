@@ -153,3 +153,45 @@ TEST(RendererRegistryTest, IsValidLayerListRejectsUnknownRepeatedAndNone)
     EXPECT_FALSE(EdgeLightingEffect::IsValidLayerList({RendererId::NONE}));
     EXPECT_FALSE(EdgeLightingEffect::IsValidLayerList({static_cast<RendererId>(1u << 20)}));
 }
+
+TEST(RendererRegistryTest, FindReturnsTheExistingIdAfterARefusedReRegister)
+{
+    RendererRegistry registry;
+    RendererId id = RendererId::NONE;
+    id = registry.Register("my-layer", FakeFactory(&id));
+    ASSERT_NE(id, RendererId::NONE);
+
+    // A second effect's setup registering the same name is refused; the host
+    // finds the id it already holds.
+    RendererId again = RendererId::NONE;
+    EXPECT_EQ(registry.Register("my-layer", FakeFactory(&again)), RendererId::NONE);
+    EXPECT_EQ(registry.Find("my-layer"), id);
+}
+
+TEST(RendererRegistryTest, CustomIdsStopBeforeBit31AndNeverWrap)
+{
+    // Start two short of the limit: 0x7FFFFFFE, 0x7FFFFFFF, then refuse.
+    RendererRegistry registry(0x7FFFFFFEu);
+    const RendererId a = registry.AllocateId("a");
+    const RendererId b = registry.AllocateId("b");
+    EXPECT_EQ(static_cast<uint32_t>(a), CUSTOM_ID_BIT | 0x7FFFFFFEu);
+    EXPECT_EQ(static_cast<uint32_t>(b), CUSTOM_ID_BIT | 0x7FFFFFFFu);
+    EXPECT_EQ(registry.AllocateId("c"), RendererId::NONE);
+    EXPECT_EQ(registry.Register("d", [] { return std::shared_ptr<BaseRenderer>(); }), RendererId::NONE);
+}
+
+TEST(RendererRegistryTest, EffectRefusesARendererReportingAnotherId)
+{
+    RendererRegistry &registry = RendererRegistry::Instance();
+    RendererId liar = RendererId::NONE;
+    RendererId other = RendererId::NONE;
+    other = registry.Register("test-reporting-other", [&other] { return std::make_shared<FakeRenderer>(other); });
+    ASSERT_NE(other, RendererId::NONE);
+    // The factory registered under `liar` builds a renderer that says it is `other`.
+    liar = registry.Register("test-reporting-liar", [other] { return std::make_shared<FakeRenderer>(other); });
+    ASSERT_NE(liar, RendererId::NONE);
+
+    EdgeLightingEffect effect;
+    EXPECT_FALSE(effect.AddRenderer(liar));
+    EXPECT_TRUE(effect.GetLayerOrder().empty());
+}

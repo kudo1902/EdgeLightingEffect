@@ -22,7 +22,11 @@ ALLOWED_INCLUDES = {
     "frame-context.h",
 }
 CONCRETE = re.compile(r"\b(Neon|NeonInstance|NeonPrograms|Droplets|LensFlare|Spotlight|Debug)Renderer\b|\b(NeonInstance|NeonPrograms)\b")
-INCLUDE = re.compile(r'#\s*include\s+"renderer/([^"]+)"')
+# Every spelling of an include that reaches into renderer/: "renderer/x.h",
+# <renderer/x.h> and "../renderer/x.h" alike. The allow-list below is the whole
+# of what core may name there - anything else under renderer/ is a failure, so
+# a new renderer header cannot slip in by a form the check did not think of.
+INCLUDE = re.compile(r'#\s*include\s*[<"]([^>"]*\brenderer/([^>"]+))[>"]')
 
 
 def strip_comments(text):
@@ -40,7 +44,7 @@ def main():
             for number, line in enumerate(code.split("\n"), 1):
                 inc = INCLUDE.search(line)
                 if inc:
-                    name = inc.group(1)
+                    name = inc.group(2)
                     if name not in ALLOWED_INCLUDES and not name.endswith("-tuning.h"):
                         problems.append(f"{path.relative_to(ROOT)}:{number}: includes renderer/{name}")
                 if CONCRETE.search(line):

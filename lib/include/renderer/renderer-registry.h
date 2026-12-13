@@ -27,6 +27,12 @@ namespace EdgeLighting
     /// code (a static registrar in a host EXECUTABLE works, in a host static
     /// library it has the same dropping problem).
     ///
+    /// Names and ids are PROCESS-WIDE and never forgotten (there is no
+    /// Unregister: an id may still be held by an effect). A host registers
+    /// each renderer ONCE and reuses the id for every effect it builds -
+    /// @ref Find with the name first; registering the same name again is
+    /// refused with @ref RendererId::NONE, it does not return the old id.
+    ///
     /// Each copy of the library has its own registry: the C dylib's, and the
     /// static library a C++ host links. A renderer registered in one is
     /// invisible to the other, which is right - C has no way to name one.
@@ -44,12 +50,17 @@ namespace EdgeLighting
         /// process-wide one with the built-ins in it.
         RendererRegistry() = default;
 
+        /// Starts the custom-id counter at @p firstCustom instead of 1. Only a
+        /// test uses it, to reach the counter's limit without 2^31 calls.
+        explicit RendererRegistry(uint32_t firstCustom) : mNextCustom(firstCustom) {}
+
         /// The process-wide registry, the built-ins registered on first use.
         static RendererRegistry &Instance();
 
         /// Registers a host's renderer under a fresh id (bit 31 set).
         /// @return the id, or @ref RendererId::NONE for an empty or already
-        ///         used name or a null factory.
+        ///         used name, a null factory, or when the custom ids (bit 31
+        ///         set, 2^31 - 1 of them) are exhausted.
         RendererId Register(const std::string &name, Factory factory);
 
         /// Reserves an id and a name with no factory, for a renderer a host
@@ -61,7 +72,7 @@ namespace EdgeLighting
         /// appends it to the default order. Used by the built-in table only.
         /// @return false for an id or name already used, an empty name or a
         ///         null factory.
-        bool RegisterBuiltin(RendererLayer layer, const std::string &name, Factory factory);
+        [[nodiscard]] bool RegisterBuiltin(RendererLayer layer, const std::string &name, Factory factory);
 
         /// A new renderer for @p id, or nullptr if it is unknown or was
         /// reserved without a factory.
