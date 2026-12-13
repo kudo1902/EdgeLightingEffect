@@ -382,6 +382,35 @@ namespace EdgeLighting
             return stops[count - 1].color;
         }
 
+        /// The smallest ring the LUTs bake: only a guard against a nonsense
+        /// width reaching glTexImage2D (the documented range is 32-256).
+        constexpr int MIN_RING_SIZE = 4;
+
+        /// The base colour ring of @p stops as RGBA floats, @p size texels
+        /// (clamped to MIN_RING_SIZE): what GradientRingLUT bakes, and the
+        /// target a ColorTransition fades toward.
+        inline std::vector<float> BakeRing(const std::vector<ColorStop> &stops, BlendSpace space, int size)
+        {
+            size = std::max(size, MIN_RING_SIZE);
+            // Sorted once here, not per texel - SampleRing walks the ring in
+            // order and an unsorted list bakes a silently wrong gradient.
+            const std::vector<ColorStop> sorted = SortStops(stops);
+            std::vector<float> ring(static_cast<size_t>(size) * 4);
+            for (int i = 0; i < size; ++i)
+            {
+                // t = i / size, NOT i / (size - 1): the ring is cyclic, so the
+                // last texel must land one step BEFORE the wrap point rather
+                // than on it, or the gradient repeats its first colour.
+                const float t = static_cast<float>(i) / static_cast<float>(size);
+                const glm::vec4 c = SampleRing(t, sorted, space);
+                ring[i * 4 + 0] = c.r;
+                ring[i * 4 + 1] = c.g;
+                ring[i * 4 + 2] = c.b;
+                ring[i * 4 + 3] = c.a;
+            }
+            return ring;
+        }
+
     } // namespace ColorUtils
 } // namespace EdgeLighting
 
