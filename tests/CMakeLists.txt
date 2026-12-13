@@ -18,6 +18,7 @@ add_executable(edge-lighting-tests
     config-fields-test.cpp
     config-equality-test.cpp
     capi-field-parity-test.cpp
+    renderer-registry-test.cpp
 )
 
 # edge-lighting-c: only the C ABI's introspection exports are called (capi-field-parity-test.cpp).
@@ -56,6 +57,15 @@ if(Python3_FOUND AND EDGE_LIGHTING_CLANG)
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-config-fields.py" ${_fields_check_args})
 else()
     message(STATUS "config-fields-completeness skipped: needs Python 3 and clang")
+endif()
+
+# Core (lib/src/core, lib/include/core, lib/capi) must not name a concrete
+# renderer: adding a built-in layer touches builtin-renderers.cpp, not core.
+if(Python3_FOUND)
+    add_test(NAME core-renderer-free
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-core-renderer-free.py")
+else()
+    message(STATUS "core-renderer-free skipped: needs Python 3")
 endif()
 
 # The demo's table-driven field panel, run headless (no GL context): ImGui's core
