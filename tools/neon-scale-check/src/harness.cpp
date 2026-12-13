@@ -139,7 +139,7 @@ namespace NeonScaleCheck
     bool ParseTimeMode(const char *name, TimeMode &mode)
     {
         static const TimeMode MODES[] = {TimeMode::STILL, TimeMode::HUE, TimeMode::INTENSITY, TimeMode::ARC_WIPE,
-                                         TimeMode::SEGMENT_TRAVEL, TimeMode::LIGHTS, TimeMode::RESIZE};
+                                         TimeMode::SEGMENT_TRAVEL, TimeMode::LIGHTS, TimeMode::STOPS, TimeMode::RESIZE};
         for (TimeMode m : MODES)
         {
             if (std::strcmp(name, TimeModeName(m)) == 0)
@@ -178,6 +178,10 @@ namespace NeonScaleCheck
         case TimeMode::LIGHTS:
         {
             return "lights";
+        }
+        case TimeMode::STOPS:
+        {
+            return "stops";
         }
         case TimeMode::RESIZE:
         {
@@ -223,6 +227,18 @@ namespace NeonScaleCheck
                     c.neon.rects[0].segmentBoosts.push_back(s);
                 }
             }
+            if (mode == TimeMode::STOPS)
+            {
+                // Two stops, so a ring exists to fade, and a fade to chase.
+                ColorStop a;
+                a.position = 0.0f;
+                a.color = glm::vec4(0.2f, 0.9f, 1.0f, 1.0f);
+                ColorStop b;
+                b.position = 0.5f;
+                b.color = glm::vec4(1.0f, 0.3f, 0.9f, 1.0f);
+                c.neon.rects[0].colorStops = {a, b};
+                c.neon.rects[0].colorTransitionDuration = 0.3f;
+            }
             if (mode == TimeMode::SEGMENT_TRAVEL && c.neon.rects[0].segmentBoosts.empty())
             {
                 SegmentBoost segment;
@@ -263,6 +279,10 @@ namespace NeonScaleCheck
             else if (mode == TimeMode::ARC_WIPE && !c.neon.rects[0].arcs.empty())
             {
                 c.neon.rects[0].arcs[0].length = 0.3f + 0.6f * (0.5f + 0.5f * std::sin(0.05f * f));
+            }
+            else if (mode == TimeMode::STOPS)
+            {
+                c.neon.rects[0].colorStops[0].color.r = 0.5f + 0.5f * std::sin(0.1f * f);
             }
             else if (mode == TimeMode::RESIZE)
             {

@@ -47,6 +47,118 @@ namespace NeonScaleCheck
             return c;
         }
 
+        int MaxDifferenceRGBA(const RGBA &a, const RGBA &b, long &pixels);
+
+        /// Seconds the ring's cross-fade takes in the `fade` case.
+        const float FADE_SECONDS = 1.0f;
+        /// Frames of the fade case: before the pause, paused (the host keeps
+        /// calling Update with a real step), and after it, long enough to land.
+        const int FADE_BEFORE = 20;
+        const int FADE_PAUSED = 30;
+        const int FADE_AFTER = 70;
+
+        /// The neon and the debug strip's gradient ring, with nothing else
+        /// moving (hue rate 0, no droplets, no flare): only the cross-fade can
+        /// change a frame, so a frame that changes while the clock is paused
+        /// is the fade running without the clock.
+        Config FadeConfig(float red)
+        {
+            Config c = BaseConfig();
+            c.neon.rects[0].colorStops = {Stop(0.0f, red, 0.2f, 0.1f), Stop(0.5f, 0.1f, 0.4f, 1.0f)};
+            c.neon.rects[0].hueRotationRate = 0.0f;
+            c.neon.rects[0].colorTransitionDuration = FADE_SECONDS;
+            c.debug.showGradientLUT = true;
+            return c;
+        }
+
+        /// One fade run on a fresh effect whose clock starts at @p start: ring A
+        /// settled, then ring B set, then FADE_BEFORE frames playing, FADE_PAUSED
+        /// frames with the clock paused when @p pause (else playing on), and
+        /// FADE_AFTER frames playing. @p settledA gets the frame of ring A.
+        std::vector<RGBA> RenderFadeRun(double start, bool pause, RGBA &settledA)
+        {
+            EdgeLightingEffect effect;
+            CreateEffect(effect);
+            effect.AddRenderer(RendererLayer::DEBUG);
+            effect.GetClock().SetTime(start);
+            effect.SetConfig(FadeConfig(1.0f));
+            for (int i = 0; i < 2; ++i)
+            {
+                effect.Update(FRAME_STEP);
+            }
+            settledA = RenderOnce(effect, FRAME_WIDTH, FRAME_HEIGHT);
+            effect.SetConfig(FadeConfig(0.2f));
+
+            std::vector<RGBA> out;
+            const int total = FADE_BEFORE + FADE_PAUSED + FADE_AFTER;
+            for (int i = 0; i < total; ++i)
+            {
+                if (pause && i == FADE_BEFORE)
+                {
+                    effect.GetClock().Pause();
+                }
+                if (pause && i == FADE_BEFORE + FADE_PAUSED)
+                {
+                    effect.GetClock().Play();
+                }
+                effect.Update(FRAME_STEP);
+                out.push_back(RenderOnce(effect, FRAME_WIDTH, FRAME_HEIGHT));
+            }
+            return out;
+        }
+
+        /// The `fade` case at one start time. A cross-fade is a function of the
+        /// clock: while it is paused the frame stands still although the host
+        /// keeps stepping, and a run that paused matches one that did not,
+        /// offset by the pause. Returns whether both held.
+        bool CheckFade(double start)
+        {
+            RGBA settledA;
+            RGBA unusedA;
+            const std::vector<RGBA> paused = RenderFadeRun(start, true, settledA);
+            // Frame i of this run is i + 1 clock frames into the fade; frame
+            // FADE_BEFORE + FADE_PAUSED + k of the paused run is the same
+            // clock time as frame FADE_BEFORE + k of this one.
+            const std::vector<RGBA> straight = RenderFadeRun(start, false, unusedA);
+
+            bool ok = true;
+            long pixels = 0;
+
+            // 1. The frames across the pause are one frame.
+            int frozen = 0;
+            for (int i = FADE_BEFORE; i < FADE_BEFORE + FADE_PAUSED; ++i)
+            {
+                frozen = std::max(frozen, MaxDifferenceRGBA(paused[FADE_BEFORE - 1], paused[i], pixels));
+            }
+            // Within a level, not exact: the neon's ring field takes over from direct
+            // shading once a frame has held, and the two agree to 1/255.
+            const bool frozenOk = frozen <= 1;
+            std::printf("fade: from %.0f s, %d paused frames against the frame before the pause: max %d level(s) - %s\n",
+                        start, FADE_PAUSED, frozen, frozenOk ? "ok" : "FAIL (the fade ran with the clock paused)");
+            ok = ok && frozenOk;
+
+            // 2. Resumed, the run is the unpaused one, offset by the pause.
+            int resumed = 0;
+            for (int k = 0; k < FADE_AFTER; ++k)
+            {
+                resumed = std::max(resumed, MaxDifferenceRGBA(paused[FADE_BEFORE + FADE_PAUSED + k],
+                                                              straight[FADE_BEFORE + k], pixels));
+            }
+            const bool resumedOk = resumed <= 1;
+            std::printf("fade: %d frames after the pause against the unpaused run: max %d level(s) - %s\n", FADE_AFTER,
+                        resumed, resumedOk ? "ok" : "FAIL");
+            ok = ok && resumedOk;
+
+            // 3. The fade really was mid-way when it paused, so 1 is not vacuous.
+            const int fromA = MaxDifferenceRGBA(paused[FADE_BEFORE - 1], settledA, pixels);
+            const int fromB = MaxDifferenceRGBA(paused[FADE_BEFORE - 1], straight.back(), pixels);
+            const bool midOk = fromA > 1 && fromB > 1;
+            std::printf("fade: the frame it paused on is %d level(s) from ring A and %d from ring B - %s\n", fromA,
+                        fromB, midOk ? "ok" : "FAIL (not in flight)");
+            ok = ok && midOk;
+            return ok;
+        }
+
         /// The CPU half: the clock itself, and the phase helper, at the start
         /// time. Returns whether both held.
         bool CheckClock()
@@ -199,6 +311,10 @@ namespace NeonScaleCheck
         std::printf("render: frame 1 against frame %d from %.0f s: max %d levels, %ld px differ - %s\n", frames,
                     CLOCK_START_SECONDS, moved, movedPixels, movedOk ? "ok" : "FAIL (frozen)");
         ok = ok && movedOk;
+
+        // The colour cross-fade, at an ordinary uptime and past 2^19 s.
+        const bool fadeOk = CheckFade(0.0) & CheckFade(CLOCK_START_SECONDS);
+        ok = ok && fadeOk;
 
         std::printf("%s\n", ok ? "PASS" : "FAIL");
         return ok ? 0 : 1;

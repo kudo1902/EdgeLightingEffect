@@ -376,7 +376,7 @@ namespace
                 if (!ParseTimeMode(argv[++i], mode))
                 {
                     std::fprintf(stderr, "neon-scale-check: --mode wants still, hue, intensity, arc-wipe, "
-                                         "segment-travel, lights or resize\n");
+                                         "segment-travel, lights, stops or resize\n");
                     return 2;
                 }
             }
@@ -547,7 +547,7 @@ namespace
                 if (!ParseTimeMode(argv[++i], mode))
                 {
                     std::fprintf(stderr, "neon-scale-check: --mode wants still, hue, intensity, arc-wipe, "
-                                         "segment-travel, lights or resize\n");
+                                         "segment-travel, lights, stops or resize\n");
                     return 2;
                 }
             }

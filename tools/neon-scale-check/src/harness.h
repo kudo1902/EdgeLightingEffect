@@ -101,6 +101,7 @@ namespace NeonScaleCheck
         ARC_WIPE,       ///< arcs[0].length sweeping 0.3-0.9 - re-bakes the glow coverage table.
         SEGMENT_TRAVEL, ///< segmentBoosts[0] (one is added if the scene has none) moving round the ring.
         LIGHTS,         ///< LightCounts' arcs and segments, every one changing length every frame, the hue rotating.
+        STOPS,          ///< The first colour stop's red swinging, with a 0.3 s cross-fade - a retarget every frame, so the chase every frame.
         RESIZE,         ///< The rect's width and height swinging +/-15% out of phase - re-bakes and resizes everything the rect sizes.
     } TimeMode;
 
@@ -121,7 +122,7 @@ namespace NeonScaleCheck
     } LightCounts;
 
     /// The mode named @p name (still, hue, intensity, arc-wipe,
-    /// segment-travel, lights, resize). False if there is none.
+    /// segment-travel, lights, stops, resize). False if there is none.
     bool ParseTimeMode(const char *name, TimeMode &mode);
     /// @p mode's name, as ParseTimeMode takes it.
     const char *TimeModeName(TimeMode mode);

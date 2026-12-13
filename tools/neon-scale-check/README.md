@@ -365,7 +365,7 @@ Run it after adding an input to any offscreen pass, after touching a skip key
 or a gate in `OnConfigChanged`, or a `LazyBake` schedule. A new skip belongs in
 `NeonBypass` - its bypass in the renderer, its name in `sequence.cpp`'s
 `BypassName` - or this mode cannot see it. Not covered: the LUTs' own
-self-guards (`GradientRingLUT::Bake` and the atlases decide for themselves),
+self-guards (`GradientRingLUT::Show` and the atlases decide for themselves),
 and the hysteresis choices (the coverage table's width, the segment table's
 direct mode), which depend on history by design and evolve identically in
 every run, since all of them see the same sequence. (That history can show:
@@ -788,6 +788,7 @@ host's would not on a bigger display.
 | `intensity` | `intensity` pulsing by +/-10% through `SetConfig`, then `Update(1/60)` |
 | `arc-wipe` | `arcs[0].length` sweeping 0.3-0.9, the same way |
 | `segment-travel` | `segmentBoosts[0]` moving 0.003 of the perimeter a frame (one is added where a scene has none), the same way |
+| `stops` | the first colour stop's red swinging, with a 0.3 s cross-fade, through `SetConfig` - a retarget every frame, so the ring's chase runs every frame (the cost of a colour animation) |
 | `resize` | the rect's width and height swinging +/-15% out of phase, through `SetConfig` - every frame re-bakes (and may reallocate) what the rect's size sets |
 | `lights` | `--arcs N` arcs and `--segments M` segments (defaults 8 / 0) IN PLACE OF the scene's own lights, every one changing length on its own phase, and the hue rotating at 0.5 - the frames of a host animating several lights at once. `--arcs 0` is one arc over the whole ring, still |
 
