@@ -580,12 +580,12 @@ namespace EdgeLighting
         /// Per-frame bookkeeping, before @ref Render; draws nothing. Advances
         /// the hue's phase to @p time (@c mHuePhase, every frame, so a rate
         /// that moves while the layer is off is integrated as it moved),
-        /// the colour ring's cross-fade (a fade frame re-uploads the ring,
+        /// the colour ring's cross-fade, evaluated at the clock's time (a fade frame re-uploads the ring,
         /// which moves its upload count and so re-bakes the emission table),
         /// and gives the glow coverage table back once nothing has read it for
         /// GLOW_COVER_RELEASE_SECONDS of frame time - here and not in
         /// @ref Render, which must not delete a framebuffer.
-        /// @param ctx  The frame: @c deltaTime is the release timer's step,
+        /// @param ctx  The frame: @c wallDeltaTime is the release timer's step,
         ///             @c clockTime the hue's phase.
         void Update(const FrameContext &ctx);
 
@@ -1442,14 +1442,19 @@ namespace EdgeLighting
         void rebuildLoopSamples(const InstanceConfig &config);
 
         /// Re-bake the three colour LUTs: the gradient ring (@c mGradientLUT,
-        /// from the colour stops, which cross-fades to a new ring, or snaps
-        /// when its width changes), the segment atlas (@c mSegmentLUT) and the
+        /// from the colour stops, shown through the config's cross-fade overlay,
+        /// which snaps when the effect stamped none), the segment atlas (@c mSegmentLUT) and the
         /// arc atlas (@c mArcLUT). Each wrapper self-guards, re-baking only
         /// when what it reads moved, so this is called unconditionally on
         /// every config change; the fields an animation rewrites every frame
         /// (a segment's position, an arc's span) ride the light blocks and
         /// dirty no LUT. See the note at the definition.
         void bakeLUTs(const InstanceConfig &config);
+
+        /// Show the base ring through its cross-fade (@c config.neon.colorTransition,
+        /// stamped by the effect) at @c mClockTime. A pure function of the
+        /// config and the clock: nothing here advances by a frame step.
+        void showGradientRing(const InstanceConfig &config);
 
         /// Make the segment + arc UBOs current and bind them. Called before the
         /// emission pre-pass because BOTH passes read them: the pre-pass to
@@ -1909,6 +1914,11 @@ namespace EdgeLighting
         /// at v = 0.5). The wrapper owns the bake, the cross-fade and the guard
         /// behind them - see @ref GradientRingLUT.
         GradientRingLUT mGradientLUT;
+
+        /// The clock time of the last @ref Update: the instant the ring's
+        /// cross-fade is evaluated at when a config change (not a frame)
+        /// bakes it, so that bake shows the ring the last frame showed.
+        double mClockTime = 0.0;
 
         /// Per-segment gradient atlas (SEGMENT_LUT_WIDTH x MAX_SEGMENT_BOOSTS),
         /// one row per segment. The wrapper owns the bake, the dirty check and

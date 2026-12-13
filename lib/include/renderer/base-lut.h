@@ -73,7 +73,7 @@ namespace EdgeLighting
         /// number for its contents. A consumer that caches something DERIVED
         /// from the image compares this against the count it derived at, and
         /// so catches every path that moves the texture: a re-bake from a
-        /// config change and a cross-fade frame from @c GradientRingLUT::Tick
+        /// config change and a cross-fade frame from @c GradientRingLUT::Show
         /// alike, with no list of the inputs that cause either. The neon's
         /// emission table is that consumer; see
         /// @c NeonRenderer::isEmissionTableStale.
@@ -93,8 +93,8 @@ namespace EdgeLighting
 
         /// Whether @ref Upload has ever run. Subclasses gate their first-bake
         /// behaviour on this rather than each keeping a private copy: a
-        /// GradientRingLUT with nothing on screen yet must snap instead of
-        /// cross-fading, and a SpanAtlasLUT with no texture yet is dirty by
+        /// GradientRingLUT with nothing on screen yet must upload whatever it
+        /// is shown, and a SpanAtlasLUT with no texture yet is dirty by
         /// definition. Both are the same event, so it lives in one place.
         bool HasUploaded() const { return mUploaded; }
 
@@ -136,7 +136,7 @@ namespace EdgeLighting
             // Both do the same job at the same cost in bytes, but SetData
             // re-specifies - the driver frees and reallocates the texture's
             // storage every call. That is invisible on a bake, which happens
-            // when the colours change, and not on a fade: GradientRingLUT::Tick
+            // when the colours change, and not on a fade: GradientRingLUT::Show
             // re-uploads a same-sized ring EVERY FRAME for the length of the
             // cross-fade, so this was a texture reallocation per frame per
             // ring. Sampler state is per-texture-object and survives a

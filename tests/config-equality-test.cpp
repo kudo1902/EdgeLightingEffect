@@ -645,3 +645,28 @@ TEST(ConfigEqualityTest, AnArcsAndASegmentsIdCounts)
     EXPECT_FALSE(a == b);
     EXPECT_FALSE(a.neon.rects[0].segmentBoosts[0] == b.neon.rects[0].segmentBoosts[0]);
 }
+
+// C3: the derived cross-fade is the one member outside the field table, so the
+// derived operator== alone would miss it; the hand-written wrapper must see it.
+TEST(ConfigEqualityTest, TheColorTransitionOverlayIsComparedAlthoughItIsNoTableField)
+{
+    // Arrange
+    NeonRectConfig a;
+    NeonRectConfig b;
+    ASSERT_TRUE(a == b);
+
+    // Act
+    b.colorTransition.from = std::vector<float>(8, 0.5f);
+    b.colorTransition.duration = 0.3f;
+
+    // Assert
+    EXPECT_TRUE(a != b);
+    NeonConfig groupA;
+    NeonConfig groupB;
+    groupB.rects[0] = b;
+    EXPECT_TRUE(groupA != groupB) << "a rect's overlay moves its group's equality";
+    Config configA;
+    Config configB;
+    configB.neon.rects[0] = b;
+    EXPECT_TRUE(configA != configB) << "and the whole config's, which is what reaches OnConfigChanged";
+}

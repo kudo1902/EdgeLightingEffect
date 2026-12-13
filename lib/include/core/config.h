@@ -1,6 +1,7 @@
 #ifndef _EDGE_LIGHTING_CONFIG_H_
 #define _EDGE_LIGHTING_CONFIG_H_
 
+#include "core/color-transition.h"
 #include "renderer/neon-tuning.h" // MAX_SEGMENT_BOOSTS + MAX_ARCS shared with the shaders
 #include <glm/glm.hpp>
 #include <cstdint>
@@ -558,7 +559,20 @@ namespace EdgeLighting
         /// blend space) change. 0 = instant snap (the old behaviour). Because
         /// the fade blends the whole 256-texel LUT rather than pairing stops,
         /// it works even when the two stop sets differ in count or position.
+        /// The fade runs on the effect's CLOCK: a fade in flight freezes when
+        /// the clock pauses, and a colour edit made while it is paused snaps.
         float colorTransitionDuration = 0.3f;
+
+        /// The cross-fade in flight toward @c colorStops, DERIVED: stamped
+        /// into the ACTIVE config by EdgeLightingEffect on every refresh (the
+        /// base config never holds one) and evaluated by the renderers at the
+        /// clock time, so the ring is a function of (config, clock) and a
+        /// paused clock freezes it. A runtime member OUTSIDE the field table:
+        /// no C ABI leaf, no panel row, no animation binding, not in a preset
+        /// dump, and a host has nothing to set. Compared by hand in
+        /// operator== (see config-equality.cpp), so a change reaches the
+        /// renderers and the effect's change detection.
+        ColorTransition colorTransition;
 
         /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
         bool operator==(const NeonRectConfig &o) const;

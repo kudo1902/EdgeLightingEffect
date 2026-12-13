@@ -132,9 +132,9 @@ namespace NeonScaleCheck
                 {
                     Fail("Update was handed a target");
                 }
-                if (ctx.deltaTime != mDt)
+                if (ctx.wallDeltaTime != mDt)
                 {
-                    Fail("Update's deltaTime is not the step");
+                    Fail("Update's wallDeltaTime is not the step");
                 }
                 if (ctx.clockTime != mEffect->GetClock().GetTime())
                 {
@@ -160,9 +160,9 @@ namespace NeonScaleCheck
                 {
                     Fail(std::string(phase) + " was not handed the host's target");
                 }
-                if (ctx.deltaTime != mDt)
+                if (ctx.wallDeltaTime != mDt)
                 {
-                    Fail(std::string(phase) + "'s deltaTime is not the step");
+                    Fail(std::string(phase) + "'s wallDeltaTime is not the step");
                 }
                 if (ctx.clockTime != mEffect->GetClock().GetTime())
                 {

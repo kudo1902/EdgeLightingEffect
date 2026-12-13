@@ -22,6 +22,13 @@ import tempfile
 import os
 
 ROOT = "EdgeLighting::Config"
+# Members that are runtime state DERIVED by the library, deliberately outside the
+# field table (no FieldType holds them; no C ABI leaf, panel row or animation
+# binding): "Struct.member" -> why. Each must be compared by hand in that
+# struct's operator==. Anything else a Config struct holds needs a descriptor.
+RUNTIME_MEMBERS = {
+    "NeonRectConfig.colorTransition": "derived by EdgeLightingEffect (C3), compared by hand in config-equality.cpp",
+}
 VEC_TYPES = {"2": "VEC2", "3": "VEC3", "4": "VEC4"}
 
 def dump_layouts(args):
@@ -87,9 +94,15 @@ def classify(type_text, where="a member"):
     sys.exit("%s: a member type the checker does not know: %s" % (where, type_text))
 
 
+def is_runtime(record, name):
+    return ("%s.%s" % (record[len("EdgeLighting::"):], name)) in RUNTIME_MEMBERS
+
+
 def expand(records, record, prefix, out, seen):
     seen.add(record)
     for type_text, name in records[record]:
+        if is_runtime(record, name):
+            continue
         kind, value = classify(type_text, "%s::%s" % (record, name))
         path = prefix + name
         if kind == "leaf":
@@ -106,6 +119,8 @@ def direct_members(records, seen):
     for record in seen:
         short = record[len("EdgeLighting::"):]
         for type_text, name in records[record]:
+            if is_runtime(record, name):
+                continue
             kind, _ = classify(type_text, "%s::%s" % (record, name))
             members.add((short, name, "leaf" if kind == "leaf" else "child"))
     return members

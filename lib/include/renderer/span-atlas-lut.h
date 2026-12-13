@@ -51,7 +51,7 @@ namespace EdgeLighting
         ///                @c glTexImage2D an empty image. Today's callers pass
         ///                a constant, but @c NeonRectConfig::gradientLutSize
         ///                shows these widths do become host-settable, and
-        ///                @ref GradientRingLUT::Bake already guards its own.
+        ///                @ref GradientRingLUT::Show already guards its own.
         /// @param maxRows atlas height, matching the shader's array cap.
         ///                Clamped to >= 1 for the same reason.
         void Bake(const std::vector<T> &items, int width, int maxRows)

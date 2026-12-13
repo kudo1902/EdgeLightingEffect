@@ -327,7 +327,6 @@ namespace EdgeLighting
     FIELDS_EQUAL(SegmentBoost, SEGMENT_BOOST)
     FIELDS_EQUAL(Arc, ARC)
     FIELDS_EQUAL(RectGeometry, RECT_GEOMETRY)
-    FIELDS_EQUAL(NeonRectConfig, NEON_RECT)
     FIELDS_EQUAL(NeonConfig, NEON)
     FIELDS_EQUAL(DebugConfig, DEBUG_CONFIG)
     FIELDS_EQUAL(DropletsConfig, DROPLETS)
@@ -336,5 +335,12 @@ namespace EdgeLighting
     FIELDS_EQUAL(SpotlightConfig, SPOTLIGHT)
     FIELDS_EQUAL(Config, CONFIG)
 #undef FIELDS_EQUAL
+
+    // The one struct with a member outside the table: the derived cross-fade
+    // (NeonRectConfig::colorTransition), compared here by hand.
+    bool NeonRectConfig::operator==(const NeonRectConfig &o) const
+    {
+        return FieldsEqual(FieldOwner::NEON_RECT, this, &o) && colorTransition == o.colorTransition;
+    }
 
 } // namespace EdgeLighting

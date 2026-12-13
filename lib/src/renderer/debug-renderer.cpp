@@ -67,18 +67,13 @@ namespace EdgeLighting
         }
         setupStopMarkerQuad();
         setupGeometry(mCurrentConfig);
-        // Unconditional, unlike the bake in OnConfigChanged, and it is the
+        // Unconditional, unlike the show in OnConfigChanged, and it is the
         // safety net that lets that one be gated: a host whose config never
         // changes after registration gets no OnConfigChanged with a valid
-        // shader, so this is the only bake the strip would ever have. Seeding
+        // shader, so this is the only upload the strip would ever have. Seeding
         // it here costs one ring at startup and makes "the strip is visible"
         // imply "the ring is uploaded" for the life of the renderer.
-        mGradientLUT.Bake(mCurrentConfig.GetPrimaryRectOrDefault().colorStops, mCurrentConfig.GetPrimaryRectOrDefault().blendSpace,
-                          mCurrentConfig.GetPrimaryRectOrDefault().gradientLutSize,
-                          mCurrentConfig.GetPrimaryRectOrDefault().colorTransitionDuration);
-        // What that bake was for, so a later reveal is judged against it
-        // rather than against the flag's initial value.
-        mStripVisible = IsStripVisible(mCurrentConfig);
+        showRing(mCurrentConfig);
         return true;
     }
 
@@ -91,28 +86,20 @@ namespace EdgeLighting
         // strip is hidden still leaves the two agreeing when it comes back.
         mHuePhase.AdvanceCyclePhase(ctx.clockTime, config.GetPrimaryRectOrDefault().hueRotationRate);
 
-        // Advances this renderer's own copy of the ring cross-fade. It is
-        // handed the same deltaTime as the neon renderer's copy and was baked
-        // from the same stops, so the two stay in step frame for frame - which
-        // is what makes the strip a preview of the glow rather than of some
-        // near-miss of it.
+        // Shows this renderer's own copy of the ring at the clock's time. The
+        // cross-fade is the config's overlay, the same one the neon reads, and
+        // the ring is a pure function of (stops, overlay, time), so the strip
+        // is a preview of the glow by construction rather than by two copies
+        // ticking in step - and a strip hidden for a while has no stale state
+        // to protect: it is recomputed on re-show.
         //
-        // Only while the strip is actually on screen, though. A tick during a
-        // fade is a full ring blend plus a texture upload, and with the strip
+        // Only while the strip is actually on screen: a show is a full ring
+        // blend plus, on a fade frame, a texture upload, and with the strip
         // hidden nothing samples the result.
-        //
-        // Hiding it does not strand the ring, because the bake is gated on the
-        // same predicate. A fade in flight when the strip is hidden simply
-        // PAUSES - mDisplay holds, and the tick resumes it on re-show. Stops
-        // that change while it is hidden are not baked at all, so the re-show
-        // is itself a config change that bakes them - and bakes them with no
-        // fade, because a cross-fade from a ring nobody has seen for the last
-        // however-many seconds is not a preview of anything. See
-        // @c mStripVisible. Either way the strip is showing the ring for the
-        // current stops from the frame it reappears.
+        mClockTime = ctx.clockTime;
         if (IsStripVisible(config))
         {
-            mGradientLUT.Tick(ctx.deltaTime);
+            showRing(config);
         }
     }
 
@@ -239,38 +226,24 @@ namespace EdgeLighting
             setupGeometry(config);
         }
 
-        // Self-guarding (see GradientRingLUT::Bake), so within a visible strip
-        // it is called unconditionally - which is what keeps this copy of the
-        // ring in step with the neon renderer's: both are offered every config
-        // change and both re-bake on exactly the ones that move the gradient.
+        // Self-guarding (see GradientRingLUT::Show), so within a visible strip
+        // it is called unconditionally.
         //
         // Gated on the strip being drawn at all, though, because unlike the
         // neon renderer's ring this one has exactly one consumer and it is an
-        // overlay that is off by default. A bake is a full ring plus a texture
-        // upload; spending that on a hidden strip buys nothing. Becoming
-        // visible is itself a config change, so the bake it needs arrives with
-        // it - see the note in @ref Update for what a fade does across the gap.
-        const bool stripVisible = IsStripVisible(config);
-        if (stripVisible)
+        // overlay that is off by default. Becoming visible is itself a config
+        // change, so the show it needs arrives with it, at the time of the
+        // last frame.
+        if (IsStripVisible(config))
         {
-            // Zero duration on the RISING EDGE, so a re-show lands on the
-            // current stops immediately. The gate above means stop changes
-            // made while the strip was hidden were never baked, so the
-            // catch-up bake arriving here would otherwise cross-fade from
-            // whatever was last on screen - a ring that can be arbitrarily
-            // stale - and the strip would spend colorTransitionDuration
-            // previewing colours the glow settled away from long ago. The
-            // strip's whole claim is that it is a preview of the glow.
-            //
-            // Only ever a snap where there is something new to snap TO: Bake
-            // returns early when the gradient inputs have not moved, so a
-            // hide/show over an unchanged ring never reaches the duration at
-            // all and a fade paused by the hide resumes as before.
-            const float fadeDuration = mStripVisible ? config.GetPrimaryRectOrDefault().colorTransitionDuration : 0.0f;
-            mGradientLUT.Bake(config.GetPrimaryRectOrDefault().colorStops, config.GetPrimaryRectOrDefault().blendSpace,
-                              config.GetPrimaryRectOrDefault().gradientLutSize, fadeDuration);
+            showRing(config);
         }
-        mStripVisible = stripVisible;
+    }
+
+    void DebugRenderer::showRing(const Config &config)
+    {
+        const NeonRectConfig &rect = config.GetPrimaryRectOrDefault();
+        mGradientLUT.Show(rect.colorStops, rect.blendSpace, rect.gradientLutSize, rect.colorTransition, mClockTime);
     }
 
     bool DebugRenderer::setupShaders()

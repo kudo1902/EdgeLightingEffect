@@ -10,6 +10,8 @@ add_executable(edge-lighting-tests
     clock-test.cpp
     light-ids-test.cpp
     color-utils-test.cpp
+    color-transition-test.cpp
+    color-transition-effect-test.cpp
     geometry-utils-test.cpp
     config-test.cpp
     neon-geometry-test.cpp

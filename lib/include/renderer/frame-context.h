@@ -43,10 +43,15 @@ namespace EdgeLighting
         /// Same validity as @ref targetFbo.
         glm::ivec2 viewportSize{0};
 
-        /// Seconds since the previous @c Update. A float, as the clock's step
-        /// always was: it feeds the cross-fade and the release timers, which
-        /// have no use for more.
-        float deltaTime = 0.0f;
+        /// WALL time: the host's raw step since the previous @c Update, which
+        /// keeps running while the clock is paused (the clock's own advance is
+        /// @ref clockTime). For resource housekeeping only - the neon's
+        /// glow-coverage release timer - never for a pixel: anything drawn is a
+        /// function of the config and @ref clockTime, so a paused clock freezes
+        /// the frame. (The colour cross-fade used to read this and ran while
+        /// paused; it is now a config overlay evaluated at the clock time.) A
+        /// float, as the step always was: a timer has no use for more.
+        float wallDeltaTime = 0.0f;
 
         /// Accumulated clock time in seconds, paused with the clock. A
         /// double, since an effect may run for days: never upload it to a

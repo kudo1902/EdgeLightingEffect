@@ -444,7 +444,7 @@ namespace EdgeLighting
 
     void NeonInstance::Update(const FrameContext &ctx)
     {
-        const float deltaTime = ctx.deltaTime;
+        const float wallDelta = ctx.wallDeltaTime;
         const double time = ctx.clockTime;
         const InstanceConfig &config = mCurrentConfig;
         // The hue's phase, every frame and before anything can return: a rate
@@ -457,8 +457,11 @@ namespace EdgeLighting
         // without any config change to announce it. Nothing here has to say
         // so: the upload moves the ring's upload count, which is part of the
         // table's key (isEmissionTableStale), and so does anything else that
-        // writes it.
-        mGradientLUT.Tick(deltaTime);
+        // writes it. The fade is the config's overlay evaluated at the CLOCK's
+        // time, so it stands still with the clock; a ring that did not move
+        // uploads nothing (GradientRingLUT::Show compares bytes).
+        mClockTime = time;
+        showGradientRing(config);
 
         // Give the glow coverage table back once nothing has read it for
         // GLOW_COVER_RELEASE_SECONDS: a ring lit uniformly (or a disabled
@@ -475,7 +478,7 @@ namespace EdgeLighting
         }
         else if (!config.neon.enable || glowCoverUnread(config))
         {
-            mGlowCover.unreadSeconds += std::max(deltaTime, 0.0f);
+            mGlowCover.unreadSeconds += std::max(wallDelta, 0.0f);
             if (mGlowCover.unreadSeconds >= GLOW_COVER_RELEASE_SECONDS)
             {
                 // A fresh allocation sets every piece dirty, so the table that
@@ -1548,10 +1551,15 @@ namespace EdgeLighting
         // blended element-wise. The two atlases below keep fixed widths - a
         // segment or arc span is short and does not wrap, so extra texels would
         // only pad head and tail.
-        mGradientLUT.Bake(config.neon.colorStops, config.neon.blendSpace,
-                          config.neon.gradientLutSize, config.neon.colorTransitionDuration);
+        showGradientRing(config);
         mSegmentLUT.Bake(config.neon.segmentBoosts, SEGMENT_LUT_WIDTH, MAX_SEGMENT_BOOSTS);
         mArcLUT.Bake(config.neon.arcs, ARC_LUT_WIDTH, MAX_ARCS);
+    }
+
+    void NeonInstance::showGradientRing(const InstanceConfig &config)
+    {
+        mGradientLUT.Show(config.neon.colorStops, config.neon.blendSpace, config.neon.gradientLutSize,
+                          config.neon.colorTransition, mClockTime);
     }
 
     void NeonInstance::packLightBlocks(const InstanceConfig &config)

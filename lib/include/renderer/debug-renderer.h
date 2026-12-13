@@ -64,6 +64,9 @@ namespace EdgeLighting
 
     private:
         bool setupShaders();
+
+        /// Show the strip's ring for @p config's primary rect at @c mClockTime.
+        void showRing(const Config &config);
         /// Upload the static unit quad every colour-stop marker is drawn from.
         /// Called once from @ref Initialize: the geometry reaches each marker
         /// through its own model matrix, so unlike @ref setupGeometry's quads
@@ -121,7 +124,9 @@ namespace EdgeLighting
         /// This renderer's OWN copy of the baked colour ring, from the same
         /// @c Config::neon inputs @ref NeonRenderer bakes from - so the strip
         /// previews the ring the glow is actually sampling, cross-fade and all,
-        /// without either renderer reaching into the other.
+        /// without either renderer reaching into the other. The cross-fade is the
+        /// config's overlay (@c NeonRectConfig::colorTransition), evaluated at the
+        /// clock's time, so this copy holds no fade state of its own.
         ///
         /// The duplicate bake is the price of the separation: one extra
         /// gradientLutSize x 1 RGBA8 texture, baked only when the stops change
@@ -132,22 +137,9 @@ namespace EdgeLighting
         /// worth.
         GradientRingLUT mGradientLUT;
 
-        /// Whether the strip was visible at the last bake, i.e. whether the
-        /// ring currently in @c mGradientLUT is one a viewer actually saw.
-        ///
-        /// Read for exactly one decision: a bake that arrives on the strip's
-        /// rising edge SNAPS instead of cross-fading. The bake is gated on
-        /// visibility, so stop changes made while the strip was hidden are not
-        /// baked at all - and the catch-up bake on re-show would otherwise
-        /// fade from a ring that may be many seconds stale, leaving the strip
-        /// previewing colours the glow settled away from long ago. A fade is
-        /// only meaningful between two rings the viewer saw.
-        ///
-        /// It cannot cause a false snap, because @ref GradientRingLUT::Bake
-        /// self-guards: with nothing to re-bake the fade duration is never
-        /// consulted, so a hide/show across an unchanged gradient still
-        /// RESUMES a paused cross-fade rather than snapping it.
-        bool mStripVisible = false;
+        /// The clock time of the last @ref Update, for a show that a config
+        /// change (not a frame) triggers: it displays the ring the last frame did.
+        double mClockTime = 0.0;
 
         /// The strip's hue phase: NeonRectConfig::hueRotationRate integrated over
         /// the clock's time, exactly as NeonRenderer's own (PhaseAccumulator).

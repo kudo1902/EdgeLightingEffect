@@ -25,7 +25,7 @@ namespace EdgeLighting
         virtual bool Initialize() = 0;
 
         /// Called every frame before @ref Render.
-        /// @param ctx  The frame: @c deltaTime and @c clockTime (see
+        /// @param ctx  The frame: @c wallDeltaTime and @c clockTime (see
         ///             @ref FrameContext). Its target fields are zero here - the
         ///             effect has no target at update time. The settings are not
         ///             handed over: they arrive through @ref OnConfigChanged,

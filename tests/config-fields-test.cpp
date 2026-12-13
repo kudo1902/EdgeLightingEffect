@@ -30,7 +30,9 @@ using namespace EdgeLighting;
 #define FIELDS_TRIPWIRE_MESSAGE \
     "a member was added or removed: add or remove its FieldDescriptor, then update this size"
 static_assert(sizeof(NeonConfig) == 32, FIELDS_TRIPWIRE_MESSAGE);
-static_assert(sizeof(NeonRectConfig) == 224, FIELDS_TRIPWIRE_MESSAGE);
+// 224 of table fields + the runtime colorTransition (40, outside the table; see
+// RUNTIME_MEMBERS in tools/check-config-fields.py).
+static_assert(sizeof(NeonRectConfig) == 264, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(RectGeometry) == 24, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(Cutoff) == 12, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(ColorStop) == 20, FIELDS_TRIPWIRE_MESSAGE);

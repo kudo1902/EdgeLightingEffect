@@ -234,6 +234,24 @@ namespace EdgeLighting
     private:
         void refreshActiveConfig();
 
+        /// What the effect remembers of one neon rect's base colour ring, to
+        /// decide whether a stop change starts a cross-fade and from where.
+        /// One per rect INDEX, as the renderers' instances are.
+        typedef struct RectFade
+        {
+            std::vector<ColorStop> stops;
+            BlendSpace space = BlendSpace::RGB;
+            int size = 0;            ///< The clamped ring width the target was baked at.
+            std::vector<float> to;   ///< The ring of @c stops: the fade's target.
+            ColorTransition overlay; ///< Stamped into the active config until the stops change.
+            bool valid = false;      ///< False until a ring has been seen: the first one snaps.
+        } RectFade;
+
+        /// Stamp each rect's @c colorTransition into @p config (the composite
+        /// about to become active): the one place a cross-fade is started, so
+        /// it follows the clock. See @ref ColorTransition.
+        void stampColorTransitions(Config &config);
+
     private:
         Config mBaseConfig;   ///< Authored config - what SetConfig sets.
         Config mActiveConfig; ///< Base + animation overlays - forwarded to renderers.
@@ -261,7 +279,12 @@ namespace EdgeLighting
         /// right size for the next frame's copy.
         Config mScratchConfig;
         Clock mClock;
-        float mLastDeltaTime = 0.0f; ///< The last Update's step, carried in Render's FrameContext.
+        float mLastWallDelta = 0.0f; ///< The last Update's raw step, carried in Render's FrameContext.
+        /// Clock time the renderers last displayed (the last Update's), the
+        /// instant a cross-fade started now begins from: the ring on screen is
+        /// the one at this time.
+        double mLastUpdateClock = 0.0;
+        std::vector<RectFade> mFades; ///< Per rect index; see @ref stampColorTransitions.
         std::unique_ptr<AnimationManager> mAnimationManager;
         /// The layers' shared buffers, handed to every renderer AddRenderer
         /// registers. Shared ownership, because a renderer may outlive the
