@@ -26,7 +26,7 @@ namespace EdgeLighting
 
         void SetData(const void *data, GLsizei width, GLsizei height,
                      GLint internalFormat = GL_RGBA8, GLenum format = GL_RGBA,
-                     GLenum type = GL_UNSIGNED_BYTE) const
+                     GLenum type = GL_UNSIGNED_BYTE)
         {
             Bind();
             glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, width, height, 0, format, type, data);
@@ -47,7 +47,7 @@ namespace EdgeLighting
         ///      in GL rather than a resize. @c BaseLUT tracks the dimensions
         ///      and picks between the two.
         void SetSubData(const void *data, GLsizei width, GLsizei height,
-                        GLenum format = GL_RGBA, GLenum type = GL_UNSIGNED_BYTE) const
+                        GLenum format = GL_RGBA, GLenum type = GL_UNSIGNED_BYTE)
         {
             Bind();
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, format, type, data);
@@ -66,7 +66,11 @@ namespace EdgeLighting
 
         /// Which texture and which content: bumped by every @ref SetData and
         /// @ref SetSubData, so a key naming it misses exactly when the pixels
-        /// were rewritten. The stamp travels with the texture on a move.
+        /// were rewritten. The stamp travels with the texture on a move, and a
+        /// move-assignment that deletes this texture's GL name replaces the
+        /// stamp with the source's, so the old identity ends with the storage.
+        /// The texture cannot be released any other way (no Release), so nothing
+        /// else has to move it.
         const Stamp &GetStamp() const { return mStamp; }
         uint32_t GetVersion() const { return mStamp.GetVersion(); }
 
@@ -85,9 +89,7 @@ namespace EdgeLighting
         }
 
     private:
-        /// Mutable because the upload calls are const (they write GL state, not
-        /// this object's fields) and the content version must still move.
-        mutable Stamp mStamp;
+        Stamp mStamp;
     };
 
 } // namespace EdgeLighting

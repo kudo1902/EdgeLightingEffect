@@ -694,7 +694,7 @@ namespace EdgeLighting
         inputs.target = target;
         inputs.sunPos = getSunPosition(scale, viewportWidth, viewportHeight);
         inputs.rotationTurns = getRotationTurns(time);
-        inputs.ghostUploads = mGhostBlock.GetVersion();
+        inputs.ghostVersion = mGhostBlock.GetVersion();
         inputs.dither = scaledPassDithers();
         return inputs;
     }

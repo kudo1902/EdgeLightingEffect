@@ -758,7 +758,7 @@ namespace EdgeLighting
             void Draw();
 
             VertexArray vertexArray; ///< The VAO and its one VBO.
-            Stamp stamp;             ///< Bumped by every @ref Upload: which vertices the mesh holds.
+            Stamp stamp;             ///< Bumped by every @ref Upload: which vertices the mesh holds. A Mesh is never released, only replaced whole, and its stamp goes with it.
             int count = 0;           ///< Vertices in it; 0 when there is nothing to draw.
         } Mesh;
 
@@ -798,17 +798,17 @@ namespace EdgeLighting
         typedef struct EmissionInputs
         {
             int numSamples = 0;               ///< uNumSamples, clamped as the pass uploads it.
-            uint32_t gradientUploads = 0;     ///< mGradientLUT.GetVersion() - uGradientLUT.
-            uint32_t segmentAtlasUploads = 0; ///< mSegmentLUT.GetVersion() - uSegmentLUT.
-            uint32_t arcAtlasUploads = 0;     ///< mArcLUT.GetVersion() - uArcLUT.
-            uint32_t segmentBlockUploads = 0; ///< mLightBlocks.segment.GetVersion() - SegmentBlock.
-            uint32_t arcBlockUploads = 0;     ///< mLightBlocks.arc.GetVersion() - ArcBlock.
+            uint64_t gradientVersion = 0;     ///< mGradientLUT.GetVersion() - uGradientLUT.
+            uint64_t segmentAtlasVersion = 0; ///< mSegmentLUT.GetVersion() - uSegmentLUT.
+            uint64_t arcAtlasVersion = 0;     ///< mArcLUT.GetVersion() - uArcLUT.
+            uint64_t segmentBlockVersion = 0; ///< mLightBlocks.segment.GetVersion() - SegmentBlock.
+            uint64_t arcBlockVersion = 0;     ///< mLightBlocks.arc.GetVersion() - ArcBlock.
 
             bool operator==(const EmissionInputs &o) const
             {
-                return numSamples == o.numSamples && gradientUploads == o.gradientUploads && segmentAtlasUploads == o.segmentAtlasUploads &&
-                       arcAtlasUploads == o.arcAtlasUploads && segmentBlockUploads == o.segmentBlockUploads &&
-                       arcBlockUploads == o.arcBlockUploads;
+                return numSamples == o.numSamples && gradientVersion == o.gradientVersion && segmentAtlasVersion == o.segmentAtlasVersion &&
+                       arcAtlasVersion == o.arcAtlasVersion && segmentBlockVersion == o.segmentBlockVersion &&
+                       arcBlockVersion == o.arcBlockVersion;
             }
             bool operator!=(const EmissionInputs &o) const { return !(*this == o); }
         } EmissionInputs;
@@ -853,7 +853,7 @@ namespace EdgeLighting
         /// @par What each field stands for
         ///   - The table and the samples by version: @c emissionVersion moves
         ///     with every bake of pass 0 (@ref EmissionBake::version) and
-        ///     @c sampleUploads with every change to the sample positions.
+        ///     @c sampleVersion with every change to the sample positions.
         ///     Under a rotating hue the table is baked on every frame, so the
         ///     gather runs on every hue frame too.
         ///   - The shape as the pass uploads it, in SCALED px: @c scale,
@@ -883,7 +883,7 @@ namespace EdgeLighting
         typedef struct GatherInputs
         {
             uint32_t emissionVersion = 0; ///< mEmission.bake.version - what uEmission holds.
-            uint32_t sampleUploads = 0;   ///< mLoopSamplesBlock.GetVersion() - LoopSamplesBlock.
+            uint64_t sampleVersion = 0;   ///< mLoopSamplesBlock.GetVersion() - LoopSamplesBlock.
             int numSamples = 0;           ///< uNumSamples, clamped as the pass uploads it.
             float scale = 0.0f;           ///< The resolution scale - the space of the shape and the projection.
             glm::vec2 rectSize{0.0f};     ///< uRectSize.
@@ -894,7 +894,7 @@ namespace EdgeLighting
 
             bool operator==(const GatherInputs &o) const
             {
-                return emissionVersion == o.emissionVersion && sampleUploads == o.sampleUploads &&
+                return emissionVersion == o.emissionVersion && sampleVersion == o.sampleVersion &&
                        numSamples == o.numSamples && scale == o.scale && rectSize == o.rectSize &&
                        cornerRadius == o.cornerRadius && attachments == o.attachments && viewport == o.viewport &&
                        center == o.center;
@@ -1025,18 +1025,18 @@ namespace EdgeLighting
             bool settled = false;         ///< Nothing invalidated it on the last frame, so a bake now would be reused.
             bool unavailable = false;     ///< Not on this driver (a program failed, or no half-float target): shade directly.
             glm::ivec2 viewport{0};       ///< The viewport it was decided for.
-            uint32_t gradientUploads = 0; ///< The gradient ring's upload count it was decided for.
+            uint64_t gradientVersion = 0; ///< The gradient ring's upload count it was decided for.
             float intensity = 0.0f;       ///< NeonRectConfig::intensity it was baked at (I0).
 
             /// The schedule's step for a frame whose config the field can
             /// serve, drawn at @p frameViewport with the gradient ring at
-            /// @p frameGradientUploads and the neon at @p frameIntensity, which
+            /// @p frameGradientVersion and the neon at @p frameIntensity, which
             /// a config change moved since the last frame if
             /// @p intensityMoving; @p firstFrame when the field's programs were
             /// not built before this frame. See the table above. Records the
             /// viewport and the upload count, and may set @c settled; the bake
             /// itself is recorded by @ref OnBaked.
-            Decision Decide(const glm::ivec2 &frameViewport, uint32_t frameGradientUploads, bool firstFrame,
+            Decision Decide(const glm::ivec2 &frameViewport, uint64_t frameGradientVersion, bool firstFrame,
                             float frameIntensity, bool intensityMoving);
 
             /// The config changed: what the buffer holds is stale, and the

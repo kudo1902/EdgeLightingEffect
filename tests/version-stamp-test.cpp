@@ -1,5 +1,6 @@
 // CPU tests for the render kit's versioned-resource types (Stamp, PassKey,
 // PassCache, the UniformSet X-macro). Header-only and GL-free.
+#include "gl/framebuffer.h"
 #include "gl/pass-key.h"
 #include "gl/uniform-set.h"
 #include "gl/version-stamp.h"
@@ -11,7 +12,10 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <thread>
 #include <utility>
+#include <vector>
+#include <algorithm>
 
 using namespace EdgeLighting;
 
@@ -86,6 +90,103 @@ TEST(StampTest, MovedFromStampCannotMatchTheMovedToOne)
     EXPECT_NE(source.GetId(), id); // NOLINT: reading a moved-from Stamp is the point
     EXPECT_NE(source.GetId(), 0u);
     EXPECT_EQ(source.GetVersion(), 0u);
+}
+
+TEST(StampTest, MovedFromStampAfterMoveAssignmentDiffersFromBothParties)
+{
+    Stamp source;
+    Stamp target;
+    const uint64_t sourceId = source.GetId();
+    const uint64_t targetId = target.GetId();
+    target = std::move(source);
+    EXPECT_EQ(target.GetId(), sourceId);
+    EXPECT_NE(source.GetId(), sourceId); // NOLINT: moved-from on purpose
+    EXPECT_NE(source.GetId(), targetId);
+}
+
+TEST(StampTest, IdsAreUniqueAcrossThreads)
+{
+    constexpr int THREADS = 4;
+    constexpr int PER_THREAD = 5000;
+    std::vector<std::vector<uint64_t>> ids(THREADS);
+    std::vector<std::thread> threads;
+    for (int t = 0; t < THREADS; ++t)
+    {
+        threads.emplace_back([&ids, t]() {
+            ids[t].reserve(PER_THREAD);
+            for (int i = 0; i < PER_THREAD; ++i)
+            {
+                Stamp stamp;
+                ids[t].push_back(stamp.GetId());
+            }
+        });
+    }
+    for (std::thread &thread : threads)
+    {
+        thread.join();
+    }
+    std::vector<uint64_t> all;
+    for (const std::vector<uint64_t> &part : ids)
+    {
+        all.insert(all.end(), part.begin(), part.end());
+    }
+    std::sort(all.begin(), all.end());
+    EXPECT_EQ(std::adjacent_find(all.begin(), all.end()), all.end());
+    EXPECT_EQ(all.size(), static_cast<size_t>(THREADS * PER_THREAD));
+}
+
+TEST(StampTest, VersionIsSixtyFourBits)
+{
+    static_assert(sizeof(Stamp().GetVersion()) == 8, "a 32-bit version laps in two years of uptime");
+    PassKey key;
+    Stamp stamp;
+    key.Add(stamp);
+    EXPECT_EQ(key.GetWordCount(), 4u); // id: 2 words, version: 2 words
+}
+
+TEST(FramebufferStampTest, AnUnallocatedFramebufferNeverMovesItsStamp)
+{
+    // The allocation half of the rule (bump on Resize, on a failed Resize and
+    // on destroying storage that existed) needs a GL context; the CPU-visible
+    // half is that releasing or destroying NOTHING leaves the stamp alone.
+    Framebuffer buffer("test");
+    const uint64_t id = buffer.GetStamp().GetId();
+    EXPECT_EQ(buffer.GetVersion(), 0u);
+    buffer.Release();
+    buffer.Release();
+    EXPECT_EQ(buffer.GetVersion(), 0u);
+    EXPECT_EQ(buffer.GetStamp().GetId(), id);
+}
+
+TEST(FramebufferStampTest, MoveKeepsTheIdAndLeavesTheSourceAFreshOne)
+{
+    Framebuffer source("test");
+    const uint64_t id = source.GetStamp().GetId();
+    Framebuffer moved(std::move(source));
+    EXPECT_EQ(moved.GetStamp().GetId(), id);
+    EXPECT_NE(source.GetStamp().GetId(), id); // NOLINT: moved-from on purpose
+}
+
+TEST(PassKeyTest, KeyableTypesAreTheUnpaddedOnes)
+{
+    struct Padded
+    {
+        char a;
+        int b;
+    };
+    struct Packed
+    {
+        int a;
+        int b;
+    };
+    static_assert(PassKeyDetail::IsKeyable<float>::value, "");
+    static_assert(PassKeyDetail::IsKeyable<glm::mat4>::value, "");
+    static_assert(PassKeyDetail::IsKeyable<glm::vec3>::value, "");
+    static_assert(PassKeyDetail::IsKeyable<Packed>::value, "");
+    static_assert(!PassKeyDetail::IsKeyable<Padded>::value, "padding bytes are indeterminate");
+    PassKey key;
+    key.Add(glm::mat4(1.0f));
+    EXPECT_EQ(key.GetWordCount(), 16u);
 }
 
 TEST(StampTest, RenewGivesANewIdAndResetsTheVersion)

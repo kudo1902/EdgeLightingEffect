@@ -55,10 +55,11 @@ namespace EdgeLighting
         uint64_t GetId() const { return mId; }
 
         /// Compared for equality only, and only between reads of the same id.
-        /// Wraps after 2^32 bumps, which a bump per frame at 60 Hz reaches in
-        /// over two years of running; an equal version after a full lap would
-        /// have to coincide with an unchanged key elsewhere to matter.
-        uint32_t GetVersion() const { return mVersion; }
+        /// 64 bits so that a wrap back onto a stored value is impossible in
+        /// practice (a bump per frame at 60 Hz needs ~10^10 years); a 32-bit
+        /// count laps in two years of uptime and a lap landing on a key's stored
+        /// version would be a silent stale frame.
+        uint64_t GetVersion() const { return mVersion; }
 
         /// Record that the content changed. Call it where the content is
         /// written (the upload, the draw), never on a read.
@@ -75,12 +76,15 @@ namespace EdgeLighting
     private:
         static uint64_t NextId()
         {
+            // Relaxed is enough: the id only has to be unique, and fetch_add is
+            // atomic whatever the ordering. It publishes no other memory, so
+            // no thread needs to see anything else in the order of the ids.
             static std::atomic<uint64_t> counter{0};
-            return ++counter;
+            return counter.fetch_add(1, std::memory_order_relaxed) + 1;
         }
 
         uint64_t mId;
-        uint32_t mVersion = 0;
+        uint64_t mVersion = 0;
     };
 
     /// What a pass leaves behind when its output is an image in an FBO texture

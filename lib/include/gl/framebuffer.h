@@ -427,8 +427,10 @@ namespace EdgeLighting
         }
 
         bool IsValid() const { return mFbo != 0; }
-        /// Which allocation this is: bumped each time @ref Resize (re)allocates
-        /// the attachments, never on a draw. The CONTENT of the image is the
+        /// Which allocation this is. THE RULE: the stamp moves whenever the
+        /// storage changes or goes - each (re)allocation in @ref Resize, and
+        /// every destruction (@ref Release, a failed Resize, the destructor) of
+        /// storage that existed - and never on a draw. The CONTENT of the image is the
         /// drawing pass's to version (@ref ProducedImage); a reallocation
         /// is named here because the old texels are gone.
         const Stamp &GetStamp() const { return mStamp; }
@@ -461,6 +463,15 @@ namespace EdgeLighting
     private:
         void destroy()
         {
+            // The stamp's rule: it moves whenever the storage changes OR goes.
+            // A key holding it must not match a buffer whose texels were
+            // deleted (a failed Resize, a Release) - and a Resize that then
+            // allocates bumps it again. Bumped only if something existed, so a
+            // repeated Release (a no-op by contract) leaves keys alone.
+            if (mFbo != 0 || mTextures[0] != 0)
+            {
+                mStamp.Bump();
+            }
             if (mFbo != 0)
             {
                 glDeleteFramebuffers(1, &mFbo);

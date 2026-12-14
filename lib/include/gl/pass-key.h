@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <glm/glm.hpp>
 #include <type_traits>
 #include <vector>
 
@@ -22,6 +23,37 @@ namespace EdgeLighting
     ///
     /// The word vector keeps its capacity across @ref Clear, so a key rebuilt
     /// every frame allocates only on the first.
+    namespace PassKeyDetail
+    {
+        /// glm's vectors and matrices are tightly packed floats and ints, but
+        /// they declare constructors, which std::has_unique_object_representations
+        /// does not look through on every standard library; name them.
+        template <class T>
+        struct IsGlmPlainData : std::false_type
+        {
+        };
+        template <glm::length_t L, class T, glm::qualifier Q>
+        struct IsGlmPlainData<glm::vec<L, T, Q>> : std::true_type
+        {
+        };
+        template <glm::length_t C, glm::length_t R, class T, glm::qualifier Q>
+        struct IsGlmPlainData<glm::mat<C, R, T, Q>> : std::true_type
+        {
+        };
+
+        /// Whether the object's bytes are exactly its value, so equal values
+        /// have equal bytes. Floating point types are excluded from
+        /// has_unique_object_representations (-0.0 and 0.0 are equal and differ),
+        /// but that is the point of a bitwise key, so they are allowed outright.
+        template <class T>
+        struct IsKeyable
+            : std::integral_constant<bool, std::is_arithmetic<T>::value || std::is_enum<T>::value ||
+                                               std::has_unique_object_representations<T>::value ||
+                                               IsGlmPlainData<T>::value>
+        {
+        };
+    } // namespace PassKeyDetail
+
     class PassKey
     {
     public:
@@ -31,14 +63,21 @@ namespace EdgeLighting
         void Clear() { mWords.clear(); }
 
         /// Append the bits of @p value, padded with zero bytes to whole words so
-        /// two keys built the same way hold the same bytes. @p T must have no
-        /// padding of its own (an arithmetic type, an enum, a glm vector or
-        /// matrix): padding bytes are indeterminate and would make equal values
-        /// compare unequal.
+        /// two keys built the same way hold the same bytes. @p T must be a type
+        /// whose bytes are its value: an arithmetic type, an enum, a glm vector
+        /// or matrix, or any type with unique object representations (no
+        /// padding, no pointers to compare by address by accident). Anything else
+        /// fails to compile, because padding bytes are indeterminate and would
+        /// make equal values compare unequal - a stale-frame bug nothing would
+        /// catch.
         template <class T>
         void Add(const T &value)
         {
-            static_assert(std::is_trivially_copyable<T>::value, "PassKey::Add takes plain data; use the Stamp overload for a resource");
+            static_assert(std::is_trivially_copyable<T>::value,
+                          "PassKey::Add takes plain data; use the Stamp overload for a resource");
+            static_assert(PassKeyDetail::IsKeyable<T>::value,
+                          "PassKey::Add: this type may have padding bytes, which compare unequal for equal values; "
+                          "add its members one by one instead");
             const size_t words = (sizeof(T) + sizeof(uint32_t) - 1) / sizeof(uint32_t);
             const size_t at = mWords.size();
             mWords.resize(at + words, 0u);

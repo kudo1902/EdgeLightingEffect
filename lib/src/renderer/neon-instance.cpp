@@ -1335,13 +1335,13 @@ namespace EdgeLighting
     }
 
     NeonInstance::LazyBake::Decision NeonInstance::LazyBake::Decide(const glm::ivec2 &frameViewport,
-                                                                    uint32_t frameGradientUploads, bool firstFrame,
+                                                                    uint64_t frameGradientVersion, bool firstFrame,
                                                                     float frameIntensity, bool intensityMoving)
     {
-        if (frameViewport != viewport || frameGradientUploads != gradientUploads)
+        if (frameViewport != viewport || frameGradientVersion != gradientVersion)
         {
             viewport = frameViewport;
-            gradientUploads = frameGradientUploads;
+            gradientVersion = frameGradientVersion;
             Invalidate();
         }
         Decision decision;
@@ -2108,11 +2108,11 @@ namespace EdgeLighting
         // table goes stale whenever that input alone moves.
         EmissionInputs inputs;
         inputs.numSamples = GetClampedNumSamples(config);
-        inputs.gradientUploads = mGradientLUT.GetVersion();
-        inputs.segmentAtlasUploads = mSegmentLUT.GetVersion();
-        inputs.arcAtlasUploads = mArcLUT.GetVersion();
-        inputs.segmentBlockUploads = mLightBlocks.segment.GetVersion();
-        inputs.arcBlockUploads = mLightBlocks.arc.GetVersion();
+        inputs.gradientVersion = mGradientLUT.GetVersion();
+        inputs.segmentAtlasVersion = mSegmentLUT.GetVersion();
+        inputs.arcAtlasVersion = mArcLUT.GetVersion();
+        inputs.segmentBlockVersion = mLightBlocks.segment.GetVersion();
+        inputs.arcBlockVersion = mLightBlocks.arc.GetVersion();
         return inputs;
     }
 
@@ -2148,7 +2148,7 @@ namespace EdgeLighting
         const float scale = GetClampedResolutionScale(config);
         GatherInputs inputs;
         inputs.emissionVersion = mEmission.bake.version;
-        inputs.sampleUploads = mLoopSamplesBlock.GetVersion();
+        inputs.sampleVersion = mLoopSamplesBlock.GetVersion();
         inputs.numSamples = GetClampedNumSamples(config);
         inputs.scale = scale;
         inputs.rectSize = glm::vec2(config.geometry.width * scale, config.geometry.height * scale);
@@ -2297,6 +2297,9 @@ namespace EdgeLighting
 
         // Binds the FBO and sets the viewport to NEON_MAX_LOOP_SAMPLES x 2. No
         // clear: the NDC quad covers every texel, so each one is written.
+        // Marked before the draw, not after: the texels may change from here on,
+        // and a failure partway must not leave the old stamp on new texels.
+        mEmission.produced.MarkDrawn();
         mEmission.buffer.Bind();
 
         mPrograms.emission.Use();
@@ -2328,7 +2331,6 @@ namespace EdgeLighting
         mEmission.bake.baked = true;
         mEmission.bake.huePhase = huePhase;
         ++mEmission.bake.version;
-        mEmission.produced.MarkDrawn();
     }
 
     void NeonInstance::renderGlowCoverPass(const FrameContext &ctx, const InstanceConfig &config)
@@ -2428,6 +2430,14 @@ namespace EdgeLighting
         const uint32_t arcs = mGlowCover.dirtyArcPieces;
         const uint32_t segments = mGlowCover.dirtySegmentPieces;
         const bool viaSegmentTable = !mGlowCover.segDirect;
+        // The table changes iff some piece is dirty: the direct groups cover
+        // arcs | segments, the arcs-only group arcs, and the segment table and
+        // its fill (P0s, P0f) run for non-zero segments alone. Marked before
+        // the first draw; two zero masks draw nothing and must not move it.
+        if ((arcs | segments) != 0)
+        {
+            mGlowCover.produced.MarkDrawn();
+        }
         GLboolean hostMask[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
         glGetBooleanv(GL_COLOR_WRITEMASK, hostMask);
         typedef struct Group
@@ -2501,7 +2511,6 @@ namespace EdgeLighting
         RestoreTarget(ctx);
         mGlowCover.dirtyArcPieces = 0;
         mGlowCover.dirtySegmentPieces = 0;
-        mGlowCover.produced.MarkDrawn();
     }
 
     bool NeonInstance::renderGatherPass(const glm::mat4 &mvp, const glm::ivec2 &texels, float scale,
@@ -2520,6 +2529,9 @@ namespace EdgeLighting
         // to draw (OnConfigChanged), so its own attachment cannot record how
         // far down the list a driver forced it.
         const int attachments = mCurrentConfig.neon.segmentBoosts.empty() ? 1 : 2;
+        // Marked before the resize and the clear: either may replace the texels,
+        // and a failed pass must not keep a stamp that names the old image.
+        mGather.produced.MarkDrawn();
         if (!ResizeInBestFormat(mGather.buffer, GATHER_FORMATS, std::size(GATHER_FORMATS), mGather.format, texels.x,
                                 texels.y, GL_LINEAR, attachments, "gather",
                                 "Below resolutionScale 1.0 the glow reads up to ~2/255 further from 1.0."))
@@ -2543,7 +2555,6 @@ namespace EdgeLighting
         bindGatherInputs(mPrograms.gather, config);
         mGatherMesh.Draw();
         mPrograms.gather.Unuse();
-        mGather.produced.MarkDrawn();
         return true;
     }
 
@@ -2560,6 +2571,7 @@ namespace EdgeLighting
         // half float shades directly instead. NEAREST: the composite reads one
         // texel per fragment, its own.
         const FieldFormat format = GetFieldFormat(mCurrentConfig.neon.segmentBoosts);
+        mGlowField.produced.MarkDrawn(); // Before the resize and the clear; see renderGatherPass.
         if (!mGlowField.buffer.Resize(texels.x, texels.y, format.internalFormat, format.format, GL_HALF_FLOAT,
                                       GL_NEAREST))
         {
@@ -2579,7 +2591,6 @@ namespace EdgeLighting
         bindGatherBuffer(mPrograms.fieldBake, gatherUV);
         mGlowMesh.Draw();
         mPrograms.fieldBake.Unuse();
-        mGlowField.produced.MarkDrawn();
         return true;
     }
 
@@ -2670,6 +2681,7 @@ namespace EdgeLighting
         // for its reasons (renderFieldPass).
         const RingFieldLayout &layout = mRingField.layout;
         const FieldFormat format = GetFieldFormat(mCurrentConfig.neon.segmentBoosts);
+        mRingField.produced.MarkDrawn(); // Before the resize and the clear; see renderGatherPass.
         if (!mRingField.buffer.Resize(layout.atlas.x, layout.atlas.y, format.internalFormat, format.format,
                                       GL_HALF_FLOAT, GL_NEAREST))
         {
@@ -2754,7 +2766,6 @@ namespace EdgeLighting
                                              glm::vec3(-(sideCorner.x + static_cast<float>(hole.z)), -sideCorner.y,
                                                        0.0f)));
         mPrograms.fieldBake.Unuse();
-        mRingField.produced.MarkDrawn();
         return true;
     }
 

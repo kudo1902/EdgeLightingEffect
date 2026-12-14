@@ -2,6 +2,7 @@
 #define _EDGE_LIGHTING_UNIFORM_BUFFER_H_
 
 #include "gl/gl-header.h"
+#include "gl/version-stamp.h"
 #include "util/log-util.h"
 #include <cstdint>
 #include <cstring>
@@ -41,7 +42,7 @@ namespace EdgeLighting
 
         UniformBuffer(UniformBuffer &&other) noexcept
             : mUbo(other.mUbo), mName(std::move(other.mName)), mCache(std::move(other.mCache)),
-              mVersion(other.mVersion)
+              mStamp(std::move(other.mStamp))
         {
             other.mUbo = 0;
             LOG_I("UniformBuffer[%s] moved (ubo=%u).", mName.c_str(), mUbo);
@@ -60,7 +61,7 @@ namespace EdgeLighting
                 mUbo = other.mUbo;
                 mName = std::move(other.mName);
                 mCache = std::move(other.mCache);
-                mVersion = other.mVersion;
+                mStamp = std::move(other.mStamp);
                 other.mUbo = 0;
             }
             return *this;
@@ -80,14 +81,20 @@ namespace EdgeLighting
             glBindBuffer(GL_UNIFORM_BUFFER, mUbo);
             glBufferData(GL_UNIFORM_BUFFER, size, data, usage);
             glBindBuffer(GL_UNIFORM_BUFFER, 0);
-            ++mVersion;
+            mStamp.Bump();
         }
 
-        /// How many times @ref SetData actually uploaded - a version number for
-        /// the block's contents. A call that repeated the previous bytes is
-        /// skipped above and does not count, so an unchanged count means the
-        /// shader reads exactly what it read when the count was taken.
-        uint32_t GetVersion() const { return mVersion; }
+        /// Which block this is and which bytes it holds: bumped by each
+        /// @ref SetData that actually uploaded. A call that repeated the
+        /// previous bytes is skipped above and does not bump, so an unchanged
+        /// stamp means the shader reads exactly what it read when the stamp was
+        /// taken. The id is process-unique and travels with the GL buffer on a
+        /// move, so a block destroyed and a new one made at the same address
+        /// cannot match the old one's key.
+        const Stamp &GetStamp() const { return mStamp; }
+
+        /// The stamp's version; see @ref GetStamp.
+        uint64_t GetVersion() const { return mStamp.GetVersion(); }
 
         /// Attaches the buffer to @p bindingPoint. Pairs with
         /// ShaderProgram::SetUniformBlockBinding on the same point.
@@ -104,7 +111,7 @@ namespace EdgeLighting
         GLuint mUbo = 0; ///< Uniform Buffer Object handle.
         std::string mName = "unnamed";
         std::vector<uint8_t> mCache; ///< Last-uploaded bytes; skips redundant glBufferData.
-        uint32_t mVersion = 0;   ///< Uploads that changed the contents; see GetVersion.
+        Stamp mStamp;                ///< Bumped by uploads that changed the contents; see GetStamp.
     };
 
 } // namespace EdgeLighting
