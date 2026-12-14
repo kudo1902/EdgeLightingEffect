@@ -767,15 +767,20 @@ its tail, under each winding.*
 ### 3.3 Colour: stops, the ring LUT, and the gather
 
 **Stops become a texture.** The CPU turns `colorStops` into a 256-texel strip
-(`GradientRingLUT::Bake`): sort the stops, then for each texel blend the two
+(`ColorUtils::BakeRing`): sort the stops, then for each texel blend the two
 stops around it in the chosen `blendSpace` (RGB, HSV or HSL). The strip
 repeats (texel 255 blends back into texel 0), so the gradient is a closed
 loop. The shader never sees the stops, only the strip. Changing a colour
-re-bakes the strip; if `colorTransitionDuration > 0` the renderer cross-fades
-the old strip into the new one over that many seconds, re-uploading every
-frame (`GradientRingLUT::Tick`). A change that lands while a fade is still
-running is chased instead, exponentially, at a time constant of a third of the
-duration, so a stop edited every frame stays close behind (V34).
+re-bakes the strip; if `colorTransitionDuration > 0` the strip cross-fades
+from the old colours to the new over that many seconds of CLOCK time, so the
+fade pauses with the clock. The fade is data, not renderer state: the effect
+stamps `colorTransition` (the ring it fades from, its start time, its duration)
+into the active config when the stops change, and the renderer evaluates it
+at the frame's clock time (`EvaluateRing`) and uploads the result
+(`GradientRingLUT::Show`, only when the bytes change). A change that lands
+while a fade is still running is chased instead, exponentially, at a time
+constant of a third of the duration, so a stop edited every frame stays close
+behind (V34).
 
 **Why colour is gathered, not looked up.** The obvious approach, read the
 strip at the pixel's own `t`, breaks at corners: `t` jumps across the
@@ -1208,7 +1213,7 @@ softness). The old `el_effect_set_opaque_softness` shim is gone. On `main` the f
 | `colorStops` | `vector<ColorStop>`, red 0.0 / green 0.25 / blue 0.5 / yellow 0.75 | The base gradient around the ring. Positions are perimeter fractions from `t = 0`; the bake sorts them, so authored order does not matter (except between stops at the same position). Empty means white. | `GradientRingLUT::Bake` -> `uGradientLUT` (unit 0). RGB is read by P0 at the rotated position; alpha is read pointwise by `neon.frag`. |
 | `blendSpace` | `BlendSpace`, `RGB` | How the gradient blends between stops: `RGB` (straight mix), `HSV` or `HSL` (shortest way round the hue circle). Alpha always blends linearly. | Bake time only; never a uniform. |
 | `hueRotationRate` | float, 0.5 | Revolutions per second the base gradient scrolls around the ring; the sign is the direction; 0 is static. Arcs and segments with their own stops do not rotate. | `uHuePhase` = the rate integrated over the clock, in double on the CPU (`PhaseAccumulator`; `fract(time x rate)` while the rate holds): P0 reads the ring at `t - uHuePhase`; `neon.frag` reads alpha the same way. A non-zero rate re-runs P0 every frame. |
-| `colorTransitionDuration` | float, 0.3 s | Cross-fade time when `colorStops` or `blendSpace` change. 0 snaps. Runs on the host's raw `dt`, so it continues while the effect clock is paused. | `GradientRingLUT::Tick`, from `NeonRenderer::Update`; each fade frame re-uploads the ring and re-runs P0. |
+| `colorTransitionDuration` | float, 0.3 s | Cross-fade time when `colorStops` or `blendSpace` change. 0 snaps. Runs on the effect's clock, so a fade pauses with it; an edit made while paused snaps. | The effect stamps `colorTransition`; `EvaluateRing` + `GradientRingLUT::Show` in the neon's `Update`; each fade frame re-uploads the ring and re-runs P0. |
 
 | `RGB` | `HSV` | `HSL` |
 | :-: | :-: | :-: |
@@ -1449,7 +1454,11 @@ Two subtleties worth knowing before you touch this function:
 
 ### 5.4 `Update(dt, time, config)`
 
-One line: `mGradientLUT.Tick(dt);`. A running colour cross-fade re-uploads the
+It shows the colour ring at the frame's clock time: `EvaluateRing` of the
+rect's `colorTransition` (C3; it used to be `mGradientLUT.Tick(dt)` on the raw
+step, which ran on while the clock was paused), uploaded by
+`GradientRingLUT::Show` only when the bytes change, and counts the coverage
+table's idle time in `wallDeltaTime`. A running colour cross-fade re-uploads the
 ring texture without any config change, and P0 bakes from that texture; the
 upload moves the ring's upload count, which is part of P0's key, so the next
 `Render` re-bakes the table with nothing set here.

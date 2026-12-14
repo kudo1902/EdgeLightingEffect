@@ -779,3 +779,33 @@ values.
 - **Constructing a built-in needs a GL context** (it always did: the members create
   vertex arrays), which `AddRenderer(id)` of a built-in inherits.
 
+
+## 16. The colour cross-fade runs on the effect's clock (C3)
+
+For any host whose effect's clock can be paused, seeked or reset, and for a host
+that wrote its own renderer. The C ABI is unchanged (89 exports).
+
+- **A cross-fade pauses with the clock.** It used to be advanced by each renderer
+  on the host's raw frame step, so it ran on while `el_effect_clock_pause` /
+  `Clock::Pause` held everything else. A fade in flight now freezes and resumes
+  where it stopped; a colour-stop (or blend space, or ring size) edit made WHILE
+  paused shows at once, without a fade, so an edit is never invisible. The
+  pixels of paused fade frames are the only frames that change.
+- **A finished fade does not come back.** Moving the clock back (Stop, Reset,
+  `SetTime`) shows the current colours; the fade is cleared once it lands.
+- **`NeonRectConfig::colorTransition` is new and belongs to the effect.** It is
+  the fade as data (the ring faded from, a `double` start time, the duration, a
+  chase flag), stamped into the ACTIVE config each refresh and stripped from
+  anything passed to `SetConfig`, so `GetConfig()` never holds one and
+  `SetConfig(GetActiveConfig())` is not an edit. A host never writes it; it is
+  not in the field table, the C ABI, the demo panel or the presets dump. It
+  takes part in `NeonRectConfig::operator==`, so the active config changes on
+  the frame a fade starts and the frame it lands.
+- **`FrameContext::deltaTime` is now `wallDeltaTime`.** A renderer of your own
+  that drew anything from it should read `clockTime` instead (and integrate a
+  rate with a `PhaseAccumulator`); `wallDeltaTime` keeps running while the clock
+  is paused, for work that should, such as freeing an idle buffer.
+- **`GradientRingLUT::Bake` / `Tick` are gone**: `Show(stops, space, size,
+  transition, clockTime)` evaluates the fade and uploads only when the bytes
+  change. The debug strip no longer keeps a fade of its own, so it always shows
+  the same ring as the glow, re-shown mid-fade included.

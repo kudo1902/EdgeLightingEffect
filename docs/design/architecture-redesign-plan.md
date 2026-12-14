@@ -633,6 +633,27 @@ Pixel change: a cross-fade now pauses with the clock. Done when `clock` gains
 a case (pause mid-fade, resume, compare with an unpaused run offset by the
 pause) and every other gate is byte-identical.
 
+**Built (2026-12-14):** ae39f82 (`ColorTransition`, `BakeRing`, `EvaluateRing`),
+e085b16 (the effect stamps the overlay, the neon and the debug strip read it,
+`deltaTime` renamed `wallDeltaTime`), 154155c (`clock`'s fade case,
+`time --mode stops`) and 9d2ab10 (the review fixes). As built it differs from
+the paragraph above in three ways. `to` is not stored: it is the rect's own
+stops, so there is one copy of them. The overlay carries a `chase` flag,
+because a retarget in flight approaches the target exponentially (V34) and a
+`{from, to}` pair cannot say that. And there is no "field idle release": the
+fields are released by config and `LazyBake` state only, so the one timer was
+the coverage table's, which now counts `wallDeltaTime` - a paused effect should
+still free a table nothing reads, and a release is invisible (the table is
+re-baked whole when next read). Owner's decision: an edit made while the clock
+is paused snaps, a fade in flight freezes. The overlay is outside the field
+table (derived state, and a ring is no `FieldType`), stripped by `SetConfig`,
+and cleared once landed - the review found that a landed fade kept its `from`
+and showed it again after the clock moved back. Gates: `clock`'s fade case
+fails on b7c1b77 by 136 levels and passes; every other gate byte-identical,
+the three `sequence` digests included (they drive cross-fades and chases);
+409 ctest tests; animated-stop frames cost nothing measurable
+(`time --mode stops`). See `upgrade-notes.md` section 16.
+
 **C4. Logging and errors.** `log-util.h` gets a compile-time threshold
 (`EDGE_LIGHTING_LOG_LEVEL`, default `INFO` in Release) so `LOG_D` compiles to
 nothing, a runtime threshold, and a host sink (`SetLogSink(fn)`, and

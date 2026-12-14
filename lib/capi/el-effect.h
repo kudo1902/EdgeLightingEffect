@@ -194,9 +194,11 @@ extern "C"
     EL_API el_result_e el_effect_clock_play(el_effect_handle_t effect);
 
     /** @brief Freeze the effect's clock.
-     *  @details @ref el_effect_update still runs but the reported deltaTime
-     *           to animations is 0 - the shader also stops advancing its
-     *           internal time (hue rotation, etc.). */
+     *  @details @ref el_effect_update still runs, but the clock and every
+     *           animation stand still, and so does everything that moves with
+     *           time: hue rotation, droplets, flare rays and a colour
+     *           cross-fade in flight. A colour-stop edit made while paused
+     *           shows at once, without a fade. */
     EL_API el_result_e el_effect_clock_pause(el_effect_handle_t effect);
 
     /** @brief Report whether the effect's clock is currently playing. */

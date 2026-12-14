@@ -5,6 +5,31 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-14 - C3: time has one owner
+
+On `feature/neon-multi-rect`; commits ae39f82, e085b16, 154155c and 9d2ab10 (the
+review fixes). The colour cross-fade, the last thing a renderer timed for itself,
+is now data the effect owns: `NeonRectConfig::colorTransition` (the ring faded
+from, a `double` clock start time, the duration, a V34 chase flag), stamped in
+`refreshActiveConfig` when a rect's stops change and evaluated by the neon and the
+debug strip at the frame's clock time (`EvaluateRing`, `GradientRingLUT::Show`).
+So a fade pauses with the clock, the debug strip cannot drift from the glow (its
+snap-on-re-show rule is gone), and `FrameContext::deltaTime` became
+`wallDeltaTime`, read only by the coverage table's idle release. Owner's decision:
+an edit made while paused snaps. Found by the planner: the plan's "field idle
+release" does not exist, and the fade has two modes (smoothstep, and the chase on
+a retarget), which the overlay carries as a flag. Found by the review (HIGH): a
+landed fade kept its `from` ring, so moving the clock back showed the old colours
+until it passed the fade's start - a landed fade is now cleared, and an edit after
+a seek back chases from the ring last drawn. Gates: `clock`'s new fade case fails
+on b7c1b77 (136 levels) and passes; everything else byte-identical, the three
+`sequence` digests included; 409 ctest tests; mutation tests on the chase, the
+paused-edit snap, the double start time, the landing clear, the seek-back seed and
+the base strip. Not covered on the CPU: `Show`'s byte guard and the debug strip
+(GL; `clock` and `sequence` cover them end to end). Process: from C4 the gates run
+on a Release build (`cmake-build-release/`) against baselines recorded at C3's last
+commit. Open: C4. See `upgrade-notes.md` section 16.
+
 ## 2026-12-13 - C2: renderers come from a registry
 
 On `feature/neon-multi-rect`; commits 9616316 (the registry, `GetRendererId`, the

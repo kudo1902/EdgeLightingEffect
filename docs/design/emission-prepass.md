@@ -170,7 +170,9 @@ is that test, and it has exactly two terms.
   an absolute time in a float loses the frame step after days of uptime.)
 
 The first term used to be `mEmissionDirty`, set by `OnConfigChanged` on **any**
-config change and from `Update` whenever `GradientRingLUT::Tick` re-uploaded.
+config change and from `Update` whenever `GradientRingLUT::Tick` re-uploaded
+(since C3 the ring is `GradientRingLUT::Show`, evaluated from the config's
+`colorTransition` at the clock time, and it uploads only when its bytes change).
 That was deliberately wide: a gate on the config fields the shader reads would
 have to be kept in step with a shader in another language, and a missed field
 is a silently stale ring. The upload counts keep that safety without the field
