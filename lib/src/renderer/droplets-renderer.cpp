@@ -150,27 +150,27 @@ namespace EdgeLighting
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
         mShaderProgram.Use();
-        mShaderProgram.SetUniform("uMVP", mvp);
-        mShaderProgram.SetUniform("uRectSize", glm::vec2(config.GetPrimaryGeometry().width, config.GetPrimaryGeometry().height));
-        mShaderProgram.SetUniform("uRectCenter", rectCenter);
-        mShaderProgram.SetUniform("uViewportOrigin", glm::vec2(ctx.viewportOrigin));
-        mShaderProgram.SetUniform("uCornerRadius", GeometryUtils::GetEffectiveCornerRadius(config.GetPrimaryGeometry()));
+        mUniforms.mvp.Set(mvp);
+        mUniforms.rectSize.Set(glm::vec2(config.GetPrimaryGeometry().width, config.GetPrimaryGeometry().height));
+        mUniforms.rectCenter.Set(rectCenter);
+        mUniforms.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
+        mUniforms.cornerRadius.Set(GeometryUtils::GetEffectiveCornerRadius(config.GetPrimaryGeometry()));
         // The field's own time, wrapped in double before it becomes a float:
         // see DROPLET_HASH_ROWS for why the wrap leaves no seam. The speed is
         // integrated rather than multiplied by the time (mDropTime): a changed
         // speed used to jump the whole field by time * the change.
         const double dropTime = advanceDropTime(ctx.clockTime, config);
-        mShaderProgram.SetUniform("uDropTime", static_cast<float>(dropTime));
-        mShaderProgram.SetUniform("uAmount", config.droplets.amount);
-        mShaderProgram.SetUniform("uLanes", std::max(config.droplets.lanes, 1));
-        mShaderProgram.SetUniform("uBandWidth", config.droplets.bandWidth);
-        mShaderProgram.SetUniform("uBandOffset", config.droplets.bandOffset);
-        mShaderProgram.SetUniform("uTint", config.droplets.tint);
+        mUniforms.dropTime.Set(static_cast<float>(dropTime));
+        mUniforms.amount.Set(config.droplets.amount);
+        mUniforms.lanes.Set(std::max(config.droplets.lanes, 1));
+        mUniforms.bandWidth.Set(config.droplets.bandWidth);
+        mUniforms.bandOffset.Set(config.droplets.bandOffset);
+        mUniforms.tint.Set(config.droplets.tint);
         // The band's side-mask tracks the neon's live glow-side directly -
         // there is no droplet-side duplicate. Change the neon's side (or
         // softness) and the wet region re-masks automatically.
-        mShaderProgram.SetUniform("uGlowSide", static_cast<int>(config.GetPrimaryRectOrDefault().glowSide));
-        mShaderProgram.SetUniform("uGlowSideSoftness", config.GetPrimaryRectOrDefault().glowSideSoftness);
+        mUniforms.glowSide.Set(static_cast<int>(config.GetPrimaryRectOrDefault().glowSide));
+        mUniforms.glowSideSoftness.Set(config.GetPrimaryRectOrDefault().glowSideSoftness);
 
         mVertexArray.DrawArrays(GL_TRIANGLES, mVertexCount);
 
@@ -218,6 +218,21 @@ namespace EdgeLighting
         mShaderProgram = ShaderProgram(ShaderSource::NEON_VERT_SRC,
                                        ShaderSource::DROPLETS_FRAG_SRC,
                                        "DropletsRenderer");
+        // Resolved once per link; a program that failed to build gives null
+        // handles that ignore every write.
+        mUniforms = Uniforms{mShaderProgram.Resolve<glm::mat4>("uMVP"),
+                             mShaderProgram.Resolve<glm::vec2>("uRectSize"),
+                             mShaderProgram.Resolve<glm::vec2>("uRectCenter"),
+                             mShaderProgram.Resolve<glm::vec2>("uViewportOrigin"),
+                             mShaderProgram.Resolve<float>("uCornerRadius"),
+                             mShaderProgram.Resolve<float>("uDropTime"),
+                             mShaderProgram.Resolve<float>("uAmount"),
+                             mShaderProgram.Resolve<int>("uLanes"),
+                             mShaderProgram.Resolve<float>("uBandWidth"),
+                             mShaderProgram.Resolve<float>("uBandOffset"),
+                             mShaderProgram.Resolve<glm::vec4>("uTint"),
+                             mShaderProgram.Resolve<int>("uGlowSide"),
+                             mShaderProgram.Resolve<float>("uGlowSideSoftness")};
         return mShaderProgram.IsValid();
     }
 

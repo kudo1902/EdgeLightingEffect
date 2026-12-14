@@ -52,6 +52,7 @@ namespace NeonScaleCheck
             "DebugRenderer.StopMarker",
             "DebugRenderer.Wireframe",
             "DebugRenderer.SharedBuffer",
+            "DropletsRenderer",
             nullptr,
         };
 

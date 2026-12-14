@@ -57,7 +57,26 @@ namespace EdgeLighting
 
     private:
         Config mCurrentConfig; ///< Last config seen; @ref setupGeometry sizes the quad from it.
+        /// The program's uniforms, resolved once after link in setupShaders.
+        typedef struct Uniforms
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<glm::vec2> rectSize;
+            Uniform<glm::vec2> rectCenter;
+            Uniform<glm::vec2> viewportOrigin;
+            Uniform<float> cornerRadius;
+            Uniform<float> dropTime;
+            Uniform<float> amount;
+            Uniform<int> lanes;
+            Uniform<float> bandWidth;
+            Uniform<float> bandOffset;
+            Uniform<glm::vec4> tint;
+            Uniform<int> glowSide;
+            Uniform<float> glowSideSoftness;
+        } Uniforms;
+
         ShaderProgram mShaderProgram;
+        Uniforms mUniforms;
         VertexArray mVertexArray{"DropletsRenderer"}; ///< Band ring (or one quad when the band has no hole).
         int mVertexCount = 6;                         ///< Vertices @ref setupGeometry last built: 24 for a ring, 6 for a quad.
         /// The field's own time, uDropTime: DropletsConfig::speed integrated
