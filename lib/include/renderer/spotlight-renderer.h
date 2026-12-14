@@ -239,7 +239,27 @@ namespace EdgeLighting
         void drawLamps(int viewportWidth, int viewportHeight, bool scaled);
 
     private:
+        /// The strips' program's uniforms, resolved once after link
+        /// in setupShaders. A name the compiler removed is a null handle.
+        typedef struct StripUniforms
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<float> dither;
+            Uniform<glm::vec4> clipRect;
+            Uniform<glm::vec3> clipParams;
+        } StripUniforms;
+
+        /// The scaled path's blit program's uniforms.
+        typedef struct BlitUniforms
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<int> source;
+            Uniform<glm::vec2> viewportSize;
+        } BlitUniforms;
+
         ShaderProgram mShaderProgram;
+        StripUniforms mStrip;
+        BlitUniforms mBlit;
         /// Scaled path only: composites the scaled buffer back at full res,
         /// and dithers it on the way (spotlight-blit.frag). Built
         /// unconditionally rather than lazily - a shader compile in the

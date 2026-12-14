@@ -45,6 +45,8 @@ namespace NeonScaleCheck
         /// Programs the drive below must have built (names as the renderers
         /// give them).
         const char *const EXPECTED_PROGRAMS[] = {
+            "SpotlightRenderer",
+            "SpotlightRenderer.Blit",
             nullptr,
         };
 

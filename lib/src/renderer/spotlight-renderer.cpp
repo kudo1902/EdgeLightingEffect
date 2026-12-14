@@ -825,11 +825,10 @@ namespace EdgeLighting
             // in the buffer before the target saw them. Nothing screened
             // reaches 1.0.)
             mBlitShader.Use();
-            mBlitShader.SetUniform("uMVP", glm::mat4(1.0f));
+            mBlit.mvp.Set(glm::mat4(1.0f));
             mScaledBuffer.BindTexture(0);
-            mBlitShader.SetUniform("uSource", 0);
-            mBlitShader.SetUniform("uViewportSize",
-                                   glm::vec2(static_cast<float>(viewportWidth), static_cast<float>(viewportHeight)));
+            mBlit.source.Set(0);
+            mBlit.viewportSize.Set(glm::vec2(static_cast<float>(viewportWidth), static_cast<float>(viewportHeight)));
             mBlitQuad.DrawArrays(GL_TRIANGLES, 6);
             mBlitShader.Unuse();
         }
@@ -893,6 +892,15 @@ namespace EdgeLighting
         mBlitShader = ShaderProgram(ShaderSource::NEON_VERT_SRC,
                                     ShaderSource::SPOTLIGHT_BLIT_FRAG_SRC,
                                     "SpotlightRenderer.Blit");
+        // Handles are resolved once per link, on the program they belong to;
+        // a null handle (a program that failed to build) ignores every write.
+        mStrip = StripUniforms{mShaderProgram.Resolve<glm::mat4>("uMVP"),
+                               mShaderProgram.Resolve<float>("uDither"),
+                               mShaderProgram.Resolve<glm::vec4>("uClipRect"),
+                               mShaderProgram.Resolve<glm::vec3>("uClipParams")};
+        mBlit = BlitUniforms{mBlitShader.Resolve<glm::mat4>("uMVP"),
+                             mBlitShader.Resolve<int>("uSource"),
+                             mBlitShader.Resolve<glm::vec2>("uViewportSize")};
         return mShaderProgram.IsValid() && mBlitShader.IsValid();
     }
 
@@ -1320,8 +1328,8 @@ namespace EdgeLighting
         // help. See SCALED_FORMATS for what that looked like. On the RGBA8
         // fallback this pass dithers as before and the blit adds its own.
         const bool blitDithersAlone = scaled && SCALED_FORMATS[mScaledFormat].holdsSubLevels;
-        mShaderProgram.SetUniform("uMVP", mvp);
-        mShaderProgram.SetUniform("uDither", blitDithersAlone ? 0.0f : 1.0f);
+        mStrip.mvp.Set(mvp);
+        mStrip.dither.Set(blitDithersAlone ? 0.0f : 1.0f);
 
         // The clip area, in the SAME app coordinates the ortho above maps -
         // which is what keeps the comment above uDither true. A clip is a
@@ -1346,12 +1354,10 @@ namespace EdgeLighting
         // in exchange for a stale value the first frame a lamp opts in. There
         // is no area-level enable that could gate them either.
         const ClipSolve clipSolve = DeriveClip(mCurrentSpotlight.clipArea);
-        mShaderProgram.SetUniform("uClipRect",
-                                  glm::vec4(clipSolve.center.x, clipSolve.center.y,
-                                            clipSolve.half.x, clipSolve.half.y));
-        mShaderProgram.SetUniform("uClipParams",
-                                  glm::vec3(clipSolve.radius, clipSolve.softness,
-                                            clipSolve.keepInside ? 1.0f : 0.0f));
+        mStrip.clipRect.Set(glm::vec4(clipSolve.center.x, clipSolve.center.y,
+                                      clipSolve.half.x, clipSolve.half.y));
+        mStrip.clipParams.Set(glm::vec3(clipSolve.radius, clipSolve.softness,
+                                        clipSolve.keepInside ? 1.0f : 0.0f));
 
         mVertexArray.DrawArrays(GL_TRIANGLES, mVertexCount);
 
