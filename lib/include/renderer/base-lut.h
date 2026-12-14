@@ -77,7 +77,7 @@ namespace EdgeLighting
         /// alike, with no list of the inputs that cause either. The neon's
         /// emission table is that consumer; see
         /// @c NeonRenderer::isEmissionTableStale.
-        uint32_t GetUploadCount() const { return mUploadCount; }
+        uint32_t GetVersion() const { return mVersion; }
 
     protected:
         BaseLUT() = default;
@@ -159,7 +159,7 @@ namespace EdgeLighting
                 mTextureWrapS = wrapS;
             }
             mUploaded = true;
-            ++mUploadCount;
+            ++mVersion;
 
             glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prevTexture));
             glActiveTexture(static_cast<GLenum>(prevUnit));
@@ -171,11 +171,11 @@ namespace EdgeLighting
         /// texture NAME exists from construction, so this is the only thing
         /// that distinguishes an empty LUT from a baked one.
         bool mUploaded = false;
-        /// Completed @ref Upload calls; see @ref GetUploadCount. Wraps after
+        /// Completed @ref Upload calls; see @ref GetVersion. Wraps after
         /// 2^32 uploads, which a cross-fade every frame at 60 Hz reaches in two
         /// years - and a wrap that landed exactly on a consumer's stored count
         /// would also need every other input to it unchanged.
-        uint32_t mUploadCount = 0;
+        uint32_t mVersion = 0;
         /// The shape and sampler state currently in @c mTexture, so @ref Upload
         /// can tell a same-sized rewrite from a reallocation. Only meaningful
         /// once @c mUploaded is set.

@@ -99,7 +99,7 @@ namespace EdgeLighting
             glm::ivec2 target{0};       ///< The buffer's size, px - uResolution.
             glm::vec2 sunPos{0.0f};     ///< uSunPos, scaled into the buffer.
             float rotationTurns = 0.0f; ///< The rays' phase, turns - uRotation over 2 PI.
-            uint32_t ghostUploads = 0;  ///< mGhostBlock.GetUploadCount() - GhostBlock.
+            uint32_t ghostUploads = 0;  ///< mGhostBlock.GetVersion() - GhostBlock.
             bool dither = false;        ///< uDither: the buffer is the RGBA8 fallback (@ref scaledPassDithers).
 
             bool operator==(const FlareInputs &o) const

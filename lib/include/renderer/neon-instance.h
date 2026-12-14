@@ -796,11 +796,11 @@ namespace EdgeLighting
         typedef struct EmissionInputs
         {
             int numSamples = 0;               ///< uNumSamples, clamped as the pass uploads it.
-            uint32_t gradientUploads = 0;     ///< mGradientLUT.GetUploadCount() - uGradientLUT.
-            uint32_t segmentAtlasUploads = 0; ///< mSegmentLUT.GetUploadCount() - uSegmentLUT.
-            uint32_t arcAtlasUploads = 0;     ///< mArcLUT.GetUploadCount() - uArcLUT.
-            uint32_t segmentBlockUploads = 0; ///< mLightBlocks.segment.GetUploadCount() - SegmentBlock.
-            uint32_t arcBlockUploads = 0;     ///< mLightBlocks.arc.GetUploadCount() - ArcBlock.
+            uint32_t gradientUploads = 0;     ///< mGradientLUT.GetVersion() - uGradientLUT.
+            uint32_t segmentAtlasUploads = 0; ///< mSegmentLUT.GetVersion() - uSegmentLUT.
+            uint32_t arcAtlasUploads = 0;     ///< mArcLUT.GetVersion() - uArcLUT.
+            uint32_t segmentBlockUploads = 0; ///< mLightBlocks.segment.GetVersion() - SegmentBlock.
+            uint32_t arcBlockUploads = 0;     ///< mLightBlocks.arc.GetVersion() - ArcBlock.
 
             bool operator==(const EmissionInputs &o) const
             {
@@ -881,7 +881,7 @@ namespace EdgeLighting
         typedef struct GatherInputs
         {
             uint32_t emissionVersion = 0; ///< mEmission.bake.version - what uEmission holds.
-            uint32_t sampleUploads = 0;   ///< mLoopSamplesBlock.GetUploadCount() - LoopSamplesBlock.
+            uint32_t sampleUploads = 0;   ///< mLoopSamplesBlock.GetVersion() - LoopSamplesBlock.
             int numSamples = 0;           ///< uNumSamples, clamped as the pass uploads it.
             float scale = 0.0f;           ///< The resolution scale - the space of the shape and the projection.
             glm::vec2 rectSize{0.0f};     ///< uRectSize.

@@ -675,7 +675,7 @@ namespace EdgeLighting
             FieldFillsRegion(GetAnnulusArea(mGlowBounds), fieldRegion, scale) && ensureFieldPrograms() &&
             (mFieldProgramsEnsured = true) && !reuseOffscreen)
         {
-            field = mGlowField.schedule.Decide(viewport, mGradientLUT.GetUploadCount(), !fieldProgramsBuilt,
+            field = mGlowField.schedule.Decide(viewport, mGradientLUT.GetVersion(), !fieldProgramsBuilt,
                                                config.neon.intensity, intensityMoving);
         }
         // The edge ring factored the same way (pass 1r bakes its field, pass
@@ -693,7 +693,7 @@ namespace EdgeLighting
             if (layout.atlas.x > 0 && layout.atlas.y > 0 && ensureRingFieldPrograms())
             {
                 mRingFieldProgramsEnsured = true;
-                ringField = mRingField.schedule.Decide(viewport, mGradientLUT.GetUploadCount(), firstFrame,
+                ringField = mRingField.schedule.Decide(viewport, mGradientLUT.GetVersion(), firstFrame,
                                                        config.neon.intensity, intensityMoving);
                 if (ringField.bake)
                 {
@@ -2107,11 +2107,11 @@ namespace EdgeLighting
         // table goes stale whenever that input alone moves.
         EmissionInputs inputs;
         inputs.numSamples = GetClampedNumSamples(config);
-        inputs.gradientUploads = mGradientLUT.GetUploadCount();
-        inputs.segmentAtlasUploads = mSegmentLUT.GetUploadCount();
-        inputs.arcAtlasUploads = mArcLUT.GetUploadCount();
-        inputs.segmentBlockUploads = mLightBlocks.segment.GetUploadCount();
-        inputs.arcBlockUploads = mLightBlocks.arc.GetUploadCount();
+        inputs.gradientUploads = mGradientLUT.GetVersion();
+        inputs.segmentAtlasUploads = mSegmentLUT.GetVersion();
+        inputs.arcAtlasUploads = mArcLUT.GetVersion();
+        inputs.segmentBlockUploads = mLightBlocks.segment.GetVersion();
+        inputs.arcBlockUploads = mLightBlocks.arc.GetVersion();
         return inputs;
     }
 
@@ -2147,7 +2147,7 @@ namespace EdgeLighting
         const float scale = GetClampedResolutionScale(config);
         GatherInputs inputs;
         inputs.emissionVersion = mEmission.bake.version;
-        inputs.sampleUploads = mLoopSamplesBlock.GetUploadCount();
+        inputs.sampleUploads = mLoopSamplesBlock.GetVersion();
         inputs.numSamples = GetClampedNumSamples(config);
         inputs.scale = scale;
         inputs.rectSize = glm::vec2(config.geometry.width * scale, config.geometry.height * scale);
