@@ -62,6 +62,11 @@
 //       layer that reads time match the same frames started at 0, and move.
 //       See clock-check.h.
 //
+//   neon-scale-check uniforms [--verbose]
+//       the uniform handles against the driver: upload, cache skip, null
+//       handle, and every uniform every renderer's programs resolve. See
+//       uniforms-check.h.
+//
 //   neon-scale-check host [--only CASE] [--dump DIR]
 //       the effect drawn into a sub-rectangle of a larger target (a host's
 //       panel) against the same frames at origin 0, byte for byte, nothing
@@ -79,6 +84,7 @@
 #include "clock-check.h"
 #include "flare-reuse.h"
 #include "host.h"
+#include "uniforms-check.h"
 #include "cover.h"
 #include "harness.h"
 #include "partition.h"
@@ -1076,6 +1082,12 @@ int main(int argc, char **argv)
         return HostCheck(argc, argv);
     }
 #endif
+#ifdef NEON_SCALE_CHECK_UNIFORMS
+    if (argc >= 2 && std::strcmp(argv[1], "uniforms") == 0)
+    {
+        return UniformsCheck(argc, argv);
+    }
+#endif
 #ifdef NEON_SCALE_CHECK_FLARE_REUSE
     if (argc >= 2 && std::strcmp(argv[1], "flare-reuse") == 0)
     {
@@ -1098,6 +1110,7 @@ int main(int argc, char **argv)
                  "  neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--dither] [--memory] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check clock [--frames K] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check host [--only CASE] [--dump DIR] [--verbose]\n"
+                 "  neon-scale-check uniforms [--verbose]\n"
                  "  neon-scale-check flare-reuse [--no-time] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check animation-target [--verbose]\n"
                  "  neon-scale-check presets generate DIR [--only SUBSTRING] | presets diff DIR_A DIR_B [--ignore SUBSTRING]...\n");

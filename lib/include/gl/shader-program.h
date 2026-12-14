@@ -2,6 +2,7 @@
 #define _EDGE_LIGHTING_SHADER_PROGRAM_H_
 
 #include "gl/gl-header.h"
+#include "gl/uniform.h"
 #include "util/log-util.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -12,13 +13,6 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
-
-/// Set to 0 to fall back to per-element indexed uniforms (e.g. "colors[0]",
-/// "colors[1]", …) instead of the direct GL array upload (glUniform* v with
-/// count > 1). Some restricted GL implementations or wrappers require this.
-#ifndef UNIFORM_ARRAY_DIRECT
-#define UNIFORM_ARRAY_DIRECT 1
-#endif
 
 namespace EdgeLighting
 {
@@ -170,8 +164,60 @@ namespace EdgeLighting
         }
 
         // -------------------------------------------------------------------
-        // Scalar / vector / matrix uniform setters
-        // Each caches the last value and skips the upload if unchanged.
+        // Uniform handles
+        // -------------------------------------------------------------------
+
+        /// Receives every Resolve: the program's and the uniform's name and
+        /// whether the program has it. Tool-only (neon-scale-check uniforms):
+        /// a name that resolves null on a desktop driver is a typo unless it is
+        /// listed as removed, and only a hook at the one place names are
+        /// resolved can see all of them.
+        typedef void (*ResolveObserver)(const char *programName, const char *uniformName, bool found, void *user);
+
+        static void SetResolveObserver(ResolveObserver observer, void *user)
+        {
+            observerSlot() = observer;
+            observerUser() = user;
+        }
+
+        /// The handle for the uniform @p name of this linked program, looked up
+        /// ONCE: the caller keeps it (a struct of handles per program, linked
+        /// right after the program is built) and sets through it. A name the
+        /// program does not have - a typo, or a uniform the compiler removed -
+        /// gives a null handle that ignores writes; the only record is one
+        /// LOG_D here, never a message per frame. @p T is the type the shader
+        /// declares (int for samplers, bools and ints).
+        template <typename T>
+        Uniform<T> Resolve(const char *name)
+        {
+            return Uniform<T>(locate(name));
+        }
+
+        /// As @ref Resolve for an array uniform, by its base name. @p maxCount
+        /// matters only with UNIFORM_ARRAY_DIRECT 0, which resolves "name[i]"
+        /// for each element up to it.
+        template <typename T>
+        UniformArray<T> ResolveArray(const char *name, int maxCount = 0)
+        {
+            GLint location = locate(name);
+            std::vector<GLint> elements;
+#if !UNIFORM_ARRAY_DIRECT
+            for (int i = 0; i < maxCount; ++i)
+            {
+                char elemName[128];
+                snprintf(elemName, sizeof(elemName), "%s[%d]", name, i);
+                elements.push_back(locate(elemName));
+            }
+#else
+            (void)maxCount;
+#endif
+            return UniformArray<T>(location, std::move(elements));
+        }
+
+        // -------------------------------------------------------------------
+        // Scalar / vector / matrix uniform setters (string API, being retired:
+        // use Resolve). Each caches the last value and skips the upload if
+        // unchanged.
         // -------------------------------------------------------------------
 
         void SetUniform(const char *name, int value)
@@ -460,6 +506,35 @@ namespace EdgeLighting
                 return 0;
             }
             return shader;
+        }
+
+        /// glGetUniformLocation for Resolve: -1 when the program is invalid or
+        /// has no such uniform, with the observer told and one LOG_D.
+        GLint locate(const char *name)
+        {
+            GLint location = mId != 0 ? glGetUniformLocation(mId, name) : -1;
+            if (location < 0)
+            {
+                LOG_D("ShaderProgram[%s]: uniform '%s' not present (optimised out or absent).",
+                      mName.c_str(), name);
+            }
+            if (observerSlot() != nullptr)
+            {
+                observerSlot()(mName.c_str(), name, location >= 0, observerUser());
+            }
+            return location;
+        }
+
+        static ResolveObserver &observerSlot()
+        {
+            static ResolveObserver observer = nullptr;
+            return observer;
+        }
+
+        static void *&observerUser()
+        {
+            static void *user = nullptr;
+            return user;
         }
 
         /// Look up the location for @p name, caching the result (including -1

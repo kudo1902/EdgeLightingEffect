@@ -155,6 +155,18 @@ if(_el_has_frame_context)
     target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_HOST=1)
 endif()
 
+# `uniforms` needs ShaderProgram::SetResolveObserver (the uniform handles, D5).
+if(EL_ROOT)
+    set(_el_shader_program_header "${EL_ROOT}/lib/include/gl/shader-program.h")
+else()
+    set(_el_shader_program_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/gl/shader-program.h")
+endif()
+file(STRINGS "${_el_shader_program_header}" _el_has_resolve_observer REGEX "SetResolveObserver")
+if(_el_has_resolve_observer)
+    target_sources(neon-scale-check PRIVATE src/uniforms-check.cpp)
+    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_UNIFORMS=1)
+endif()
+
 # `partition` watches the renderer's draws through the pass recorder shared
 # with neon-guide-figures. It needs the generated shaders.h (the recorder
 # replays draws through the library's own neon.vert), which is why the
