@@ -726,6 +726,33 @@ the combine, the field bakes) read `gl_FragCoord` against that buffer and take
 no origin. A new shader that draws the caller's target and reads
 `gl_FragCoord` joins this table and gets a case here.
 
+## `uniforms`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check uniforms
+```
+
+The gate for D5's uniform handles. Every uniform is set through a handle
+resolved once after link (`ShaderProgram::Resolve<T>`), and a name the program
+does not have resolves to a null handle that ignores writes - which is what
+keeps a uniform the Tizen compiler removed from logging every frame, and also
+what would keep a MISSPELT name silent. This mode is the check for the second.
+It first self-tests a handle on a probe program of its own (an upload, the
+skip of an unchanged value, a null handle's write), then
+drives all five layers - scales 0.5 and 1.0, two rects, arcs and segments,
+every debug overlay, the fill modes - so every program is built, recording
+each `Resolve` through `ShaderProgram::SetResolveObserver`. It fails if one of
+the 21 expected programs was not built, or if any resolved name was not found
+on this driver, except the names in `REMOVED_ON_DESKTOP`
+(`uniforms-check.cpp`), each listed with why the desktop compiler removes it.
+It also walks each program's active uniforms (`glGetActiveUniform`) and fails
+on a handle whose C++ type is not the uniform's GL type (a sampler is an
+`int`) and on an active uniform no handle resolved - an input nothing sets -
+except those in `UNSET_BY_DESIGN`, each with its reason. Uniform-block members
+(bound by block, not location) and `gl_` builtins are skipped.
+Run it after adding, renaming or removing a uniform. A misspelt `uHuePhase`
+fails it, naming the three programs that read it.
+
 ## `flare-reuse`
 
 ```bash

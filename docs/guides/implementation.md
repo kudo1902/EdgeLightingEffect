@@ -413,7 +413,8 @@ from `demo-common/` (section 12).
 ## 10. GL resource handling
 
 [`lib/include/gl/`](../../lib/include/gl) provides move-only RAII wrappers:
-`ShaderProgram` (with uniform-location and last-value caching), `VertexArray`,
+`ShaderProgram` (which resolves each uniform once, after link, into a typed
+`Uniform<T>` handle that skips unchanged values; see CLAUDE.md, "Uniform handles"), `VertexArray`,
 `Framebuffer`, `UniformBuffer`, `Texture` / `Texture2D`. `gl-header.h` is the
 single include for `<glad/glad.h>`. Use these; do not call `glGen*` / `glDelete*`
 directly in renderer code.

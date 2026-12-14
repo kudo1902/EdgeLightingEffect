@@ -875,7 +875,7 @@
           <thead><tr><th>Style</th><th>Compares</th><th>Examples</th><th>How it fails</th></tr></thead>
           <tbody>
             <tr><td><strong>Field-list gate</strong>, in <code>OnConfigChanged</code></td><td>named fields, old against new</td><td>the neon's <code>samplesDirty</code>, <code>geometryDirty</code>, <code>fillDirty</code>, <code>glowCoverShapeDirty</code>; the droplets' geometry and band extent; the flare's three ghost fields; the spotlight's whole sub-config</td><td>A field that feeds the rebuild but is missing from the list leaves the previous config's result in place. Two real cases: <code>glowSide</code> and <code>insideCutoff</code> once bounded the glow quad without being in its gate; the light blocks were gated on the arcs and segments and missed the perimeter (V28).</td></tr>
-            <tr><td><strong>Self-guarding wrapper</strong></td><td>its own inputs, or the bytes it would upload</td><td><code>GradientRingLUT::Show</code> (the ring's quantised bytes), <code>SpanAtlasLUT::Bake</code> (each row's stops and space), <code>UniformBuffer::SetData</code> (<code>memcmp</code> with the last upload), <code>ShaderProgram::SetUniform</code> (last value per location)</td><td>It cannot go stale; its cost is the compare. Call sites call it unconditionally - <code>bakeLUTs</code> runs on every config change, and the light blocks are packed on every frame.</td></tr>
+            <tr><td><strong>Self-guarding wrapper</strong></td><td>its own inputs, or the bytes it would upload</td><td><code>GradientRingLUT::Show</code> (the ring's quantised bytes), <code>SpanAtlasLUT::Bake</code> (each row's stops and space), <code>UniformBuffer::SetData</code> (<code>memcmp</code> with the last upload), <code>Uniform&lt;T&gt;::Set</code> (the handle's last value)</td><td>It cannot go stale; its cost is the compare. Call sites call it unconditionally - <code>bakeLUTs</code> runs on every config change, and the light blocks are packed on every frame.</td></tr>
             <tr><td><strong>Version key</strong>, at the pass</td><td>the upload counts of the GL objects the pass binds, plus its value uniforms</td><td><code>EmissionInputs</code>, <code>GatherInputs</code>, <code>LazyBake</code>'s viewport and gradient upload count</td><td>An input added to the pass but not to its key: the pass is skipped on a frame only that input moved - a stale image. <code>neon-scale-check sequence</code> is built to find exactly this.</td></tr>
           </tbody>
         </table>
@@ -1282,8 +1282,10 @@ if (neon &amp;&amp; neon-&gt;IsReady())
 {
     mShader.Use();
     neon-&gt;BindTexture(6);
-    mShader.SetUniform("uNeon", 6);
-    mShader.SetUniform("uNeonViewport", glm::vec2(neon-&gt;GetViewport()));
+    // mNeonUnit, mNeonViewport: Uniform&lt;int&gt; / Uniform&lt;glm::vec2&gt;,
+    // resolved once after link with mShader.Resolve&lt;...&gt;("uNeon"), ...
+    mNeonUnit.Set(6);
+    mNeonViewport.Set(glm::vec2(neon-&gt;GetViewport()));
     // GLSL: vec2 uv = gl_FragCoord.xy / uNeonViewport;
 }</code></pre>
 

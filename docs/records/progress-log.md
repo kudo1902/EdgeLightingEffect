@@ -5,6 +5,24 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-14 - D5: uniform handles
+
+Every uniform is resolved once after link into a typed `Uniform<T>` handle
+(`gl/uniform.h`; the neon's in `renderer/neon-uniforms.h`, held by
+`NeonPrograms`), and the string `SetUniform` API is gone (d7f5d5c..960b59c,
+2df6dc5, 541b105). A name the compiler removed is a null handle that ignores
+writes, so the Tizen `uniform '...' not found` log cannot occur and the
+`CutReads` list (I63) is deleted; `Set` takes exactly its type, so no implicit
+conversion can change a GL call. The silence has a gate, `neon-scale-check
+uniforms`: every program of every layer built, every resolved name found on
+the desktop driver, each handle's type equal to the active uniform's, and no
+active uniform left unset, except the listed `REMOVED_ON_DESKTOP` /
+`UNSET_BY_DESIGN` entries. Review: no bug in the value cache (it is per
+program, shared by every rect like the program); the gate was names-only and
+the array handle unused - both fixed. Full set: cover and presets identical,
+the three full `sequence` digests identical to the baselines, `instances`,
+`mirrors` and the rest pass, 89 exports, 464 ctest tests. Next: D2.
+
 ## 2026-12-14 - Phase D planned; D1: versioned resources
 
 Plan: `docs/design/render-kit-plan.md` (a4fa54a). Owner's decisions: order D1,

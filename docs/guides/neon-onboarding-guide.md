@@ -152,8 +152,10 @@ in this repo: `a` prefix for attributes, `v` for varyings, `u` for uniforms.
 | **uniform block (UBO)** | a struct of values, usually arrays, stored in a GPU buffer and bound by index | per draw | `LoopSamplesBlock`, `SegmentBlock`, `ArcBlock` |
 
 The CPU sets a uniform with `glUniform*` while the program is in use; in this
-code that is `ShaderProgram::SetUniform(name, value)`, which also caches the
-uniform's location and skips the GL call when the value has not changed.
+code that is a `Uniform<T>` handle (`gl/uniform.h`), looked up once by name
+right after the program links (`program.Resolve<float>("uGlowRadius")`); its
+`Set(value)` skips the GL call when the value has not changed, and a handle
+for a uniform the compiler removed does nothing at all.
 
 **Outputs.** A fragment shader writes one or more `out vec4` variables. One
 output goes to the framebuffer's single colour attachment; several outputs
@@ -617,7 +619,7 @@ RAII wrappers in `lib/include/gl/`:
 
 | Wrapper | Wraps | Things a newcomer trips on |
 | ------- | ----- | -------------------------- |
-| `ShaderProgram` | compile + link (`glCreateShader`, `glLinkProgram`), `glUseProgram`, `glUniform*`, `glUniformBlockBinding` | Call `Use()` before `SetUniform`. A missing uniform (optimised out or misspelt) logs one ERROR line, once. Unchanged values are not re-sent. |
+| `ShaderProgram` | compile + link (`glCreateShader`, `glLinkProgram`), `glUseProgram`, `glUniform*`, `glUniformBlockBinding` | Uniforms are set through handles resolved once after link (`Resolve<T>`); call `Use()` before `Set`. A missing uniform (optimised out or misspelt) is a null handle that ignores writes - `neon-scale-check uniforms` catches a misspelt one. Unchanged values are not re-sent. |
 | `VertexArray` | one VAO + one VBO | Creates its GL names in the **constructor**, so a context must be current. Does not unbind after use. The attribute format is set once and remembered by the VAO. |
 | `Framebuffer` | FBO + 1-3 colour textures | `Resize` is a no-op when nothing changed, so call it every frame; a format, filter or size change reallocates. `Bind()` also sets the viewport. `Release()` frees memory; never while the FBO is bound mid-pass. |
 | `UniformBuffer` | a std140 UBO | `SetData` skips identical bytes; the caller does the std140 packing. |
@@ -2599,8 +2601,11 @@ scaled path ships to.
 2. If it changes how far light reaches, add it to `geometryDirty` in
    `NeonRenderer::OnConfigChanged` and to `GetGlowMargin`.
 3. `neon.frag`: declare `uniform float uFlicker;` and use it.
-4. `uploadNeonUniforms`: `shader.SetUniform("uFlicker", value)` (times
-   `scale` if it is in px). Do not add it to `uploadShapeUniforms`, unless the
+4. `neon-uniforms.h`: add `Uniform<float> flicker;` to the program's handle
+   struct (`NeonUniforms::Shade`), resolve it where that struct is filled
+   (`Resolve<float>("uFlicker")`), and set it in `uploadNeonUniforms`:
+   `u.flicker.Set(value)` (times `scale` if it is in px). Run
+   `neon-scale-check uniforms`, which fails on a name the program lacks. Do not add it to `uploadShapeUniforms`, unless the
    gather needs it - in which case it is declared in `neon-common.glsl`, not
    `neon.frag`, so `neon-gather.frag` sees it too.
 5. The demos: nothing to write. Both draw every field from the table

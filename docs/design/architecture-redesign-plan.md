@@ -739,6 +739,20 @@ writes, which retires the `CutReads` exception list (I63). Done when no
 string uniform lookup remains in a frame path and Tizen's
 `uniform '...' not found` log cannot occur by construction.
 
+**Built (2026-12-14):** d7f5d5c (`Uniform<T>`, `ShaderProgram::Resolve`, the
+`neon-scale-check uniforms` gate), one commit per renderer (25c56be spotlight,
+d0aa8c3 neon combine, 178db14 debug, c613abc droplets, 61a1338 lens flare,
+c58e3bd / 7bc9941 / d7bc550 the neon by pass - `CutReads` deleted in 7bc9941),
+960b59c (the string API deleted), and two review fixes: 2df6dc5 (the unused
+array handle deleted) and 541b105 (`uniforms` also compares each handle's type
+with `glGetActiveUniform` and fails on an active uniform nothing sets - which
+found `uViewportOrigin` declared but deliberately unset in pass 1b). Handles
+live with their program, so with several rects the value cache follows the
+program's real state. A misspelt name, a wrong type and a dropped resolve each
+fail `uniforms` (mutation-tested). No frame moved: cover and presets identical,
+the three full `sequence` digests identical to the baselines, `instances` and
+`mirrors` pass, 464 ctest tests.
+
 **D6. Context loss.** `BaseRenderer::ReleaseGL()` and the effect's
 `OnContextLost()` / `OnContextRestored()`: every GL object is dropped
 without GL calls, programs and buffers rebuild on the next frame through the
