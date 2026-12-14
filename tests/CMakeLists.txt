@@ -23,6 +23,7 @@ add_executable(edge-lighting-tests
     renderer-registry-test.cpp
     log-util-test.cpp
     log-util-compiled-out-test.cpp
+    version-stamp-test.cpp
 )
 
 # edge-lighting-c: only the C ABI's introspection exports are called (capi-field-parity-test.cpp).
