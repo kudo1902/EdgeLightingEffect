@@ -40,7 +40,7 @@ old fork survived.
 
 | state | items |
 | ----- | ----- |
-| open | V9, V16, V18, V29, I13, I18, I82, I83, I84, I86, I88, I90, I91, I92 |
+| open | V9, V16, V18, V29, I13, I18, I82, I83, I84, I88, I90, I91, I92 |
 | open by decision - documented, audited or a known limit | V5, I5, I8, I25, I28, V17 |
 | fixed or changed | every other V, I and R item, through the thirty-eighth pass |
 
@@ -104,7 +104,7 @@ V33, V34 and I85 to I89 come from a second read of the tree the same day,
 over the code the thirty-fourth pass only skimmed and over its own fixes - see
 Thirty-fifth pass. That pass
 changed no code; V33, V34, I85, I87 and I89 have been fixed since, with I76,
-I80 and I81 from the passes before it, and I86 and I88 are open.
+I80 and I81 from the passes before it, I86 since (C4), and I88 is open.
 
 I90 to I92 come from a third read the same day, over the orchestrator, the
 shared buffer, the GL wrappers, the modulators and the C ABI's lifecycle - see
@@ -518,7 +518,7 @@ shader files; the tuning headers' `#define` lines survive it - would remove
 both costs, and one more if the `PLATFORM_WINDOWS` branch is ever finished:
 MSVC refuses a string literal over 16 KB (C2026).
 
-### I86. The C ABI logs on paths a host calls every frame - OPEN
+### I86. The C ABI logs on paths a host calls every frame - FIXED (a471c88, C4)
 
 *From the Thirty-fifth pass.*
 
@@ -545,6 +545,13 @@ out of the C ABI on every platform rather than two.
 **Retracted.** Read first as "every C ABI getter spams the log", which a probe
 on this Mac contradicted: 87 calls of a logging getter printed nothing, because
 of the `PLATFORM_MACOS` branch above. The claim holds only for Linux, as given.
+
+**Fixed** in C4 of the architecture redesign (2026-12-14). `log-util.h` has a
+compile-time threshold (INFO by default outside Debug), a runtime threshold and
+a host sink, all C++ only; the C ABI gained no log export, so it compiles
+`LOG_D` out on every platform (a471c88; the getters were down to 13 `LOG_D`
+echoes by then), and `el_animation_update` / `apply` log at DEBUG, compiled out.
+A C host's every-frame calls print nothing on any platform.
 
 ### I88. The spotlight overwrites its strip buffer in place on every animated frame - OPEN
 
@@ -764,7 +771,7 @@ with the 2026-10-09 docs cleanup), I13 from the fourth, and I18 from the sixth:
 | V33 | fixed | an HSV or HSL blend toward an achromatic stop took its hue as 0 and swept toward red; an achromatic endpoint (saturation 0, or HSV value 0) now takes the other stop's hue - blue -> white HSV mid (1.0, 0.5, 1.0) -> (0.5, 0.5, 1.0); RGB unchanged |
 | V34 | fixed | the colour cross-fade restarted on every bake, so a stop edited each frame lagged (23% of a one-second drag shown at its end); a fade retargeted in flight now chases the new target exponentially at a time constant of a third of the duration - lag 0.77 -> 0.09; a change from rest keeps the smoothstep |
 | I85 | fixed | `CaptureUtil::ReadRegion` tested `GL_SAMPLES`, the DRAW framebuffer's, so a single-sample capture read after `End` was refused under a multisampled window; the pre-check is gone (glReadPixels' own INVALID_OPERATION is named instead) and a host pack buffer is unbound for the read and restored |
-| [I86](#i86-the-c-abi-logs-on-paths-a-host-calls-every-frame---open) | open | on Linux / Tizen `LOG_D` stays live in the C ABI, so 74 of 82 getters log on every call; `el_animation_update` / `apply` log at INFO on every call everywhere (120 lines per 60 frames); no level filter or platform sink |
+| [I86](#i86-the-c-abi-logs-on-paths-a-host-calls-every-frame---fixed-a471c88-c4) | fixed | on Linux / Tizen `LOG_D` stays live in the C ABI, so 74 of 82 getters log on every call; `el_animation_update` / `apply` log at INFO on every call everywhere (120 lines per 60 frames); no level filter or platform sink |
 | I87 | fixed | V30's fix left seven descriptions of `uHuePhase` as `fract(time * rate)`; all seven now describe the integrated phase (`PhaseAccumulator`) |
 | [I88](#i88-the-spotlight-overwrites-its-strip-buffer-in-place-on-every-animated-frame---open) | open | the spotlight overwrites its strip VBO with `glBufferSubData` every animated frame, where the neon orphans with `glBufferData` to avoid an implicit sync; not measured |
 | I89 | fixed | `el_animation_destroy` on an attached animation left it running with its C callback still holding the host's `userData`; destroy now clears both callbacks (use-after-free under ASan before, clean after); the orphaned animation is still removable only by `el_effect_detach_all_animations`, as the header now says |

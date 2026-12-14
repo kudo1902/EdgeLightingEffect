@@ -662,6 +662,25 @@ nothing, a runtime threshold, and a host sink (`SetLogSink(fn)`, and
 Release build has no `LOG_D` call sites left in the binary (`nm` / strings
 check) and the C demo routes logs through the callback.
 
+**Built (2026-12-14), C++ only:** b3c3232 (thresholds, sink, last error,
+`GetFailedLayers`), fd9f045 (tests), 3b6c9ef (review fixes) and a471c88
+(I86). The owner held back the C half - `el_set_log_callback`,
+`el_set_log_level`, `el_get_last_error` (89 -> 92) - until the multi-rect
+feature settles, so there is no C log control and the C demo is unchanged;
+instead the C ABI compiles `LOG_D` out on every platform and its two per-frame
+INFO lines (`el_animation_update` / `apply`) are `LOG_D`, so nothing a C host
+calls every frame logs. The threshold is a cache option applied to every
+target in the tree, not a PUBLIC definition: a host gets the `NDEBUG`
+fallback. The sink replaces stdout (owner), with `DefaultLogSink` to keep both.
+F12's "76 `LOG_D` in `el-effect.cpp`" was stale by then: 13 `LOG_D` in the
+library, all C ABI getter echoes. Done-when as built: a Release library has no
+`LOG_D` (compile-time test: a TU at WARN evaluates only the kept lines'
+arguments), the default output is byte-identical (pinned by a test, since the
+tools parse it), 426 ctest tests, 89 exports, `check` and `host` pass. Review:
+no critical or high; the follow-up made the last error a fixed buffer (a
+`thread_local std::string` written by a `LOG_E` at exit is a destroyed
+object), clamped the level, and documented the sink's lifetime.
+
 ### Phase D - the render kit (F2, F4, F10)
 
 Phase D is where pixels are most at risk; every step is byte-identical

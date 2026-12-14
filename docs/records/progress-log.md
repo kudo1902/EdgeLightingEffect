@@ -5,6 +5,30 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-14 - C4: logging and errors (C++ only); Phase C done
+
+On `feature/neon-multi-rect`; commits b3c3232, fd9f045, 3b6c9ef (review fixes)
+and a471c88 (I86). `log-util.h` has a compile-time threshold
+(`EDGE_LIGHTING_LOG_LEVEL`, INFO by default outside Debug, arguments of a
+compiled-out line never evaluated), a runtime threshold (`SetLogLevel`, clamped)
+and a host sink (`SetLogSink`, replacing stdout; `DefaultLogSink` to keep both);
+`GetLastError` is the last `LOG_E` on the thread, fed by every existing error
+site; `GetFailedLayers` names the layers whose `Initialize` failed. Owner's
+decisions: C++ only for now - the three planned C exports (89 -> 92) are held
+back - and the sink replaces stdout. So the C ABI compiles `LOG_D` out on every
+platform and its per-frame INFO lines are `LOG_D` (I86 fixed). Found by the
+planner: F12's "76 `LOG_D`" was stale (13, all C getter echoes), and the
+neon-scale-check tools parse stdout, so the default output stayed byte for byte.
+Found by the review: a `thread_local std::string` last error is written after
+destruction by a `LOG_E` at exit (now a fixed buffer), a level above ERROR could
+filter errors (now clamped), and the reentrancy test hung instead of failing.
+Gates on the Release build (first step gated there): 426 ctest tests on both
+builds, `capi-check`, 89 exports, `check`, `host`. The Release baselines for the
+long gates were recorded at 9d2ab10 (`cmake-build-release/gate-baselines/`);
+their 2.2 h run was on battery in Low Power Mode, so it says nothing about the
+build's speed. Phase C (C1-C4) is complete. Open: the C mirror of C4, and the
+`el_effect_add_light` question. See `upgrade-notes.md` section 17.
+
 ## 2026-12-14 - C3: time has one owner
 
 On `feature/neon-multi-rect`; commits ae39f82, e085b16, 154155c and 9d2ab10 (the

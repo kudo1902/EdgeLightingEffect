@@ -809,3 +809,33 @@ that wrote its own renderer. The C ABI is unchanged (89 exports).
   transition, clockTime)` evaluates the fade and uploads only when the bytes
   change. The debug strip no longer keeps a fade of its own, so it always shows
   the same ring as the glow, re-shown mid-fade included.
+
+## 17. Logging can be filtered and routed; errors can be read (C4)
+
+C++ only: the C ABI is unchanged (89 exports) apart from logging less.
+
+- **A Release build prints no DEBUG lines.** `EDGE_LIGHTING_LOG_LEVEL` (a CMake
+  cache option: AUTO, DEBUG, INFO, WARN, ERROR) compiles out every level below it;
+  AUTO is DEBUG in a Debug build and INFO otherwise. INFO and above print exactly
+  as before, to `std::cout`, so a host that parsed stdout still can.
+- **`Util::SetLogLevel(level)`** filters at run time (default DEBUG; ERROR is
+  never filtered).
+- **`Util::SetLogSink(fn, userData)`** sends every line to the host INSTEAD of
+  stdout; call `Util::DefaultLogSink` from it to keep stdout too, and
+  `SetLogSink(nullptr)` to restore. The sink is process-global: clear it before
+  `userData` is freed, since globals destroyed at exit still log. It is called
+  under a mutex, so it must not wait on another thread that logs; a line logged
+  from inside it is dropped.
+- **`Util::GetLastError()`** returns the last ERROR line logged on the calling
+  thread (up to 1024 characters), whether or not it was printed. It is not
+  cleared by a later success: read it right after the call that failed.
+- **`EdgeLightingEffect::GetFailedLayers()`** lists the renderers whose
+  `Initialize` failed (they are not in the stack). A shader that fails on its
+  first frame is not listed: look for the error line or `GetLastError()`.
+- **`log-util.h` no longer includes `<iostream>` or `<thread>`.** A file that
+  relied on getting them through it includes them itself.
+- **A C host logs less.** `el_animation_update` / `el_animation_apply` no longer
+  print a line per call, and the getters' echoes are compiled out on every
+  platform (they were live on Linux / Tizen). There is no C log control yet.
+- A host linking BOTH the static library and `libedge-lighting-c.dylib` has two
+  copies of the log state; a sink set on one does not see the other's lines.
