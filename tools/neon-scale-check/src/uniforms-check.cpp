@@ -23,14 +23,16 @@ namespace NeonScaleCheck
         {
             std::string program;
             std::string uniform;
+            GLuint programId;
+            GLenum handleType;
             bool found;
         } Resolved;
 
         std::vector<Resolved> gResolved;
 
-        void Observe(const char *program, const char *uniform, bool found, void *)
+        void Observe(const char *program, GLuint programId, const char *uniform, GLenum handleType, bool found, void *)
         {
-            gResolved.push_back({program, uniform, found});
+            gResolved.push_back({program, uniform, programId, handleType, found});
         }
 
         /// Uniforms a program declares in source but the DESKTOP driver removes
@@ -46,6 +48,30 @@ namespace NeonScaleCheck
             "NeonRenderer.FieldComposite:uGlowSideSoftness",
             nullptr,
         };
+
+        /// Active uniforms a program declares and deliberately never sets, each
+        /// with why. Format: "program:uniform".
+        const char *const UNSET_BY_DESIGN[] = {
+            // neon.frag's dither subtracts the viewport origin, but this
+            // program draws the offscreen reduced buffer (undithered, origin
+            // 0), so the default 0 is right. Only the ring program, which
+            // draws the caller's target, resolves and sets it.
+            "NeonRenderer.Shade:uViewportOrigin",
+            nullptr,
+        };
+
+        bool IsListedUnset(const std::string &program, const std::string &uniform)
+        {
+            const std::string key = program + ":" + uniform;
+            for (const char *const *entry = UNSET_BY_DESIGN; *entry != nullptr; ++entry)
+            {
+                if (key == *entry)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
 
         /// Programs the drive below must have built (names as the renderers
         /// give them).
@@ -213,6 +239,116 @@ void main()
             }
         }
 
+        /// True when a handle declared as @p handleType may be bound to an
+        /// active uniform of GL type @p active: exact, except that an int
+        /// handle also serves samplers and bools (the shader's integer-valued
+        /// inputs all upload through glUniform1i).
+        bool TypesAgree(GLenum handleType, GLenum active)
+        {
+            if (handleType == active)
+            {
+                return true;
+            }
+            if (handleType != GL_INT)
+            {
+                return false;
+            }
+            return active == GL_BOOL || active == GL_SAMPLER_2D || active == GL_SAMPLER_2D_ARRAY ||
+                   active == GL_SAMPLER_CUBE || active == GL_SAMPLER_3D;
+        }
+
+        /// The other half of the check, which names alone cannot make: walk
+        /// each live program's ACTIVE uniforms and compare them to the handles
+        /// resolved on it. Fails on a handle whose C++ type is not the
+        /// uniform's GL type (a wrong-typed upload is a GL error nothing else
+        /// reports) and on an active uniform no handle resolved (a shader
+        /// input nothing sets). Must run while the programs are alive.
+        void WalkActiveUniforms(bool verbose)
+        {
+            std::set<GLuint> ids;
+            for (const Resolved &r : gResolved)
+            {
+                if (r.programId != 0)
+                {
+                    ids.insert(r.programId);
+                }
+            }
+            size_t walked = 0;
+            for (const GLuint id : ids)
+            {
+                if (glIsProgram(id) == GL_FALSE)
+                {
+                    continue;
+                }
+                std::string name;
+                std::map<std::string, std::set<GLenum>> declared;
+                for (const Resolved &r : gResolved)
+                {
+                    if (r.programId == id)
+                    {
+                        name = r.program;
+                        declared[r.uniform].insert(r.handleType);
+                    }
+                }
+                GLint count = 0;
+                glGetProgramiv(id, GL_ACTIVE_UNIFORMS, &count);
+                for (GLint index = 0; index < count; ++index)
+                {
+                    char buffer[256] = {};
+                    GLsizei length = 0;
+                    GLint size = 0;
+                    GLenum type = 0;
+                    glGetActiveUniform(id, static_cast<GLuint>(index), sizeof(buffer), &length, &size, &type, buffer);
+                    GLint blockIndex = -1;
+                    const GLuint queried = static_cast<GLuint>(index);
+                    glGetActiveUniformsiv(id, 1, &queried, GL_UNIFORM_BLOCK_INDEX, &blockIndex);
+                    if (blockIndex >= 0)
+                    {
+                        // A std140 block member: bound through its block's
+                        // binding point, never by a location.
+                        continue;
+                    }
+                    std::string active(buffer, static_cast<size_t>(length));
+                    if (active.compare(0, 3, "gl_") == 0)
+                    {
+                        continue;
+                    }
+                    // An array reports as "name[0]"; handles take the base name.
+                    const size_t bracket = active.find('[');
+                    if (bracket != std::string::npos)
+                    {
+                        active.resize(bracket);
+                    }
+                    ++walked;
+                    const auto it = declared.find(active);
+                    if (it == declared.end() && IsListedUnset(name, active))
+                    {
+                        continue;
+                    }
+                    if (it == declared.end())
+                    {
+                        std::fprintf(stderr, "FAIL: %s has active uniform '%s' that no handle resolved\n",
+                                     name.c_str(), active.c_str());
+                        ++gFailures;
+                        continue;
+                    }
+                    for (const GLenum handleType : it->second)
+                    {
+                        if (!TypesAgree(handleType, type))
+                        {
+                            std::fprintf(stderr, "FAIL: %s handle '%s' has GL type 0x%04X but the shader declares 0x%04X\n",
+                                         name.c_str(), active.c_str(), handleType, type);
+                            ++gFailures;
+                        }
+                    }
+                }
+            }
+            if (verbose)
+            {
+                std::printf("walked %zu active uniforms in %zu programs\n", walked, ids.size());
+            }
+        }
+
         Config AllLayersConfig(float neonScale)
         {
             Config c = BaseConfig();
@@ -283,6 +419,7 @@ void main()
                 full.lensFlare.resolutionScale = 1.0f;
                 full.spotlight.resolutionScale = 1.0f;
                 DriveFrames(effect, full, 4);
+                WalkActiveUniforms(verbose);
             }
 
             std::map<std::string, std::set<std::string>> missing;

@@ -49,6 +49,24 @@ namespace EdgeLighting
         }
     }
 
+    /// The GL type a handle of C++ type T must be bound to. An int handle also
+    /// serves samplers and bools, so the tool that compares a program's active
+    /// uniforms to its handles accepts those for GL_INT.
+    template <typename T>
+    struct UniformGlType;
+    template <>
+    struct UniformGlType<int> { static constexpr GLenum VALUE = GL_INT; };
+    template <>
+    struct UniformGlType<float> { static constexpr GLenum VALUE = GL_FLOAT; };
+    template <>
+    struct UniformGlType<glm::vec2> { static constexpr GLenum VALUE = GL_FLOAT_VEC2; };
+    template <>
+    struct UniformGlType<glm::vec3> { static constexpr GLenum VALUE = GL_FLOAT_VEC3; };
+    template <>
+    struct UniformGlType<glm::vec4> { static constexpr GLenum VALUE = GL_FLOAT_VEC4; };
+    template <>
+    struct UniformGlType<glm::mat4> { static constexpr GLenum VALUE = GL_FLOAT_MAT4; };
+
     /// A typed handle to one uniform of one linked program: its location and
     /// the last value uploaded to it. Resolved ONCE after link by
     /// @ref ShaderProgram::Resolve, so a set costs no name lookup.

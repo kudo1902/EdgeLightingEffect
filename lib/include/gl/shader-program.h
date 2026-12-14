@@ -144,12 +144,13 @@ namespace EdgeLighting
         // Uniform handles
         // -------------------------------------------------------------------
 
-        /// Receives every Resolve: the program's and the uniform's name and
-        /// whether the program has it. Tool-only (neon-scale-check uniforms):
+        /// Receives every Resolve: the program's name and id, the uniform's
+        /// name, the GL type its handle declares and whether the program has
+        /// it. Tool-only (neon-scale-check uniforms):
         /// a name that resolves null on a desktop driver is a typo unless it is
         /// listed as removed, and only a hook at the one place names are
         /// resolved can see all of them.
-        typedef void (*ResolveObserver)(const char *programName, const char *uniformName, bool found, void *user);
+        typedef void (*ResolveObserver)(const char *programName, GLuint programId, const char *uniformName, GLenum handleType, bool found, void *user);
 
         static void SetResolveObserver(ResolveObserver observer, void *user)
         {
@@ -167,7 +168,7 @@ namespace EdgeLighting
         template <typename T>
         Uniform<T> Resolve(const char *name)
         {
-            return Uniform<T>(locate(name));
+            return Uniform<T>(locate(name, UniformGlType<T>::VALUE));
         }
 
     private:
@@ -196,7 +197,7 @@ namespace EdgeLighting
 
         /// glGetUniformLocation for Resolve: -1 when the program is invalid or
         /// has no such uniform, with the observer told and one LOG_D.
-        GLint locate(const char *name)
+        GLint locate(const char *name, GLenum handleType)
         {
             GLint location = mId != 0 ? glGetUniformLocation(mId, name) : -1;
             if (location < 0)
@@ -206,7 +207,7 @@ namespace EdgeLighting
             }
             if (observerSlot() != nullptr)
             {
-                observerSlot()(mName.c_str(), name, location >= 0, observerUser());
+                observerSlot()(mName.c_str(), mId, name, handleType, location >= 0, observerUser());
             }
             return location;
         }
