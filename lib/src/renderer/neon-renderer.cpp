@@ -209,8 +209,8 @@ namespace EdgeLighting
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         mPrograms.combine.Use();
-        mPrograms.combine.SetUniform("uMVP", glm::mat4(1.0f));
-        mPrograms.combine.SetUniform("uCombineSource", 0);
+        mPrograms.combineUniforms.mvp.Set(glm::mat4(1.0f));
+        mPrograms.combineUniforms.source.Set(0);
         for (NeonInstance *instance : ready)
         {
             const std::shared_ptr<SharedBuffer> &buffer = instance->GetScaledBuffer();
@@ -224,7 +224,7 @@ namespace EdgeLighting
             // only this window is copied, each texel from the one at its grid
             // position less the source's origin.
             buffer->BindTexture(0);
-            mPrograms.combine.SetUniform("uSourceOrigin", buffer->GetOrigin());
+            mPrograms.combineUniforms.sourceOrigin.Set(glm::vec2(buffer->GetOrigin()));
             glViewport(w.x, w.y, w.z - w.x, w.w - w.y);
             mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
         }

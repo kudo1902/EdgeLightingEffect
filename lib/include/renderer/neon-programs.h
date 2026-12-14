@@ -3,6 +3,7 @@
 
 #include "gl/shader-program.h"
 #include "gl/vertex-array.h"
+#include <functional>
 
 namespace EdgeLighting
 {
@@ -49,6 +50,14 @@ namespace EdgeLighting
     class NeonPrograms
     {
     public:
+        /// neon-combine.frag's uniforms.
+        typedef struct CombineUniforms
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<int> source;
+            Uniform<glm::vec2> sourceOrigin; ///< Whole texels; a vec2 in the shader.
+        } CombineUniforms;
+
         /// Build the emission pre-pass's program, the one every frame uses.
         /// Called from @ref NeonRenderer::Initialize, whose failure it fails.
         bool EnsureEmissionProgram();
@@ -121,6 +130,10 @@ namespace EdgeLighting
         ShaderProgram ring;               ///< P2c, neon.frag again, its own object - see EnsureGlowPrograms. Built on the first frame.
         ShaderProgram ringFieldComposite; ///< P2r, neon-ring-field.frag. Its own object - it draws the caller's framebuffer, blended, in the frame pass 1c draws the reduced buffer unblended. Built on the first ring-field-eligible frame.
 
+        // --- Uniform handles, one struct per program, resolved by the
+        //     Ensure* call that builds the program (ensureProgram's @c link).
+        CombineUniforms combineUniforms;
+
         VertexArray fullscreenVertexArray{"NeonRenderer.Fullscreen"}; ///< NDC quad: emission bake, and the ALL-mode opaque fill when a clear cannot stand in.
 
     private:
@@ -152,8 +165,14 @@ namespace EdgeLighting
         /// costs one compile and one log line, not one per frame. @p blocks
         /// (@c BLOCK_*) names the uniform blocks the source declares, each
         /// bound to its binding point.
+        ///
+        /// @p link runs once, right after a successful build, with the new
+        /// program: it resolves that program's uniform handles. A program that
+        /// is already built (or never will be) does not run it again, so a
+        /// handle's value cache lives exactly as long as the program it caches.
         bool ensureProgram(ShaderProgram &program, const char *fragSrc, const char *name, unsigned int programBit,
-                           unsigned int blocks, const char *consequence);
+                           unsigned int blocks, const char *consequence,
+                           const std::function<void(ShaderProgram &)> &link = nullptr);
 
         /// @c PROGRAM_* bits of the programs that failed to build - see
         /// @ref ensureProgram.

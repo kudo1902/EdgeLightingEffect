@@ -21,7 +21,8 @@ namespace EdgeLighting
     }
 
     bool NeonPrograms::ensureProgram(ShaderProgram &program, const char *fragSrc, const char *name,
-                                     unsigned int programBit, unsigned int blocks, const char *consequence)
+                                     unsigned int programBit, unsigned int blocks, const char *consequence,
+                                     const std::function<void(ShaderProgram &)> &link)
     {
         if (program.IsValid())
         {
@@ -59,6 +60,10 @@ namespace EdgeLighting
         if ((blocks & BLOCK_SAMPLES) != 0)
         {
             program.SetUniformBlockBinding("LoopSamplesBlock", LOOP_SAMPLES_BLOCK_BINDING);
+        }
+        if (link)
+        {
+            link(program);
         }
         return true;
     }
@@ -149,7 +154,12 @@ namespace EdgeLighting
         // Only a frame with two or more rects drawing combines their buffers;
         // one rect's buffer IS the shared buffer and needs no program.
         return ensureProgram(combine, ShaderSource::NEON_COMBINE_FRAG_SRC, "NeonRenderer.Combine",
-                             PROGRAM_COMBINE, 0, "the shared neon buffer is not drawn for two or more rects");
+                             PROGRAM_COMBINE, 0, "the shared neon buffer is not drawn for two or more rects",
+                             [this](ShaderProgram &p) {
+                                 combineUniforms = CombineUniforms{p.Resolve<glm::mat4>("uMVP"),
+                                                                   p.Resolve<int>("uCombineSource"),
+                                                                   p.Resolve<glm::vec2>("uSourceOrigin")};
+                             });
     }
 
     bool NeonPrograms::EnsureFillProgram()

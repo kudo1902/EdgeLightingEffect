@@ -47,6 +47,7 @@ namespace NeonScaleCheck
         const char *const EXPECTED_PROGRAMS[] = {
             "SpotlightRenderer",
             "SpotlightRenderer.Blit",
+            "NeonRenderer.Combine",
             nullptr,
         };
 
