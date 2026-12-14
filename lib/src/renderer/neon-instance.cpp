@@ -282,47 +282,30 @@ namespace EdgeLighting
             return segments.empty() ? FieldFormat{GL_R16F, GL_RED} : FieldFormat{GL_RG16F, GL_RG};
         }
 
-        /// What of the one-sided cut a program reads, for
-        /// @ref UploadEdgeMaskUniforms. Every one reads the cutoffs.
-        typedef enum class CutReads
-        {
-            NONE, ///< The field bake (neon-field-bake.frag): neither the cut nor its cull.
-            CULL, ///< Pass 1c's composite (neon-field.frag): the side it culls, not the cut's softness.
-            ALL,  ///< neon.frag and the ring field's composite: the cull and the cut, softness included.
-        } CutReads;
-
-        /// The one-sided cut and the cutoffs, for @p shader at @p scale: what
+        /// The one-sided cut and the cutoffs, for @p mask at @p scale: what
         /// neon.frag and the ring field's composite (neon-ring-field.frag)
         /// apply after their tone map, and so the same numbers
         /// to both - the ring's composite has to multiply in exactly what the
         /// ring's own shading would. Pixel-valued, so multiplied by @p scale,
         /// as uploadShapeUniforms' are; a disabled cutoff at its sentinel.
         ///
-        /// @p cut is what @p shader reads of the one-sided cut, so no program
-        /// is sent a uniform a compiler that drops dead code drops from it:
-        /// setting one logs "uniform '...' not found" (Tizen's compiler drops
-        /// them; Apple's GL keeps them, so the Macs never show it). The field
-        /// bake (neon-field-bake.frag) stops at the grade, ahead of the cut, so
-        /// it never reads uGlowSideSoftness (I63, which logged on
-        /// NeonRenderer.Field), and it makes no cull (V35), so uGlowSide
-        /// reaches nothing it writes either. It still reads the cutoffs,
-        /// through the bloom's end fade and the quad-edge fade. Pass 1c's
-        /// composite culls by side but never applies the cut.
-        /// @pre @p shader is in use.
-        inline void UploadEdgeMaskUniforms(ShaderProgram &shader, float scale, const InstanceConfig &config, CutReads cut)
+        /// All six are set on every program that declares them. A compiler
+        /// that drops dead code drops some from a program that reads none of
+        /// them (Tizen's does: the field bake stops at the grade, ahead of the
+        /// cut, and makes no cull, so it never reads uGlowSide or
+        /// uGlowSideSoftness - I63; pass 1c's composite culls by side but never
+        /// applies the cut's softness). Their handles resolve null there and
+        /// the write is ignored, so no program is sent a uniform it lacks and
+        /// nothing logs "uniform '...' not found" - what the CutReads switch
+        /// used to guard by hand. Apple's GL keeps such a uniform.
+        inline void UploadEdgeMaskUniforms(NeonUniforms::EdgeMask &mask, float scale, const InstanceConfig &config)
         {
-            if (cut != CutReads::NONE)
-            {
-                shader.SetUniform("uGlowSide", static_cast<int>(config.neon.glowSide));
-            }
-            if (cut == CutReads::ALL)
-            {
-                shader.SetUniform("uGlowSideSoftness", config.neon.glowSideSoftness * scale);
-            }
-            shader.SetUniform("uInsideCutoff", GetCutoffSize(config.neon.insideCutoff) * scale);
-            shader.SetUniform("uInsideCutoffSoftness", config.neon.insideCutoff.softness * scale);
-            shader.SetUniform("uOutsideCutoff", GetCutoffSize(config.neon.outsideCutoff) * scale);
-            shader.SetUniform("uOutsideCutoffSoftness", config.neon.outsideCutoff.softness * scale);
+            mask.glowSide.Set(static_cast<int>(config.neon.glowSide));
+            mask.glowSideSoftness.Set(config.neon.glowSideSoftness * scale);
+            mask.insideCutoff.Set(GetCutoffSize(config.neon.insideCutoff) * scale);
+            mask.insideCutoffSoftness.Set(config.neon.insideCutoff.softness * scale);
+            mask.outsideCutoff.Set(GetCutoffSize(config.neon.outsideCutoff) * scale);
+            mask.outsideCutoffSoftness.Set(config.neon.outsideCutoff.softness * scale);
         }
     }
 
@@ -2161,7 +2144,7 @@ namespace EdgeLighting
         return inputs;
     }
 
-    void NeonInstance::uploadShapeUniforms(ShaderProgram &shader, const glm::mat4 &mvp, float scale,
+    void NeonInstance::uploadShapeUniforms(NeonUniforms::Shape &shape, const glm::mat4 &mvp, float scale,
                                            const InstanceConfig &config)
     {
         // Every pixel-valued uniform here and in uploadNeonUniforms is
@@ -2169,50 +2152,49 @@ namespace EdgeLighting
         // edge ring, which shades at full resolution. The shader converts
         // neon-tuning.h's own full-res px constants with uResolutionScale to
         // land in the same space.
-        shader.SetUniform("uMVP", mvp);
-        shader.SetUniform("uRectSize", glm::vec2(config.geometry.width * scale,
-                                                 config.geometry.height * scale));
-        shader.SetUniform("uCornerRadius", GeometryUtils::GetEffectiveCornerRadius(config.geometry) * scale);
+        shape.mvp.Set(mvp);
+        shape.rectSize.Set(glm::vec2(config.geometry.width * scale,
+                                     config.geometry.height * scale));
+        shape.cornerRadius.Set(GeometryUtils::GetEffectiveCornerRadius(config.geometry) * scale);
     }
 
-    void NeonInstance::uploadNeonUniforms(ShaderProgram &shader, const glm::mat4 &mvp, float scale,
+    void NeonInstance::uploadNeonUniforms(NeonUniforms::Shade &u, const glm::mat4 &mvp, float scale,
                                           float huePhase, const ShadeLimits &limits, bool blitOwnsCut,
                                           const InstanceConfig &config)
     {
-        uploadShapeUniforms(shader, mvp, scale, config);
-        shader.SetUniform("uResolutionScale", scale);
-        shader.SetUniform("uBlitOwnsCut", blitOwnsCut ? 1 : 0);
-        shader.SetUniform("uLineWidth", config.neon.lineWidth * scale);
-        shader.SetUniform("uFilamentFalloff", config.neon.filamentFalloff);
-        shader.SetUniform("uIntensity", config.neon.intensity);
-        shader.SetUniform("uHuePhase", huePhase);
-        shader.SetUniform("uGlowRadius", config.neon.glowRadius * scale);
-        shader.SetUniform("uBloomStrength", config.neon.bloomStrength);
+        uploadShapeUniforms(u.shape, mvp, scale, config);
+        u.resolutionScale.Set(scale);
+        u.blitOwnsCut.Set(blitOwnsCut ? 1 : 0);
+        u.lineWidth.Set(config.neon.lineWidth * scale);
+        u.filamentFalloff.Set(config.neon.filamentFalloff);
+        u.intensity.Set(config.neon.intensity);
+        u.huePhase.Set(huePhase);
+        u.glowRadius.Set(config.neon.glowRadius * scale);
+        u.bloomStrength.Set(config.neon.bloomStrength);
         // The field bake ends at the grade, before the cut, and culls nothing -
-        // see UploadEdgeMaskUniforms.
-        UploadEdgeMaskUniforms(shader, scale, config, &shader == &mPrograms.fieldBake ? CutReads::NONE : CutReads::ALL);
+        // see UploadEdgeMaskUniforms: its two cut handles may be null.
+        UploadEdgeMaskUniforms(u.edge, scale, config);
 
-        shader.SetUniform("uWinding", static_cast<int>(config.geometry.winding));
+        u.winding.Set(static_cast<int>(config.geometry.winding));
         // NeonBypass::PERIMETER_UNREAD / GLOW_COVER_UNREAD: the shader walks the
         // pieces / reads the table as it would for any partly lit ring. The
         // table is baked and bound for the second one (see IsGlowCoverUnread's
         // callers, which take the same bit).
-        shader.SetUniform("uPerimeterUnread",
-                          (!bypasses(NeonBypass::PERIMETER_UNREAD) &&
-                           IsPerimeterUnread(config.neon.segmentBoosts, config, mGradientLUT.IsOpaque()))
-                              ? 1
-                              : 0);
-        shader.SetUniform("uUniformCover", glowCoverUnread(config) ? 1 : 0);
+        u.perimeterUnread.Set((!bypasses(NeonBypass::PERIMETER_UNREAD) &&
+                               IsPerimeterUnread(config.neon.segmentBoosts, config, mGradientLUT.IsOpaque()))
+                                  ? 1
+                                  : 0);
+        u.uniformCover.Set(glowCoverUnread(config) ? 1 : 0);
 
         // The three LUT atlases are no longer read by the gather (the emission
         // pre-pass consumes them instead), but the pointwise path still samples
         // them for the colour-stop alpha - see the alpha reads in neon.frag.
         mGradientLUT.Bind(0);
-        shader.SetUniform("uGradientLUT", 0);
+        u.gradientLUT.Set(0);
         mSegmentLUT.Bind(1);
-        shader.SetUniform("uSegmentLUT", 1);
+        u.segmentLUT.Set(1);
         mArcLUT.Bind(2);
-        shader.SetUniform("uArcLUT", 2);
+        u.arcLUT.Set(2);
         // The glow coverage table from pass 0b, on its own unit - 3 and 4 are
         // the emission table or the gather buffer, depending on the path.
         //
@@ -2233,13 +2215,13 @@ namespace EdgeLighting
         {
             mGradientLUT.Bind(5);
         }
-        shader.SetUniform("uGlowCover", 5);
+        u.glowCover.Set(5);
         // The layout and split the table was baked with, never the config's
         // own: see GlowCoverLayout.
-        shader.SetUniform("uGlowCoverLayout", mGlowCover.layout.AsUniform());
-        shader.SetUniform("uGlowCoverSplit", mGlowCover.split);
-        shader.SetUniform("uQuadMargin", limits.quadMargin);
-        shader.SetUniform("uCornerSkip", limits.cornerSkip);
+        u.glowCoverLayout.Set(mGlowCover.layout.AsUniform());
+        u.glowCoverSplit.Set(mGlowCover.split);
+        u.quadMargin.Set(limits.quadMargin);
+        u.cornerSkip.Set(limits.cornerSkip);
     }
 
     bool NeonInstance::glowCoverUnread(const InstanceConfig &config) const
@@ -2247,20 +2229,20 @@ namespace EdgeLighting
         return !bypasses(NeonBypass::GLOW_COVER_UNREAD) && IsGlowCoverUnread(config.neon.segmentBoosts, config);
     }
 
-    void NeonInstance::bindGatherInputs(ShaderProgram &shader, const InstanceConfig &config)
+    void NeonInstance::bindGatherInputs(NeonUniforms::Gather &u, const InstanceConfig &config)
     {
         // Loop sample positions come from the LoopSamplesBlock UBO (see
         // neon-gather.frag) - raw float32 vec4[N], .xy holds the perimeter point in
         // the same scaled space as the transform.
         mLoopSamplesBlock.BindBase(LOOP_SAMPLES_BLOCK_BINDING);
-        shader.SetUniform("uNumSamples", GetClampedNumSamples(config));
+        u.numSamples.Set(GetClampedNumSamples(config));
         // Emission table from pass 0 on unit 3; the gather texelFetches both
         // of its rows per sample.
         mEmission.buffer.BindTexture(3);
-        shader.SetUniform("uEmission", 3);
+        u.emission.Set(3);
     }
 
-    void NeonInstance::bindGatherBuffer(ShaderProgram &shader, const UVMap &gatherUV)
+    void NeonInstance::bindGatherBuffer(NeonUniforms::GatherRead &u, const UVMap &gatherUV)
     {
         // Attachment 1 exists only with segments. Without them the shader's
         // uSegmentCount branch never reads uGatherSeg, but the unit still gets
@@ -2270,11 +2252,11 @@ namespace EdgeLighting
         // the same reason). Attachment 0 is this same frame's input, never a
         // target of the pass that reads it, so there is no feedback loop.
         mGather.buffer.BindTexture(3, 0);
-        shader.SetUniform("uGather", 3);
+        u.gather.Set(3);
         mGather.buffer.BindTexture(4, mGather.buffer.GetAttachmentCount() > 1 ? 1 : 0);
-        shader.SetUniform("uGatherSeg", 4);
-        shader.SetUniform("uGatherUVScale", gatherUV.scale);
-        shader.SetUniform("uGatherUVOffset", gatherUV.offset);
+        u.gatherSeg.Set(4);
+        u.uvScale.Set(gatherUV.scale);
+        u.uvOffset.Set(gatherUV.offset);
     }
 
     void NeonInstance::renderEmissionPass(const FrameContext &ctx, float huePhase, const InstanceConfig &config)
@@ -2551,8 +2533,8 @@ namespace EdgeLighting
         // shading, which neon-gather.frag does not have, and ShaderProgram
         // logs an error for each uniform it is handed that the program lacks.
         mPrograms.gather.Use();
-        uploadShapeUniforms(mPrograms.gather, mvp, scale, config);
-        bindGatherInputs(mPrograms.gather, config);
+        uploadShapeUniforms(mPrograms.gatherUniforms.shape, mvp, scale, config);
+        bindGatherInputs(mPrograms.gatherUniforms, config);
         mGatherMesh.Draw();
         mPrograms.gather.Unuse();
         return true;
@@ -2587,8 +2569,8 @@ namespace EdgeLighting
         // Every uniform pass 1b takes, from the same upload, so the bake shades
         // exactly what that pass would, with the hue at 1.
         mPrograms.fieldBake.Use();
-        uploadNeonUniforms(mPrograms.fieldBake, mvp, scale, huePhase, mGlowLimits, true, config);
-        bindGatherBuffer(mPrograms.fieldBake, gatherUV);
+        uploadNeonUniforms(mPrograms.fieldBakeUniforms, mvp, scale, huePhase, mGlowLimits, true, config);
+        bindGatherBuffer(mPrograms.fieldBakeUniforms.gather, gatherUV);
         mGlowMesh.Draw();
         mPrograms.fieldBake.Unuse();
         return true;
@@ -2622,8 +2604,8 @@ namespace EdgeLighting
         // draws the caller's framebuffer blended (see ensureGlowPrograms).
         // The blit applies the cut and the cutoffs to what this writes.
         mPrograms.shade.Use();
-        uploadNeonUniforms(mPrograms.shade, mvp, scale, huePhase, mGlowLimits, true, config);
-        bindGatherBuffer(mPrograms.shade, gatherUV);
+        uploadNeonUniforms(mPrograms.shadeUniforms, mvp, scale, huePhase, mGlowLimits, true, config);
+        bindGatherBuffer(mPrograms.shadeUniforms.gather, gatherUV);
 
         // Tight glow quad - opaque's far region is covered by the fill pass,
         // so the shading never runs fullscreen.
@@ -2652,20 +2634,21 @@ namespace EdgeLighting
         // The glow quad the shading draws, through its transform: the same
         // fragments, each reading its own field texel.
         mPrograms.fieldComposite.Use();
-        mPrograms.fieldComposite.SetUniform("uMVP", mvp);
+        NeonUniforms::FieldComposite &composite = mPrograms.fieldCompositeUniforms;
+        composite.shape.mvp.Set(mvp);
         mGlowField.buffer.BindTexture(6);
-        mPrograms.fieldComposite.SetUniform("uField", 6);
-        mPrograms.fieldComposite.SetUniform("uFieldOrigin", mGlowField.origin);
-        mPrograms.fieldComposite.SetUniform("uFieldGain", gain);
-        mPrograms.fieldComposite.SetUniform("uFieldTexelScale", mGlowField.texelScale);
-        mPrograms.fieldComposite.SetUniform("uFieldSegments", mCurrentConfig.neon.segmentBoosts.empty() ? 0 : 1);
+        composite.field.Set(6);
+        composite.fieldOrigin.Set(mGlowField.origin);
+        composite.fieldGain.Set(gain);
+        composite.fieldTexelScale.Set(mGlowField.texelScale);
+        composite.fieldSegments.Set(mCurrentConfig.neon.segmentBoosts.empty() ? 0 : 1);
         // Pass 1b's discards, which the composite repeats so the shared
         // buffer ends where pass 1b's does (I76) - the only ones, since the
         // bake makes none (V35).
-        uploadShapeUniforms(mPrograms.fieldComposite, mvp, scale, config);
-        mPrograms.fieldComposite.SetUniform("uResolutionScale", scale);
-        UploadEdgeMaskUniforms(mPrograms.fieldComposite, scale, config, CutReads::CULL);
-        bindGatherBuffer(mPrograms.fieldComposite, gatherUV);
+        uploadShapeUniforms(composite.shape, mvp, scale, config);
+        composite.resolutionScale.Set(scale);
+        UploadEdgeMaskUniforms(composite.edge, scale, config);
+        bindGatherBuffer(composite.gather, gatherUV);
         mGlowMesh.Draw();
         mPrograms.fieldComposite.Unuse();
         return true;
@@ -2698,9 +2681,9 @@ namespace EdgeLighting
         // exactly what pass 2c would - with the hue at 1. Only the transform
         // changes per strip.
         mPrograms.fieldBake.Use();
-        uploadNeonUniforms(mPrograms.fieldBake, glm::mat4(1.0f), 1.0f, huePhase, mRingLimits, false,
+        uploadNeonUniforms(mPrograms.fieldBakeUniforms, glm::mat4(1.0f), 1.0f, huePhase, mRingLimits, false,
                            config);
-        bindGatherBuffer(mPrograms.fieldBake, gatherUV);
+        bindGatherBuffer(mPrograms.fieldBakeUniforms.gather, gatherUV);
 
         // One draw per strip: the strip's atlas rows as the viewport, and a
         // projection taking its rect-local px onto them at one texel per px -
@@ -2743,9 +2726,9 @@ namespace EdgeLighting
                 return;
             }
             glViewport(0, row, width, height);
-            mPrograms.fieldBake.SetUniform(
-                "uMVP", glm::ortho(0.0f, static_cast<float>(width), 0.0f, static_cast<float>(height), -1.0f, 1.0f) *
-                            toStrip);
+            mPrograms.fieldBakeUniforms.shape.mvp.Set(
+                glm::ortho(0.0f, static_cast<float>(width), 0.0f, static_cast<float>(height), -1.0f, 1.0f) *
+                toStrip);
             mRingField.box.Draw();
         };
         const glm::vec2 o = layout.origin;
@@ -3072,16 +3055,16 @@ namespace EdgeLighting
         // rect's packLightBlocks. The LUTs are bound by the upload.
         bindLightBlocks();
         mPrograms.ring.Use();
-        uploadNeonUniforms(mPrograms.ring, mvp, 1.0f, huePhase, mRingLimits, false, config);
+        uploadNeonUniforms(mPrograms.ringUniforms, mvp, 1.0f, huePhase, mRingLimits, false, config);
         // Only this draw writes the caller's target through neon.frag (pass 1b
         // is undithered, so it never reads the origin): set here, not in the
         // shared upload.
-        mPrograms.ring.SetUniform("uViewportOrigin", glm::vec2(viewportOrigin));
+        mPrograms.ringUniforms.viewportOrigin.Set(glm::vec2(viewportOrigin));
 
         // What the gather pass produced, in place of running the loop here -
         // the same buffer pass 1 shaded from, through the same region, here
         // mapped from full-res px.
-        bindGatherBuffer(mPrograms.ring, gatherUV);
+        bindGatherBuffer(mPrograms.ringUniforms.gather, gatherUV);
 
         mRingMesh.Draw();
         mPrograms.ring.Unuse();
@@ -3096,17 +3079,18 @@ namespace EdgeLighting
         // cut and cutoffs it multiplies in after the tone map.
         const RingFieldLayout &layout = mRingField.layout;
         mPrograms.ringFieldComposite.Use();
-        uploadShapeUniforms(mPrograms.ringFieldComposite, mvp, 1.0f, config);
-        UploadEdgeMaskUniforms(mPrograms.ringFieldComposite, 1.0f, config, CutReads::ALL);
-        mPrograms.ringFieldComposite.SetUniform("uViewportOrigin", glm::vec2(viewportOrigin));
+        NeonUniforms::RingFieldComposite &composite = mPrograms.ringFieldCompositeUniforms;
+        uploadShapeUniforms(composite.shape, mvp, 1.0f, config);
+        UploadEdgeMaskUniforms(composite.edge, 1.0f, config);
+        composite.viewportOrigin.Set(glm::vec2(viewportOrigin));
         mRingField.buffer.BindTexture(7);
-        mPrograms.ringFieldComposite.SetUniform("uField", 7);
-        mPrograms.ringFieldComposite.SetUniform("uRingLo", layout.origin);
-        mPrograms.ringFieldComposite.SetUniform("uRingHole", glm::vec4(layout.hole));
-        mPrograms.ringFieldComposite.SetUniform("uRingRows", glm::vec2(layout.rows));
-        mPrograms.ringFieldComposite.SetUniform("uFieldGain", gain);
-        mPrograms.ringFieldComposite.SetUniform("uFieldSegments", mCurrentConfig.neon.segmentBoosts.empty() ? 0 : 1);
-        bindGatherBuffer(mPrograms.ringFieldComposite, gatherUV);
+        composite.field.Set(7);
+        composite.ringLo.Set(layout.origin);
+        composite.ringHole.Set(glm::vec4(layout.hole));
+        composite.ringRows.Set(glm::vec2(layout.rows));
+        composite.fieldGain.Set(gain);
+        composite.fieldSegments.Set(mCurrentConfig.neon.segmentBoosts.empty() ? 0 : 1);
+        bindGatherBuffer(composite.gather, gatherUV);
         mRingMesh.Draw();
         mPrograms.ringFieldComposite.Unuse();
     }

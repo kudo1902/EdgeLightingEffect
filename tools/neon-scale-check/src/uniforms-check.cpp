@@ -33,12 +33,17 @@ namespace NeonScaleCheck
             gResolved.push_back({program, uniform, found});
         }
 
-        /// Uniforms a program declares in source but the DESKTOP driver may
-        /// remove, each with why. Empty on purpose: every handle a renderer
-        /// links is declared and used on the Apple driver this runs on, and a
-        /// name added here is a name whose typo can no longer be seen. Format:
-        /// "program:uniform".
+        /// Uniforms a program declares in source but the DESKTOP driver removes
+        /// as dead code, each with why. Kept to the one entry the driver
+        /// proves: every other handle a renderer links is declared and read on
+        /// the Apple driver this runs on, and a name added here is a name
+        /// whose typo can no longer be seen. Format: "program:uniform".
         const char *const REMOVED_ON_DESKTOP[] = {
+            // neon-field.frag culls by the side (uGlowSide) but never applies
+            // the cut's softness, so the compiler drops it. NeonUniforms::
+            // EdgeMask is one struct for every program that takes the mask,
+            // so the composite's handle for it is null here and everywhere.
+            "NeonRenderer.FieldComposite:uGlowSideSoftness",
             nullptr,
         };
 
@@ -58,6 +63,12 @@ namespace NeonScaleCheck
             "NeonRenderer.Emission",
             "NeonRenderer.GlowCover",
             "NeonRenderer.GlowCoverFill",
+            "NeonRenderer.Gather",
+            "NeonRenderer.Shade",
+            "NeonRenderer.Ring",
+            "NeonRenderer.Field",
+            "NeonRenderer.FieldComposite",
+            "NeonRenderer.RingFieldComposite",
             nullptr,
         };
 

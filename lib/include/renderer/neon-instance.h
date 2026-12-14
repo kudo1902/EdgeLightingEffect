@@ -1605,7 +1605,7 @@ namespace EdgeLighting
         /// pass (neon-gather.frag) reads besides its own inputs, and the first
         /// thing @ref uploadNeonUniforms uploads for every other program.
         /// @pre @p shader is in use.
-        void uploadShapeUniforms(ShaderProgram &shader, const glm::mat4 &mvp, float scale, const InstanceConfig &config);
+        void uploadShapeUniforms(NeonUniforms::Shape &shape, const glm::mat4 &mvp, float scale, const InstanceConfig &config);
 
         /// Every SHADING uniform the neon programs read, for @p shader at
         /// @p scale, fading against @p limits.quadMargin and skipping corner
@@ -1624,7 +1624,7 @@ namespace EdgeLighting
         /// one-sided cut and the cutoffs to it, false for the edge ring and its
         /// field bake, which apply both after the grade (uBlitOwnsCut).
         /// @pre @p shader is in use.
-        void uploadNeonUniforms(ShaderProgram &shader, const glm::mat4 &mvp, float scale, float huePhase,
+        void uploadNeonUniforms(NeonUniforms::Shade &u, const glm::mat4 &mvp, float scale, float huePhase,
                                 const ShadeLimits &limits, bool blitOwnsCut, const InstanceConfig &config);
 
         /// Bind the gather loop's own inputs - the sample block, the count and
@@ -1632,7 +1632,7 @@ namespace EdgeLighting
         /// gather pass runs the loop, so only it has them: @c mLoopSamplesBlock
         /// at its binding, @c uNumSamples (clamped), and @c mEmission.buffer on
         /// texture unit 3 as @c uEmission.
-        void bindGatherInputs(ShaderProgram &shader, const InstanceConfig &config);
+        void bindGatherInputs(NeonUniforms::Gather &u, const InstanceConfig &config);
 
         /// Bind @c mGather.buffer's attachments for @p shader (a neon.frag
         /// program, in use), with @p gatherUV, the map from the pass's vPos
@@ -1641,7 +1641,7 @@ namespace EdgeLighting
         /// @c uGatherSeg. With no segments unit 4 gets attachment 0 again,
         /// never read but complete: Apple's driver warns about a sampler bound
         /// to texture 0 whether or not it is read.
-        void bindGatherBuffer(ShaderProgram &shader, const UVMap &gatherUV);
+        void bindGatherBuffer(NeonUniforms::GatherRead &u, const UVMap &gatherUV);
 
         // --- The passes, in the order Render runs them -----------------------
         // The order is the frame's (docs/pages/neon-shader-outputs.html), and the

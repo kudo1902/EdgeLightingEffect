@@ -137,6 +137,12 @@ namespace EdgeLighting
         NeonUniforms::Emission emissionUniforms;
         NeonUniforms::GlowCover glowCoverUniforms;
         NeonUniforms::GlowCoverFill glowCoverFillUniforms;
+        NeonUniforms::Gather gatherUniforms;
+        NeonUniforms::Shade shadeUniforms;           ///< Pass 1b, @c shade.
+        NeonUniforms::Shade ringUniforms;            ///< The edge ring, @c ring - the same source, its own object and its own handles.
+        NeonUniforms::Shade fieldBakeUniforms;       ///< @c fieldBake: neonShade stopped at the grade.
+        NeonUniforms::FieldComposite fieldCompositeUniforms;
+        NeonUniforms::RingFieldComposite ringFieldCompositeUniforms;
 
         VertexArray fullscreenVertexArray{"NeonRenderer.Fullscreen"}; ///< NDC quad: emission bake, and the ALL-mode opaque fill when a clear cannot stand in.
 
