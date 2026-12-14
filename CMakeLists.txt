@@ -59,6 +59,31 @@ endif()
 message(STATUS "EdgeLightingEffect: ${PLATFORM_DEFINE} (${GLSL_VERSION})")
 add_compile_definitions(${PLATFORM_DEFINE})
 
+# ---------------------------------------------------------------------------
+# Compile-time log threshold
+# ---------------------------------------------------------------------------
+# A LOG_x below it is compiled out: no code, no format string in the binary and
+# its arguments are never evaluated. The macros live in a public header, so the
+# definition goes to every target (library, C ABI, demos, tools, tests) or they
+# would disagree. AUTO is DEBUG in a Debug build and INFO otherwise; ERROR can
+# not be switched off (it feeds the last error). A runtime threshold sits on top
+# (Util::SetLogLevel).
+set(EDGE_LIGHTING_LOG_LEVEL "AUTO" CACHE STRING "Compile-time log threshold: AUTO, DEBUG, INFO, WARN or ERROR")
+set_property(CACHE EDGE_LIGHTING_LOG_LEVEL PROPERTY STRINGS AUTO DEBUG INFO WARN ERROR)
+if(EDGE_LIGHTING_LOG_LEVEL STREQUAL "AUTO")
+    add_compile_definitions("EDGE_LIGHTING_LOG_LEVEL=$<IF:$<CONFIG:Debug>,0,1>")
+elseif(EDGE_LIGHTING_LOG_LEVEL STREQUAL "DEBUG")
+    add_compile_definitions(EDGE_LIGHTING_LOG_LEVEL=0)
+elseif(EDGE_LIGHTING_LOG_LEVEL STREQUAL "INFO")
+    add_compile_definitions(EDGE_LIGHTING_LOG_LEVEL=1)
+elseif(EDGE_LIGHTING_LOG_LEVEL STREQUAL "WARN")
+    add_compile_definitions(EDGE_LIGHTING_LOG_LEVEL=2)
+elseif(EDGE_LIGHTING_LOG_LEVEL STREQUAL "ERROR")
+    add_compile_definitions(EDGE_LIGHTING_LOG_LEVEL=3)
+else()
+    message(FATAL_ERROR "EDGE_LIGHTING_LOG_LEVEL must be AUTO, DEBUG, INFO, WARN or ERROR")
+endif()
+
 # Paths
 set(EXTERNAL_DIR ${CMAKE_SOURCE_DIR}/external)
 set(EXTERNAL_INC_DIR ${EXTERNAL_DIR}/include)

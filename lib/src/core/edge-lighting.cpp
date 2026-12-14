@@ -21,14 +21,24 @@ namespace EdgeLighting
 
     bool EdgeLightingEffect::Initialize()
     {
-        GLUtils::LogExtensions();
-        GLUtils::LogCaps();
+        // A CPU test calls Initialize with fake renderers and no context; the
+        // loader's pointers are null until it has run (the Linux build links
+        // GL directly and always has them).
+#if !defined(PLATFORM_LINUX)
+        if (glGetString != nullptr)
+#endif
+        {
+            GLUtils::LogExtensions();
+            GLUtils::LogCaps();
+        }
 
+        mFailedLayers.clear();
         bool allOk = true;
         for (auto it = mRenderers.begin(); it != mRenderers.end();)
         {
             if (!(*it)->Initialize())
             {
+                mFailedLayers.push_back((*it)->GetRendererId());
                 LOG_E("EdgeLightingEffect: a renderer failed to initialize - removing it.");
                 it = mRenderers.erase(it);
                 allOk = false;
@@ -42,6 +52,11 @@ namespace EdgeLighting
         // loop is not coming round again for it.
         mInitialized = true;
         return allOk;
+    }
+
+    const std::vector<RendererId> &EdgeLightingEffect::GetFailedLayers() const
+    {
+        return mFailedLayers;
     }
 
     void EdgeLightingEffect::Update(float deltaTime)
@@ -182,6 +197,7 @@ namespace EdgeLighting
         // - the same contract Initialize applies to the batch.
         if (mInitialized && !renderer->Initialize())
         {
+            mFailedLayers.push_back(id);
             LOG_E("EdgeLightingEffect: renderer registered after Initialize failed "
                   "to initialize - not added.");
             return;

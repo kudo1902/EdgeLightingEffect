@@ -73,6 +73,14 @@ namespace EdgeLighting
         /// @returns false if any renderer failed to initialise.
         bool Initialize();
 
+        /// @brief The layers whose @ref BaseRenderer::Initialize returned false,
+        ///        in attempt order: @ref Initialize clears the list and refills
+        ///        it, and an @ref AddRenderer after Initialize appends to it.
+        ///        Refusals (unregistered or duplicate id) are not failures of a
+        ///        layer and are not listed; neither is a lazily built shader
+        ///        that fails at its first draw (that one is only logged).
+        const std::vector<RendererId> &GetFailedLayers() const;
+
         /// @brief Advance animation time and propagate updates to renderers.
         /// @param deltaTime Seconds since the last frame.
         void Update(float deltaTime);
@@ -300,6 +308,7 @@ namespace EdgeLighting
         /// a newly registered renderer still has an Initialize coming or has
         /// missed it and must be initialised immediately.
         bool mInitialized = false;
+        std::vector<RendererId> mFailedLayers; ///< See @ref GetFailedLayers.
     };
 
 } // namespace EdgeLighting
