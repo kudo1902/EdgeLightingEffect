@@ -2940,11 +2940,12 @@ namespace EdgeLighting
             return;
         }
         mPrograms.fill.Use();
-        mPrograms.fill.SetUniform("uMVP", fillMvp);
-        mPrograms.fill.SetUniform("uRectSize", glm::vec2(config.geometry.width, config.geometry.height));
-        mPrograms.fill.SetUniform("uCornerRadius", GeometryUtils::GetEffectiveCornerRadius(config.geometry));
-        mPrograms.fill.SetUniform("uRectCenter", centerFull);
-        mPrograms.fill.SetUniform("uViewportOrigin", glm::vec2(ctx.viewportOrigin));
+        NeonUniforms::Fill &fill = mPrograms.fillUniforms;
+        fill.mvp.Set(fillMvp);
+        fill.rectSize.Set(glm::vec2(config.geometry.width, config.geometry.height));
+        fill.cornerRadius.Set(GeometryUtils::GetEffectiveCornerRadius(config.geometry));
+        fill.rectCenter.Set(centerFull);
+        fill.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
         // The FILL's own cutoff pair, never the glow's - see
         // NeonRectConfig::opaqueInsideCutoff. Same size, sentinel and softness as
         // setupFillGeometry reads, so the ring bounds exactly what this
@@ -2953,12 +2954,12 @@ namespace EdgeLighting
         // floors its width at `aa`, so a CPU-side clamp would add nothing.
         const Cutoff &fillIn = config.neon.opaqueInsideCutoff;
         const Cutoff &fillOut = config.neon.opaqueOutsideCutoff;
-        mPrograms.fill.SetUniform("uOpaqueMode", static_cast<int>(config.neon.opaqueMode));
-        mPrograms.fill.SetUniform("uInsideCutoff", GetCutoffSize(fillIn));
-        mPrograms.fill.SetUniform("uInsideCutoffSoftness", fillIn.softness);
-        mPrograms.fill.SetUniform("uOutsideCutoff", GetCutoffSize(fillOut));
-        mPrograms.fill.SetUniform("uOutsideCutoffSoftness", fillOut.softness);
-        mPrograms.fill.SetUniform("uOpaqueColor", config.neon.opaqueColor);
+        fill.opaqueMode.Set(static_cast<int>(config.neon.opaqueMode));
+        fill.insideCutoff.Set(GetCutoffSize(fillIn));
+        fill.insideCutoffSoftness.Set(fillIn.softness);
+        fill.outsideCutoff.Set(GetCutoffSize(fillOut));
+        fill.outsideCutoffSoftness.Set(fillOut.softness);
+        fill.opaqueColor.Set(config.neon.opaqueColor);
         if (ring)
         {
             mFillMesh.Draw();
@@ -3007,28 +3008,29 @@ namespace EdgeLighting
         // the whole viewport (GetViewportRegion), which RenderOffscreen derives
         // and leaves in mFrame.
         // The ring finds its gather texels the same way.
-        mPrograms.blit.SetUniform("uMVP", mvp);
-        mPrograms.blit.SetUniform("uUVScale", scaledUV.scale);
-        mPrograms.blit.SetUniform("uUVOffset", scaledUV.offset);
-        mPrograms.blit.SetUniform("uRectSize", glm::vec2(config.geometry.width, config.geometry.height));
-        mPrograms.blit.SetUniform("uCornerRadius", GeometryUtils::GetEffectiveCornerRadius(config.geometry));
-        mPrograms.blit.SetUniform("uRectCenter", centerFull);
-        mPrograms.blit.SetUniform("uViewportOrigin", glm::vec2(viewportOrigin)); // dither and the cut read the window position
-        mPrograms.blit.SetUniform("uGlowSide", static_cast<int>(config.neon.glowSide));
-        mPrograms.blit.SetUniform("uGlowSideSoftness", config.neon.glowSideSoftness);
+        NeonUniforms::Blit &blit = mPrograms.blitUniforms;
+        blit.mvp.Set(mvp);
+        blit.uvScale.Set(scaledUV.scale);
+        blit.uvOffset.Set(scaledUV.offset);
+        blit.rectSize.Set(glm::vec2(config.geometry.width, config.geometry.height));
+        blit.cornerRadius.Set(GeometryUtils::GetEffectiveCornerRadius(config.geometry));
+        blit.rectCenter.Set(centerFull);
+        blit.viewportOrigin.Set(glm::vec2(viewportOrigin)); // dither and the cut read the window position
+        blit.edge.glowSide.Set(static_cast<int>(config.neon.glowSide));
+        blit.edge.glowSideSoftness.Set(config.neon.glowSideSoftness);
         // The four values renderShadePass gives neon.frag, without the scale. A
         // disabled side goes up as the sentinel, and the shader works out for
         // itself which side glowSide subsumes, exactly as neon.frag does.
-        mPrograms.blit.SetUniform("uInsideCutoff", GetCutoffSize(config.neon.insideCutoff));
-        mPrograms.blit.SetUniform("uInsideCutoffSoftness", config.neon.insideCutoff.softness);
-        mPrograms.blit.SetUniform("uOutsideCutoff", GetCutoffSize(config.neon.outsideCutoff));
-        mPrograms.blit.SetUniform("uOutsideCutoffSoftness", config.neon.outsideCutoff.softness);
+        blit.edge.insideCutoff.Set(GetCutoffSize(config.neon.insideCutoff));
+        blit.edge.insideCutoffSoftness.Set(config.neon.insideCutoff.softness);
+        blit.edge.outsideCutoff.Set(GetCutoffSize(config.neon.outsideCutoff));
+        blit.edge.outsideCutoffSoftness.Set(config.neon.outsideCutoff.softness);
 
         // Just bind it. The filter is requested when pass 1b or 1c sizes the
         // buffer (SharedBuffer::BeginWrite), so this pass sets no texture
         // parameters at all - nor may any other reader of the shared buffer.
         mScaled->BindTexture(0);
-        mPrograms.blit.SetUniform("uSource", 0);
+        blit.source.Set(0);
 
         mBlitMesh.Draw();
         mPrograms.blit.Unuse();

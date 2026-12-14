@@ -95,7 +95,8 @@ namespace EdgeLighting
                              PROGRAM_RING, BLOCK_SEGMENT | BLOCK_ARC, noGlow,
                              [this](ShaderProgram &p) { ringUniforms = NeonUniforms::Shade::Link(p, true); }) &&
                ensureProgram(blit, ShaderSource::NEON_BLIT_FRAG_SRC, "NeonRenderer.Blit",
-                             PROGRAM_BLIT, 0, noGlow);
+                             PROGRAM_BLIT, 0, noGlow,
+                             [this](ShaderProgram &p) { blitUniforms = NeonUniforms::Blit::Link(p); });
     }
 
     bool NeonPrograms::EnsureGlowCoverProgram()
@@ -177,7 +178,8 @@ namespace EdgeLighting
         // an OpaqueMode, or whose fill is always a clear (FillsWholeViewport),
         // never compiles it.
         return ensureProgram(fill, ShaderSource::BLACK_RECT_FRAG_SRC, "NeonRenderer.Fill",
-                             PROGRAM_FILL, 0, "opaque mode will draw no fill");
+                             PROGRAM_FILL, 0, "opaque mode will draw no fill",
+                             [this](ShaderProgram &p) { fillUniforms = NeonUniforms::Fill::Link(p); });
     }
 
     void NeonPrograms::SetupFullscreenQuad()

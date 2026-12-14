@@ -69,6 +69,8 @@ namespace NeonScaleCheck
             "NeonRenderer.Field",
             "NeonRenderer.FieldComposite",
             "NeonRenderer.RingFieldComposite",
+            "NeonRenderer.Fill",
+            "NeonRenderer.Blit",
             nullptr,
         };
 

@@ -143,6 +143,8 @@ namespace EdgeLighting
         NeonUniforms::Shade fieldBakeUniforms;       ///< @c fieldBake: neonShade stopped at the grade.
         NeonUniforms::FieldComposite fieldCompositeUniforms;
         NeonUniforms::RingFieldComposite ringFieldCompositeUniforms;
+        NeonUniforms::Fill fillUniforms;
+        NeonUniforms::Blit blitUniforms;
 
         VertexArray fullscreenVertexArray{"NeonRenderer.Fullscreen"}; ///< NDC quad: emission bake, and the ALL-mode opaque fill when a clear cannot stand in.
 

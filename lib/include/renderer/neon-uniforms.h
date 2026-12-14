@@ -149,6 +149,64 @@ namespace EdgeLighting
             }
         } Shade;
 
+        /// black-rect.frag (the opaque fill, pass 2a).
+        typedef struct Fill
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<glm::vec2> rectSize;
+            Uniform<float> cornerRadius;
+            Uniform<glm::vec2> rectCenter;
+            Uniform<glm::vec2> viewportOrigin;
+            Uniform<int> opaqueMode;
+            Uniform<float> insideCutoff;
+            Uniform<float> insideCutoffSoftness;
+            Uniform<float> outsideCutoff;
+            Uniform<float> outsideCutoffSoftness;
+            Uniform<glm::vec4> opaqueColor;
+
+            static Fill Link(ShaderProgram &p)
+            {
+                return Fill{p.Resolve<glm::mat4>("uMVP"),
+                            p.Resolve<glm::vec2>("uRectSize"),
+                            p.Resolve<float>("uCornerRadius"),
+                            p.Resolve<glm::vec2>("uRectCenter"),
+                            p.Resolve<glm::vec2>("uViewportOrigin"),
+                            p.Resolve<int>("uOpaqueMode"),
+                            p.Resolve<float>("uInsideCutoff"),
+                            p.Resolve<float>("uInsideCutoffSoftness"),
+                            p.Resolve<float>("uOutsideCutoff"),
+                            p.Resolve<float>("uOutsideCutoffSoftness"),
+                            p.Resolve<glm::vec4>("uOpaqueColor")};
+            }
+        } Fill;
+
+        /// neon-blit.frag (pass 2b).
+        typedef struct Blit
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<glm::vec2> uvScale;
+            Uniform<glm::vec2> uvOffset;
+            Uniform<glm::vec2> rectSize;
+            Uniform<float> cornerRadius;
+            Uniform<glm::vec2> rectCenter;
+            Uniform<glm::vec2> viewportOrigin;
+            EdgeMask edge;
+            Uniform<int> source;
+
+            static Blit Link(ShaderProgram &p)
+            {
+                return Blit{p.Resolve<glm::mat4>("uMVP"),
+                            p.Resolve<glm::vec2>("uUVScale"),
+                            p.Resolve<glm::vec2>("uUVOffset"),
+                            p.Resolve<glm::vec2>("uRectSize"),
+                            p.Resolve<float>("uCornerRadius"),
+                            p.Resolve<glm::vec2>("uRectCenter"),
+                            p.Resolve<glm::vec2>("uViewportOrigin"),
+                            EdgeMask::Link(p),
+                            p.Resolve<int>("uSource")};
+            }
+        } Blit;
+
         /// neon-field.frag (pass 1c).
         typedef struct FieldComposite
         {
