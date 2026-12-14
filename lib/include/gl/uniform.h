@@ -5,17 +5,6 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <cstddef>
-#include <cstdint>
-#include <cstring>
-#include <utility>
-#include <vector>
-
-/// Set to 0 to fall back to per-element indexed uniforms (e.g. "colors[0]",
-/// "colors[1]", ...) instead of the direct GL array upload (glUniform* v with
-/// count > 1). Some restricted GL implementations or wrappers require this.
-#ifndef UNIFORM_ARRAY_DIRECT
-#define UNIFORM_ARRAY_DIRECT 1
-#endif
 
 namespace EdgeLighting
 {
@@ -100,71 +89,6 @@ namespace EdgeLighting
     private:
         GLint mLocation = -1;
         UniformValueCache<T> mCache;
-    };
-
-    /// A handle to a uniform ARRAY (the base name, location of element 0), for
-    /// the array forms of glUniform*v. Cached by byte compare, so one upload
-    /// replaces N per-element calls and an unchanged array uploads nothing.
-    ///
-    /// Contract, as for the string API's array setters: count 0 is a legal
-    /// no-op; a shorter upload leaves the tail elements in GL unchanged while
-    /// the cache tracks only the prefix, so a shader gates on a companion
-    /// count; do not mix this with a scalar handle on the same name.
-    /// With UNIFORM_ARRAY_DIRECT 0 each element is its own handle, resolved at
-    /// Resolve time up to its @c maxCount.
-    template <typename T>
-    class UniformArray
-    {
-    public:
-        UniformArray() = default;
-        UniformArray(GLint location, std::vector<GLint> elementLocations)
-            : mLocation(location), mElements(std::move(elementLocations)) {}
-
-        bool IsNull() const { return mLocation < 0; }
-
-        void Set(const T *values, int count)
-        {
-            if (count <= 0 || mLocation < 0 || values == nullptr)
-            {
-                return;
-            }
-            const size_t bytes = sizeof(T) * static_cast<size_t>(count);
-            if (!isChanged(values, bytes))
-            {
-                return;
-            }
-#if UNIFORM_ARRAY_DIRECT
-            upload(values, count);
-#else
-            for (int i = 0; i < count && i < static_cast<int>(mElements.size()); ++i)
-            {
-                if (mElements[static_cast<size_t>(i)] >= 0)
-                {
-                    UniformUpload::Set(mElements[static_cast<size_t>(i)], values[i]);
-                }
-            }
-#endif
-        }
-
-    private:
-        bool isChanged(const void *data, size_t bytes)
-        {
-            if (mCache.size() == bytes && std::memcmp(mCache.data(), data, bytes) == 0)
-            {
-                return false;
-            }
-            mCache.assign(static_cast<const uint8_t *>(data), static_cast<const uint8_t *>(data) + bytes);
-            return true;
-        }
-
-        void upload(const float *values, int count) { glUniform1fv(mLocation, count, values); }
-        void upload(const glm::vec2 *values, int count) { glUniform2fv(mLocation, count, glm::value_ptr(*values)); }
-        void upload(const glm::vec3 *values, int count) { glUniform3fv(mLocation, count, glm::value_ptr(*values)); }
-        void upload(const glm::vec4 *values, int count) { glUniform4fv(mLocation, count, glm::value_ptr(*values)); }
-
-        GLint mLocation = -1;
-        std::vector<GLint> mElements;
-        std::vector<uint8_t> mCache;
     };
 }
 

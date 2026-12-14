@@ -101,13 +101,3 @@ TEST(Uniform, AValueOfAnotherTypeIsACompileError)
     static_assert(CanSet<Uniform<glm::vec2>, glm::vec2>::value, "a vec2 sets");
     SUCCEED();
 }
-
-TEST(UniformArray, NullHandleAndEmptyCountsAreNoOps)
-{
-    UniformArray<glm::vec4> array;
-    const glm::vec4 values[2] = {glm::vec4(1), glm::vec4(2)};
-    EXPECT_TRUE(array.IsNull());
-    array.Set(values, 2);
-    array.Set(values, 0);
-    array.Set(nullptr, 2);
-}

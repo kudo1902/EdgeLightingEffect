@@ -110,11 +110,10 @@ uniform vec2 uV2;
 uniform vec3 uV3;
 uniform vec4 uV4;
 uniform mat4 uM4;
-uniform vec4 uArr[2];
 out vec4 oColor;
 void main()
 {
-    vec4 v = uM4 * vec4(uF + float(uI) + uV2.x + uV3.x, uV4.x, uArr[0].x, uArr[1].x);
+    vec4 v = uM4 * vec4(uF + float(uI) + uV2.x + uV3.x, uV4.x, 0.0, 0.0);
     oColor = v + uV4;
 })";
 
@@ -143,10 +142,9 @@ void main()
             Uniform<glm::vec3> v3 = program.Resolve<glm::vec3>("uV3");
             Uniform<glm::vec4> v4 = program.Resolve<glm::vec4>("uV4");
             Uniform<glm::mat4> m4 = program.Resolve<glm::mat4>("uM4");
-            UniformArray<glm::vec4> arr = program.ResolveArray<glm::vec4>("uArr", 2);
             Uniform<float> typo = program.Resolve<float>("uFTypo");
 
-            Expect(!f.IsNull() && !i.IsNull() && !v2.IsNull() && !v3.IsNull() && !v4.IsNull() && !m4.IsNull() && !arr.IsNull(),
+            Expect(!f.IsNull() && !i.IsNull() && !v2.IsNull() && !v3.IsNull() && !v4.IsNull() && !m4.IsNull(),
                    "every declared uniform resolves");
             Expect(typo.IsNull(), "a misspelt name resolves null");
 
@@ -207,23 +205,6 @@ void main()
             typo.Set(1.0f);
             Expect(glGetError() == GL_NO_ERROR, "a null handle raises no GL error");
             Expect(ReadFloat(program.GetId(), f.GetLocation()) == 3.0f, "a null handle changes no uniform");
-
-            // Arrays: one call fills both elements, the cache skips a repeat,
-            // and a change uploads.
-            const glm::vec4 elements[2] = {glm::vec4(1, 2, 3, 4), glm::vec4(5, 6, 7, 8)};
-            arr.Set(elements, 2);
-            const GLint elementOne = glGetUniformLocation(program.GetId(), "uArr[1]");
-            float read[4] = {};
-            glGetUniformfv(program.GetId(), elementOne, read);
-            Expect(read[0] == 5.0f && read[3] == 8.0f, "an array handle uploads every element");
-            glUniform4f(elementOne, 0, 0, 0, 0);
-            arr.Set(elements, 2);
-            glGetUniformfv(program.GetId(), elementOne, read);
-            Expect(read[0] == 0.0f, "an unchanged array is not uploaded again");
-            const glm::vec4 changed[2] = {glm::vec4(1, 2, 3, 4), glm::vec4(9, 6, 7, 8)};
-            arr.Set(changed, 2);
-            glGetUniformfv(program.GetId(), elementOne, read);
-            Expect(read[0] == 9.0f, "a changed array is uploaded");
 
             program.Unuse();
             if (verbose)

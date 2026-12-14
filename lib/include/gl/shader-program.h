@@ -170,27 +170,6 @@ namespace EdgeLighting
             return Uniform<T>(locate(name));
         }
 
-        /// As @ref Resolve for an array uniform, by its base name. @p maxCount
-        /// matters only with UNIFORM_ARRAY_DIRECT 0, which resolves "name[i]"
-        /// for each element up to it.
-        template <typename T>
-        UniformArray<T> ResolveArray(const char *name, int maxCount = 0)
-        {
-            GLint location = locate(name);
-            std::vector<GLint> elements;
-#if !UNIFORM_ARRAY_DIRECT
-            for (int i = 0; i < maxCount; ++i)
-            {
-                char elemName[128];
-                snprintf(elemName, sizeof(elemName), "%s[%d]", name, i);
-                elements.push_back(locate(elemName));
-            }
-#else
-            (void)maxCount;
-#endif
-            return UniformArray<T>(location, std::move(elements));
-        }
-
     private:
         /// Compile @p src as a @p type shader. Logs the GL info log on failure
         /// with @p stage ("vertex" / "fragment") and @p programName for context.
