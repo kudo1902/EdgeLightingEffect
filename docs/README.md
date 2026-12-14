@@ -71,6 +71,7 @@ Proposed, not built yet (the status line at the top says how far each got):
 | [`neon-multi-rect-plan.md`](design/neon-multi-rect-plan.md) | 2-4 rects, each with its own neon, glows overlapping: one `NeonRenderer` with an instance per rect, composited over in z-order, and the shared buffer as every rect combined. Steps, checks, risks and open decisions. |
 | [`neon-multi-rect-implementation.md`](design/neon-multi-rect-implementation.md) | What has been built of that plan and why, one section per step: steps 0-1 (the baseline, and `NeonRenderer` split into `NeonPrograms` + `NeonInstance`, byte-identical). |
 | [`architecture-redesign-plan.md`](design/architecture-redesign-plan.md) | The library's architecture audited (2026-12-05) and a phased redesign with backward compatibility not a constraint: a CPU test target, one field table behind equality / the C ABI / animations / the demo UI, a frame contract with one owner of time, versioned resources keying the neon's passes, one reduced-resolution target, shapes owning geometry, private GL headers. Every step gated, most byte-identical. |
+| [`render-kit-plan.md`](design/render-kit-plan.md) | Phase D of the redesign in detail (2026-12-14, nothing built): each hand-written skip key, GL-state call, string uniform and scaled buffer as found, the design of versioned resources, `PassKey`, `ScaledTarget`, `PipelineState`, uniform handles and context loss, the commit split with the gates each commit needs, the risks, and the owner's decisions. |
 
 Studies of specific mechanisms:
 
