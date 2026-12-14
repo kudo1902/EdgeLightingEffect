@@ -276,3 +276,127 @@ TEST(ColorTransitionEffectTest, AFarClockKeepsTheStartTimeExact)
     EXPECT_EQ(Overlay(effect).startTime, effect.GetClock().GetTime());
     EXPECT_GT(Overlay(effect).startTime, FAR);
 }
+
+namespace
+{
+    // Runs a fade from ring 1.0 to 0.5 to its landing, and returns the frames spent.
+    void LandAFade(EdgeLightingEffect &effect)
+    {
+        effect.SetConfig(WithStops(1.0f));
+        effect.Update(STEP);
+        effect.SetConfig(WithStops(0.5f));
+        for (int i = 0; i < 90; ++i)
+        {
+            effect.Update(STEP);
+        }
+    }
+
+    // The ring the renderers would show: the overlay evaluated at @p time.
+    std::vector<float> ShownRing(const EdgeLightingEffect &effect, double time)
+    {
+        std::vector<float> out;
+        EvaluateRing(Overlay(effect), RingOf(0.5f), time, out);
+        return out;
+    }
+}
+
+TEST(ColorTransitionEffectTest, ALandedFadeIsClearedSoASeekBackShowsTheTargetNotTheOldColours)
+{
+    // Arrange
+    EdgeLightingEffect effect;
+    LandAFade(effect);
+
+    // Assert: landed, so no overlay is left holding `from`.
+    EXPECT_FALSE(Overlay(effect).Active());
+
+    // Act: Stop resets the clock to 0, well before the fade's start.
+    effect.GetClock().Stop();
+    effect.GetClock().Play();
+    effect.Update(STEP);
+
+    // Assert
+    EXPECT_FALSE(Overlay(effect).Active());
+    EXPECT_EQ(ShownRing(effect, effect.GetClock().GetTime()), RingOf(0.5f));
+    effect.GetClock().SetTime(0.0);
+    effect.Update(0.0f);
+    EXPECT_EQ(ShownRing(effect, 0.0), RingOf(0.5f));
+}
+
+TEST(ColorTransitionEffectTest, TheLandingCostsOneConfigChangeAndNoMore)
+{
+    // Arrange
+    auto renderer = std::make_shared<CountingRenderer>();
+    RendererId id = RendererRegistry::Instance().Register("c3-counting-landing", [renderer] { return renderer; });
+    renderer->id = id;
+    EdgeLightingEffect effect;
+    effect.SetConfig(WithStops(1.0f));
+    ASSERT_TRUE(effect.AddRenderer(id));
+    effect.Update(STEP);
+    effect.SetConfig(WithStops(0.5f));
+    int landingFrames = 0;
+    for (int i = 0; i < 90; ++i)
+    {
+        const int before = renderer->changes;
+        effect.Update(STEP);
+        if (renderer->changes != before)
+        {
+            ++landingFrames;
+        }
+    }
+
+    // Assert: only the frame it landed on announced anything.
+    EXPECT_EQ(landingFrames, 1);
+    const int settled = renderer->changes;
+    for (int i = 0; i < 30; ++i)
+    {
+        effect.Update(STEP);
+    }
+    EXPECT_EQ(renderer->changes, settled);
+}
+
+TEST(ColorTransitionEffectTest, AnEditAfterASeekBackSeedsFromTheRingLastDrawn)
+{
+    // Arrange: a fade in flight, drawn at clock time 0.5 s ...
+    EdgeLightingEffect effect;
+    effect.SetConfig(WithStops(1.0f));
+    effect.Update(STEP);
+    effect.SetConfig(WithStops(0.5f));
+    for (int i = 0; i < 30; ++i)
+    {
+        effect.Update(STEP);
+    }
+    const ColorTransition first = Overlay(effect);
+    ASSERT_TRUE(first.Active());
+    const double drawnAt = effect.GetClock().GetTime();
+    std::vector<float> drawn;
+    ASSERT_FALSE(EvaluateRing(first, RingOf(0.5f), drawnAt, drawn));
+
+    // Act: ... then the clock is sought back and the stops edited.
+    effect.GetClock().SetTime(drawnAt - 0.3);
+    effect.SetConfig(WithStops(0.0f));
+
+    // Assert: the chase starts from what was drawn at drawnAt, not at the seek.
+    const ColorTransition &second = Overlay(effect);
+    ASSERT_TRUE(second.Active());
+    EXPECT_EQ(second.from, drawn);
+    EXPECT_LE(second.startTime, effect.GetClock().GetTime());
+}
+
+TEST(ColorTransitionEffectTest, SetConfigOfTheActiveConfigLeavesTheBaseWithoutAnOverlay)
+{
+    // Arrange: a fade in flight, so the active config holds an overlay.
+    EdgeLightingEffect effect;
+    effect.SetConfig(WithStops(1.0f));
+    effect.Update(STEP);
+    effect.SetConfig(WithStops(0.5f));
+    effect.Update(STEP);
+    ASSERT_TRUE(Overlay(effect).Active());
+    const ColorTransition fade = Overlay(effect);
+
+    // Act: a host round-trips the active config.
+    effect.SetConfig(effect.GetActiveConfig());
+
+    // Assert
+    EXPECT_FALSE(effect.GetConfig().neon.rects[0].colorTransition.Active());
+    EXPECT_EQ(Overlay(effect), fade) << "and it is no edit: the fade carries on untouched";
+}

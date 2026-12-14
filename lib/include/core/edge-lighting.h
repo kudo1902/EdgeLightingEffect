@@ -234,6 +234,9 @@ namespace EdgeLighting
     private:
         void refreshActiveConfig();
 
+        /// SetConfig's tail, once the overlay is stripped from the host's copy.
+        void setBaseConfig(const Config &config);
+
         /// What the effect remembers of one neon rect's base colour ring, to
         /// decide whether a stop change starts a cross-fade and from where.
         /// One per rect INDEX, as the renderers' instances are.
@@ -284,6 +287,7 @@ namespace EdgeLighting
         /// instant a cross-fade started now begins from: the ring on screen is
         /// the one at this time.
         double mLastUpdateClock = 0.0;
+        std::vector<float> mFadeScratch; ///< EvaluateRing's output when only "has it landed" is wanted.
         std::vector<RectFade> mFades; ///< Per rect index; see @ref stampColorTransitions.
         std::unique_ptr<AnimationManager> mAnimationManager;
         /// The layers' shared buffers, handed to every renderer AddRenderer

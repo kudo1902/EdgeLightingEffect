@@ -100,6 +100,30 @@ namespace EdgeLighting
 
     void EdgeLightingEffect::SetConfig(const Config &config)
     {
+        // The base never holds a cross-fade overlay: it is derived and
+        // stamped into the active config, and a host that hands back
+        // GetActiveConfig() would otherwise store a stale one that the
+        // equality check below then treats as an edit.
+        bool hasOverlay = false;
+        for (const NeonRectConfig &rect : config.neon.rects)
+        {
+            hasOverlay = hasOverlay || rect.colorTransition != ColorTransition();
+        }
+        if (hasOverlay)
+        {
+            Config stripped = config;
+            for (NeonRectConfig &rect : stripped.neon.rects)
+            {
+                rect.colorTransition = ColorTransition();
+            }
+            setBaseConfig(stripped);
+            return;
+        }
+        setBaseConfig(config);
+    }
+
+    void EdgeLightingEffect::setBaseConfig(const Config &config)
+    {
         if (config == mBaseConfig)
         {
             return;
@@ -331,6 +355,10 @@ namespace EdgeLighting
     void EdgeLightingEffect::stampColorTransitions(Config &config)
     {
         std::vector<NeonRectConfig> &rects = config.neon.rects;
+        // Keyed by rect INDEX, as the renderers' instances are: removing rect 1
+        // of 3 makes index 1 take rect 2's stops and fade from its old ring,
+        // exactly as the instance at that index always did. There are no rect
+        // ids to key on.
         mFades.resize(rects.size());
         for (size_t i = 0; i < rects.size(); ++i)
         {
@@ -361,12 +389,18 @@ namespace EdgeLighting
                     // The ring on screen now is the old overlay at the time the
                     // renderers last drew; a fade still in flight there is
                     // CHASED, not restarted (V34).
+                    //
+                    // The ring DRAWN was evaluated at mLastUpdateClock, so that
+                    // is where it is read from; the new fade's start is capped
+                    // at the clock now, so a seek back cannot put it in the
+                    // future. After a seek back the two differ, and seeding from
+                    // the ring at `start` would show a ring nobody saw.
                     const double start = std::min(mLastUpdateClock, mClock.GetTime());
                     std::vector<float> shown;
                     bool landed = true;
                     if (fade.overlay.Active())
                     {
-                        landed = EvaluateRing(fade.overlay, fade.to, start, shown);
+                        landed = EvaluateRing(fade.overlay, fade.to, mLastUpdateClock, shown);
                     }
                     else
                     {
@@ -383,6 +417,17 @@ namespace EdgeLighting
                 fade.to = std::move(to);
                 fade.overlay = std::move(overlay);
                 fade.valid = true;
+            }
+            else if (fade.overlay.Active() && EvaluateRing(fade.overlay, fade.to, mClock.GetTime(), mFadeScratch))
+            {
+                // Landed: clear it. A landed overlay left in place would show
+                // its `from` again whenever the clock goes back before the
+                // fade's start (Stop, Reset, SetTime), replaying a colour
+                // change nobody made; and it would be evaluated and compared
+                // every frame for nothing. Cleared, the ring is `to` exactly -
+                // what EvaluateRing returned for the landed fade - so no pixel
+                // moves; it costs one OnConfigChanged, on this frame.
+                fade.overlay = ColorTransition();
             }
             // Unconditionally, empty included: the composite is rebuilt from
             // the base each refresh and must never carry a stale or host-made overlay.
