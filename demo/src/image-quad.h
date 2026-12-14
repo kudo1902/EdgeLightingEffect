@@ -54,6 +54,9 @@ namespace EdgeLightingDemo
             {
                 return false;
             }
+            mViewport = mShader.Resolve<glm::vec2>("uViewport");
+            mRect = mShader.Resolve<glm::vec4>("uRect");
+            mTex = mShader.Resolve<int>("uTex");
 
             // Unit quad (top-left, bottom-left, bottom-right / top-left, bottom-right, top-right).
             // clang-format off
@@ -77,10 +80,9 @@ namespace EdgeLightingDemo
             glBindTexture(GL_TEXTURE_2D, texture);
 
             mShader.Use();
-            mShader.SetUniform("uViewport",
-                               glm::vec2(static_cast<float>(fbW), static_cast<float>(fbH)));
-            mShader.SetUniform("uRect", glm::vec4(x, y, w, h));
-            mShader.SetUniform("uTex", 0);
+            mViewport.Set(glm::vec2(static_cast<float>(fbW), static_cast<float>(fbH)));
+            mRect.Set(glm::vec4(x, y, w, h));
+            mTex.Set(0);
             mVao.DrawArrays(GL_TRIANGLES, 6);
             mShader.Unuse();
 
@@ -89,6 +91,9 @@ namespace EdgeLightingDemo
 
     private:
         EdgeLighting::ShaderProgram mShader;
+        EdgeLighting::Uniform<glm::vec2> mViewport;
+        EdgeLighting::Uniform<glm::vec4> mRect;
+        EdgeLighting::Uniform<int> mTex;
         EdgeLighting::VertexArray mVao;
     };
 

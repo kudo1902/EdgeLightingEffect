@@ -1607,15 +1607,16 @@ namespace EdgeLighting
         /// @pre @p shader is in use.
         void uploadShapeUniforms(NeonUniforms::Shape &shape, const glm::mat4 &mvp, float scale, const InstanceConfig &config);
 
-        /// Every SHADING uniform the neon programs read, for @p shader at
-        /// @p scale, fading against @p limits.quadMargin and skipping corner
-        /// arcs past @p limits.cornerSkip (px in the same space, both). One
-        /// copy for every program built from neon.frag, so the variants cannot
-        /// drift apart in what they are told - but for uGlowSide and
-        /// uGlowSideSoftness, which the field bake (@c mPrograms.fieldBake) is not
-        /// sent: their only readers are the cut after the bake's return and
-        /// the culls the bake does not make (V35), so a compiler that removes
-        /// dead code removes both (I63, UploadEdgeMaskUniforms). Not for neon-gather.frag, which
+        /// Every SHADING uniform the neon programs read, through the handles @p u of
+        /// one program, at @p scale, fading against @p limits.quadMargin and
+        /// skipping corner arcs past @p limits.cornerSkip (px in the same space,
+        /// both). One copy for every program built from neon.frag, so the
+        /// variants cannot drift apart in what they are told. uGlowSide and
+        /// uGlowSideSoftness go to the field bake too: their only readers are
+        /// the cut after the bake's return and the culls the bake does not make
+        /// (V35), so a compiler that removes dead code removes both, and the
+        /// bake's handles for them are then null and ignore the write (I63,
+        /// UploadEdgeMaskUniforms). Not for neon-gather.frag, which
         /// shades nothing - it takes @ref uploadShapeUniforms alone. The
         /// gather's own inputs - the sample block, the count and the emission
         /// table - are not here: only the gathering programs have them, and

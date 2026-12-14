@@ -23,6 +23,10 @@ namespace NeonTools
         /// The flat-colour program Redraw uses. neon.vert itself, so a redrawn
         /// triangle lands on exactly the pixels the pass's own did.
         std::unique_ptr<EdgeLighting::ShaderProgram> gFlatProgram;
+        // Handles of gFlatProgram, resolved when it is built (a tool-only
+        // program, so no struct of its own).
+        EdgeLighting::Uniform<glm::mat4> gFlatMvp;
+        EdgeLighting::Uniform<glm::vec4> gFlatColor;
 
         const char *const FLAT_FRAG_SRC = R"(#version 330 core
 precision highp float;
@@ -304,6 +308,8 @@ void main() { fragColor = uColor; }
     void PassRecorder::Release()
     {
         gFlatProgram.reset();
+        gFlatMvp = EdgeLighting::Uniform<glm::mat4>();
+        gFlatColor = EdgeLighting::Uniform<glm::vec4>();
         ResolveTimes();
         gDraws.clear();
     }
@@ -383,6 +389,8 @@ void main() { fragColor = uColor; }
         if (!gFlatProgram)
         {
             gFlatProgram.reset(new EdgeLighting::ShaderProgram(EdgeLighting::ShaderSource::NEON_VERT_SRC, FLAT_FRAG_SRC, "NeonTools.Flat"));
+            gFlatMvp = gFlatProgram->Resolve<glm::mat4>("uMVP");
+            gFlatColor = gFlatProgram->Resolve<glm::vec4>("uColor");
         }
         GLint prevProgram = 0;
         GLint prevVertexArray = 0;
@@ -390,8 +398,8 @@ void main() { fragColor = uColor; }
         glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &prevVertexArray);
 
         gFlatProgram->Use();
-        gFlatProgram->SetUniform("uMVP", mvp);
-        gFlatProgram->SetUniform("uColor", colour);
+        gFlatMvp.Set(mvp);
+        gFlatColor.Set(colour);
         glBindVertexArray(record.vertexArray);
         glPolygonMode(GL_FRONT_AND_BACK, wire ? GL_LINE : GL_FILL);
         gRealDrawArrays(record.mode, record.first, record.count);

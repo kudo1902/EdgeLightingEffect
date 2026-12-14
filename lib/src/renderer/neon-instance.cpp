@@ -2530,8 +2530,8 @@ namespace EdgeLighting
         // texel stands for.
         //
         // The shape uniforms only, not uploadNeonUniforms: everything else is
-        // shading, which neon-gather.frag does not have, and ShaderProgram
-        // logs an error for each uniform it is handed that the program lacks.
+        // shading, which neon-gather.frag does not have: the gather's handles
+        // (NeonUniforms::Gather) hold only what its source declares.
         mPrograms.gather.Use();
         uploadShapeUniforms(mPrograms.gatherUniforms.shape, mvp, scale, config);
         bindGatherInputs(mPrograms.gatherUniforms, config);
