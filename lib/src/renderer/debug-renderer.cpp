@@ -268,6 +268,20 @@ namespace EdgeLighting
         mSharedBufferShader = ShaderProgram(ShaderSource::NEON_VERT_SRC,
                                             ShaderSource::SHARED_BUFFER_DEBUG_FRAG_SRC,
                                             "DebugRenderer.SharedBuffer");
+        // Handles resolve once per link; a program that failed to build gives
+        // null handles that ignore every write.
+        mLUTDebug = LUTDebugUniforms{mLUTDebugShader.Resolve<glm::mat4>("uMVP"),
+                                     mLUTDebugShader.Resolve<glm::vec2>("uStripHalfSize"),
+                                     mLUTDebugShader.Resolve<float>("uHuePhase"),
+                                     mLUTDebugShader.Resolve<int>("uGradientLUT")};
+        mStopMarker = StopMarkerUniforms{mStopMarkerShader.Resolve<glm::mat4>("uMVP"),
+                                         mStopMarkerShader.Resolve<glm::vec4>("uMarkerColor")};
+        mWireframe = WireframeUniforms{mWireframeShader.Resolve<glm::mat4>("uMVP"),
+                                       mWireframeShader.Resolve<glm::vec4>("uColor")};
+        mSharedBuffer = SharedBufferUniforms{mSharedBufferShader.Resolve<glm::mat4>("uMVP"),
+                                             mSharedBufferShader.Resolve<glm::vec2>("uInsetSize"),
+                                             mSharedBufferShader.Resolve<glm::vec4>("uFrameColor"),
+                                             mSharedBufferShader.Resolve<int>("uBuffer")};
         return mLUTDebugShader.IsValid() && mStopMarkerShader.IsValid() &&
                mWireframeShader.IsValid() && mSharedBufferShader.IsValid();
     }
@@ -332,13 +346,13 @@ namespace EdgeLighting
         // readable regardless of the glow's tone-mapped brightness, which is
         // why the caller draws it unblended.
         mLUTDebugShader.Use();
-        mLUTDebugShader.SetUniform("uMVP", mvp);
-        mLUTDebugShader.SetUniform("uStripHalfSize", mLUTStripHalfSize);
+        mLUTDebug.mvp.Set(mvp);
+        mLUTDebug.stripHalfSize.Set(mLUTStripHalfSize);
         // The same phase the neon integrates the hue rate to (uHuePhase), so
         // the strip scrolls with the ring it previews.
-        mLUTDebugShader.SetUniform("uHuePhase", mHuePhase.AdvanceCyclePhase(time, config.GetPrimaryRectOrDefault().hueRotationRate));
+        mLUTDebug.huePhase.Set(mHuePhase.AdvanceCyclePhase(time, config.GetPrimaryRectOrDefault().hueRotationRate));
         mGradientLUT.Bind(0);
-        mLUTDebugShader.SetUniform("uGradientLUT", 0);
+        mLUTDebug.gradientLUT.Set(0);
         mLUTStripVertexArray.DrawArrays(GL_TRIANGLES, 6);
         mLUTDebugShader.Unuse();
     }
@@ -360,8 +374,8 @@ namespace EdgeLighting
             glm::mat4 markerModel =
                 glm::translate(glm::mat4(1.0f), glm::vec3(center + localPt, 0.0f)) *
                 glm::scale(glm::mat4(1.0f), glm::vec3(markerRadius, markerRadius, 1.0f));
-            mStopMarkerShader.SetUniform("uMVP", proj * markerModel);
-            mStopMarkerShader.SetUniform("uMarkerColor", stop.color);
+            mStopMarker.mvp.Set(proj * markerModel);
+            mStopMarker.markerColor.Set(stop.color);
             mStopMarkerVertexArray.DrawArrays(GL_TRIANGLES, 6);
         }
         mStopMarkerShader.Unuse();
@@ -370,8 +384,8 @@ namespace EdgeLighting
     void DebugRenderer::renderWireframe(const glm::mat4 &mvp, const Config &config)
     {
         mWireframeShader.Use();
-        mWireframeShader.SetUniform("uMVP", mvp);
-        mWireframeShader.SetUniform("uColor", config.debug.wireframeColor);
+        mWireframe.mvp.Set(mvp);
+        mWireframe.color.Set(config.debug.wireframeColor);
         mWireframeVertexArray.DrawArrays(GL_LINE_LOOP, 4);
         mWireframeShader.Unuse();
     }
@@ -405,11 +419,11 @@ namespace EdgeLighting
             proj * glm::translate(glm::mat4(1.0f), glm::vec3(SHARED_BUFFER_INSET_MARGIN, SHARED_BUFFER_INSET_MARGIN, 0.0f));
 
         mSharedBufferShader.Use();
-        mSharedBufferShader.SetUniform("uMVP", mvp);
-        mSharedBufferShader.SetUniform("uInsetSize", glm::vec2(insetW, insetH));
-        mSharedBufferShader.SetUniform("uFrameColor", SHARED_BUFFER_FRAME_COLOR);
+        mSharedBuffer.mvp.Set(mvp);
+        mSharedBuffer.insetSize.Set(glm::vec2(insetW, insetH));
+        mSharedBuffer.frameColor.Set(SHARED_BUFFER_FRAME_COLOR);
         buffer.BindTexture(0);
-        mSharedBufferShader.SetUniform("uBuffer", 0);
+        mSharedBuffer.buffer.Set(0);
         mSharedBufferInsetVertexArray.DrawArrays(GL_TRIANGLES, 6);
         mSharedBufferShader.Unuse();
     }

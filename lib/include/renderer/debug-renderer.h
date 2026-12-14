@@ -111,6 +111,37 @@ namespace EdgeLighting
 
     private:
         Config mCurrentConfig;
+        /// The four programs' uniforms, resolved once after link in setupShaders.
+        typedef struct LUTDebugUniforms
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<glm::vec2> stripHalfSize;
+            Uniform<float> huePhase;
+            Uniform<int> gradientLUT;
+        } LUTDebugUniforms;
+        typedef struct StopMarkerUniforms
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<glm::vec4> markerColor;
+        } StopMarkerUniforms;
+        typedef struct WireframeUniforms
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<glm::vec4> color;
+        } WireframeUniforms;
+        typedef struct SharedBufferUniforms
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<glm::vec2> insetSize;
+            Uniform<glm::vec4> frameColor;
+            Uniform<int> buffer;
+        } SharedBufferUniforms;
+
+        LUTDebugUniforms mLUTDebug;
+        StopMarkerUniforms mStopMarker;
+        WireframeUniforms mWireframe;
+        SharedBufferUniforms mSharedBuffer;
+
         ShaderProgram mLUTDebugShader;                                                ///< LUT strip (neon-lut-debug.frag).
         ShaderProgram mStopMarkerShader;                                              ///< Per-stop marker (neon-stop-marker.frag).
         ShaderProgram mWireframeShader;                                               ///< Bounding box (wireframe.frag).

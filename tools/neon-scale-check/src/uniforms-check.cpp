@@ -48,6 +48,10 @@ namespace NeonScaleCheck
             "SpotlightRenderer",
             "SpotlightRenderer.Blit",
             "NeonRenderer.Combine",
+            "DebugRenderer.LUTDebug",
+            "DebugRenderer.StopMarker",
+            "DebugRenderer.Wireframe",
+            "DebugRenderer.SharedBuffer",
             nullptr,
         };
 
