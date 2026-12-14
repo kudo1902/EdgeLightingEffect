@@ -55,6 +55,9 @@ namespace NeonScaleCheck
             "DropletsRenderer",
             "LensFlareRenderer.Flare",
             "LensFlareRenderer.Blit",
+            "NeonRenderer.Emission",
+            "NeonRenderer.GlowCover",
+            "NeonRenderer.GlowCoverFill",
             nullptr,
         };
 

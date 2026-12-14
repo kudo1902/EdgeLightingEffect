@@ -17,7 +17,8 @@ namespace EdgeLighting
         // EnsureGlowCoverProgram, EnsureFieldPrograms,
         // EnsureRingFieldCompositeProgram and EnsureFillProgram.
         return ensureProgram(emission, ShaderSource::NEON_EMISSION_FRAG_SRC, "NeonRenderer.Emission",
-                             PROGRAM_EMISSION, BLOCK_SEGMENT | BLOCK_ARC, "the neon layer is disabled");
+                             PROGRAM_EMISSION, BLOCK_SEGMENT | BLOCK_ARC, "the neon layer is disabled",
+                             [this](ShaderProgram &p) { emissionUniforms = NeonUniforms::Emission::Link(p); });
     }
 
     bool NeonPrograms::ensureProgram(ShaderProgram &program, const char *fragSrc, const char *name,
@@ -109,7 +110,8 @@ namespace EdgeLighting
         // The neon vertex shader over the NDC quad, the fragment shader keyed
         // off gl_FragCoord - the emission pre-pass's arrangement.
         return ensureProgram(glowCover, ShaderSource::NEON_GLOW_COVER_FRAG_SRC, "NeonRenderer.GlowCover",
-                             PROGRAM_GLOW_COVER, BLOCK_SEGMENT | BLOCK_ARC, "a partly lit ring will draw no glow");
+                             PROGRAM_GLOW_COVER, BLOCK_SEGMENT | BLOCK_ARC, "a partly lit ring will draw no glow",
+                             [this](ShaderProgram &p) { glowCoverUniforms = NeonUniforms::GlowCover::Link(p); });
     }
 
     bool NeonPrograms::EnsureGlowCoverFillProgram()
@@ -120,7 +122,8 @@ namespace EdgeLighting
         // needs nothing more.
         return ensureProgram(glowCoverFill, ShaderSource::NEON_GLOW_COVER_FILL_FRAG_SRC,
                              "NeonRenderer.GlowCoverFill", PROGRAM_GLOW_COVER_FILL, 0,
-                             "segments are baked into the glow coverage table directly");
+                             "segments are baked into the glow coverage table directly",
+                             [this](ShaderProgram &p) { glowCoverFillUniforms = NeonUniforms::GlowCoverFill::Link(p); });
     }
 
     bool NeonPrograms::EnsureFieldPrograms()

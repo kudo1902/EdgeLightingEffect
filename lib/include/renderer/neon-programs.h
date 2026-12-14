@@ -3,6 +3,7 @@
 
 #include "gl/shader-program.h"
 #include "gl/vertex-array.h"
+#include "renderer/neon-uniforms.h"
 #include <functional>
 
 namespace EdgeLighting
@@ -133,6 +134,9 @@ namespace EdgeLighting
         // --- Uniform handles, one struct per program, resolved by the
         //     Ensure* call that builds the program (ensureProgram's @c link).
         CombineUniforms combineUniforms;
+        NeonUniforms::Emission emissionUniforms;
+        NeonUniforms::GlowCover glowCoverUniforms;
+        NeonUniforms::GlowCoverFill glowCoverFillUniforms;
 
         VertexArray fullscreenVertexArray{"NeonRenderer.Fullscreen"}; ///< NDC quad: emission bake, and the ALL-mode opaque fill when a clear cannot stand in.
 

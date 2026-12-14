@@ -2303,19 +2303,19 @@ namespace EdgeLighting
         mEmission.buffer.Bind();
 
         mPrograms.emission.Use();
-        mPrograms.emission.SetUniform("uMVP", glm::mat4(1.0f));
-        mPrograms.emission.SetUniform("uHuePhase", huePhase);
+        mPrograms.emissionUniforms.mvp.Set(glm::mat4(1.0f));
+        mPrograms.emissionUniforms.huePhase.Set(huePhase);
         // The SAME count the gather is given below - texel i here has to be
         // sample i there, or every fragment reads emission belonging to a
         // different perimeter position. Both go through GetClampedNumSamples
         // for exactly that reason.
-        mPrograms.emission.SetUniform("uNumSamples", GetClampedNumSamples(config));
+        mPrograms.emissionUniforms.numSamples.Set(GetClampedNumSamples(config));
         mGradientLUT.Bind(0);
-        mPrograms.emission.SetUniform("uGradientLUT", 0);
+        mPrograms.emissionUniforms.gradientLUT.Set(0);
         mSegmentLUT.Bind(1);
-        mPrograms.emission.SetUniform("uSegmentLUT", 1);
+        mPrograms.emissionUniforms.segmentLUT.Set(1);
         mArcLUT.Bind(2);
-        mPrograms.emission.SetUniform("uArcLUT", 2);
+        mPrograms.emissionUniforms.arcLUT.Set(2);
         mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
         mPrograms.emission.Unuse();
 
@@ -2359,15 +2359,15 @@ namespace EdgeLighting
         mGlowCover.split = split;
 
         // Draws the pieces of @p pieces of a table laid out as @p tableLayout
-        // and split as @p tableSplit, through @p shader: the whole table in
+        // and split as @p tableSplit, through the program whose uMVP is @p mvpUniform: the whole table in
         // one draw when all are dirty, else each band's straight and corner
         // as rectangles.
-        auto drawPieces = [&](ShaderProgram &shader, uint32_t pieces, const GlowCoverLayout &tableLayout,
+        auto drawPieces = [&](Uniform<glm::mat4> &mvpUniform, uint32_t pieces, const GlowCoverLayout &tableLayout,
                               const glm::vec2 &tableSplit)
         {
             if (pieces == GLOW_COVER_ALL_PIECES)
             {
-                shader.SetUniform("uMVP", glm::mat4(1.0f));
+                mvpUniform.Set(glm::mat4(1.0f));
                 mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
                 return;
             }
@@ -2400,7 +2400,7 @@ namespace EdgeLighting
                 const glm::mat4 rect =
                     glm::translate(glm::mat4(1.0f), glm::vec3((x0 + x1) / width - 1.0f, (y0 + y1) / height - 1.0f, 0.0f)) *
                     glm::scale(glm::mat4(1.0f), glm::vec3((x1 - x0) / width, (y1 - y0) / height, 1.0f));
-                shader.SetUniform("uMVP", rect);
+                mvpUniform.Set(rect);
                 mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
             }
         };
@@ -2409,16 +2409,16 @@ namespace EdgeLighting
         // table; no clear, the quads cover every texel they mean to write.
         mGlowCover.buffer.Bind();
         mPrograms.glowCover.Use();
-        mPrograms.glowCover.SetUniform("uHeadFeather", static_cast<float>(HEAD_FEATHER_PX) / perimeter);
-        mPrograms.glowCover.SetUniform("uTailFeather", static_cast<float>(TAIL_FEATHER_PX) / perimeter);
-        mPrograms.glowCover.SetUniform("uHaloWidth", haloWidth / perimeter);
-        mPrograms.glowCover.SetUniform("uBloomWidth", bloomWidth / perimeter);
-        mPrograms.glowCover.SetUniform("uStraightSize", straights / perimeter);
-        mPrograms.glowCover.SetUniform("uRadius", radius / perimeter);
-        mPrograms.glowCover.SetUniform("uWinding", static_cast<int>(config.geometry.winding));
-        mPrograms.glowCover.SetUniform("uGlowCoverSplit", split);
-        mPrograms.glowCover.SetUniform("uGlowCoverLayout", layout.AsUniform());
-        mPrograms.glowCover.SetUniform("uBakeTarget", 0);
+        mPrograms.glowCoverUniforms.headFeather.Set(static_cast<float>(HEAD_FEATHER_PX) / perimeter);
+        mPrograms.glowCoverUniforms.tailFeather.Set(static_cast<float>(TAIL_FEATHER_PX) / perimeter);
+        mPrograms.glowCoverUniforms.haloWidth.Set(haloWidth / perimeter);
+        mPrograms.glowCoverUniforms.bloomWidth.Set(bloomWidth / perimeter);
+        mPrograms.glowCoverUniforms.straightSize.Set(straights / perimeter);
+        mPrograms.glowCoverUniforms.radius.Set(radius / perimeter);
+        mPrograms.glowCoverUniforms.winding.Set(static_cast<int>(config.geometry.winding));
+        mPrograms.glowCoverUniforms.glowCoverSplit.Set(split);
+        mPrograms.glowCoverUniforms.glowCoverLayout.Set(layout.AsUniform());
+        mPrograms.glowCoverUniforms.bakeTarget.Set(0);
 
         // Per light type: a piece only the arcs dirtied integrates the arcs and
         // writes .r / .g alone, a piece only the segments dirtied .b / .a alone
@@ -2459,10 +2459,10 @@ namespace EdgeLighting
             {
                 continue;
             }
-            mPrograms.glowCover.SetUniform("uBakeArcs", group.arcs ? 1 : 0);
-            mPrograms.glowCover.SetUniform("uBakeSegments", group.segments ? 1 : 0);
+            mPrograms.glowCoverUniforms.bakeArcs.Set(group.arcs ? 1 : 0);
+            mPrograms.glowCoverUniforms.bakeSegments.Set(group.segments ? 1 : 0);
             glColorMask(group.arcs, group.arcs, group.segments, group.segments);
-            drawPieces(mPrograms.glowCover, group.pieces, layout, split);
+            drawPieces(mPrograms.glowCoverUniforms.mvp, group.pieces, layout, split);
         }
 
         if (viaSegmentTable && segments != 0)
@@ -2474,13 +2474,13 @@ namespace EdgeLighting
             const glm::vec2 segSplit = GetGlowCoverSplit(config, segLayout);
             mGlowCover.segSplit = segSplit;
             mGlowCover.segBuffer.Bind();
-            mPrograms.glowCover.SetUniform("uGlowCoverSplit", segSplit);
-            mPrograms.glowCover.SetUniform("uGlowCoverLayout", segLayout.AsUniform());
-            mPrograms.glowCover.SetUniform("uBakeTarget", 1);
-            mPrograms.glowCover.SetUniform("uBakeArcs", 0);
-            mPrograms.glowCover.SetUniform("uBakeSegments", 1);
+            mPrograms.glowCoverUniforms.glowCoverSplit.Set(segSplit);
+            mPrograms.glowCoverUniforms.glowCoverLayout.Set(segLayout.AsUniform());
+            mPrograms.glowCoverUniforms.bakeTarget.Set(1);
+            mPrograms.glowCoverUniforms.bakeArcs.Set(0);
+            mPrograms.glowCoverUniforms.bakeSegments.Set(1);
             glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-            drawPieces(mPrograms.glowCover, segments, segLayout, segSplit);
+            drawPieces(mPrograms.glowCoverUniforms.mvp, segments, segLayout, segSplit);
             mPrograms.glowCover.Unuse();
 
             // --- P0f: the same pieces of the main table, .b / .a only, copied
@@ -2488,16 +2488,16 @@ namespace EdgeLighting
             mGlowCover.buffer.Bind();
             mPrograms.glowCoverFill.Use();
             mGlowCover.segBuffer.BindTexture(0);
-            mPrograms.glowCoverFill.SetUniform("uSegCover", 0);
-            mPrograms.glowCoverFill.SetUniform("uGlowCoverLayout", layout.AsUniform());
-            mPrograms.glowCoverFill.SetUniform("uGlowCoverSplit", split);
-            mPrograms.glowCoverFill.SetUniform("uSegCoverLayout", segLayout.AsUniform());
-            mPrograms.glowCoverFill.SetUniform("uSegCoverSplit", segSplit);
-            mPrograms.glowCoverFill.SetUniform("uHaloWidth", haloWidth / perimeter);
-            mPrograms.glowCoverFill.SetUniform("uStraightSize", straights / perimeter);
-            mPrograms.glowCoverFill.SetUniform("uRadius", radius / perimeter);
+            mPrograms.glowCoverFillUniforms.segCover.Set(0);
+            mPrograms.glowCoverFillUniforms.glowCoverLayout.Set(layout.AsUniform());
+            mPrograms.glowCoverFillUniforms.glowCoverSplit.Set(split);
+            mPrograms.glowCoverFillUniforms.segCoverLayout.Set(segLayout.AsUniform());
+            mPrograms.glowCoverFillUniforms.segCoverSplit.Set(segSplit);
+            mPrograms.glowCoverFillUniforms.haloWidth.Set(haloWidth / perimeter);
+            mPrograms.glowCoverFillUniforms.straightSize.Set(straights / perimeter);
+            mPrograms.glowCoverFillUniforms.radius.Set(radius / perimeter);
             glColorMask(GL_FALSE, GL_FALSE, GL_TRUE, GL_TRUE);
-            drawPieces(mPrograms.glowCoverFill, segments, layout, split);
+            drawPieces(mPrograms.glowCoverFillUniforms.mvp, segments, layout, split);
             mPrograms.glowCoverFill.Unuse();
         }
         else
