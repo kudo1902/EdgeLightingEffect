@@ -434,11 +434,10 @@ namespace EdgeLighting
             // whatever is on the target already. The host's scissor applies:
             // this is the one draw in the caller's coordinates.
             mBlitShader.Use();
-            mBlitShader.SetUniform("uMVP", glm::mat4(1.0f));
+            mBlit.mvp.Set(glm::mat4(1.0f));
             mScaledBuffer.BindTexture(0);
-            mBlitShader.SetUniform("uSource", 0);
-            mBlitShader.SetUniform("uViewportSize",
-                                   glm::vec2(static_cast<float>(viewportWidth), static_cast<float>(viewportHeight)));
+            mBlit.source.Set(0);
+            mBlit.viewportSize.Set(glm::vec2(static_cast<float>(viewportWidth), static_cast<float>(viewportHeight)));
             mVertexArray.DrawArrays(GL_TRIANGLES, 6);
             mBlitShader.Unuse();
         }
@@ -531,6 +530,29 @@ namespace EdgeLighting
         mFlareShader = ShaderProgram(ShaderSource::LENS_FLARE_VERT_SRC,
                                      ShaderSource::LENS_FLARE_FRAG_SRC,
                                      "LensFlareRenderer.Flare");
+        // Handles resolve once per link, on the program they belong to; a
+        // program that failed to build gives null handles.
+        mBlit = BlitUniforms{mBlitShader.Resolve<glm::mat4>("uMVP"),
+                             mBlitShader.Resolve<int>("uSource"),
+                             mBlitShader.Resolve<glm::vec2>("uViewportSize")};
+        mFlare = FlareUniforms{mFlareShader.Resolve<glm::vec2>("uResolution"),
+                               mFlareShader.Resolve<glm::vec2>("uSunPos"),
+                               mFlareShader.Resolve<float>("uDither"),
+                               mFlareShader.Resolve<glm::vec2>("uViewportOrigin"),
+                               mFlareShader.Resolve<glm::vec4>("uSunColor"),
+                               mFlareShader.Resolve<float>("uIntensity"),
+                               mFlareShader.Resolve<float>("uSpread"),
+                               mFlareShader.Resolve<float>("uGhostSpacing"),
+                               mFlareShader.Resolve<float>("uGhostSize"),
+                               mFlareShader.Resolve<float>("uBloomRadiusSq"),
+                               mFlareShader.Resolve<float>("uRingRadiusSq"),
+                               mFlareShader.Resolve<float>("uRingFloor"),
+                               mFlareShader.Resolve<float>("uHexRadiusSq"),
+                               mFlareShader.Resolve<float>("uHexPx"),
+                               mFlareShader.Resolve<glm::vec2>("uFlareCenter"),
+                               mFlareShader.Resolve<float>("uSize"),
+                               mFlareShader.Resolve<float>("uRotation"),
+                               mFlareShader.Resolve<float>("uRayDensity")};
         if (!mFlareShader.IsValid() || !mBlitShader.IsValid())
         {
             return false;
@@ -609,17 +631,17 @@ namespace EdgeLighting
         // single-pass renderer this replaced.
         const glm::vec2 resolution(static_cast<float>(target.x), static_cast<float>(target.y));
 
-        mFlareShader.SetUniform("uResolution", resolution);
-        mFlareShader.SetUniform("uSunPos", getSunPosition(scale, viewportWidth, viewportHeight));
+        mFlare.resolution.Set(resolution);
+        mFlare.sunPos.Set(getSunPosition(scale, viewportWidth, viewportHeight));
         // The third uniform the paths differ in, and not one that shapes the
         // light: whether this pass writes an 8-bit target and dithers it.
-        mFlareShader.SetUniform("uDither", dither ? 1.0f : 0.0f);
-        mFlareShader.SetUniform("uViewportOrigin", glm::vec2(viewportOrigin));
-        mFlareShader.SetUniform("uSunColor", flare.color);
-        mFlareShader.SetUniform("uIntensity", flare.intensity);
-        mFlareShader.SetUniform("uSpread", flare.spread);
-        mFlareShader.SetUniform("uGhostSpacing", flare.ghostSpacing);
-        mFlareShader.SetUniform("uGhostSize", flare.ghostSize);
+        mFlare.dither.Set(dither ? 1.0f : 0.0f);
+        mFlare.viewportOrigin.Set(glm::vec2(viewportOrigin));
+        mFlare.sunColor.Set(flare.color);
+        mFlare.intensity.Set(flare.intensity);
+        mFlare.spread.Set(flare.spread);
+        mFlare.ghostSpacing.Set(flare.ghostSpacing);
+        mFlare.ghostSize.Set(flare.ghostSize);
 
         // ghostOffset / ghostColor / ghostTint reach the shader only through
         // this block, so there are no uniforms of their own to set. The bake
@@ -643,13 +665,13 @@ namespace EdgeLighting
         const float ringRadius = GetGhostRingRadius(flare.ghostSize);
         const float hexPx = GetHexPixelStep(resolution.y);
         const float hexRadius = GetHexRadius(hexPx);
-        mFlareShader.SetUniform("uBloomRadiusSq", bloomRadius * bloomRadius);
-        mFlareShader.SetUniform("uRingRadiusSq", ringRadius * ringRadius);
-        mFlareShader.SetUniform("uRingFloor", GetGhostRingFloor(flare.ghostSize));
-        mFlareShader.SetUniform("uHexRadiusSq", hexRadius * hexRadius);
-        mFlareShader.SetUniform("uHexPx", hexPx);
-        mFlareShader.SetUniform("uFlareCenter", flare.flareCenter);
-        mFlareShader.SetUniform("uSize", flare.size);
+        mFlare.bloomRadiusSq.Set(bloomRadius * bloomRadius);
+        mFlare.ringRadiusSq.Set(ringRadius * ringRadius);
+        mFlare.ringFloor.Set(GetGhostRingFloor(flare.ghostSize));
+        mFlare.hexRadiusSq.Set(hexRadius * hexRadius);
+        mFlare.hexPx.Set(hexPx);
+        mFlare.flareCenter.Set(flare.flareCenter);
+        mFlare.size.Set(flare.size);
 
         // The rays' spin, in turns reduced to one turn in double before it
         // becomes a float angle: the shader reads it only through
@@ -659,7 +681,7 @@ namespace EdgeLighting
         // integrated rather than multiplied by the time (mRotation): animated,
         // time * rate spun the rays faster the longer the clock had run.
         constexpr float TWO_PI = 6.28318530717958647692f;
-        mFlareShader.SetUniform("uRotation", getRotationTurns(time) * TWO_PI);
+        mFlare.rotation.Set(getRotationTurns(time) * TWO_PI);
         // Quantise the [0, 1] density into an integer slot count for the
         // shader; the shader needs an integer so `abs(sin(a * N/2))` closes
         // cleanly at 2 PI. MAX_RAY_SLOTS caps the top of the range so
@@ -667,7 +689,7 @@ namespace EdgeLighting
         constexpr int MAX_RAY_SLOTS = 80;
         float clampedDensity = std::clamp(flare.rayDensity, 0.0f, 1.0f);
         int slots = std::max(1, static_cast<int>(std::round(clampedDensity * MAX_RAY_SLOTS)));
-        mFlareShader.SetUniform("uRayDensity", static_cast<float>(slots));
+        mFlare.rayDensity.Set(static_cast<float>(slots));
 
         mVertexArray.DrawArrays(GL_TRIANGLES, 6);
 

@@ -166,7 +166,40 @@ namespace EdgeLighting
                                    double time);
 
     private:
+        /// The flare program's uniforms, resolved once after link in setupShaders.
+        typedef struct FlareUniforms
+        {
+            Uniform<glm::vec2> resolution;
+            Uniform<glm::vec2> sunPos;
+            Uniform<float> dither;
+            Uniform<glm::vec2> viewportOrigin;
+            Uniform<glm::vec4> sunColor;
+            Uniform<float> intensity;
+            Uniform<float> spread;
+            Uniform<float> ghostSpacing;
+            Uniform<float> ghostSize;
+            Uniform<float> bloomRadiusSq;
+            Uniform<float> ringRadiusSq;
+            Uniform<float> ringFloor;
+            Uniform<float> hexRadiusSq;
+            Uniform<float> hexPx;
+            Uniform<glm::vec2> flareCenter;
+            Uniform<float> size;
+            Uniform<float> rotation;
+            Uniform<float> rayDensity;
+        } FlareUniforms;
+
+        /// The scaled path's blit program's uniforms.
+        typedef struct BlitUniforms
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<int> source;
+            Uniform<glm::vec2> viewportSize;
+        } BlitUniforms;
+
         ShaderProgram mFlareShader; ///< The flare itself (lens-flare.frag).
+        FlareUniforms mFlare;
+        BlitUniforms mBlit;
         /// Scaled path only: composites the scaled buffer back at full res and
         /// dithers it (lens-flare-blit.frag). Built unconditionally rather
         /// than lazily - a shader compile in the middle of a frame, the first

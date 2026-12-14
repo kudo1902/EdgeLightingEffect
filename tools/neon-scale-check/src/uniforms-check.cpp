@@ -53,6 +53,8 @@ namespace NeonScaleCheck
             "DebugRenderer.Wireframe",
             "DebugRenderer.SharedBuffer",
             "DropletsRenderer",
+            "LensFlareRenderer.Flare",
+            "LensFlareRenderer.Blit",
             nullptr,
         };
 
