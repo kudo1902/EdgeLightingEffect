@@ -148,8 +148,8 @@ is that test, and it has exactly two terms.
 - **What the pass binds**, compared against what the last bake bound
   (`EmissionInputs`, built by `getEmissionInputs`): `uNumSamples` (clamped)
   by value, and the three LUT textures and the two
-  light blocks by **upload count** - `BaseLUT::GetUploadCount`, which every
-  `Upload` moves, and `UniformBuffer::GetUploadCount`, which only an upload
+  light blocks by **upload count** - `BaseLUT::GetVersion`, which every
+  `Upload` moves, and `UniformBuffer::GetVersion`, which only an upload
   that changed the bytes moves. Version numbers on the GL objects, not a list
   of config fields: an intensity, bloom, glow or geometry animation moves none
   of them and re-bakes nothing; a colour, arc or segment change moves one and

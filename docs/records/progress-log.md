@@ -5,6 +5,21 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-14 - Phase D planned; D1: versioned resources
+
+Plan: `docs/design/render-kit-plan.md` (a4fa54a). Owner's decisions: order D1,
+D5, D2, D3, D4, D6 (uniform handles before the keys, so the keys are built on
+them once); the host's GL state saved and restored per `Render` with a switch;
+context loss C++ only. The Release baselines (9d2ab10) were checked at 5c06fc3
+(cover and presets identical) and stand for the phase. D1 (5d944fe, bee0dbb,
+2177444, 24b750e): `Stamp` on every resource a pass reads, `PassKey` compared
+byte for byte, `PassCache`, the `UniformSet` shape, `GetUploadCount` ->
+`GetVersion`. Review fixes: a framebuffer's stamp moves when its storage goes,
+offscreen images are marked before their write, 64-bit versions, padded types
+refused in a key, real stamps on `UniformBuffer` / `BaseLUT`. Gates: 456 ctest
+tests, 89 exports, the fast set, cover and presets identical, reduced
+`sequence` digests identical. Nothing reads the stamps yet. Next: D5.
+
 ## 2026-12-14 - C4: logging and errors (C++ only); Phase C done
 
 On `feature/neon-multi-rect`; commits b3c3232, fd9f045, 3b6c9ef (review fixes)

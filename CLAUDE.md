@@ -320,7 +320,7 @@ Five renderers, all under `lib/include/renderer/`, registered by the demo throug
   key is what the pass BINDS, not a list of config fields (`EmissionInputs`,
   `getEmissionInputs`): `uNumSamples` by value, and
   the three LUTs and two light blocks by upload count
-  (`BaseLUT::GetUploadCount`, `UniformBuffer::GetUploadCount`, which counts
+  (`BaseLUT::GetVersion`, `UniformBuffer::GetVersion`, which counts
   only uploads that changed the bytes). So a cross-fade frame re-bakes it
   through the ring's count, an intensity, bloom, glow or geometry animation
   re-bakes nothing, and no field list can fall out of step with the shader.
@@ -575,6 +575,8 @@ The effect embeds the manager, so the host does **not** hand-composite animation
 - Symbols are hidden by default (`CXX_VISIBILITY_PRESET hidden`); only `EL_API`-marked `el_*` functions are exported.
 
 ### RAII GL wrappers
+
+**Versions (D1 of [`docs/design/render-kit-plan.md`](docs/design/render-kit-plan.md)).** Every resource a pass may read carries a `Stamp` (`gl/version-stamp.h`): a process-unique id (new on construction, kept by a move, a fresh one left behind) and a 64-bit version that moves whenever the contents MAY have changed - `UniformBuffer` only on an upload that changed its bytes, `BaseLUT` on every `Upload` (its callers filter), `Texture2D` on `SetData` / `SetSubData`, `Framebuffer` on every (re)allocation AND whenever its storage goes (`destroy`, a failed `Resize`), the neon's `Mesh` on `Upload`, and each offscreen image the neon draws (`ProducedImage`: emission table, coverage table, gather buffer, the two fields) at the START of its write, before the clear. Conservative on purpose: a version that moves without a change only costs a redraw, one that does not move draws a stale frame. `GetVersion()` replaced `GetUploadCount()`. `PassKey` (`gl/pass-key.h`) is a flat run of 32-bit words compared byte for byte, NEVER hashed (a collision would be a silent stale frame no gate reproduces; the owner's call), and `Add<T>` refuses a type with padding at compile time (padding bytes are indeterminate); `PassCache` hits only on an exact, unbypassed, equal key. `UniformSet` (`gl/uniform-set.h`) is the X-macro shape one list will both apply and key through. D2 moves the neon's hand-written skip keys onto these; until then nothing reads the new stamps.
 
 `lib/include/gl/` provides move-only RAII wrappers: `ShaderProgram` (with uniform-location and last-value caching), `VertexArray`, `Framebuffer`, `UniformBuffer`, and `Texture` (base) + `Texture2D`. `lib/include/util/gl-utils.h` adds the scope guards for host-owned state: `NoScissorScope` (per offscreen pass), `NoCullScope` and `CompositeStateScope` (both available but **taken by nothing** - `EdgeLightingEffect::Render` no longer takes them, so their state is the host's to supply). `gl-header.h` is the single include for `<glad/glad.h>`. Use these wrappers - do not call `glGen*` / `glDelete*` directly in renderer code. A multi-pass renderer must return to the target it was handed - `RestoreTarget(ctx)` (`BindId(ctx.targetFbo)` plus `glViewport(origin, size)`) after its offscreen pass, not `BindDefault()` and not a query of `Framebuffer::GetBoundId()`: during a frame capture the "backbuffer" is a real FBO, and a host may draw into a sub-rectangle.
 

@@ -692,6 +692,18 @@ uploads that changed their bytes; extend the same `GetVersion()` to
 `Texture2D`, `Framebuffer` attachments, `Mesh` and a new `UniformSet` (a
 value struct of a pass's plain uniforms, hashed). No behaviour change yet.
 
+**Built (2026-12-14):** 5d944fe (`Stamp`, `PassKey`, `PassCache`, the
+`UniformSet` shape), bee0dbb (`GetUploadCount` renamed `GetVersion`), 2177444
+(stamps on `Texture2D`, `Framebuffer`, the neon's `Mesh` and offscreen images)
+and 24b750e (review fixes). As built it differs from the paragraph above:
+`PassKey` compares bytes and never hashes (owner's decision; see
+`render-kit-plan.md` section 7), and only `UniformBuffer` counted changed-bytes
+uploads - `BaseLUT` moves on every `Upload`. The review found a framebuffer
+whose storage went without its stamp moving (it moves now on release and on a
+failed resize), images marked after a clear rather than before, and padded
+types accepted into a key. No frame moved: cover and presets identical to the
+baselines, reduced `sequence` digests identical to a4fa54a's, 456 ctest tests.
+
 **D2. `PassKey`.** A pass declares its inputs as a list of versioned
 resources plus its `UniformSet`; `PassKey` is their versions and the hash.
 Move the neon's passes onto it one at a time, in this order, removing the
