@@ -1325,6 +1325,7 @@ namespace EdgeLighting
     void NeonInstance::Mesh::Upload(const float *data, size_t floatCount)
     {
         vertexArray.SetVertexData(data, floatCount * sizeof(float), GL_DYNAMIC_DRAW);
+        stamp.Bump();
         count = static_cast<int>(floatCount / 2);
     }
 
@@ -2327,6 +2328,7 @@ namespace EdgeLighting
         mEmission.bake.baked = true;
         mEmission.bake.huePhase = huePhase;
         ++mEmission.bake.version;
+        mEmission.produced.MarkDrawn();
     }
 
     void NeonInstance::renderGlowCoverPass(const FrameContext &ctx, const InstanceConfig &config)
@@ -2499,6 +2501,7 @@ namespace EdgeLighting
         RestoreTarget(ctx);
         mGlowCover.dirtyArcPieces = 0;
         mGlowCover.dirtySegmentPieces = 0;
+        mGlowCover.produced.MarkDrawn();
     }
 
     bool NeonInstance::renderGatherPass(const glm::mat4 &mvp, const glm::ivec2 &texels, float scale,
@@ -2540,6 +2543,7 @@ namespace EdgeLighting
         bindGatherInputs(mPrograms.gather, config);
         mGatherMesh.Draw();
         mPrograms.gather.Unuse();
+        mGather.produced.MarkDrawn();
         return true;
     }
 
@@ -2575,6 +2579,7 @@ namespace EdgeLighting
         bindGatherBuffer(mPrograms.fieldBake, gatherUV);
         mGlowMesh.Draw();
         mPrograms.fieldBake.Unuse();
+        mGlowField.produced.MarkDrawn();
         return true;
     }
 
@@ -2749,6 +2754,7 @@ namespace EdgeLighting
                                              glm::vec3(-(sideCorner.x + static_cast<float>(hole.z)), -sideCorner.y,
                                                        0.0f)));
         mPrograms.fieldBake.Unuse();
+        mRingField.produced.MarkDrawn();
         return true;
     }
 

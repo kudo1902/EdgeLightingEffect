@@ -2,6 +2,7 @@
 #define _EDGE_LIGHTING_FRAMEBUFFER_H_
 
 #include "gl/gl-header.h"
+#include "gl/version-stamp.h"
 #include "renderer/frame-context.h"
 #include "util/log-util.h"
 #include <string>
@@ -62,7 +63,8 @@ namespace EdgeLighting
               mHeight(other.mHeight),
               mInternalFormat(other.mInternalFormat),
               mFilter(other.mFilter),
-              mName(std::move(other.mName))
+              mName(std::move(other.mName)),
+              mStamp(std::move(other.mStamp))
         {
             for (int i = 0; i < MAX_COLOR_ATTACHMENTS; ++i)
             {
@@ -92,6 +94,7 @@ namespace EdgeLighting
                 mInternalFormat = other.mInternalFormat;
                 mFilter = other.mFilter;
                 mName = std::move(other.mName);
+                mStamp = std::move(other.mStamp);
                 other.mFbo = 0;
                 other.mAttachmentCount = 1;
                 other.mWidth = 0;
@@ -248,6 +251,7 @@ namespace EdgeLighting
             mInternalFormat = internalFormat;
             mFilter = filter;
             mAttachmentCount = colorAttachments;
+            mStamp.Bump();
             LOG_I("Framebuffer[%s] sized to %dx%d (id=%u, tex=%u, attachments=%d).",
                   mName.c_str(), mWidth, mHeight, mFbo, mTextures[0], mAttachmentCount);
             return true;
@@ -423,6 +427,13 @@ namespace EdgeLighting
         }
 
         bool IsValid() const { return mFbo != 0; }
+        /// Which allocation this is: bumped each time @ref Resize (re)allocates
+        /// the attachments, never on a draw. The CONTENT of the image is the
+        /// drawing pass's to version (@ref ProducedImage); a reallocation
+        /// is named here because the old texels are gone.
+        const Stamp &GetStamp() const { return mStamp; }
+        uint32_t GetVersion() const { return mStamp.GetVersion(); }
+
         int GetWidth() const { return mWidth; }
         int GetHeight() const { return mHeight; }
         GLuint GetId() const { return mFbo; }
@@ -479,6 +490,7 @@ namespace EdgeLighting
         GLint mInternalFormat = GL_RGBA8; ///< Tracked so a format change forces a realloc.
         GLint mFilter = GL_LINEAR;        ///< Tracked for the same reason.
         std::string mName = "unnamed";
+        Stamp mStamp; ///< See @ref GetStamp.
     };
 
     /// Put the caller's target back: the framebuffer AND the viewport box the

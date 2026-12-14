@@ -9,6 +9,7 @@
 #include "gl/uniform-buffer.h"
 #include "gl/vertex-array.h"
 #include "gl/framebuffer.h"
+#include "gl/version-stamp.h"
 #include "renderer/span-atlas-lut.h"
 #include "renderer/gradient-ring-lut.h"
 #include <glm/glm.hpp>
@@ -757,6 +758,7 @@ namespace EdgeLighting
             void Draw();
 
             VertexArray vertexArray; ///< The VAO and its one VBO.
+            Stamp stamp;             ///< Bumped by every @ref Upload: which vertices the mesh holds.
             int count = 0;           ///< Vertices in it; 0 when there is nothing to draw.
         } Mesh;
 
@@ -1101,6 +1103,7 @@ namespace EdgeLighting
             /// here to say so.
             Framebuffer buffer{"NeonRenderer.Emission"};
             EmissionBake bake; ///< What @c buffer holds - see @ref EmissionBake.
+            ProducedImage produced; ///< Marked drawn by @ref renderEmissionPass; nothing reads it yet.
         } EmissionTable;
 
         /// Pass 0b's target and its state: the glow coverage table, the format
@@ -1229,6 +1232,8 @@ namespace EdgeLighting
             /// lit uniformly, or the layer off. @ref Update releases the table at
             /// GLOW_COVER_RELEASE_SECONDS (neon-perf-plan.md item 10).
             float unreadSeconds = 0.0f;
+
+            ProducedImage produced; ///< Marked drawn by @ref renderGlowCoverPass; nothing reads it yet.
         } GlowCoverTable;
 
         /// Pass 1a's target and its state: the gather buffer, the format the
@@ -1250,6 +1255,7 @@ namespace EdgeLighting
             /// released and cannot record it. Only ever advances.
             size_t format = 0;
             GatherCache cache; ///< What @c buffer holds - see @ref GatherCache.
+            ProducedImage produced; ///< Marked drawn by @ref renderGatherPass; nothing reads it yet.
         } GatherTarget;
 
         /// The glow's hue-invariant field (pass 1f, read by 1c): its buffer,
@@ -1279,6 +1285,8 @@ namespace EdgeLighting
             /// and uploaded as @c uFieldOrigin / @c uFieldTexelScale.
             glm::vec2 origin{0.0f};     ///< The region's lower-left corner, scaled rect-local px.
             glm::vec2 texelScale{1.0f}; ///< Texels per scaled px: 1 but on an axis capped to the viewport, whose texel count is truncated.
+
+            ProducedImage produced; ///< Marked drawn by @ref renderFieldPass; nothing reads it yet.
         } GlowField;
 
         /// The edge ring's field (pass 1r, read by 2r): its buffer, how the
@@ -1303,6 +1311,8 @@ namespace EdgeLighting
 
             /// When @c mRingField.buffer is baked and read - see @ref LazyBake.
             LazyBake schedule;
+
+            ProducedImage produced; ///< Marked drawn by @ref renderRingFieldPass; nothing reads it yet.
         } RingField;
 
         /// What @ref RenderOffscreen leaves for @ref Render in the same frame:

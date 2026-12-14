@@ -2,6 +2,7 @@
 #define _EDGE_LIGHTING_TEXTURE_2D_H_
 
 #include "gl/texture.h"
+#include "gl/version-stamp.h"
 #include "util/stb-image.h"
 
 namespace EdgeLighting
@@ -29,6 +30,7 @@ namespace EdgeLighting
         {
             Bind();
             glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, width, height, 0, format, type, data);
+            mStamp.Bump();
         }
 
         /// Replace the pixels of an ALREADY-ALLOCATED image of the same size.
@@ -49,6 +51,7 @@ namespace EdgeLighting
         {
             Bind();
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, format, type, data);
+            mStamp.Bump();
         }
 
         void SetParams(GLint minFilter = GL_LINEAR, GLint magFilter = GL_LINEAR,
@@ -60,6 +63,12 @@ namespace EdgeLighting
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapS);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapT);
         }
+
+        /// Which texture and which content: bumped by every @ref SetData and
+        /// @ref SetSubData, so a key naming it misses exactly when the pixels
+        /// were rewritten. The stamp travels with the texture on a move.
+        const Stamp &GetStamp() const { return mStamp; }
+        uint32_t GetVersion() const { return mStamp.GetVersion(); }
 
         bool SetDataFromFile(const char *path, GLint internalFormat = GL_RGBA8)
         {
@@ -74,6 +83,11 @@ namespace EdgeLighting
             stbi_image_free(pixels);
             return true;
         }
+
+    private:
+        /// Mutable because the upload calls are const (they write GL state, not
+        /// this object's fields) and the content version must still move.
+        mutable Stamp mStamp;
     };
 
 } // namespace EdgeLighting
