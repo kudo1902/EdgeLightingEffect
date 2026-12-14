@@ -98,6 +98,10 @@ namespace EdgeLighting
         /// sink stalls every logging thread, and a sink must not block on a
         /// lock a logging thread holds. A line logged from inside a sink is
         /// dropped, and SetLogSink called from inside one is ignored.
+        ///
+        /// The sink and its @p userData are process-global and never cleared by
+        /// the library: a host MUST call SetLogSink(nullptr) before its
+        /// userData dies, because globals destroyed at exit still log.
         void SetLogSink(LogSinkFn fn, void *userData = nullptr);
 
         /// The default output: `[Thread:<id>][LEVEL] file: func(line) > message`
@@ -106,6 +110,11 @@ namespace EdgeLighting
         /// add to the default rather than replace it calls this.
         void DefaultLogSink(Level level, const char *file, int line, const char *func,
                             const char *message, void *userData);
+
+        /// Longest message GetLastError keeps; a longer one is truncated (the
+        /// store is a fixed char array so a LOG_E at exit, from a global's
+        /// destructor, never touches a destroyed object).
+        constexpr size_t LAST_ERROR_CAPACITY = 1024;
 
         /// The text of the last LOG_E on THIS thread, whatever the runtime
         /// level or the sink; empty before the first. Library-global (not per
@@ -127,10 +136,14 @@ namespace EdgeLighting
     } // namespace Util
 } // namespace EdgeLighting
 
-// A macro, not a constexpr function: an inline function whose body reads
-// EDGE_LIGHTING_LOG_LEVEL would be an ODR violation between translation units
-// compiled with different thresholds (the compiled-out test is one). OFF is
-// deliberately not a value - LOG_E also feeds Util::GetLastError.
+// A macro, not a constexpr function of ours: the threshold is read by the macro
+// expansions, which also appear in inline function bodies of public GL headers
+// (shader-program.h, framebuffer.h, uniform-buffer.h, vertex-array.h). A host
+// compiled at another level therefore sees a formally different inline body
+// (an ODR violation). It is benign today because those headers hold no LOG_D,
+// and a host that does not get CMake's definition falls back to the NDEBUG
+// default above. Keep LOG_D out of header inline bodies. OFF is deliberately
+// not a value - LOG_E also feeds Util::GetLastError.
 #define EDGE_LIGHTING_LOG_COMPILED_IN(level) (static_cast<int>(level) >= EDGE_LIGHTING_LOG_LEVEL)
 
 // The `if constexpr` leaves a compiled-out line type-checked but with no code

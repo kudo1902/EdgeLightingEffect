@@ -1,6 +1,8 @@
 #include "util/log-util.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <iostream>
 #include <mutex>
 #include <thread>
@@ -22,12 +24,21 @@ namespace EdgeLighting
             // A line logged from inside a sink would take gSinkMutex again.
             thread_local bool tInSink = false;
 
-            thread_local std::string tLastError;
+            // Trivially destructible on purpose: a std::string thread_local of
+            // the main thread is destroyed before the statics, and a LOG_E from
+            // a global effect's destructor at exit would write to a dead one.
+            thread_local char tLastError[LAST_ERROR_CAPACITY];
+            thread_local size_t tLastErrorLength = 0;
         } // namespace
 
         void SetLogLevel(Level level)
         {
-            gRuntimeLevel.store(static_cast<int>(level), std::memory_order_relaxed);
+            // Clamped, so no value can filter LOG_E out.
+            const int value = static_cast<int>(level);
+            const int clamped = value < static_cast<int>(Level::DEBUG)   ? static_cast<int>(Level::DEBUG)
+                                : value > static_cast<int>(Level::ERROR) ? static_cast<int>(Level::ERROR)
+                                                                          : value;
+            gRuntimeLevel.store(clamped, std::memory_order_relaxed);
         }
 
         Level GetLogLevel()
@@ -64,12 +75,12 @@ namespace EdgeLighting
 
         std::string GetLastError()
         {
-            return tLastError;
+            return std::string(tLastError, tLastErrorLength);
         }
 
         void ClearLastError()
         {
-            tLastError.clear();
+            tLastErrorLength = 0;
         }
 
         void Emit(Level level, const char *file, const char *func, int line, const std::string &message)
@@ -78,7 +89,8 @@ namespace EdgeLighting
             {
                 // Before every filter: a host reading the last error must not
                 // depend on the runtime level or on what the sink does.
-                tLastError = message;
+                tLastErrorLength = std::min(message.size(), LAST_ERROR_CAPACITY);
+                std::memcpy(tLastError, message.data(), tLastErrorLength);
             }
             if (!IsEnabled(level) || tInSink)
             {
@@ -87,11 +99,12 @@ namespace EdgeLighting
 
             std::lock_guard<std::mutex> lock(gSinkMutex);
             // Reset on the way out even if a sink throws.
-            struct InSinkScope
+            typedef struct InSinkScope
             {
                 InSinkScope() { tInSink = true; }
                 ~InSinkScope() { tInSink = false; }
-            } scope;
+            } InSinkScope;
+            InSinkScope scope;
             const LogSinkFn sink = gSink ? gSink : &DefaultLogSink;
             sink(level, GetFileName(file), line, func, message.c_str(), gSink ? gSinkUserData : nullptr);
         }

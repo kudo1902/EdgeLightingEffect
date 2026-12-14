@@ -22,10 +22,11 @@ namespace EdgeLighting
     bool EdgeLightingEffect::Initialize()
     {
         // A CPU test calls Initialize with fake renderers and no context; the
-        // loader's pointers are null until it has run (the Linux build links
-        // GL directly and always has them).
+        // loader's pointers are null until it has run. The Linux/GLES build
+        // links GL directly, so there is no guard and it needs a current
+        // context here.
 #if !defined(PLATFORM_LINUX)
-        if (glGetString != nullptr)
+        if (glGetString != nullptr && glGetStringi != nullptr)
 #endif
         {
             GLUtils::LogExtensions();

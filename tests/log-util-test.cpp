@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <regex>
 #include <sstream>
@@ -24,7 +27,7 @@ namespace EdgeLightingTest
 
 namespace
 {
-    struct Line
+    typedef struct Line
     {
         Util::Level level;
         std::string file;
@@ -32,12 +35,12 @@ namespace
         std::string func;
         std::string message;
         void *user;
-    };
+    } Line;
 
-    struct Capture
+    typedef struct Capture
     {
         std::vector<Line> lines;
-    };
+    } Capture;
 
     void CaptureSink(Util::Level level, const char *file, int line, const char *func,
                      const char *message, void *user)
@@ -134,7 +137,7 @@ TEST_F(LogFixture, DefaultOutputFormatIsWhatTheToolsParse)
 
 TEST_F(LogFixture, DefaultSinkCanBeCalledFromACustomSink)
 {
-    struct Tee
+    typedef struct Tee
     {
         static void Sink(Util::Level level, const char *file, int line, const char *func,
                          const char *message, void *user)
@@ -142,7 +145,7 @@ TEST_F(LogFixture, DefaultSinkCanBeCalledFromACustomSink)
             ++*static_cast<int *>(user);
             Util::DefaultLogSink(level, file, line, func, message, nullptr);
         }
-    };
+    } Tee;
     int calls = 0;
     Util::SetLogSink(&Tee::Sink, &calls);
     std::ostringstream captured;
@@ -155,7 +158,7 @@ TEST_F(LogFixture, DefaultSinkCanBeCalledFromACustomSink)
 
 TEST_F(LogFixture, ALineLoggedInsideASinkIsDroppedWithoutDeadlock)
 {
-    struct Inner
+    typedef struct Inner
     {
         static void Sink(Util::Level, const char *, int, const char *, const char *, void *user)
         {
@@ -163,26 +166,67 @@ TEST_F(LogFixture, ALineLoggedInsideASinkIsDroppedWithoutDeadlock)
             LOG_E("from inside the sink");
             Util::SetLogSink(nullptr); // ignored, would deadlock
         }
-    };
+    } Inner;
     int calls = 0;
+    // Without the guard the sink's LOG_E takes the held mutex and hangs; the
+    // watchdog turns that into a failure within seconds instead of a stuck run.
+    std::atomic<bool> finished{false};
+    std::thread watchdog([&finished] {
+        for (int i = 0; i < 100 && !finished.load(); ++i)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        if (!finished.load())
+        {
+            std::fprintf(stderr, "reentrancy test deadlocked\n");
+            std::_Exit(1);
+        }
+    });
     Util::SetLogSink(&Inner::Sink, &calls);
     LOG_W("outer");
     EXPECT_EQ(calls, 1);
     // The sink is still the one installed.
     LOG_W("again");
     EXPECT_EQ(calls, 2);
+    finished = true;
+    watchdog.join();
+}
+
+TEST_F(LogFixture, OutOfRangeRuntimeLevelNeverFiltersErrors)
+{
+    Util::SetLogLevel(static_cast<Util::Level>(99));
+    EXPECT_EQ(Util::GetLogLevel(), Util::Level::ERROR);
+    LOG_W("hidden");
+    LOG_E("still here");
+    ASSERT_EQ(mCapture.lines.size(), 1u);
+    EXPECT_EQ(mCapture.lines[0].message, "still here");
+    EXPECT_EQ(Util::GetLastError(), "still here");
+    Util::SetLogLevel(static_cast<Util::Level>(-5));
+    EXPECT_EQ(Util::GetLogLevel(), Util::Level::DEBUG);
+}
+
+TEST_F(LogFixture, LastErrorLongerThanTheCapacityIsTruncatedNotOverrun)
+{
+    const std::string longText(Util::LAST_ERROR_CAPACITY + 500, 'x');
+    LOG_E("%s", longText.c_str());
+    const std::string kept = Util::GetLastError();
+    EXPECT_EQ(kept.size(), Util::LAST_ERROR_CAPACITY);
+    EXPECT_EQ(kept, longText.substr(0, Util::LAST_ERROR_CAPACITY));
+    // The sink still gets the whole line.
+    ASSERT_EQ(mCapture.lines.size(), 1u);
+    EXPECT_EQ(mCapture.lines[0].message.size(), longText.size());
 }
 
 TEST_F(LogFixture, ConcurrentLoggingAndSinkSwapsAreSafe)
 {
     std::atomic<int> total{0};
-    struct Count
+    typedef struct Count
     {
         static void Sink(Util::Level, const char *, int, const char *, const char *, void *user)
         {
             ++*static_cast<std::atomic<int> *>(user);
         }
-    };
+    } Count;
     Util::SetLogSink(&Count::Sink, &total);
 
     constexpr int THREADS = 4;
@@ -244,10 +288,10 @@ TEST_F(LogFixture, LastErrorIsCapturedEvenWhenTheRuntimeLevelIsAboveError)
 {
     // The runtime level has no value above ERROR, so the sink is the other
     // way to hide it: it must not matter.
-    struct Mute
+    typedef struct Mute
     {
         static void Sink(Util::Level, const char *, int, const char *, const char *, void *) {}
-    };
+    } Mute;
     Util::SetLogSink(&Mute::Sink);
     LOG_E("kept");
     EXPECT_EQ(Util::GetLastError(), "kept");
