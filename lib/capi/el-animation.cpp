@@ -416,7 +416,7 @@ el_result_e el_animation_reset(el_animation_handle_t anim, el_effect_handle_t ef
 el_result_e el_animation_update(el_animation_handle_t anim, float dt)
 {
     REQUIRE_FINITE("el_animation_update", EL_ERROR_INVALID_PARAMETER, dt);
-    LOG_I("anim=%p, dt=%f", (void *)anim, dt);
+    LOG_D("anim=%p, dt=%f", (void *)anim, dt);
     VALIDATE_ANIM_PTR(anim, "el_animation_update");
     if (anim->ptr)
     {
@@ -427,7 +427,7 @@ el_result_e el_animation_update(el_animation_handle_t anim, float dt)
 
 el_result_e el_animation_apply(el_animation_handle_t anim, el_effect_handle_t effect)
 {
-    LOG_I("anim=%p, effect=%p", (void *)anim, (void *)effect);
+    LOG_D("anim=%p, effect=%p", (void *)anim, (void *)effect);
     VALIDATE_ANIM_PTR(anim, "el_animation_apply");
     VALIDATE_EFFECT_PTR(effect, "el_animation_apply");
     try

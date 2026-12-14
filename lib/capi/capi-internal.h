@@ -20,10 +20,13 @@
 #include <new>
 #include <exception>
 
-#if defined(PLATFORM_MACOS) || defined(PLATFORM_WINDOWS)
+// The C ABI's LOG_D lines echo getters and per-frame calls a host makes every
+// frame (I86). They are compiled out on EVERY platform: this used to cover
+// macOS and Windows only, so the Tizen (Linux) build logged a formatted line
+// per getter call. The library's own threshold (EDGE_LIGHTING_LOG_LEVEL) would
+// keep them in a Debug build, and a C host has no export to filter them.
 #undef LOG_D
 #define LOG_D(fmt, ...) ((void)0)
-#endif
 
 // ==========================================================================
 // Enum ABI parity - fires at compile time if a C++ enum reorder ever silently
