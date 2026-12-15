@@ -93,6 +93,13 @@ namespace NeonScaleCheck
             glm::ivec2 viewport{0};
             std::string events;
             bool intensityMoved = false;
+            /// NeonBypass shortcut bits (GLOW_HOLE, CORNER_SKIP, ...) the
+            /// "normal" run is switched to on this frame: a verification
+            /// toggle mid-sequence, which a scripted case uses to see that a
+            /// geometry built under one setting is never reused under another.
+            /// The other runs keep theirs (the shortcuts move a pixel by a
+            /// level, which only "normal"'s bound allows).
+            uint32_t shortcutBypass = 0;
         } Step;
 
         /// A config animated by one field over a stretch of frames.
@@ -1077,7 +1084,7 @@ namespace NeonScaleCheck
         /// Appends @p count frames of @p config to @p steps, the first one
         /// carrying @p event. Frames after the first are `hold`s.
         void Push(std::vector<Step> &steps, const Config &config, const glm::ivec2 &viewport, int count,
-                  const char *event)
+                  const char *event, uint32_t shortcutBypass = 0)
         {
             for (int i = 0; i < count; ++i)
             {
@@ -1085,6 +1092,7 @@ namespace NeonScaleCheck
                 step.config = config;
                 step.viewport = viewport;
                 step.events = i == 0 ? event : "hold";
+                step.shortcutBypass = shortcutBypass;
                 // The generator's rule: the frame on which rect 0's intensity
                 // changed is judged against the wider bound.
                 step.intensityMoved = !steps.empty() && !config.neon.rects.empty() &&
@@ -1276,6 +1284,110 @@ namespace NeonScaleCheck
                         Config e = d;
                         e.neon.rects[0].colorStops = {Stop(0.0f, 0.9f, 0.3f, 0.2f), Stop(0.5f, 0.2f, 0.4f, 1.0f)};
                         Push(c.steps, e, VP, 12, "stops changed");
+                        cases.push_back(std::move(c));
+                    }
+                    // The sample count alone, under a rotating hue with the field
+                    // settled: the gather's walk depends on it, so the field's
+                    // key has to see it. Then back, and the sample block's
+                    // contents (not the count) moved by the segment's length.
+                    {
+                        ScriptedCase c;
+                        c.name = "num-samples-hue-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        a.neon.rects[0].hueRotationRate = 0.5f;
+                        // A partial arc: with the default full ring every sample
+                        // is lit and the count changes nothing the field holds.
+                        a.neon.rects[0].arcs.assign(1, DefaultArc());
+                        a.neon.rects[0].arcs[0].start = 0.1f;
+                        a.neon.rects[0].arcs[0].length = 0.12f;
+                        SegmentBoost seg;
+                        seg.position = 0.6f;
+                        seg.length = 0.03f;
+                        seg.boost = 6.0f;
+                        seg.id = 1;
+                        a.neon.rects[0].segmentBoosts.assign(1, seg);
+                        Push(c.steps, a, VP, 12, "hue rotating, field settled");
+                        Config b = a;
+                        b.neon.rects[0].numSamples = 1;
+                        Push(c.steps, b, VP, 12, "numSamples only");
+                        Config d = b;
+                        d.neon.rects[0].numSamples = 2;
+                        Push(c.steps, d, VP, 12, "numSamples again");
+                        cases.push_back(std::move(c));
+                    }
+                    // Inputs that only the glow quad's mesh stamp shadows in pass
+                    // 1b's key (makeShadeKey): the cutoffs' softness one at a
+                    // time, and the filament's falloff under a wide glow. Held
+                    // (no hue), so pass 1b is skipped unless the key sees them.
+                    {
+                        ScriptedCase c;
+                        c.name = "cutoff-softness-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        a.neon.rects[0].insideCutoff.enable = true;
+                        a.neon.rects[0].insideCutoff.size = 40.0f;
+                        a.neon.rects[0].outsideCutoff.enable = true;
+                        a.neon.rects[0].outsideCutoff.size = 40.0f;
+                        Push(c.steps, a, VP, 8, "cutoffs on, held");
+                        Config b = a;
+                        b.neon.rects[0].insideCutoff.softness = 20.0f;
+                        Push(c.steps, b, VP, 8, "inside softness only");
+                        Config d = b;
+                        d.neon.rects[0].outsideCutoff.softness = 24.0f;
+                        Push(c.steps, d, VP, 8, "outside softness only");
+                        cases.push_back(std::move(c));
+                    }
+                    {
+                        ScriptedCase c;
+                        c.name = "falloff-wide-glow-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        a.neon.rects[0].glowRadius = 60.0f;
+                        Push(c.steps, a, VP, 8, "wide glow, held");
+                        Config b = a;
+                        b.neon.rects[0].filamentFalloff = 3.0f;
+                        Push(c.steps, b, VP, 8, "filament falloff only");
+                        Config d = b;
+                        d.neon.rects[0].filamentFalloff = 0.5f;
+                        Push(c.steps, d, VP, 8, "filament falloff again");
+                        cases.push_back(std::move(c));
+                    }
+                    // The shortcut bypasses switched on and off mid-sequence, on
+                    // frames with and without a config change (NeonBypass says a
+                    // geometry rebuild is what applies one), under a held neon.
+                    {
+                        ScriptedCase c;
+                        c.name = "shortcut-toggle-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        a.neon.rects[0].glowRadius = 3.0f;
+                        const uint32_t hole = static_cast<uint32_t>(NeonBypass::GLOW_HOLE);
+                        const uint32_t corner = static_cast<uint32_t>(NeonBypass::CORNER_SKIP);
+                        Push(c.steps, a, VP, 6, "held, shortcuts on", 0);
+                        Push(c.steps, a, VP, 6, "hole bypassed, no config change", hole);
+                        Config b = a;
+                        b.neon.rects[0].bloomStrength = 0.7f;
+                        Push(c.steps, b, VP, 6, "bloom changed under the bypass", hole);
+                        Push(c.steps, b, VP, 6, "hole and corner skip bypassed, no change", hole | corner);
+                        Config d = b;
+                        d.neon.rects[0].bloomStrength = 0.9f;
+                        Push(c.steps, d, VP, 6, "bloom changed, bypasses on", hole | corner);
+                        Push(c.steps, d, VP, 6, "bypasses off, no change", 0);
+                        Config e = d;
+                        e.neon.rects[0].bloomStrength = 1.1f;
+                        Push(c.steps, e, VP, 6, "bloom changed, bypasses off", 0);
+                        cases.push_back(std::move(c));
+                    }
+                    // A width-only viewport change under a rect that straddles
+                    // the right edge: the gather's buffer is clipped to the
+                    // viewport, so a held gather may not serve a wider one.
+                    {
+                        ScriptedCase c;
+                        c.name = "viewport-width-straddle-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        a.neon.rects[0].geometry.position.x = 700.0f;
+                        a.neon.rects[0].geometry.width = 600.0f;
+                        Push(c.steps, a, glm::ivec2(1000, 720), 8, "narrow viewport, rect past its right edge");
+                        Push(c.steps, a, glm::ivec2(1280, 720), 8, "viewport widened, config held");
+                        Push(c.steps, a, glm::ivec2(1000, 720), 6, "narrowed again");
+                        Push(c.steps, a, glm::ivec2(1500, 720), 6, "widened further");
                         cases.push_back(std::move(c));
                     }
                     // (d) An intensity-only move, then a stop, then a change.
@@ -1613,6 +1725,16 @@ namespace NeonScaleCheck
                 mostRects = std::max(mostRects, ExtraCount(step.config) + 1);
                 for (Run &run : runs)
                 {
+                    if (scripted && run.bypass == 0)
+                    {
+                        for (const std::shared_ptr<BaseRenderer> &r : run.effect->GetRenderers())
+                        {
+                            if (const std::shared_ptr<NeonRenderer> neon = std::dynamic_pointer_cast<NeonRenderer>(r))
+                            {
+                                neon->SetBypass(step.shortcutBypass);
+                            }
+                        }
+                    }
                     run.effect->SetConfig(step.config);
                     run.effect->Update(DT);
                     run.frame = RenderOnce(*run.effect, step.viewport.x, step.viewport.y);

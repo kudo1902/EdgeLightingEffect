@@ -701,7 +701,7 @@ namespace EdgeLighting
             NeonGeometry::ComputeRingFieldLayout(mRingBounds, centerFull, viewportWidth, viewportHeight);
         if (glowReady)
         {
-            const PassKey fieldKey = makeFieldKey(fieldRegion, scale, config);
+            const PassKey fieldKey = makeFieldKey(scale, config);
             if (!mGlowField.keys.Hit(fieldKey, false))
             {
                 mGlowField.schedule.Invalidate();
@@ -2382,35 +2382,59 @@ namespace EdgeLighting
         return key;
     }
 
-    PassKey NeonInstance::makeFieldKey(const BufferRegion &fieldRegion, float scale, const InstanceConfig &config) const
+    void NeonInstance::appendFieldInputs(PassKey &key, const InstanceConfig &config) const
+    {
+        // The rule: a field key holds EVERYTHING the bake reads except the hue
+        // phase and the intensity, or says here where another input shadows it.
+        // The bake (neon-field-bake.frag) reads:
+        //  - the shade uniforms: in the callers, through makeShadeUniforms;
+        //  - uSegmentLUT, uArcLUT and the two light blocks: by version, below
+        //    (the gradient ring's version is LazyBake::Decide's own);
+        //  - the glow coverage table: a function of the arcs, segments, shape,
+        //    winding and glow radius, all of which are the blocks and uniforms
+        //    above, so its re-bakes move nothing the key lacks. Its layout and
+        //    split are zeroed by the callers (a re-layout re-bakes the same
+        //    function);
+        //  - the gather buffer's coverage channels (the hues are the bake's
+        //    constants), which are a function of the sample walk: the count
+        //    and the sample block, below, plus the shape and centre (uniforms
+        //    and the position), the arc / segment tables above and the
+        //    emission table, whose own inputs are those tables, the blocks, the
+        //    gradient ring and the count - the table's PRODUCED STAMP is not
+        //    usable, since it moves on every hue frame, which is exactly the
+        //    frame the field exists to serve - and the segment attachment's
+        //    presence.
+        key.Add(config.geometry.position);
+        key.Add(GetClampedNumSamples(config));
+        key.Add(mLoopSamplesBlock.GetVersion());
+        key.Add(config.neon.segmentBoosts.empty() ? 1 : 2);
+        key.Add(mSegmentLUT.GetVersion());
+        key.Add(mArcLUT.GetVersion());
+        key.Add(mLightBlocks.segment.GetVersion());
+        key.Add(mLightBlocks.arc.GetVersion());
+    }
+
+    PassKey NeonInstance::makeFieldKey(float scale, const InstanceConfig &config) const
     {
         // Pass 1f's own uniforms with everything the field is NOT a function of
         // zeroed. The hue phase (the field is hue-invariant) and the intensity
         // (served as a gain, I56). And what the intensity moves: the glow
         // quad's margin and the corner skip are bounds on how far the glow
         // reaches, which grows and shrinks with it, and so does the region the
-        // field is baked over (fieldRegion is only read for its shape through
-        // them) - a field baked at I0 serves every lower intensity, whose quad
-        // lies inside its own (LazyBake::Decide bakes again when the intensity
-        // climbs past I0). Everything those bounds are computed FROM is a
-        // uniform or a light block below, so a change to them moves the key
-        // through its source. The projection is the rect's position instead,
-        // since it is the position that places the field's texel grid.
-        (void)fieldRegion;
+        // field is baked over - a field baked at I0 serves every lower
+        // intensity, whose quad lies inside its own (LazyBake::Decide bakes
+        // again when the intensity climbs past I0). Everything those bounds
+        // are computed FROM is a uniform or a light block, so a change to them
+        // moves the key through its source. The mesh stamp is not usable for
+        // the same reason (it moves with the intensity). The projection is the
+        // rect's position instead, since it places the field's texel grid.
         NeonShadeUniforms u = makeShadeUniforms(glm::mat4(1.0f), scale, 0.0f, ShadeLimits{}, true, config);
         u.intensity = 0.0f;
-        // The table's own layout and split change when it is re-laid out
-        // (its width steps, a segment goes direct), which re-bakes it to the
-        // same function of the config the field is already a function of.
         u.glowCoverLayout = glm::vec4(0.0f);
         u.glowCoverSplit = glm::vec2(0.0f);
         PassKey key;
         u.AppendTo(key);
-        key.Add(config.geometry.position);
-        key.Add(mSegmentLUT.GetVersion());
-        key.Add(mArcLUT.GetVersion());
-        key.Add(mLightBlocks.segment.GetVersion());
-        key.Add(mLightBlocks.arc.GetVersion());
+        appendFieldInputs(key, config);
         return key;
     }
 
@@ -2419,21 +2443,13 @@ namespace EdgeLighting
         // As makeFieldKey, at full resolution: the ring's margin and corner
         // skip are bounds that move with the intensity, so they are left out,
         // and what they are computed from stays in.
-        NeonShadeUniforms u =
-            makeShadeUniforms(glm::mat4(1.0f), 1.0f, 0.0f, ShadeLimits{}, false, config);
+        NeonShadeUniforms u = makeShadeUniforms(glm::mat4(1.0f), 1.0f, 0.0f, ShadeLimits{}, false, config);
         u.intensity = 0.0f;
-        // The table's own layout and split change when it is re-laid out
-        // (its width steps, a segment goes direct), which re-bakes it to the
-        // same function of the config the field is already a function of.
         u.glowCoverLayout = glm::vec4(0.0f);
         u.glowCoverSplit = glm::vec2(0.0f);
         PassKey key;
         u.AppendTo(key);
-        key.Add(config.geometry.position);
-        key.Add(mSegmentLUT.GetVersion());
-        key.Add(mArcLUT.GetVersion());
-        key.Add(mLightBlocks.segment.GetVersion());
-        key.Add(mLightBlocks.arc.GetVersion());
+        appendFieldInputs(key, config);
         key.Add(layout.origin);
         key.Add(layout.size);
         key.Add(layout.hole);

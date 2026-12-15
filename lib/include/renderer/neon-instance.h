@@ -1544,7 +1544,12 @@ namespace EdgeLighting
         /// reaches, which a field baked at a higher intensity covers. Plus the
         /// rect's position, the two atlases and the light blocks. The gradient
         /// ring's version and the viewport are @ref LazyBake::Decide's own.
-        PassKey makeFieldKey(const BufferRegion &fieldRegion, float scale, const InstanceConfig &config) const;
+        PassKey makeFieldKey(float scale, const InstanceConfig &config) const;
+
+        /// What both fields' keys share beyond the shade uniforms: the inputs
+        /// of the gather's sample walk, the two tables and the light blocks.
+        /// The rule and what shadows what are written in the body.
+        void appendFieldInputs(PassKey &key, const InstanceConfig &config) const;
 
         /// The same for the edge ring's field (pass 1r): at scale 1.0 with the
         /// ring's limits and the packing it would be baked into.
