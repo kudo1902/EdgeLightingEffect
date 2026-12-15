@@ -1205,6 +1205,58 @@ namespace NeonScaleCheck
                         Push(c.steps, a, VP, 6, "back to 1280x720");
                         cases.push_back(std::move(c));
                     }
+                    // Inputs only one key names: the rect moved with nothing
+                    // else (the gather's centre, the shading's transform), a
+                    // feather changed alone (no mesh moves), the sample count,
+                    // a segment added and removed (the gather's attachments).
+                    {
+                        ScriptedCase c;
+                        c.name = "rect-move-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        Push(c.steps, a, VP, 6, "still");
+                        Config b = a;
+                        b.neon.rects[0].geometry.position += glm::vec2(97.0f, 61.0f);
+                        Push(c.steps, b, VP, 6, "rect moved");
+                        Push(c.steps, a, VP, 6, "rect moved back");
+                        cases.push_back(std::move(c));
+                    }
+                    {
+                        ScriptedCase c;
+                        c.name = "feather-only-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        a.neon.rects[0].glowSide = GlowSide::OUTSIDE;
+                        Push(c.steps, a, VP, 6, "one-sided glow");
+                        Config b = a;
+                        b.neon.rects[0].glowSideSoftness = 9.0f;
+                        Push(c.steps, b, VP, 6, "side softness");
+                        Config d = b;
+                        d.neon.rects[0].outsideCutoff.softness = 7.0f;
+                        d.neon.rects[0].outsideCutoff.size = 60.0f;
+                        Push(c.steps, d, VP, 6, "outside cutoff");
+                        Config e = d;
+                        e.neon.rects[0].outsideCutoff.softness = 2.0f;
+                        Push(c.steps, e, VP, 6, "outside cutoff softness alone");
+                        Push(c.steps, a, VP, 6, "back");
+                        cases.push_back(std::move(c));
+                    }
+                    {
+                        ScriptedCase c;
+                        c.name = "samples-and-segment-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        Push(c.steps, a, VP, 6, "still");
+                        Config b = a;
+                        b.neon.rects[0].numSamples = 256;
+                        Push(c.steps, b, VP, 6, "numSamples 256");
+                        Config d = a;
+                        SegmentBoost seg;
+                        seg.position = 0.3f;
+                        seg.length = 0.12f;
+                        seg.boost = 1.5f;
+                        d.neon.rects[0].segmentBoosts.push_back(seg);
+                        Push(c.steps, d, VP, 6, "segment added");
+                        Push(c.steps, a, VP, 6, "segment removed");
+                        cases.push_back(std::move(c));
+                    }
                     // (d) An intensity-only move, then a stop, then a change.
                     {
                         ScriptedCase c;
