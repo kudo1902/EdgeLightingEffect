@@ -5,7 +5,7 @@
 
 /// One list of a pass's uniforms that both KEYS and (from D5 on) APPLIES them,
 /// so a uniform cannot be uploaded without being part of the pass's reuse key:
-/// the rule "add an input to getGatherInputs" has nothing left to forget.
+/// the rule "add an input to the pass's key" has nothing left to forget.
 ///
 /// A pass writes its list once, an X-macro of (type, shader name, member):
 ///

@@ -1067,7 +1067,7 @@ namespace EdgeLighting
         /// The one-sided cut and the cutoffs are no bar: the blit applies both
         /// to whatever pass 1b's buffer holds.
         ///
-        /// The composite stands in for pass 1b, which mOffscreen.reusable already
+        /// The composite stands in for pass 1b, which the offscreen reuse (mOffscreen.cache) already
         /// skips on every frame where nothing moved - so the only frames left
         /// for a field to serve are the ones where only the time moved, under a
         /// rotating hue, and (@p intensityMoving) the frames of an intensity

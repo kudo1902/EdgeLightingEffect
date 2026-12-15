@@ -602,7 +602,7 @@ namespace EdgeLighting
         // capture (@ref OffscreenCapture) binds a real FBO.
         //
         // The restore is only needed on a frame whose offscreen phase draws
-        // anything: one that reuses its offscreen buffers (mOffscreen.reusable)
+        // anything: one that reuses its offscreen buffers (mOffscreen.cache hit)
         // and bakes no field never leaves the caller's framebuffer.
         // Scaled rect-local px -> gather buffer uv, for pass 1b. Set with the
         // gather's region below.
@@ -645,7 +645,7 @@ namespace EdgeLighting
             glowReady && (mGlowCover.dirtyArcPieces | mGlowCover.dirtySegmentPieces) != 0 &&
             !glowCoverUnread(config);
         // Passes 1a and 1b not at all when what their buffers already hold is
-        // what they would draw - see mOffscreen.reusable. Then the frame never
+        // what they would draw - see mOffscreen.cache. Then the frame never
         // leaves the caller's framebuffer, so there is no target to restore
         // either.
         //
@@ -2174,6 +2174,15 @@ namespace EdgeLighting
         // shape, bindGatherInputs' samples and table, and the attachment
         // count. Add an input to that pass and it belongs here, or the gather
         // is skipped on a frame that input alone moved.
+        //
+        // The viewport is NOT dead although dropping it survived the gates.
+        // A height change is shadowed: the centre's y below is measured from
+        // the viewport's top. A WIDTH-only change is not: the buffer's region
+        // is clipped to the viewport plus the bilinear footprint
+        // (GetBufferRegion), so widening it under a quad that crossed the old
+        // right edge needs texels the held buffer never drew. No scripted or
+        // random case widens the viewport under a rect that straddles that
+        // edge, which is why the mutation lives; the entry stays.
         const float scale = GetClampedResolutionScale(config);
         PassKey key;
         key.Add(mEmission.produced.stamp);
@@ -2321,6 +2330,29 @@ namespace EdgeLighting
         // Everything renderShadePass uploads, binds and writes. Add an input to
         // that pass and it belongs here (a uniform, through NeonShadeUniforms),
         // or pass 1b is skipped on a frame that input alone moved.
+        //
+        // SHADOWING - several inputs below are covered by another one, which
+        // is why a mutation that drops any ONE of them survives the gates.
+        // Keep them: they are the safety margin, and dropping two that cover
+        // each other together is caught only by a case that moves exactly one
+        // (dropping the whole uniform list AND the mesh stamp together was
+        // killed). The pairs:
+        //  - the uniforms vs the mesh stamp: bloom, line width, filament
+        //    falloff, intensity, glow radius, winding, glow side and the
+        //    cutoffs all rebuild the glow quad (geometryDirty), which bumps
+        //    mGlowMesh.stamp; the stamp covers them and the uniforms cover
+        //    the ones that do not (hue phase, mvp, the gather's UV).
+        //  - the three LUT and two block versions vs the emission table: a
+        //    change to any of them makes isEmissionTableStale true, which the
+        //    reuse test (RenderOffscreen) refuses before this key is asked.
+        //  - the gather stamp and gather UV vs the gather's own prediction in
+        //    that reuse test (the gather must hold) - the stamp names what was
+        //    drawn, the prediction what is about to be.
+        //  - the coverage table's stamp vs glowCoverStale, likewise.
+        //  - mScaled's id and version vs the gather buffer's IsValid: a release
+        //    ends both.
+        //  - glow side softness and the outside cutoff's softness are dead for
+        //    pass 1b (the blit owns the cut), so they move nothing alone.
         PassKey key;
         makeShadeUniforms(mvp, scale, huePhase, mGlowLimits, true, config).AppendTo(key);
         key.Add(gatherUV.scale);
