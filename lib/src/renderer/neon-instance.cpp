@@ -689,6 +689,34 @@ namespace EdgeLighting
         // composite (1c), in pass 1b's place where the config allows it, on
         // LazyBake's schedule. A frame that reuses its offscreen buffers has
         // no pass 1b for the field to replace.
+        // The fields' schedules are invalidated by what the fields are a
+        // function of (makeFieldKey, makeRingFieldKey), not by a config change
+        // wide enough to cover it: a frame whose key moved waits a frame for
+        // the config to hold before either field is baked again. An intensity move alone changes neither key
+        // (the field serves it as a gain, I56), and neither does another
+        // layer's change or a field of the config neither reads. Read on every
+        // frame that can draw, whether or not a field serves it, so the schedule
+        // sees every change when it next decides.
+        const RingFieldLayout ringLayout =
+            NeonGeometry::ComputeRingFieldLayout(mRingBounds, centerFull, viewportWidth, viewportHeight);
+        if (glowReady)
+        {
+            const PassKey fieldKey = makeFieldKey(fieldRegion, scale, config);
+            if (!mGlowField.keys.Hit(fieldKey, false))
+            {
+                mGlowField.schedule.Invalidate();
+            }
+            mGlowField.keys.Commit(fieldKey, true);
+            if (ringLayout.atlas.x > 0 && ringLayout.atlas.y > 0)
+            {
+                const PassKey ringKey = makeRingFieldKey(ringLayout, config);
+                if (!mRingField.keys.Hit(ringKey, false))
+                {
+                    mRingField.schedule.Invalidate();
+                }
+                mRingField.keys.Commit(ringKey, true);
+            }
+        }
         LazyBake::Decision field;
         // The first-frame bake is THIS rect's: the programs are shared, so
         // whether they exist says only that another rect built them.
@@ -710,8 +738,7 @@ namespace EdgeLighting
         if (glowReady && mRingMesh.count > 0 && !mRingField.schedule.unavailable &&
             !bypasses(NeonBypass::RING_FIELD) && IsRingFieldEligible(config, mGradientLUT.IsOpaque()))
         {
-            const RingFieldLayout layout =
-                NeonGeometry::ComputeRingFieldLayout(mRingBounds, centerFull, viewportWidth, viewportHeight);
+            const RingFieldLayout &layout = ringLayout;
             const bool firstFrame = !mRingFieldProgramsEnsured;
             if (layout.atlas.x > 0 && layout.atlas.y > 0 && ensureRingFieldPrograms())
             {
@@ -1048,31 +1075,11 @@ namespace EdgeLighting
 
     void NeonInstance::applyConfig(const InstanceConfig &config)
     {
-        // The offscreen buffers were drawn from the config this replaces. Wide,
-        // unlike the gates below - pass 1b reads most of the neon's config, and
-        // re-drawing them costs one frame's offscreen phase - but no wider than
-        // what this renderer reads at all: its own sub-config and the geometry
-        // (Render reads debug.opaqueOnly too, and returns before any of this).
-        // This call comes whenever the COMPOSITED config changed, another
-        // layer's fields included, and an animation of one - the lens flare's
-        // sun riding the perimeter, a bound lens-flare field - changes it every
-        // frame. Cleared on that, the field never settled and the neon drew
-        // pass 1 directly every frame: 4.9x with the hue rotating and 15x
-        // still at 1.0, ~4x still at 0.5 (AMD Radeon Pro 5300M, 1920 x 1080),
-        // for an image the field draws byte-identically.
-        if (config.neon != mCurrentConfig.neon || config.geometry != mCurrentConfig.geometry)
-        {
-            // And both fields, for the same reason, and one more frame before
-            // either is baked again: a config that changes every frame (an
-            // animation) never settles, and keeps shading directly (LazyBake).
-            // But not for the intensity alone, which a field serves scaled
-            // (I56).
-            if (!OnlyIntensityMoved(mCurrentConfig, config))
-            {
-                mGlowField.schedule.Invalidate();
-                mRingField.schedule.Invalidate();
-            }
-        }
+        // Nothing is invalidated here: pass 1b's reuse (mOffscreen) and the
+        // fields' schedules read what they are functions of when they next
+        // decide (RenderOffscreen), so this call - which comes whenever the
+        // COMPOSITED config changed, another layer's fields included, and for
+        // an animation of one every frame - clears nothing it does not move.
         // Accumulated until the next Render consumes it: this call can come
         // more than once between two frames.
         mIntensityMoving = mIntensityMoving || config.neon.intensity != mCurrentConfig.neon.intensity;
@@ -2340,6 +2347,66 @@ namespace EdgeLighting
         // nothing, which no config comparison would see.
         key.Add(mScaled->GetId());
         key.Add(mScaled->GetVersion());
+        return key;
+    }
+
+    PassKey NeonInstance::makeFieldKey(const BufferRegion &fieldRegion, float scale, const InstanceConfig &config) const
+    {
+        // Pass 1f's own uniforms with everything the field is NOT a function of
+        // zeroed. The hue phase (the field is hue-invariant) and the intensity
+        // (served as a gain, I56). And what the intensity moves: the glow
+        // quad's margin and the corner skip are bounds on how far the glow
+        // reaches, which grows and shrinks with it, and so does the region the
+        // field is baked over (fieldRegion is only read for its shape through
+        // them) - a field baked at I0 serves every lower intensity, whose quad
+        // lies inside its own (LazyBake::Decide bakes again when the intensity
+        // climbs past I0). Everything those bounds are computed FROM is a
+        // uniform or a light block below, so a change to them moves the key
+        // through its source. The projection is the rect's position instead,
+        // since it is the position that places the field's texel grid.
+        (void)fieldRegion;
+        NeonShadeUniforms u = makeShadeUniforms(glm::mat4(1.0f), scale, 0.0f, ShadeLimits{}, true, config);
+        u.intensity = 0.0f;
+        // The table's own layout and split change when it is re-laid out
+        // (its width steps, a segment goes direct), which re-bakes it to the
+        // same function of the config the field is already a function of.
+        u.glowCoverLayout = glm::vec4(0.0f);
+        u.glowCoverSplit = glm::vec2(0.0f);
+        PassKey key;
+        u.AppendTo(key);
+        key.Add(config.geometry.position);
+        key.Add(mSegmentLUT.GetVersion());
+        key.Add(mArcLUT.GetVersion());
+        key.Add(mLightBlocks.segment.GetVersion());
+        key.Add(mLightBlocks.arc.GetVersion());
+        return key;
+    }
+
+    PassKey NeonInstance::makeRingFieldKey(const RingFieldLayout &layout, const InstanceConfig &config) const
+    {
+        // As makeFieldKey, at full resolution: the ring's margin and corner
+        // skip are bounds that move with the intensity, so they are left out,
+        // and what they are computed from stays in.
+        NeonShadeUniforms u =
+            makeShadeUniforms(glm::mat4(1.0f), 1.0f, 0.0f, ShadeLimits{}, false, config);
+        u.intensity = 0.0f;
+        // The table's own layout and split change when it is re-laid out
+        // (its width steps, a segment goes direct), which re-bakes it to the
+        // same function of the config the field is already a function of.
+        u.glowCoverLayout = glm::vec4(0.0f);
+        u.glowCoverSplit = glm::vec2(0.0f);
+        PassKey key;
+        u.AppendTo(key);
+        key.Add(config.geometry.position);
+        key.Add(mSegmentLUT.GetVersion());
+        key.Add(mArcLUT.GetVersion());
+        key.Add(mLightBlocks.segment.GetVersion());
+        key.Add(mLightBlocks.arc.GetVersion());
+        key.Add(layout.origin);
+        key.Add(layout.size);
+        key.Add(layout.hole);
+        key.Add(layout.rows);
+        key.Add(layout.atlas);
         return key;
     }
 

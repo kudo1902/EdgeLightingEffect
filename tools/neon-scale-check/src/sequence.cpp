@@ -1257,6 +1257,27 @@ namespace NeonScaleCheck
                         Push(c.steps, a, VP, 6, "segment removed");
                         cases.push_back(std::move(c));
                     }
+                    // The fields' schedule under a rotating hue: a config the
+                    // field reads changes (bloom) and must make the next bake
+                    // wait; one it does not read (the opaque fill) must not.
+                    {
+                        ScriptedCase c;
+                        c.name = "field-schedule-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        a.neon.rects[0].hueRotationRate = 0.5f;
+                        Push(c.steps, a, VP, 12, "hue rotating, field settled");
+                        Config b = a;
+                        b.neon.rects[0].bloomStrength = 0.8f;
+                        Push(c.steps, b, VP, 12, "bloom changed");
+                        Config d = b;
+                        d.neon.rects[0].opaqueMode = OpaqueMode::INSIDE;
+                        d.neon.rects[0].opaqueColor = glm::vec4(0.1f, 0.1f, 0.2f, 1.0f);
+                        Push(c.steps, d, VP, 12, "opaque fill switched on");
+                        Config e = d;
+                        e.neon.rects[0].colorStops = {Stop(0.0f, 0.9f, 0.3f, 0.2f), Stop(0.5f, 0.2f, 0.4f, 1.0f)};
+                        Push(c.steps, e, VP, 12, "stops changed");
+                        cases.push_back(std::move(c));
+                    }
                     // (d) An intensity-only move, then a stop, then a change.
                     {
                         ScriptedCase c;

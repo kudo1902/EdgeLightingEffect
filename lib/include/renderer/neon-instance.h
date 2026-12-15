@@ -1178,6 +1178,12 @@ namespace EdgeLighting
             /// When @c mGlowField.buffer is baked and read - see @ref LazyBake.
             LazyBake schedule;
 
+            /// What the schedule last saw: @ref NeonInstance::makeFieldKey. A
+            /// frame whose key differs invalidates the schedule, which is how a
+            /// config change that moves what the field is a function of makes
+            /// the next bake wait a frame for the config to hold.
+            PassCache keys;
+
             /// How pass 1c finds a fragment's texel of the field it was baked as -
             /// floor((vPos - origin) * texelScale), both in vPos's scaled
             /// rect-local px: the field region's origin, and the reduced buffer's
@@ -1212,6 +1218,9 @@ namespace EdgeLighting
 
             /// When @c mRingField.buffer is baked and read - see @ref LazyBake.
             LazyBake schedule;
+
+            /// What the schedule last saw: @ref NeonInstance::makeRingFieldKey.
+            PassCache keys;
 
             ProducedImage produced; ///< Marked drawn by @ref renderRingFieldPass; nothing reads it yet.
         } RingField;
@@ -1526,6 +1535,20 @@ namespace EdgeLighting
         NeonShadeUniforms makeShadeUniforms(const glm::mat4 &mvp, float scale, float huePhase,
                                             const ShadeLimits &limits, bool blitOwnsCut,
                                             const InstanceConfig &config) const;
+
+        /// What the shading's field (pass 1f) is a function of: the shade
+        /// uniforms with the hue phase and the intensity left out (the field is
+        /// hue-invariant, and the intensity is served as a gain, I56), and with
+        /// what the intensity moves left out too - the glow quad's margin, the
+        /// corner skip and the field's region, all bounds on how far the glow
+        /// reaches, which a field baked at a higher intensity covers. Plus the
+        /// rect's position, the two atlases and the light blocks. The gradient
+        /// ring's version and the viewport are @ref LazyBake::Decide's own.
+        PassKey makeFieldKey(const BufferRegion &fieldRegion, float scale, const InstanceConfig &config) const;
+
+        /// The same for the edge ring's field (pass 1r): at scale 1.0 with the
+        /// ring's limits and the packing it would be baked into.
+        PassKey makeRingFieldKey(const RingFieldLayout &layout, const InstanceConfig &config) const;
 
         /// Every input of pass 1b (and of its composite's reuse), as
         /// @ref renderShadePass would draw it now - see @ref OffscreenState.
