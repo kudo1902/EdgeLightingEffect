@@ -1063,6 +1063,195 @@ namespace NeonScaleCheck
 #endif
         }
 
+        /// A hand-written sequence for `sequence --scripted`: the shapes of
+        /// change a pass's reuse key has to see that the random generator
+        /// reaches only by luck. Each is a list of frames drawn through every
+        /// run like a random sequence, so `exact` must match `forced` byte for
+        /// byte on all of them.
+        typedef struct ScriptedCase
+        {
+            std::string name;
+            std::vector<Step> steps;
+        } ScriptedCase;
+
+        /// Appends @p count frames of @p config to @p steps, the first one
+        /// carrying @p event. Frames after the first are `hold`s.
+        void Push(std::vector<Step> &steps, const Config &config, const glm::ivec2 &viewport, int count,
+                  const char *event)
+        {
+            for (int i = 0; i < count; ++i)
+            {
+                Step step;
+                step.config = config;
+                step.viewport = viewport;
+                step.events = i == 0 ? event : "hold";
+                // The generator's rule: the frame on which rect 0's intensity
+                // changed is judged against the wider bound.
+                step.intensityMoved = !steps.empty() && !config.neon.rects.empty() &&
+                                      !steps.back().config.neon.rects.empty() &&
+                                      steps.back().config.neon.rects[0].intensity != config.neon.rects[0].intensity;
+                steps.push_back(step);
+            }
+        }
+
+        /// The scripted cases: five shapes of change the reuse keys have to
+        /// see - an input that moves by a path with no config change, a rect
+        /// removed and added back, a viewport change and back, an intensity
+        /// move that stops, a resolution scale change - on the arcs scene and
+        /// the segments scene, at the scales a host uses.
+        std::vector<ScriptedCase> BuildScriptedCases()
+        {
+            std::vector<ScriptedCase> cases;
+            const glm::ivec2 VP(1280, 720);
+            const glm::ivec2 VP_SMALL(960, 540);
+            auto scene = [](int index, float scale)
+            {
+                Config c = BaseConfig();
+                SCENES[index].apply(c);
+                c.neon.resolutionScale = scale;
+                return c;
+            };
+            for (const float scale : {0.5f, 1.0f})
+            {
+                for (const int sceneIndex : {0, 9, 10})
+                {
+                    const std::string tag = std::string(SCENES[sceneIndex].id) + "@" + (scale == 1.0f ? "1.0" : "0.5");
+                    // (a) An input changed by a path with no config change: the
+                    // colour cross-fade re-bakes the gradient LUT every frame
+                    // of the fade, and a rotating hue moves the phase, while
+                    // the config holds still.
+                    {
+                        ScriptedCase c;
+                        c.name = "transition-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        a.neon.rects[0].colorTransitionDuration = 0.4f;
+                        Push(c.steps, a, VP, 6, "start");
+                        Config b = a;
+                        b.neon.rects[0].colorStops = {Stop(0.0f, 1.0f, 0.2f, 0.2f), Stop(0.5f, 0.2f, 1.0f, 0.3f)};
+                        Push(c.steps, b, VP, 40, "stops changed, then the fade runs on a held config");
+                        cases.push_back(std::move(c));
+                    }
+                    {
+                        ScriptedCase c;
+                        c.name = "hue-then-stop-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        a.neon.rects[0].hueRotationRate = 0.5f;
+                        Push(c.steps, a, VP, 14, "hue rotating");
+                        a.neon.rects[0].hueRotationRate = 0.0f;
+                        Push(c.steps, a, VP, 14, "hue stopped");
+                        Config moved = a;
+                        moved.neon.rects[0].bloomStrength = 0.9f;
+                        Push(c.steps, moved, VP, 6, "bloom after the stop");
+                        cases.push_back(std::move(c));
+                    }
+                    // An unrelated layer moving on every frame under a held neon.
+                    {
+                        ScriptedCase c;
+                        c.name = "flare-under-held-neon-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        a.lensFlare.enable = true;
+                        for (int f = 0; f < 24; ++f)
+                        {
+                            a.lensFlare.perimeterPosition = 0.02f * float(f);
+                            Push(c.steps, a, VP, 1, "flare moves");
+                        }
+                        a.neon.rects[0].lineWidth += 2.0f;
+                        Push(c.steps, a, VP, 4, "line width");
+                        cases.push_back(std::move(c));
+                    }
+                    // (b) A rect removed and added back, and the layer switched
+                    // off and on (which releases the reduced buffer).
+                    {
+                        ScriptedCase c;
+                        c.name = "rect-readd-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        Push(c.steps, a, VP, 5, "one rect");
+                        Config two = a;
+                        two.neon.rects.push_back(a.neon.rects[0]);
+                        two.neon.rects[1].geometry.position = glm::vec2(640.0f, 300.0f);
+                        two.neon.rects[1].geometry.width = 400.0f;
+                        two.neon.rects[1].geometry.height = 240.0f;
+                        Push(c.steps, two, VP, 5, "rect 1 added");
+                        Push(c.steps, a, VP, 5, "rect 1 removed");
+                        Push(c.steps, two, VP, 5, "rect 1 added back, same config");
+                        Config first = two;
+                        first.neon.rects.erase(first.neon.rects.begin());
+                        Push(c.steps, first, VP, 5, "rect 0 removed");
+                        Push(c.steps, two, VP, 5, "rect 0 added back");
+                        cases.push_back(std::move(c));
+                    }
+                    {
+                        ScriptedCase c;
+                        c.name = "layer-off-on-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        Push(c.steps, a, VP, 6, "on");
+                        Config off = a;
+                        off.neon.enable = false;
+                        Push(c.steps, off, VP, 4, "layer off");
+                        Push(c.steps, a, VP, 6, "layer on, same config");
+                        Config oo = a;
+                        oo.debug.opaqueOnly = true;
+                        Push(c.steps, oo, VP, 3, "opaque only");
+                        Push(c.steps, a, VP, 6, "opaque only off");
+                        cases.push_back(std::move(c));
+                    }
+                    // (c) A viewport change and back.
+                    {
+                        ScriptedCase c;
+                        c.name = "viewport-there-and-back-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        Push(c.steps, a, VP, 6, "1280x720");
+                        Push(c.steps, a, VP_SMALL, 6, "960x540");
+                        Push(c.steps, a, VP, 6, "back to 1280x720");
+                        cases.push_back(std::move(c));
+                    }
+                    // (d) An intensity-only move, then a stop, then a change.
+                    {
+                        ScriptedCase c;
+                        c.name = "intensity-then-stop-" + tag;
+                        Config a = scene(sceneIndex, scale);
+                        a.neon.rects[0].hueRotationRate = 0.5f;
+                        Push(c.steps, a, VP, 6, "hue rotating, settled");
+                        for (int f = 0; f < 10; ++f)
+                        {
+                            a.neon.rects[0].intensity = 1.0f + 0.04f * float(f);
+                            Push(c.steps, a, VP, 1, "intensity moves");
+                        }
+                        Push(c.steps, a, VP, 6, "intensity stopped");
+                        Config moved = a;
+                        moved.neon.rects[0].glowRadius += 6.0f;
+                        Push(c.steps, moved, VP, 6, "glow radius after the stop");
+                        Config still = moved;
+                        still.neon.rects[0].hueRotationRate = 0.0f;
+                        Push(c.steps, still, VP, 6, "hue stopped");
+                        for (int f = 0; f < 6; ++f)
+                        {
+                            still.neon.rects[0].intensity -= 0.05f;
+                            Push(c.steps, still, VP, 1, "intensity moves on a still hue");
+                        }
+                        Push(c.steps, still, VP, 6, "stop");
+                        Push(c.steps, scene(sceneIndex, scale), VP, 4, "back to the scene");
+                        cases.push_back(std::move(c));
+                    }
+                }
+                // (e) A resolution scale change and back.
+                {
+                    ScriptedCase c;
+                    c.name = std::string("scale-change-from-") + (scale == 1.0f ? "1.0" : "0.5");
+                    Config a = scene(9, scale);
+                    Push(c.steps, a, VP, 6, "scale");
+                    Config other = a;
+                    other.neon.resolutionScale = scale == 1.0f ? 0.5f : 1.0f;
+                    Push(c.steps, other, VP, 6, "other scale");
+                    Push(c.steps, a, VP, 6, "back");
+                    other.neon.resolutionScale = 0.35f;
+                    Push(c.steps, other, VP, 6, "0.35");
+                    cases.push_back(std::move(c));
+                }
+            }
+            return cases;
+        }
+
 #ifdef NEON_SCALE_CHECK_INSTANCES
         /// The offscreen passes of one frame, by name: the passes a rect
         /// that moved nothing must not draw.
@@ -1219,6 +1408,7 @@ namespace NeonScaleCheck
         int extras = MAX_NEON_RECTS - 1;
         bool isolate = false;
         bool digest = false;
+        bool scripted = false;
         std::string dumpDir;
         for (int i = 2; i < argc; ++i)
         {
@@ -1246,6 +1436,10 @@ namespace NeonScaleCheck
             {
                 digest = true;
             }
+            else if (std::strcmp(argv[i], "--scripted") == 0)
+            {
+                scripted = true;
+            }
             else if (std::strcmp(argv[i], "--isolate") == 0)
             {
                 isolate = true;
@@ -1258,6 +1452,14 @@ namespace NeonScaleCheck
 
         const GLSession gl;
         std::printf("%s\n", RendererName().c_str());
+
+        // --scripted: the hand-written cases in place of the random ones.
+        std::vector<ScriptedCase> scriptedCases;
+        if (scripted)
+        {
+            scriptedCases = BuildScriptedCases();
+            sequences = int(scriptedCases.size());
+        }
 
         // forced first: every other run is compared against it.
         std::vector<Run> runs;
@@ -1324,9 +1526,14 @@ namespace NeonScaleCheck
                 run.digest = FNV_OFFSET;
             }
             SequenceGenerator generator(seed + uint32_t(k), extras, k % (extras + 1));
-            for (int f = 0; f < frames; ++f)
+            const int sequenceFrames = scripted ? int(scriptedCases[size_t(k)].steps.size()) : frames;
+            if (scripted)
             {
-                const Step step = generator.Next();
+                std::printf("case %2d: %s\n", k, scriptedCases[size_t(k)].name.c_str());
+            }
+            for (int f = 0; f < sequenceFrames; ++f)
+            {
+                const Step step = scripted ? scriptedCases[size_t(k)].steps[size_t(f)] : generator.Next();
                 ++framesDrawn;
                 intensityFrames += step.intensityMoved;
                 extraFrames += ExtraCount(step.config) > 0;

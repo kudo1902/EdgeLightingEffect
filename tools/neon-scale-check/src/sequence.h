@@ -22,6 +22,12 @@ namespace NeonScaleCheck
     /// join them, one effect per bit, and every failing frame lists the ones
     /// it passes: the skips whose bypass clears it. Each sequence
     /// is seeded by S + its index, so --only K replays sequence K alone.
+    /// --scripted runs 44 hand-written cases instead of the random ones: an
+    /// input moved by a path with no config change (a colour fade, a hue that
+    /// stops, another layer moving), a rect removed and added back, the layer
+    /// switched off and on, a viewport change and back, an intensity move that
+    /// stops, a resolution scale change - the shapes a pass's reuse key has to
+    /// see, each judged like a random sequence.
     /// --dump writes each failing frame of each run and of `forced` as PNG.
     /// Returns the process exit code.
     int SequenceCheck(int argc, char **argv);
