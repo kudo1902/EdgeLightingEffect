@@ -5,6 +5,47 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-15 - D2: pass keys
+
+Each neon pass's skip is now a `PassKey` of what it reads, compared byte for
+byte in a `PassCache` (bbaade4..81cfabb: the shade uniforms as one X-macro list,
+emission, gather, `sequence --scripted` and its cases, pass 1b / 1c, the two
+field schedules, the combine, the key-shadow comments, the H1 fix and the
+cleanup that deleted `OnlyIntensityMoved` and folded `EmissionBake` into a key).
+`applyConfig` no longer clears any reuse; the rule is now that an input added to
+a pass joins its `make*Key`, and a shade uniform joins `NeonShadeUniforms`, which
+uploads and keys it at once. `SharedBuffer::Release` moves the buffer's version.
+The glow coverage table keeps its per-piece dirty masks (they already are the
+key). Design and the differences from the plan: the "Built (2026-12-15)" note
+under D2 in [`docs/design/architecture-redesign-plan.md`](../design/architecture-redesign-plan.md).
+
+**Decision (owner, 2026-12-15):** accept that the shipped renderer now reuses
+pass 1b after a change it does not read (the opaque fill, the cutoff feathers
+the blit owns, other layers) and that the fields no longer wait a frame after
+one. Before D2 any change to `config.neon` / `config.geometry` cleared those.
+
+**Gates:** the full set passes. `forced` and `exact` sequence digests are
+byte-identical to the pre-D2 baselines; `normal` moved within its bound (worst
+2 levels) and six hue preset frame hashes moved and were re-recorded (baselines
+at 46927e8 and 81cfabb; the pre-D2 set is kept as
+`cmake-build-release/gate-baselines-9d2ab10`). The cause is proven: restoring
+the old clears brings the old digests and 0 / 133 preset diffs back.
+`sequence --scripted` adds 98 hand-written cases (off by default).
+
+**Review:** H1 - the field keys first lacked the sample count and the sample
+block; fixed in cd4996d. No scripted case could show it failing, since field
+reuse appears only in the `normal` run and a stale field stayed within its
+2-level bound, so the field keys are guarded loosely; an exact field-versus-
+fresh-bake comparison would be the real test and does not exist. M1 - the
+claim that `makeShadeKey`'s inputs shadow each other (most single inputs dropped
+from it survive a mutation run) was tested with single-input cases (each
+cutoff softness alone, `filamentFalloff` alone under a wide glow, GLOW_HOLE /
+CORNER_SKIP toggled mid-sequence): all held, no hole; the shadowing is
+documented beside the key. M2 - the gather key's viewport had no case: a
+width-only change with a rect straddling the edge now fails with it dropped
+(84 levels). The whole uniform list plus the mesh stamp, and the emission stamp
+in the gather key, are caught by mutation too. Next: D3.
+
 ## 2026-12-14 - D5: uniform handles
 
 Every uniform is resolved once after link into a typed `Uniform<T>` handle

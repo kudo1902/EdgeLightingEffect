@@ -264,11 +264,11 @@ frames at an ordinary uptime.
 ## `sequence`
 
 ```bash
-./build/tools/neon-scale-check/neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--extras E] [--isolate] [--digest] [--dump DIR]
+./build/tools/neon-scale-check/neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--extras E] [--isolate] [--digest] [--scripted] [--dump DIR]
 ```
 
 A differential check of the neon's skips and reuses. `NeonRenderer` keeps
-about a dozen keyed caches - the emission table (`isEmissionTableStale`), the
+about a dozen keyed caches - the emission table (`makeEmissionKey`), the
 glow coverage table's per-piece dirty masks, the offscreen reuse
 (`mOffscreen.cache`, a `PassKey`), the gather's held region (`makeGatherKey`,
 `AnnulusCovers`), the two fields' `LazyBake` schedules, the windowed clear of
@@ -372,6 +372,33 @@ every run, since all of them see the same sequence. (That history can show:
 two valid coverage tables, each within 2 levels of the reference, can differ
 by ~3-4 between them, so a frame may depend on the table's history by up to 3
 levels - `mirrors` resets the layer between cases for that reason, see below.)
+
+### `--scripted`
+
+Adds 98 hand-written cases to the random sequences, judged the same way
+(`forced` against `exact` and `normal`). A random sequence rarely makes the one
+move that a particular key must see, so each case holds a config for a stretch
+and changes ONE thing, the inputs a `make*Key` function is the only reader of
+(D2, 2026-12-15, when the skips became `PassKey`s): a colour fade on a held
+config, the hue stopping, a flare moving under a held neon, a rect removed and
+added back, the layer off and on, a viewport change and back, a width-only
+viewport change with a rect straddling the edge (the gather key's viewport
+entry), the intensity moving then stopping, a scale change, a rect moved alone,
+a feather alone, the sample count, a segment added and removed, the two field
+schedules, cutoff softness alone, `filamentFalloff` alone, and `GLOW_HOLE` /
+`CORNER_SKIP` toggled mid-sequence (`Step::shortcutBypass`, on the `normal` run
+only). Off by default, so the random digests are unaffected.
+
+What it does and does not prove, from the mutation runs: dropping the whole
+shade uniform list plus the mesh stamp from `makeShadeKey` is caught, as is
+dropping the emission stamp from the gather key and the gather's viewport
+entry; most SINGLE inputs dropped from `makeShadeKey` survive, because another
+key term shadows them (the shadows are written beside the keys in
+`neon-instance.cpp`). The two field keys are guarded loosely: field reuse shows
+only in the `normal` run, whose bound is 2 levels, and a stale field stayed
+inside it - review finding H1 (the keys first lacked the sample count and the
+sample block) could not be shown failing by any case. An exact comparison of a
+reused field against a fresh bake would be the real test; it does not exist.
 
 ## `mirrors`
 

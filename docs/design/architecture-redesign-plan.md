@@ -715,6 +715,40 @@ coverage table (the dirty masks stay as the PARTIAL-rebake rule; only the
 `NeonBypass` bits map to "ignore this pass's key". Done when `applyConfig`
 no longer clears any reuse flag and the gates are byte-identical.
 
+**Built (2026-12-15):** `bbaade4` (the shade pass's uniforms as one X-macro
+list, `neon-shade-uniforms.h`, that the upload and the key both read),
+`8afe88a` (emission), `aa4b8eb` (gather, naming the emission table by its
+`ProducedImage` stamp), `b13c42a` + `4a2fb06` (`sequence --scripted`, the cases
+a key must see - written BEFORE the keys they judge), `ca39cfc` (pass 1b /
+1c), `33388b6` (the two field schedules), `eb72f0f` (combine: `mCombineCache`),
+`46927e8` (the key shadows written beside the keys), `cd4996d` (review H1) and
+`81cfabb` (`OnlyIntensityMoved` deleted, `EmissionBake` folded into a key).
+Differences from the plan above: (1) the glow coverage table keeps its
+per-piece dirty masks as its key - they already are the key (owner decision),
+so only the emission, gather, shade, field and combine moved; (2) the
+`LazyBake` state machine stays (settle for a frame, the I56 intensity gain);
+only its invalidation now comes from the field keys (`makeFieldKey` /
+`makeRingFieldKey`: the shade inputs minus intensity, hue, mvp, layout and
+split, plus `appendFieldInputs`), which is why `OnlyIntensityMoved` fell out;
+(3) the gates are NOT byte-identical for the shipped renderer, by the owner's
+decision (2026-12-15): `applyConfig` no longer clears anything, so pass 1b is
+reused after a change it does not read (the opaque fill, the cutoff feathers
+the blit owns, other layers) and the fields no longer wait a frame after one.
+The `normal` sequence digests and six hue preset frame hashes moved within the
+bound (worst 2 levels); `forced` and `exact` stayed byte-identical to the
+pre-D2 baselines (kept as `cmake-build-release/gate-baselines-9d2ab10`), and
+restoring the old clears brought the old digests and 0 / 133 preset diffs
+back, which proves the cause. `SharedBuffer::Release` now moves the buffer's
+version. (4) Review finding H1: the field keys first lacked the sample count
+and the sample block, and no scripted case could show it, because field reuse
+only appears in the `normal` run and a stale field stayed within its 2-level
+bound; the fix follows the rule that a field key holds everything its bake
+reads except hue and intensity. The field keys are therefore guarded loosely;
+an exact field-versus-fresh-bake comparison would be the real test and does not
+exist. Most single inputs dropped from `makeShadeKey` also survive mutation
+because others shadow them (documented in the code); the whole uniform list
+plus the mesh stamp together is caught.
+
 **D3. `ScaledTarget`.** One component owns: a format tier list, the buffer
 (over `SharedBuffer`, which already has tiers and windowed clears), the
 region and its uv map, the blit with its dither, and a `PassKey` for reuse.

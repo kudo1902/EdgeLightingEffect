@@ -113,7 +113,7 @@ and each pass's inputs, state and outputs.
 | pass | method | target | runs |
 | ---- | ------ | ------ | ---- |
 | - | `ensureGlowPrograms`, `packLightBlocks` | - | programs on first use; the light blocks repacked only when they changed, always bound |
-| 0 | `renderEmissionPass` | `mEmission.buffer` (`NEON_MAX_LOOP_SAMPLES` x 2, allocated in `Initialize`) | only when an input moved (`isEmissionTableStale`, below) |
+| 0 | `renderEmissionPass` | `mEmission.buffer` (`NEON_MAX_LOOP_SAMPLES` x 2, allocated in `Initialize`) | only when an input moved (`isEmissionTableStale`, below - since D2 `!mEmission.cache.Hit(makeEmissionKey(...))`) |
 | 0b, 0s, 0f | `renderGlowCoverPass` | `mGlowCover.buffer`, and `mGlowCover.segBuffer` when the segments have a table of their own | the pieces a config change reached; never on a ring lit uniformly |
 | 1a | `renderGatherPass` | `mGather.buffer`, at `GetGatherScale` | `neon-gather.frag`, the table's only reader; skipped while what it last drew still answers (`mGather.cache`) |
 | 1f | `renderFieldPass` | `mGlowField.buffer` | the hue-invariant field, on `LazyBake`'s schedule |
@@ -124,7 +124,7 @@ and each pass's inputs, state and outputs.
 | 2c or 2r | `renderRingPass` or `renderRingFieldCompositePass` | caller's framebuffer | the edge ring at full resolution (`mRingShader`), or its field's composite |
 
 On a frame where nothing moved, passes 1a-1c do not run at all
-(`mOffscreen.reusable`), and that frame never leaves the caller's framebuffer.
+(pass 1b's `PassKey`, `makeShadeKey`; a flag cleared by any config change before D2), and that frame never leaves the caller's framebuffer.
 2b and 2c cover disjoint areas built from the same vertices
 (`setupRingGeometry`), so no pixel is composited by both; a pixel neither
 covers is one the glow cannot reach. See
@@ -146,7 +146,11 @@ neither input can read the texels the last bake left. `isEmissionTableStale`
 is that test, and it has exactly two terms.
 
 - **What the pass binds**, compared against what the last bake bound
-  (`EmissionInputs`, built by `getEmissionInputs`): `uNumSamples` (clamped)
+  (`EmissionInputs`, built by `getEmissionInputs` - **since D2 (2026-12-15)
+  `makeEmissionKey`, a `PassKey` of the same terms, held in a `PassCache`
+  (`mEmission.cache`); `EmissionInputs` and `EmissionBake` are gone and the
+  hue phase is a term of the key; the text below describes the same terms
+  under their old names**): `uNumSamples` (clamped)
   by value, and the three LUT textures and the two
   light blocks by **upload count** - `BaseLUT::GetVersion`, which every
   `Upload` moves, and `UniformBuffer::GetVersion`, which only an upload
@@ -478,7 +482,7 @@ Rules for the frame-level gate (§3, *When pass 0 runs*):
 
 - **A new input to the emission table must join its key.** Every uniform,
   texture and block `renderEmissionPass` hands the shader belongs in
-  `EmissionInputs`, filled by `getEmissionInputs` - a value uniform by
+  `EmissionInputs`, filled by `getEmissionInputs` (since D2: `makeEmissionKey`) - a value uniform by
   value, a texture or block by a version number that every write to it moves.
   That list sits beside the pass in the same file, which is what makes it safe
   where a list of config fields was not. A second time-varying uniform needs a

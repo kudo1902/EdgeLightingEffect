@@ -142,6 +142,7 @@ correctness / structure step, not a CPU win.
   `shared-buffer` and the `sequence` run (counts must not move).
 
 ### D2. PassKey (large; the risky step)
+- 2026-12-15: BUILT, with differences from this section (coverage keeps its masks; the accepted reuse of pass 1b after a change it does not read; the field keys guarded loosely). See the "Built (2026-12-15)" note under D2 in [`architecture-redesign-plan.md`](architecture-redesign-plan.md).
 - `PassKey` (gl/pass-key.h): builder with Add(const Stamp&), Add(value), AddUniforms(UniformSet). `PassCache { PassKey last;
   bool valid; bool exact; bool Hit(const PassKey&, bool bypass) const; void Commit(PassKey&&, bool exact); void Invalidate(); }`.
   `exact` carries the one thing mOffscreen.reusable carries that a key cannot: pass 1b's buffer holding a field composite

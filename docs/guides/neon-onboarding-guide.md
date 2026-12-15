@@ -1430,8 +1430,8 @@ field, before overwriting it, and computes:
 | `fillDirty` | geometry, `opaqueMode`, `opaqueInsideCutoff`, `opaqueOutsideCutoff` | `setupFillGeometry` |
 | `segmentsDirty` | `segmentBoosts` | the glow-cover dirty-piece mask only (the list is read directly since B6) |
 | (none for the light blocks) | - | `packLightBlockData` runs every frame; an unchanged block uploads nothing (V28: a gate on a list of inputs once missed the perimeter) |
-| (none for P0) | - | P0 is keyed on what it binds, not on config fields: see `isEmissionTableStale` below |
-| `mOffscreen.reusable` | cleared on **any** change | P1a and P1b on the next `Render` - see below |
+| (none for P0) | - | P0 is keyed on what it binds, not on config fields: see `makeEmissionKey` below |
+| (none for P1a / P1b) | - | since D2 nothing is cleared here: P1b skips on `makeShadeKey` (every uniform it uploads plus the stamps it reads), P1a on `makeGatherKey` - see below |
 | `mGlowCover.dirtyArcPieces` / `dirtySegmentPieces` (masks, one bit per piece, one per light type) | every piece in both: geometry `width` / `height` / `cornerRadius` / `winding`, `glowRadius`; only the pieces a changed arc reaches (arc mask) or a changed segment reaches (segment mask) (accumulated, never cleared here) | P0b on the next `Render` - skipped, flag left set, while the ring is lit uniformly |
 
 Then, in order: overflow warnings for more than 8 arcs or segments, the
@@ -1484,7 +1484,8 @@ RenderOffscreen
  |- if glowReady: packLightBlocks()              // re-pack if dirty; bind the blocks
  |- emissionStale  = isEmissionTableStale()
  |- glowCoverStale = (dirtyArcPieces | dirtySegmentPieces) && !IsGlowCoverUnread()
- |- reuseOffscreen = mOffscreen.reusable && !emissionStale && !glowCoverStale && same viewport
+ |- reuseOffscreen = !emissionStale && !glowCoverStale && the gather's key holds and its region covers the quad
+ |                   && mOffscreen.cache.Hit(makeShadeKey(...))
  |- field     = mGlowField.schedule.Decide()     // if IsFieldEligible, it fills its region, !reuseOffscreen
  |- ringField = mRingField.schedule.Decide()     // if IsRingFieldEligible and the ring is not empty
  |- if !reuseOffscreen || field.bake || ringField.bake: (restore from ctx after the passes below)
@@ -1503,7 +1504,7 @@ RenderOffscreen
  |       field.use ? P1c field composite : P1b shade   -> mScaled (SharedBuffer::BeginWrite)
  |    if ringField.bake: [blend off] P1r ring field bake -> mRingField.buffer
  |    if captured: prevTarget.Restore()          // back to the caller's FBO + viewport
- |- mOffscreen.reusable = glowReady && !field.use
+ |- mOffscreen.cache.Commit(makeShadeKey(...), exact = !field.use)   // a field composite is never reused
  |- glowReady ? mScaled->MarkReady(viewport) : mScaled->MarkNotReady()   // the shared buffer
  |- mFrame = { glowReady, scaledUV, gatherUVFull, ringField }
  '- leave GL_BLEND on with GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA
@@ -1530,8 +1531,8 @@ another and comes back once, through `prevTarget`.
 
 `isEmissionTableStale` is true before the first bake, when any input P0 binds
 has moved since the last one - `hueRotationRate` and the clamped `numSamples`
-by value, the three LUTs and the two light blocks by upload count
-(`EmissionInputs`) - or when `hueRotationRate != 0` and the time changed. A
+by value, the three LUTs and the two light blocks by version
+(`makeEmissionKey`, a `PassKey` compared byte for byte) - or when `hueRotationRate != 0` and the time changed. A
 still ring never re-runs P0, and neither does a config change that moves none
 of those: an intensity, bloom, glow or geometry animation. (Until
 `neon-perf-plan.md` item 6 it was any config change.)
@@ -1558,13 +1559,18 @@ compiling anyway. The edge ring has a field of its own on its own schedule:
 place - on still frames too, since the ring is redrawn on every frame (I52,
 I53).
 
-P1a and P1b are skipped as a pair when `mOffscreen.reusable` holds (no change
-to `config.neon` or `config.geometry` since they last drew), P0 is not stale,
-P0b need not bake and the viewport is the one they drew for: their buffers
+P1a and P1b are skipped as a pair when P1b's `PassKey` (`makeShadeKey`: every
+shade uniform, the gather's uv map, the layout, window and viewport, and the
+versions of the LUTs, blocks, tables and mesh it reads) matches the one it drew
+under, P0 is not stale and P0b need not bake (those two draw first, so what
+they would do is predicted). Before D2 a flag cleared by any change to
+`config.neon` or `config.geometry` did this; now a change the pass does not
+read (the opaque fill, the blit's cutoff feathers, another layer) leaves it
+held: their buffers
 already hold what they would draw, and the frame never leaves the caller's
 framebuffer (no `RestoreTarget(ctx)` either, unless a field bakes). P1a
 alone is also skipped while what it last drew still answers - the same
-`GatherInputs` over a quad covering this frame's (`mGather.cache`, I55) - which
+`makeGatherKey` over a quad covering this frame's (`mGather.cache`, I55) - which
 is where an intensity or bloom animation settles.
 
 ### 5.6 Geometry builders and the math behind them
@@ -1717,7 +1723,7 @@ Part 7.3 walks through it.
 | | |
 | - | - |
 | **Purpose** | Pre-compute, once per sample, everything the gather needs that does not depend on the pixel. |
-| **Runs** | Only when `isEmissionTableStale`: an input it binds moved (a uniform, a LUT re-bake or cross-fade frame, a light-block repack), or the hue is rotating. |
+| **Runs** | Only when `makeEmissionKey` missed (`isEmissionTableStale`): an input it binds moved (a uniform, a LUT re-bake or cross-fade frame, a light-block repack), or the hue is rotating. |
 | **Target** | `mEmission.buffer`, 128 x 2 texels, RGBA16F (RGBA8 fallback), `GL_NEAREST`. It restores the caller's target from the context (`RestoreTarget(ctx)`). |
 | **State** | Blend off. Scissor off (`NoScissorScope`: the host's scissor box is in window coordinates). No clear: the quad covers every texel. |
 | **Geometry** | `mFullscreenVertexArray`, identity MVP: one fragment per texel. |
