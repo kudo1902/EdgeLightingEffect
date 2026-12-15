@@ -9,6 +9,7 @@
 #include "gl/uniform-buffer.h"
 #include "gl/vertex-array.h"
 #include "gl/framebuffer.h"
+#include "gl/pass-key.h"
 #include "gl/version-stamp.h"
 #include "renderer/span-atlas-lut.h"
 #include "renderer/gradient-ring-lut.h"
@@ -762,86 +763,32 @@ namespace EdgeLighting
             int count = 0;           ///< Vertices in it; 0 when there is nothing to draw.
         } Mesh;
 
-        /// Everything pass 0 reads besides the hue phase, AS THE PASS SEES IT:
-        /// its value uniform, and a version number for each texture and
-        /// uniform block it binds. See @ref isEmissionTableStale.
-        ///
-        /// @par Two kinds of field
-        ///   - The VALUE uniform, @c numSamples, compared by value.
-        ///   - The GL objects the pass binds - the three LUTs and the two light
-        ///     blocks - compared by their upload counts, a version number on
-        ///     each object, not by their contents or by the config fields that
-        ///     fill them. A uniform block counts only uploads that changed its
-        ///     bytes; a LUT counts every upload, a cross-fade frame's included.
-        ///
-        /// Keyed on what the pass binds rather than on a list of config fields,
-        /// so no list can fall out of step with the shader: an intensity,
-        /// bloom, glow, geometry or other-layer animation moves none of these
-        /// and re-bakes nothing, and anything that does move the table moves
-        /// one of them.
-        ///
-        /// @par Left out
-        /// @c uHuePhase, which @ref EmissionBake::huePhase covers - the hue
-        /// rate reaches the pass only through it, and at a rate of 0 it is 0
-        /// at every time - and @c uMVP, the identity on every frame.
-        ///
-        /// @par Lifetime
-        /// Built by @ref getEmissionInputs, from exactly what
-        /// @ref renderEmissionPass uploads and binds, after
-        /// @ref packLightBlocks has run this frame (the blocks' counts move
-        /// only there); kept in @ref EmissionBake::inputs by each bake.
-        ///
-        /// @warning Add an input to @ref renderEmissionPass and it belongs here
-        /// - a field, a term in @c operator== and a line in
-        /// @ref getEmissionInputs - or the table goes stale whenever that
-        /// input alone moves.
-        typedef struct EmissionInputs
-        {
-            int numSamples = 0;               ///< uNumSamples, clamped as the pass uploads it.
-            uint64_t gradientVersion = 0;     ///< mGradientLUT.GetVersion() - uGradientLUT.
-            uint64_t segmentAtlasVersion = 0; ///< mSegmentLUT.GetVersion() - uSegmentLUT.
-            uint64_t arcAtlasVersion = 0;     ///< mArcLUT.GetVersion() - uArcLUT.
-            uint64_t segmentBlockVersion = 0; ///< mLightBlocks.segment.GetVersion() - SegmentBlock.
-            uint64_t arcBlockVersion = 0;     ///< mLightBlocks.arc.GetVersion() - ArcBlock.
-
-            bool operator==(const EmissionInputs &o) const
-            {
-                return numSamples == o.numSamples && gradientVersion == o.gradientVersion && segmentAtlasVersion == o.segmentAtlasVersion &&
-                       arcAtlasVersion == o.arcAtlasVersion && segmentBlockVersion == o.segmentBlockVersion &&
-                       arcBlockVersion == o.arcBlockVersion;
-            }
-            bool operator!=(const EmissionInputs &o) const { return !(*this == o); }
-        } EmissionInputs;
-
         /// What pass 0 last wrote into @c mEmission.buffer: the record that lets
         /// a frame skip the pass when nothing it reads has moved.
+        ///
+        /// @par The key
+        /// @ref NeonInstance::makeEmissionKey: what the pass binds - its value
+        /// uniform @c uNumSamples by value, the three LUTs and the two light
+        /// blocks by their versions (a LUT counts every upload, a block only an
+        /// upload that changed its bytes) - and the hue phase, the one form
+        /// time takes in the shader (`si - uHuePhase`; at a rate of 0 it is 0 at
+        /// every time, so time alone never re-bakes the table). Keyed on what
+        /// the pass BINDS rather than on config fields, so no field list can
+        /// fall out of step with the shader: an intensity, bloom, glow,
+        /// geometry or other-layer animation moves none of these.
         ///
         /// @par Written
         /// Only by @ref NeonInstance::renderEmissionPass, on its way out, after
         /// the draw - the only thing that ever writes the buffer, which is
         /// allocated once in @ref NeonInstance::Initialize and never released.
-        /// So the record never has to be reset: it describes the buffer for the
-        /// renderer's whole life.
         ///
-        /// @par Read
-        /// By @ref NeonInstance::isEmissionTableStale, which says the table
-        /// has to be baked again when any of these holds:
-        ///   - @c baked is false - nothing has been written yet;
-        ///   - @ref NeonInstance::getEmissionInputs differs from @c inputs
-        ///     - a value uniform, or the upload count of a LUT or a light
-        ///     block the pass binds, moved;
-        ///   - the frame's hue phase differs from @c huePhase. At a rate of 0
-        ///     the phase is 0 at every time, so time alone never re-bakes it.
-        ///
-        /// And by @ref NeonInstance::getGatherInputs, for @c version: the
-        /// gather reads the table, so a fresh bake has to change the gather's
-        /// key too, and the version is how it does without comparing texels.
+        /// @warning Add an input to @ref renderEmissionPass and it belongs in
+        /// @ref NeonInstance::makeEmissionKey, or the table goes stale
+        /// whenever that input alone moves.
         typedef struct EmissionBake
         {
-            bool baked = false;    ///< Written at all: until then the buffer holds undefined texels, whatever @c inputs holds.
-            EmissionInputs inputs; ///< The inputs other than the hue phase it was baked from.
-            float huePhase = 0.0f; ///< The hue phase it was baked at (uHuePhase, mHuePhase).
-            uint32_t version = 0;  ///< How many times it has been written - the table's version, for @ref GatherInputs. Only ever compared for equality.
+            PassCache cache;      ///< The key the table was baked under. Invalid until the first bake.
+            uint32_t version = 0; ///< How many times it has been written - the table's version, for @ref GatherInputs. Only ever compared for equality.
         } EmissionBake;
 
         /// Everything pass 1a reads besides the region it draws and the quad
@@ -1550,12 +1497,12 @@ namespace EdgeLighting
         void setupRingGeometry(const InstanceConfig &config);
 
         // --- Skip keys: whether a pass has to run ----------------------------
-        /// The pass-0 inputs other than the hue phase, as @ref renderEmissionPass would
-        /// upload and bind them now: compared against the last bake's by
-        /// @ref isEmissionTableStale, and recorded by the bake.
-        /// @pre @ref packLightBlocks has run this frame: the blocks' upload
-        ///      counts are part of the key.
-        EmissionInputs getEmissionInputs(const InstanceConfig &config) const;
+        /// Every input of pass 0 as @ref renderEmissionPass would upload and
+        /// bind it now, the hue phase included: compared against the last
+        /// bake's by @ref isEmissionTableStale, and recorded by the bake.
+        /// @pre @ref packLightBlocks has run this frame: the blocks' versions
+        ///      are part of the key.
+        PassKey makeEmissionKey(float huePhase, const InstanceConfig &config) const;
 
         /// Whether @c mEmission.buffer's contents still describe this frame,
         /// i.e. whether pass 0 has to run at all.

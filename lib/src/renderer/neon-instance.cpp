@@ -2084,40 +2084,32 @@ namespace EdgeLighting
         mBlitMesh.Upload(blitVerts.data(), blitVerts.size());
     }
 
-    NeonInstance::EmissionInputs NeonInstance::getEmissionInputs(const InstanceConfig &config) const
+    PassKey NeonInstance::makeEmissionKey(float huePhase, const InstanceConfig &config) const
     {
-        // Exactly what renderEmissionPass uploads and binds, besides
-        // uHuePhase. Add an input to that pass and it belongs here, or the
-        // table goes stale whenever that input alone moves.
-        EmissionInputs inputs;
-        inputs.numSamples = GetClampedNumSamples(config);
-        inputs.gradientVersion = mGradientLUT.GetVersion();
-        inputs.segmentAtlasVersion = mSegmentLUT.GetVersion();
-        inputs.arcAtlasVersion = mArcLUT.GetVersion();
-        inputs.segmentBlockVersion = mLightBlocks.segment.GetVersion();
-        inputs.arcBlockVersion = mLightBlocks.arc.GetVersion();
-        return inputs;
+        // Exactly what renderEmissionPass uploads and binds. Add an input to
+        // that pass and it belongs here, or the table goes stale whenever that
+        // input alone moves.
+        //
+        // The hue phase is the whole of the shader's time (`float ti = si -
+        // uHuePhase`). While the hue rate is 0 it does not move (mHuePhase), so
+        // time then never re-bakes the table. Compared bitwise: the shader is
+        // handed the identical float, so two bakes at the same bits agree bit
+        // for bit, and a moving clock essentially never lands on the same phase
+        // twice.
+        PassKey key;
+        key.Add(GetClampedNumSamples(config));
+        key.Add(mGradientLUT.GetVersion());
+        key.Add(mSegmentLUT.GetVersion());
+        key.Add(mArcLUT.GetVersion());
+        key.Add(mLightBlocks.segment.GetVersion());
+        key.Add(mLightBlocks.arc.GetVersion());
+        key.Add(huePhase);
+        return key;
     }
 
     bool NeonInstance::isEmissionTableStale(float huePhase, const InstanceConfig &config) const
     {
-        if (!mEmission.bake.baked || getEmissionInputs(config) != mEmission.bake.inputs)
-        {
-            return true;
-        }
-
-        // Time enters neon-emission.frag in exactly one place - `float ti =
-        // si - uHuePhase` - so the phase is the whole of its time key. While
-        // the hue rate is 0 the phase does not move (mHuePhase), so the
-        // table is never re-baked for time. That is not a tolerance: the
-        // shader is handed the identical float, so the two bakes agree bit
-        // for bit.
-        //
-        // The comparison is exact for the same reason it can be: an unchanged
-        // clock reproduces the identical phase. A moving clock essentially
-        // never lands on the same phase twice, and if it did the table it
-        // wants IS the one already in the buffer.
-        return huePhase != mEmission.bake.huePhase;
+        return !mEmission.bake.cache.Hit(makeEmissionKey(huePhase, config), bypasses(NeonBypass::EMISSION));
     }
 
     NeonInstance::GatherInputs NeonInstance::getGatherInputs(const InstanceConfig &config, int viewportWidth,
@@ -2309,9 +2301,7 @@ namespace EdgeLighting
 
         // What the buffer now holds. Recorded by the only writer of it, so the
         // staleness test upstream can never describe a bake that did not run.
-        mEmission.bake.inputs = getEmissionInputs(config);
-        mEmission.bake.baked = true;
-        mEmission.bake.huePhase = huePhase;
+        mEmission.bake.cache.Commit(makeEmissionKey(huePhase, config), true);
         ++mEmission.bake.version;
     }
 
