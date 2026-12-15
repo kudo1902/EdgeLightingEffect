@@ -90,7 +90,7 @@ namespace EdgeLighting
         /// replaced a destroyed one. Its address can: a buffer freed and a new
         /// one made at the same place, written as often, read as the old one
         /// - which kept a removed neon rect in the combined buffer
-        /// (NeonRenderer's CombineKey).
+        /// (NeonRenderer's combine key, mCombineCache).
         uint64_t GetId() const { return mId; }
 
         /// The window of the last write, x0, y0, x1, y1, in the texels of the

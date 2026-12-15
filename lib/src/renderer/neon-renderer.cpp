@@ -136,7 +136,7 @@ namespace EdgeLighting
             if (!renderCombinePass(ctx, ready))
             {
                 mCombined->MarkNotReady();
-                mCombineKeyValid = false;
+                mCombineCache.Invalidate();
             }
             return;
         }
@@ -148,7 +148,7 @@ namespace EdgeLighting
         if (mCombinedLive)
         {
             mCombined->Release();
-            mCombineKeyValid = false;
+            mCombineCache.Invalidate();
             mCombinedLive = false;
         }
         registerShared(ready.empty() ? mInstances.front()->GetScaledBuffer() : ready.front()->GetScaledBuffer());
@@ -160,19 +160,20 @@ namespace EdgeLighting
         // The skip: what the combined buffer holds is a pure function of the
         // buffers it was drawn from, and each says whether it changed
         // (SharedBuffer::GetVersion moves on every write and on none else).
-        CombineKey key;
-        key.viewport = viewport;
+        PassKey key;
         for (NeonInstance *instance : ready)
         {
             const SharedBuffer *buffer = instance->GetScaledBuffer().get();
-            key.parts.emplace_back(buffer->GetId(), buffer->GetVersion());
+            key.Add(buffer->GetId());
+            key.Add(buffer->GetVersion());
         }
-        if (mCombineKeyValid && mCombined->IsReady() && key == mCombineKey &&
-            (mBypass & static_cast<uint32_t>(NeonBypass::COMBINE)) == 0)
+        key.Add(viewport);
+        if (mCombined->IsReady() &&
+            mCombineCache.Hit(key, (mBypass & static_cast<uint32_t>(NeonBypass::COMBINE)) != 0))
         {
             return true;
         }
-        mCombineKeyValid = false;
+        mCombineCache.Invalidate();
         mCombinedLive = true;
         if (!mPrograms.EnsureCombineProgram())
         {
@@ -233,8 +234,7 @@ namespace EdgeLighting
         RestoreTarget(ctx);
 
         mCombined->MarkReady(viewport);
-        mCombineKey = key;
-        mCombineKeyValid = true;
+        mCombineCache.Commit(key, true);
         return true;
     }
 
