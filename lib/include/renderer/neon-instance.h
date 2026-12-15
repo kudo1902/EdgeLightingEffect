@@ -401,7 +401,7 @@ namespace EdgeLighting
         OFFSCREEN = 1u << 2,  ///< P1a and P1b never reused (@c mOffscreen.reusable).
         CLEAR = 1u << 3,      ///< The shared buffer cleared whole on every write, not windowed (SharedBuffer::BeginWrite).
         REBUILD = 1u << 4,    ///< OnConfigChanged rebuilds everything it gates (samples, quads, fill, segment list, light blocks).
-        GATHER = 1u << 5,     ///< P1a never reused from a held region (GatherInputs, AnnulusCovers).
+        GATHER = 1u << 5,     ///< P1a never reused from a held region (makeGatherKey, AnnulusCovers).
         GLOW_FIELD = 1u << 6, ///< P1f / P1c never used: P1b shades.
         RING_FIELD = 1u << 7, ///< P1r / P2r never used: P2c shades.
         COMBINE = 1u << 8,    ///< The combined shared buffer redrawn on every frame with two or more rects (NeonRenderer's skip; a bit no instance reads).
@@ -787,104 +787,57 @@ namespace EdgeLighting
         /// whenever that input alone moves.
         typedef struct EmissionBake
         {
-            PassCache cache;      ///< The key the table was baked under. Invalid until the first bake.
-            uint32_t version = 0; ///< How many times it has been written - the table's version, for @ref GatherInputs. Only ever compared for equality.
+            PassCache cache; ///< The key the table was baked under. Invalid until the first bake.
         } EmissionBake;
 
-        /// Everything pass 1a reads besides the region it draws and the quad
-        /// it draws over: what neon-gather.frag is handed
-        /// (@ref uploadShapeUniforms, @ref bindGatherInputs) and the buffer it
-        /// draws into. The table and the sample block by version, as
-        /// @ref EmissionInputs keys them. See @ref getGatherInputs.
-        ///
-        /// @par What each field stands for
-        ///   - The table and the samples by version: @c emissionVersion moves
-        ///     with every bake of pass 0 (@ref EmissionBake::version) and
-        ///     @c sampleVersion with every change to the sample positions.
-        ///     Under a rotating hue the table is baked on every frame, so the
-        ///     gather runs on every hue frame too.
-        ///   - The shape as the pass uploads it, in SCALED px: @c scale,
-        ///     @c rectSize, @c cornerRadius, and @c numSamples clamped.
-        ///   - @c attachments, 1 or 2: segments add the second attachment and
-        ///     pick the shader's second loop body.
-        ///   - @c viewport and @c center are no uniform at all: they place the
-        ///     buffer's texel grid, which is anchored to the viewport's corner
-        ///     (@ref BufferRegion). A texel holds the same value only while the
-        ///     rect sits at the same place in the same viewport.
-        ///
-        /// @par Left out
-        /// The region and the quad, which @ref GatherCache covers instead - so
-        /// that a quad that only grows or shrinks (an animation of the glow's
-        /// reach) does not make the gather run - and the time, which reaches
-        /// the gather only through the table.
-        ///
-        /// @par Lifetime
-        /// Built by @ref getGatherInputs, after pass 0 has run this frame if
-        /// it is going to (the table's version is part of the key); kept in
-        /// @ref GatherCache::inputs by each gather.
-        ///
-        /// @warning Add an input to @ref renderGatherPass and it belongs here
-        /// - a field, a term in @c operator== and a line in
-        /// @ref getGatherInputs - or the gather is skipped on a frame that
-        /// input alone moved: a stale image, not wasted work.
-        typedef struct GatherInputs
-        {
-            uint32_t emissionVersion = 0; ///< mEmission.bake.version - what uEmission holds.
-            uint64_t sampleVersion = 0;   ///< mLoopSamplesBlock.GetVersion() - LoopSamplesBlock.
-            int numSamples = 0;           ///< uNumSamples, clamped as the pass uploads it.
-            float scale = 0.0f;           ///< The resolution scale - the space of the shape and the projection.
-            glm::vec2 rectSize{0.0f};     ///< uRectSize.
-            float cornerRadius = 0.0f;    ///< uCornerRadius.
-            int attachments = 0;          ///< 2 with segments (uSegmentCount > 0 picks the loop body), else 1.
-            glm::ivec2 viewport{0};       ///< The viewport the region's texel grid is anchored to, and clipped to.
-            glm::vec2 center{0.0f};       ///< The rect's centre in it, full-res px, y up - where that grid and clip fall on the rect.
-
-            bool operator==(const GatherInputs &o) const
-            {
-                return emissionVersion == o.emissionVersion && sampleVersion == o.sampleVersion &&
-                       numSamples == o.numSamples && scale == o.scale && rectSize == o.rectSize &&
-                       cornerRadius == o.cornerRadius && attachments == o.attachments && viewport == o.viewport &&
-                       center == o.center;
-            }
-            bool operator!=(const GatherInputs &o) const { return !(*this == o); }
-        } GatherInputs;
-
         /// What pass 1a last drew into @c mGather.buffer, so a frame whose
-        /// gather would draw the same values can skip it (Render). Every texel
-        /// is a function of its position and @c inputs alone, on a texel grid
-        /// anchored to the viewport rather than to the region, so while the
-        /// inputs hold the buffer answers any quad inside @c bounds: readers
-        /// then read it through @c region. That is what an animation of the
-        /// glow's reach - an intensity or bloom pulse, a glow-radius or cutoff
-        /// sweep - needs, since it moves the quad every frame and nothing the
-        /// gather computes.
+        /// gather would draw the same values can skip it (Render).
+        ///
+        /// @par The key
+        /// @ref NeonInstance::makeGatherKey: everything pass 1a reads besides
+        /// the region it draws and the quad it draws over - the emission
+        /// table by its produced stamp, the sample block by its version, the
+        /// shape as the pass uploads it (in SCALED px), the clamped sample
+        /// count, the attachment count (2 with segments, which also picks the
+        /// shader's second loop body), and the viewport and the rect's centre,
+        /// which are no uniform at all but place the buffer's texel grid (it
+        /// is anchored to the viewport's corner, so a texel holds the same
+        /// value only while the rect sits at the same place in the same
+        /// viewport). The time reaches the gather only through the table.
+        ///
+        /// @par The region
+        /// Left out of the key and covered by @c bounds instead, so that a
+        /// quad that only grows or shrinks (an animation of the glow's reach -
+        /// intensity, bloom, glow radius, a cutoff sweep) does not make the
+        /// gather run: every texel is a function of its position and the key
+        /// alone, so the buffer answers any quad inside @c bounds, and readers
+        /// read it through @c region. The quad settles on the widest one the
+        /// animation reaches and the gather stops running.
         ///
         /// @par When the buffer still answers
         /// @ref NeonInstance::Render skips pass 1a, and reads the buffer
         /// through @c region, when all of these hold:
-        ///   - @c drawn - the last gather succeeded;
+        ///   - @c key hits: the last gather succeeded (a failed one is
+        ///     committed inexact) and drew under this frame's key;
         ///   - @c mGather.buffer is still allocated - it is released when the
-        ///     layer is disabled, which @c drawn alone would not see;
-        ///   - @ref NeonInstance::getGatherInputs equals @c inputs - among
-        ///     them the emission table's version (@ref EmissionBake), so a
-        ///     fresh table makes the gather run again;
+        ///     layer is disabled, which the key alone would not see;
         ///   - @c bounds covers this frame's @c mGatherBounds (AnnulusCovers):
         ///     the quad the readers need lies inside the one that was drawn.
         ///
         /// Otherwise the gather runs over this frame's quad and region, and the
-        /// cache is replaced whole with what it drew - including a failure, as
-        /// @c drawn false. Under an animation of the glow's reach the gather
-        /// therefore runs only while the quad grows past the last one drawn,
-        /// and stops once the quad has been at its widest.
+        /// cache is replaced whole with what it drew.
         ///
         /// @par Not byte-identical
         /// A held region reaches the same texels through another projection,
         /// so a frame that reuses the buffer reads within 1 level of one that
         /// gathers afresh, not bit for bit (I55).
+        ///
+        /// @warning Add an input to @ref renderGatherPass and it belongs in
+        /// @ref NeonInstance::makeGatherKey, or the gather is skipped on a
+        /// frame that input alone moved: a stale image, not wasted work.
         typedef struct GatherCache
         {
-            bool drawn = false;  ///< The buffer holds a gather at all.
-            GatherInputs inputs; ///< What it was drawn from.
+            PassCache key;       ///< What it was drawn from. Inexact after a failed gather.
             Annulus bounds;      ///< The quad it covered, as @c mGatherBounds was then.
             BufferRegion region; ///< The region it was laid out over (GetBufferRegion).
         } GatherCache;
@@ -1050,7 +1003,7 @@ namespace EdgeLighting
             /// here to say so.
             Framebuffer buffer{"NeonRenderer.Emission"};
             EmissionBake bake; ///< What @c buffer holds - see @ref EmissionBake.
-            ProducedImage produced; ///< Marked drawn by @ref renderEmissionPass; nothing reads it yet.
+            ProducedImage produced; ///< Marked drawn by @ref renderEmissionPass: the table's version, which the gather's key names.
         } EmissionTable;
 
         /// Pass 0b's target and its state: the glow coverage table, the format
@@ -1202,7 +1155,7 @@ namespace EdgeLighting
             /// released and cannot record it. Only ever advances.
             size_t format = 0;
             GatherCache cache; ///< What @c buffer holds - see @ref GatherCache.
-            ProducedImage produced; ///< Marked drawn by @ref renderGatherPass; nothing reads it yet.
+            ProducedImage produced; ///< Marked drawn by @ref renderGatherPass: the gather's version, which pass 1b's key names.
         } GatherTarget;
 
         /// The glow's hue-invariant field (pass 1f, read by 1c): its buffer,
@@ -1393,7 +1346,7 @@ namespace EdgeLighting
         /// Entries past the count stay 0 and are never read - the gather's
         /// loop stops at the same count - so lowering the count spreads the
         /// samples rather than cutting the walk short. An upload that repeats
-        /// the last bytes moves no upload count (@ref GatherInputs). Called by
+        /// the last bytes moves no upload count (@ref makeGatherKey). Called by
         /// @ref Initialize, and by @ref OnConfigChanged when the geometry, the
         /// resolution scale or the sample count moves.
         void rebuildLoopSamples(const InstanceConfig &config);
@@ -1544,7 +1497,7 @@ namespace EdgeLighting
         /// @p viewportWidth x @p viewportHeight.
         /// @pre Pass 0 has run this frame if it is going to: the table's
         ///      version is part of the key.
-        GatherInputs getGatherInputs(const InstanceConfig &config, int viewportWidth, int viewportHeight) const;
+        PassKey makeGatherKey(const InstanceConfig &config, int viewportWidth, int viewportHeight) const;
 
         // --- Uniform uploads the passes share --------------------------------
         /// The transform and the rect's shape - uMVP, uRectSize,

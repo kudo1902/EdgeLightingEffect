@@ -735,17 +735,16 @@ namespace EdgeLighting
             // from scaled px and by the ring from full-res px.
             //
             // Not when what it last drew still answers this frame: the same
-            // inputs (GatherInputs - the table's version among them, so pass 0
+            // key (makeGatherKey - the table's stamp among them, so pass 0
             // above has had its say) over a quad covering this frame's. Then
             // every reader reads the buffer through the region it was drawn
             // over (mGather.cache). A config change that moves only the glow's
             // reach - an intensity or bloom pulse - moves the quad every frame
             // and no texel of it: the quad settles on the widest one the
             // animation reaches, and the gather stops running.
-            const GatherInputs gatherInputs = getGatherInputs(config, viewportWidth, viewportHeight);
-            const bool gatherCurrent = !bypasses(NeonBypass::GATHER) && mGather.cache.drawn &&
-                                       mGather.buffer.IsValid() &&
-                                       gatherInputs == mGather.cache.inputs &&
+            const PassKey gatherKey = makeGatherKey(config, viewportWidth, viewportHeight);
+            const bool gatherCurrent = mGather.buffer.IsValid() &&
+                                       mGather.cache.key.Hit(gatherKey, bypasses(NeonBypass::GATHER)) &&
                                        AnnulusCovers(mGather.cache.bounds, mGatherBounds);
             const BufferRegion gatherRegion =
                 gatherCurrent ? mGather.cache.region
@@ -760,7 +759,9 @@ namespace EdgeLighting
                 glDisable(GL_BLEND);
                 glowReady =
                     renderGatherPass(GetRegionProjection(gatherRegion, scale), gatherRegion.texels, scale, config);
-                mGather.cache = GatherCache{glowReady, gatherInputs, mGatherBounds, gatherRegion};
+                mGather.cache.key.Commit(gatherKey, glowReady);
+                mGather.cache.bounds = mGatherBounds;
+                mGather.cache.region = gatherRegion;
             }
 
             // --- Pass 1b: the shading, at the reduced scale, into the
@@ -2112,8 +2113,7 @@ namespace EdgeLighting
         return !mEmission.bake.cache.Hit(makeEmissionKey(huePhase, config), bypasses(NeonBypass::EMISSION));
     }
 
-    NeonInstance::GatherInputs NeonInstance::getGatherInputs(const InstanceConfig &config, int viewportWidth,
-                                                             int viewportHeight) const
+    PassKey NeonInstance::makeGatherKey(const InstanceConfig &config, int viewportWidth, int viewportHeight) const
     {
         // Exactly what renderGatherPass uploads and binds, besides the
         // projection - its region - and the quad: uploadShapeUniforms'
@@ -2121,19 +2121,19 @@ namespace EdgeLighting
         // count. Add an input to that pass and it belongs here, or the gather
         // is skipped on a frame that input alone moved.
         const float scale = GetClampedResolutionScale(config);
-        GatherInputs inputs;
-        inputs.emissionVersion = mEmission.bake.version;
-        inputs.sampleVersion = mLoopSamplesBlock.GetVersion();
-        inputs.numSamples = GetClampedNumSamples(config);
-        inputs.scale = scale;
-        inputs.rectSize = glm::vec2(config.geometry.width * scale, config.geometry.height * scale);
-        inputs.cornerRadius = GeometryUtils::GetEffectiveCornerRadius(config.geometry) * scale;
-        inputs.attachments = config.neon.segmentBoosts.empty() ? 1 : 2;
-        inputs.viewport = glm::ivec2(viewportWidth, viewportHeight);
-        inputs.center = glm::vec2(config.geometry.position.x + config.geometry.width * 0.5f,
-                                  static_cast<float>(viewportHeight) - config.geometry.position.y -
-                                      config.geometry.height * 0.5f);
-        return inputs;
+        PassKey key;
+        key.Add(mEmission.produced.stamp);
+        key.Add(mLoopSamplesBlock.GetVersion());
+        key.Add(GetClampedNumSamples(config));
+        key.Add(scale);
+        key.Add(glm::vec2(config.geometry.width * scale, config.geometry.height * scale));
+        key.Add(GeometryUtils::GetEffectiveCornerRadius(config.geometry) * scale);
+        key.Add(config.neon.segmentBoosts.empty() ? 1 : 2);
+        key.Add(glm::ivec2(viewportWidth, viewportHeight));
+        key.Add(glm::vec2(config.geometry.position.x + config.geometry.width * 0.5f,
+                          static_cast<float>(viewportHeight) - config.geometry.position.y -
+                              config.geometry.height * 0.5f));
+        return key;
     }
 
     void NeonInstance::uploadShapeUniforms(NeonUniforms::Shape &shape, const glm::mat4 &mvp, float scale,
@@ -2302,7 +2302,6 @@ namespace EdgeLighting
         // What the buffer now holds. Recorded by the only writer of it, so the
         // staleness test upstream can never describe a bake that did not run.
         mEmission.bake.cache.Commit(makeEmissionKey(huePhase, config), true);
-        ++mEmission.bake.version;
     }
 
     void NeonInstance::renderGlowCoverPass(const FrameContext &ctx, const InstanceConfig &config)
