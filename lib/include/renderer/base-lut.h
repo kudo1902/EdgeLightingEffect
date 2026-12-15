@@ -77,7 +77,7 @@ namespace EdgeLighting
         /// re-bake from a config change and a cross-fade frame from
         /// @c GradientRingLUT::Show alike, with no list of the inputs that cause
         /// either. The neon's emission table is that consumer; see
-        /// @c NeonRenderer::isEmissionTableStale. The id travels with the
+        /// @c NeonInstance::isEmissionTableStale. The id travels with the
         /// texture on a move and is new for every LUT made.
         const Stamp &GetStamp() const { return mStamp; }
 

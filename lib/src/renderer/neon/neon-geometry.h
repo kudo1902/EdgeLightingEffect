@@ -1082,21 +1082,6 @@ namespace EdgeLighting
                    (config.neon.hueRotationRate != 0.0f || intensityMoving);
         }
 
-        /// Whether @p next differs from @p prev in NeonRectConfig::intensity and
-        /// nothing else the neon reads (its own sub-config and the geometry):
-        /// the one change that leaves the hue-invariant fields standing, scaled
-        /// (LazyBake, I56).
-        inline bool OnlyIntensityMoved(const InstanceConfig &prev, const InstanceConfig &next)
-        {
-            if (next.geometry != prev.geometry || next.neon.intensity == prev.neon.intensity)
-            {
-                return false;
-            }
-            InstanceNeon same = next.neon;
-            same.intensity = prev.neon.intensity;
-            return same == prev.neon;
-        }
-
         /// Whether the edge ring's shading can be factored into its own field
         /// (pass 1r) and composite (pass 2r): IsShadingFactorable. No rotating
         /// hue is needed: the ring is re-shaded on every frame, still frames

@@ -67,7 +67,7 @@ namespace EdgeLighting
         ///         it, so a consumer gating on OnConfigChanged alone would hold
         ///         a stale derivative for the length of the fade. The neon
         ///         emission table is that consumer, and catches it through
-        ///         @ref GetVersion; see @c NeonRenderer::isEmissionTableStale.
+        ///         @ref GetVersion; see @c NeonInstance::isEmissionTableStale.
         bool Show(const std::vector<ColorStop> &stops, BlendSpace space, int size,
                   const ColorTransition &transition, double time)
         {

@@ -270,7 +270,7 @@ frames at an ordinary uptime.
 A differential check of the neon's skips and reuses. `NeonRenderer` keeps
 about a dozen keyed caches - the emission table (`isEmissionTableStale`), the
 glow coverage table's per-piece dirty masks, the offscreen reuse
-(`mOffscreen.reusable`), the gather's held region (`GatherInputs`,
+(`mOffscreen.cache`, a `PassKey`), the gather's held region (`makeGatherKey`,
 `AnnulusCovers`), the two fields' `LazyBake` schedules, the windowed clear of
 the shared buffer, and the gates in `OnConfigChanged` that decide what to
 rebuild - and each is correct only while its key holds every input its pass
@@ -351,7 +351,7 @@ bypassed ones is never reached.) `--dump DIR` writes each failing frame and
 
 Tested against a scratch build with two planted key omissions - `lineWidth`
 taken out of `geometryDirty` (the "outer glow dropped at glowRadius 0" bug)
-and the rect's centre out of `GatherInputs` - on the default 16 x 90: `exact`
+and the rect's centre out of `makeGatherKey` - on the default 16 x 90: `exact`
 failed 26 frames, every one cleared by `rebuild`, and `normal` 14 levels off,
 cleared by `gather` (and by `emission`, whose bypass moves the gather's key
 every frame). On this tree it found V28 and I76 in

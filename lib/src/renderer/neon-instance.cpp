@@ -2164,7 +2164,7 @@ namespace EdgeLighting
 
     bool NeonInstance::isEmissionTableStale(float huePhase, const InstanceConfig &config) const
     {
-        return !mEmission.bake.cache.Hit(makeEmissionKey(huePhase, config), bypasses(NeonBypass::EMISSION));
+        return !mEmission.cache.Hit(makeEmissionKey(huePhase, config), bypasses(NeonBypass::EMISSION));
     }
 
     PassKey NeonInstance::makeGatherKey(const InstanceConfig &config, int viewportWidth, int viewportHeight) const
@@ -2543,7 +2543,7 @@ namespace EdgeLighting
 
         // What the buffer now holds. Recorded by the only writer of it, so the
         // staleness test upstream can never describe a bake that did not run.
-        mEmission.bake.cache.Commit(makeEmissionKey(huePhase, config), true);
+        mEmission.cache.Commit(makeEmissionKey(huePhase, config), true);
     }
 
     void NeonInstance::renderGlowCoverPass(const FrameContext &ctx, const InstanceConfig &config)

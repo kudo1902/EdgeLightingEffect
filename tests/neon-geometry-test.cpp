@@ -1076,35 +1076,6 @@ TEST(NeonGeometryTest, RingFieldRotatingHueNeedsAnOpaqueRing)
     EXPECT_FALSE(IsRingFieldEligible(config, false));
 }
 
-TEST(NeonGeometryTest, OnlyIntensityMovedIsTrueForAnIntensityChangeAlone)
-{
-    // Arrange
-    InstanceConfig prev = MakeConfig(400, 300);
-    InstanceConfig next = prev;
-    next.neon.intensity = prev.neon.intensity + 0.5f;
-
-    // Act / Assert
-    EXPECT_TRUE(OnlyIntensityMoved(prev, next));
-}
-
-TEST(NeonGeometryTest, OnlyIntensityMovedIsFalseWhenNothingOrMoreThanIntensityMoved)
-{
-    // Arrange
-    InstanceConfig prev = MakeConfig(400, 300);
-    InstanceConfig same = prev;
-    InstanceConfig both = prev;
-    both.neon.intensity += 0.5f;
-    both.neon.glowRadius += 1.0f;
-    InstanceConfig moved = prev;
-    moved.neon.intensity += 0.5f;
-    moved.geometry.width += 1.0f;
-
-    // Act / Assert
-    EXPECT_FALSE(OnlyIntensityMoved(prev, same));
-    EXPECT_FALSE(OnlyIntensityMoved(prev, both));
-    EXPECT_FALSE(OnlyIntensityMoved(prev, moved));
-}
-
 // ---------------------------------------------------------------------------
 // Light block packing (the dirty masks read these)
 // ---------------------------------------------------------------------------

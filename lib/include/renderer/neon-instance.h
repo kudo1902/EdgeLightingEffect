@@ -764,32 +764,28 @@ namespace EdgeLighting
             int count = 0;           ///< Vertices in it; 0 when there is nothing to draw.
         } Mesh;
 
-        /// What pass 0 last wrote into @c mEmission.buffer: the record that lets
-        /// a frame skip the pass when nothing it reads has moved.
-        ///
-        /// @par The key
-        /// @ref NeonInstance::makeEmissionKey: what the pass binds - its value
-        /// uniform @c uNumSamples by value, the three LUTs and the two light
-        /// blocks by their versions (a LUT counts every upload, a block only an
-        /// upload that changed its bytes) - and the hue phase, the one form
-        /// time takes in the shader (`si - uHuePhase`; at a rate of 0 it is 0 at
-        /// every time, so time alone never re-bakes the table). Keyed on what
-        /// the pass BINDS rather than on config fields, so no field list can
-        /// fall out of step with the shader: an intensity, bloom, glow,
-        /// geometry or other-layer animation moves none of these.
-        ///
-        /// @par Written
-        /// Only by @ref NeonInstance::renderEmissionPass, on its way out, after
-        /// the draw - the only thing that ever writes the buffer, which is
-        /// allocated once in @ref NeonInstance::Initialize and never released.
-        ///
-        /// @warning Add an input to @ref renderEmissionPass and it belongs in
-        /// @ref NeonInstance::makeEmissionKey, or the table goes stale
-        /// whenever that input alone moves.
-        typedef struct EmissionBake
-        {
-            PassCache cache; ///< The key the table was baked under. Invalid until the first bake.
-        } EmissionBake;
+        // What pass 0 last wrote into mEmission.buffer: the record that lets
+        // a frame skip the pass when nothing it reads has moved.
+        //
+        // The key
+        // NeonInstance::makeEmissionKey: what the pass binds - its value
+        // uniform uNumSamples by value, the three LUTs and the two light
+        // blocks by their versions (a LUT counts every upload, a block only an
+        // upload that changed its bytes) - and the hue phase, the one form
+        // time takes in the shader (`si - uHuePhase`; at a rate of 0 it is 0 at
+        // every time, so time alone never re-bakes the table). Keyed on what
+        // the pass BINDS rather than on config fields, so no field list can
+        // fall out of step with the shader: an intensity, bloom, glow,
+        // geometry or other-layer animation moves none of these.
+        //
+        // Written
+        // Only by NeonInstance::renderEmissionPass, on its way out, after
+        // the draw - the only thing that ever writes the buffer, which is
+        // allocated once in NeonInstance::Initialize and never released.
+        //
+        // WARNING: Add an input to renderEmissionPass and it belongs in
+        // NeonInstance::makeEmissionKey, or the table goes stale
+        // whenever that input alone moves.
 
         /// What pass 1a last drew into @c mGather.buffer, so a frame whose
         /// gather would draw the same values can skip it (Render).
@@ -1003,7 +999,7 @@ namespace EdgeLighting
             /// format it already holds, so the RGBA8 fallback sticks without a flag
             /// here to say so.
             Framebuffer buffer{"NeonRenderer.Emission"};
-            EmissionBake bake; ///< What @c buffer holds - see @ref EmissionBake.
+            PassCache cache; ///< The key the table was baked under (@ref makeEmissionKey). Invalid until the first bake.
             ProducedImage produced; ///< Marked drawn by @ref renderEmissionPass: the table's version, which the gather's key names.
         } EmissionTable;
 
@@ -1400,7 +1396,7 @@ namespace EdgeLighting
         /// @c vec4(position, invSigma, boost, hasStops) per segment, and
         /// @c NeonRectConfig::arcs into @c mLightBlocks.arc, @c .w the PackArcFlags
         /// bitmask. An upload that repeats the last bytes is skipped and
-        /// moves no upload count (@ref EmissionInputs).
+        /// moves no version (@ref makeEmissionKey).
         void packLightBlockData(const InstanceConfig &config);
 
         // --- Geometry: the meshes the passes draw ----------------------------
@@ -1470,8 +1466,8 @@ namespace EdgeLighting
         /// hoists it out of every FRAME as well.
         ///
         /// Stale when any of three things holds:
-        ///   - the table was never baked (@c mEmission.bake);
-        ///   - an input other than the hue phase moved (@ref EmissionInputs):
+        ///   - the table was never baked (@c mEmission.cache);
+        ///   - an input other than the hue phase moved (@ref makeEmissionKey):
         ///     the value uniform compared by value, and the three LUTs and two
         ///     light blocks by their upload counts. Version numbers on the GL
         ///     objects the pass binds, NOT a list of the config fields that
@@ -1606,7 +1602,7 @@ namespace EdgeLighting
         /// sample i in the gather. Retargets the framebuffer and viewport, so
         /// it restores both before returning - see docs/design/emission-prepass.md.
         ///
-        /// Records what it baked (@c mEmission.bake) on the way out, so
+        /// Records what it baked (@c mEmission.cache) on the way out, so
         /// @ref isEmissionTableStale reads a snapshot written by the only
         /// thing that ever writes the buffer.
         /// @pre Blending disabled - a table write is not a composite.
