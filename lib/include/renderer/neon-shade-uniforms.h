@@ -11,7 +11,9 @@ namespace EdgeLighting
     /// ring) are handed as a uniform, in one list, so that the pass's reuse key
     /// is built from exactly what the shader reads: a uniform that is uploaded
     /// is a uniform that is keyed. Texture units are not here (a texture is
-    /// named by its Stamp in the key); neither are the three sampler bindings.
+    /// named by its Stamp in the key), and neither is the map onto the gather
+    /// buffer (uGatherUVScale / uGatherUVOffset), which the key names beside
+    /// the gather's stamp: the ring sets it from another region than pass 1b.
     ///
     /// The list is the value half of NeonUniforms::Shade, in the order the
     /// upload sets them. Add a uniform to the shading and it joins this list
@@ -40,9 +42,7 @@ namespace EdgeLighting
     X(glm::vec4, uGlowCoverLayout, glowCoverLayout)  \
     X(glm::vec2, uGlowCoverSplit, glowCoverSplit)    \
     X(float, uQuadMargin, quadMargin)                \
-    X(float, uCornerSkip, cornerSkip)                \
-    X(glm::vec2, uGatherUVScale, gatherUVScale)      \
-    X(glm::vec2, uGatherUVOffset, gatherUVOffset)
+    X(float, uCornerSkip, cornerSkip)
 
     typedef struct NeonShadeUniforms
     {

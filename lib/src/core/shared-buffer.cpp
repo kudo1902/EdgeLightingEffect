@@ -108,6 +108,8 @@ namespace EdgeLighting
         mBuffer.Release();
         mDirtyKnown = false;
         mReady = false;
+        // What a reader's key named is gone: a release is a change of content.
+        ++mVersion;
     }
 
 } // namespace EdgeLighting

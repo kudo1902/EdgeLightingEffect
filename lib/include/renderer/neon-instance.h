@@ -3,6 +3,7 @@
 
 #include "renderer/base-renderer.h"
 #include "renderer/neon-programs.h"
+#include "renderer/neon-shade-uniforms.h"
 #include "animation/clock.h"
 #include "core/shared-buffer.h"
 #include "gl/shader-program.h"
@@ -398,7 +399,7 @@ namespace EdgeLighting
         NONE = 0,
         EMISSION = 1u << 0,   ///< P0 every frame (isEmissionTableStale).
         GLOW_COVER = 1u << 1, ///< P0b re-bakes every piece on every frame that reads it (the dirty masks).
-        OFFSCREEN = 1u << 2,  ///< P1a and P1b never reused (@c mOffscreen.reusable).
+        OFFSCREEN = 1u << 2,  ///< P1b never reused (@c mOffscreen.cache).
         CLEAR = 1u << 3,      ///< The shared buffer cleared whole on every write, not windowed (SharedBuffer::BeginWrite).
         REBUILD = 1u << 4,    ///< OnConfigChanged rebuilds everything it gates (samples, quads, fill, segment list, light blocks).
         GATHER = 1u << 5,     ///< P1a never reused from a held region (makeGatherKey, AnnulusCovers).
@@ -1229,54 +1230,45 @@ namespace EdgeLighting
             float huePhase = 0.0f;        ///< The hue's phase this frame (mHuePhase), for the ring's uHuePhase.
         } FrameState;
 
-        /// Whether the offscreen phase can be skipped on this frame, and the
-        /// viewport that decision holds for.
+        /// Whether pass 1b's buffer (@c mScaled) still holds exactly what this
+        /// frame's pass 1b would draw into it, so @ref Render can skip the
+        /// pass and never leave the caller's framebuffer.
+        ///
+        /// @par The key
+        /// @ref NeonInstance::makeShadeKey: every uniform the shading is
+        /// handed (@ref NeonShadeUniforms - one list that both uploads and
+        /// keys them), the map onto the gather buffer, the layout and window
+        /// it writes, the viewport, and a stamp for every resource it reads or
+        /// writes: the three LUTs, the three light blocks, the glow coverage
+        /// table, the gather buffer, the glow quad's mesh, and the shared
+        /// buffer itself (its id and version, which a release moves). So a
+        /// change of anything pass 1b reads misses, by whichever path it
+        /// arrives - a config change, a LUT re-baked by a colour cross-fade,
+        /// a rect removed and added back, a viewport change and back - and a
+        /// change of anything it does not read (another layer's config, an
+        /// opaque fill's cutoffs) hits. It used to be a flag cleared on ANY
+        /// change to the neon's config or the geometry, which was wide on
+        /// purpose, and failed the other way round: an input that moved with
+        /// no config change was not cleared.
+        ///
+        /// @par Exactness
+        /// Committed inexact when the buffer holds the field's composite
+        /// rather than the shading (I56: the frame the intensity stops on
+        /// redraws pass 1b exactly), so it is never reused.
+        ///
+        /// @par Honoured
+        /// Only on a frame whose emission table is current (@ref
+        /// isEmissionTableStale), whose glow coverage table needs no bake, and
+        /// whose gather would be held (the key and the quad covered): those
+        /// draw before this key is read, so they are predicted, not named.
+        /// Byte-identical. With the gather's own skip in place, a still frame
+        /// without this is 4.2x slower at scale 0.5 (3.1-5.5x across
+        /// neon-scale-check's twelve scenes), 10.3x at 1.0 and 2.1x at 0.125
+        /// (AMD Radeon Pro 5300M, 1920 x 1080, 2026-10-08). First built as
+        /// neon-perf-plan.md item 4.
         typedef struct OffscreenState
         {
-            /// Whether the offscreen phase's buffers - @c mGather.buffer and
-            /// @c mScaled, at every scale - still hold exactly what this
-            /// frame's passes 1a and 1b would draw into them, so @ref Render can
-            /// skip both and never leave the caller's framebuffer.
-            ///
-            /// The gather has a skip of its own since I55 (@ref GatherCache), which
-            /// a still frame meets too; pass 1b has no other. So what this flag
-            /// alone saves is pass 1b's shading - the glow's field serves only hue
-            /// and intensity frames, and is not consulted on a frame that reuses
-            /// the buffers - and the trip off the caller's framebuffer and back.
-            ///
-            /// Both passes are pure functions of the config, the viewport, the two
-            /// tables they read (emission, glow coverage) and - only through the
-            /// hue rotation - the time; both buffers persist between frames and
-            /// nothing else writes them. So: cleared by @ref OnConfigChanged on ANY
-            /// change to the neon's config or the geometry (pass 1b reads too much
-            /// of the former for a narrower gate to be worth its risk), but not on
-            /// another layer's, which nothing here reads and an animation of which
-            /// would otherwise clear it every frame; set by @ref Render on every
-            /// frame whose offscreen phase drew or reused both, unless the reduced
-            /// buffer holds the field's composite rather than the shading (I56: the
-            /// frame the intensity stops on redraws pass 1b exactly); and honoured
-            /// only on a frame whose emission table is current
-            /// (@ref isEmissionTableStale, which carries the hue phase and the ring's
-            /// cross-fade), whose glow coverage table needs no bake, and whose
-            /// viewport is @c viewport. Byte-identical. With the gather's own
-            /// skip in place, a still frame without this flag is 4.2x slower
-            /// at scale 0.5 (3.1-5.5x across neon-scale-check's twelve scenes),
-            /// 10.3x at 1.0 and 2.1x at 0.125; frames whose config changes are
-            /// unaffected, since every change clears it (AMD Radeon Pro 5300M,
-            /// 1920 x 1080, 2026-10-08). First built as neon-perf-plan.md
-            /// item 4.
-            bool reusable = false;
-
-            /// The viewport, px, the offscreen buffers were drawn for. The regions
-            /// they cover are placed in it (GetBufferRegion), so @c reusable holds
-            /// only on a frame drawn at this same viewport.
-            glm::ivec2 viewport{0};
-
-            /// The layout @c mScaled was drawn in. @c reusable holds only on a
-            /// frame whose layout is this one: a buffer re-laid out (the rect
-            /// count crossed one, the window moved or resized) holds the old
-            /// layout's texels, or none.
-            ReducedLayout layout;
+            PassCache cache; ///< The key pass 1b last drew under.
         } OffscreenState;
 
         // --- Programs: the rect-side of building them ------------------------
@@ -1527,6 +1519,19 @@ namespace EdgeLighting
         /// @pre @p shader is in use.
         void uploadNeonUniforms(NeonUniforms::Shade &u, const glm::mat4 &mvp, float scale, float huePhase,
                                 const ShadeLimits &limits, bool blitOwnsCut, const InstanceConfig &config);
+
+        /// The values @ref uploadNeonUniforms sends, as one @ref NeonShadeUniforms:
+        /// the upload sets its handles from this, and @ref makeShadeKey keys it,
+        /// so a uniform that is uploaded is a uniform that is keyed.
+        NeonShadeUniforms makeShadeUniforms(const glm::mat4 &mvp, float scale, float huePhase,
+                                            const ShadeLimits &limits, bool blitOwnsCut,
+                                            const InstanceConfig &config) const;
+
+        /// Every input of pass 1b (and of its composite's reuse), as
+        /// @ref renderShadePass would draw it now - see @ref OffscreenState.
+        PassKey makeShadeKey(const glm::mat4 &mvp, float scale, float huePhase, const ReducedLayout &layout,
+                             const glm::ivec4 &window, const UVMap &gatherUV, const glm::ivec2 &viewport,
+                             const InstanceConfig &config) const;
 
         /// Bind the gather loop's own inputs - the sample block, the count and
         /// the emission table - for @p shader, which is in use. Only the
@@ -1882,7 +1887,7 @@ namespace EdgeLighting
         /// The layer's @ref NeonLayerInputs::regionBuffers as last handed.
         bool mRegionBuffers = false;
 
-        OffscreenState mOffscreen; ///< Whether P1a and P1b can be skipped - see @ref OffscreenState.
+        OffscreenState mOffscreen; ///< Whether P1b can be skipped - see @ref OffscreenState.
 
         /// The skips and reuses to bypass - see @ref NeonBypass. 0 outside
         /// tools/neon-scale-check.

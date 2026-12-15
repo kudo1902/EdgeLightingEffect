@@ -298,14 +298,39 @@ namespace EdgeLighting
         /// the write is ignored, so no program is sent a uniform it lacks and
         /// nothing logs "uniform '...' not found" - what the CutReads switch
         /// used to guard by hand. Apple's GL keeps such a uniform.
+        typedef struct EdgeMaskValues
+        {
+            int glowSide = 0;
+            float glowSideSoftness = 0.0f;
+            float insideCutoff = 0.0f;
+            float insideCutoffSoftness = 0.0f;
+            float outsideCutoff = 0.0f;
+            float outsideCutoffSoftness = 0.0f;
+        } EdgeMaskValues;
+
+        /// What UploadEdgeMaskUniforms sends, as values: the shading's key
+        /// (makeShadeUniforms) takes the same six numbers.
+        inline EdgeMaskValues GetEdgeMaskValues(float scale, const InstanceConfig &config)
+        {
+            EdgeMaskValues v;
+            v.glowSide = static_cast<int>(config.neon.glowSide);
+            v.glowSideSoftness = config.neon.glowSideSoftness * scale;
+            v.insideCutoff = GetCutoffSize(config.neon.insideCutoff) * scale;
+            v.insideCutoffSoftness = config.neon.insideCutoff.softness * scale;
+            v.outsideCutoff = GetCutoffSize(config.neon.outsideCutoff) * scale;
+            v.outsideCutoffSoftness = config.neon.outsideCutoff.softness * scale;
+            return v;
+        }
+
         inline void UploadEdgeMaskUniforms(NeonUniforms::EdgeMask &mask, float scale, const InstanceConfig &config)
         {
-            mask.glowSide.Set(static_cast<int>(config.neon.glowSide));
-            mask.glowSideSoftness.Set(config.neon.glowSideSoftness * scale);
-            mask.insideCutoff.Set(GetCutoffSize(config.neon.insideCutoff) * scale);
-            mask.insideCutoffSoftness.Set(config.neon.insideCutoff.softness * scale);
-            mask.outsideCutoff.Set(GetCutoffSize(config.neon.outsideCutoff) * scale);
-            mask.outsideCutoffSoftness.Set(config.neon.outsideCutoff.softness * scale);
+            const EdgeMaskValues v = GetEdgeMaskValues(scale, config);
+            mask.glowSide.Set(v.glowSide);
+            mask.glowSideSoftness.Set(v.glowSideSoftness);
+            mask.insideCutoff.Set(v.insideCutoff);
+            mask.insideCutoffSoftness.Set(v.insideCutoffSoftness);
+            mask.outsideCutoff.Set(v.outsideCutoff);
+            mask.outsideCutoffSoftness.Set(v.outsideCutoffSoftness);
         }
     }
 
@@ -641,14 +666,29 @@ namespace EdgeLighting
         {
             layout = GetRegionLayout(scaledRegion.texels, glowWindow);
         }
-        const bool reuseOffscreen = glowReady && mOffscreen.reusable && !bypasses(NeonBypass::OFFSCREEN) &&
-                                    !emissionStale && !glowCoverStale && layout == mOffscreen.layout &&
-                                    mOffscreen.viewport == glm::ivec2(viewportWidth, viewportHeight);
+        const glm::ivec2 viewport(viewportWidth, viewportHeight);
+        const glm::mat4 scaledProj = GetRegionProjection(scaledRegion, scale);
+        // Pass 1b is held when its own key matches AND the gather would be: the
+        // emission table and the coverage table draw before pass 1b's key is
+        // read this frame and the gather draws after this decision, so what
+        // they would do is predicted rather than named - a table that bakes, or
+        // a gather whose key or quad moved, redraws pass 1b too. The gather's
+        // own bypass is not asked: a held pass 1b needs no gather, whether or
+        // not the gather would skip itself.
+        bool reuseOffscreen = false;
+        if (glowReady && !emissionStale && !glowCoverStale && mGather.buffer.IsValid() &&
+            mGather.cache.key.Hit(makeGatherKey(config, viewportWidth, viewportHeight), false) &&
+            AnnulusCovers(mGather.cache.bounds, mGatherBounds))
+        {
+            reuseOffscreen = mOffscreen.cache.Hit(
+                makeShadeKey(scaledProj, scale, huePhase, layout, glowWindow,
+                             GetRegionUVMap(mGather.cache.region, scale), viewport, config),
+                bypasses(NeonBypass::OFFSCREEN));
+        }
         // The shading factored into the hue-invariant field (1f) and its
         // composite (1c), in pass 1b's place where the config allows it, on
         // LazyBake's schedule. A frame that reuses its offscreen buffers has
         // no pass 1b for the field to replace.
-        const glm::ivec2 viewport(viewportWidth, viewportHeight);
         LazyBake::Decision field;
         // The first-frame bake is THIS rect's: the programs are shared, so
         // whether they exist says only that another rect built them.
@@ -794,7 +834,6 @@ namespace EdgeLighting
                     // and pass 1b then drew with the previous frame's
                     // GL_SRC_ALPHA blend into its cleared buffer.
                     glDisable(GL_BLEND);
-                    const glm::mat4 scaledProj = GetRegionProjection(scaledRegion, scale);
                     if (field.bake)
                     {
                         bakeFieldPass(fieldRegion, gatherUV);
@@ -837,9 +876,18 @@ namespace EdgeLighting
         // there only because the intensity moved (I56) - scaled, or within a
         // level of the shading - and the frame it settles on redraws pass 1b
         // exactly.
-        mOffscreen.reusable = glowReady && !field.use;
-        mOffscreen.viewport = glm::ivec2(viewportWidth, viewportHeight);
-        mOffscreen.layout = layout;
+        if (!reuseOffscreen)
+        {
+            if (glowReady && !field.use)
+            {
+                mOffscreen.cache.Commit(
+                    makeShadeKey(scaledProj, scale, huePhase, layout, glowWindow, gatherUV, viewport, config), true);
+            }
+            else
+            {
+                mOffscreen.cache.Invalidate();
+            }
+        }
 
         // The shared buffer holds this frame's image now - drawn, or reused,
         // which keeps its version - unless a pass failed. Every frame that has
@@ -1014,7 +1062,6 @@ namespace EdgeLighting
         // for an image the field draws byte-identically.
         if (config.neon != mCurrentConfig.neon || config.geometry != mCurrentConfig.geometry)
         {
-            mOffscreen.reusable = false;
             // And both fields, for the same reason, and one more frame before
             // either is baked again: a config that changes every frame (an
             // animation) never settles, and keeps shading directly (LazyBake).
@@ -2150,33 +2197,79 @@ namespace EdgeLighting
         shape.cornerRadius.Set(GeometryUtils::GetEffectiveCornerRadius(config.geometry) * scale);
     }
 
-    void NeonInstance::uploadNeonUniforms(NeonUniforms::Shade &u, const glm::mat4 &mvp, float scale,
-                                          float huePhase, const ShadeLimits &limits, bool blitOwnsCut,
-                                          const InstanceConfig &config)
+    NeonShadeUniforms NeonInstance::makeShadeUniforms(const glm::mat4 &mvp, float scale, float huePhase,
+                                                      const ShadeLimits &limits, bool blitOwnsCut,
+                                                      const InstanceConfig &config) const
     {
-        uploadShapeUniforms(u.shape, mvp, scale, config);
-        u.resolutionScale.Set(scale);
-        u.blitOwnsCut.Set(blitOwnsCut ? 1 : 0);
-        u.lineWidth.Set(config.neon.lineWidth * scale);
-        u.filamentFalloff.Set(config.neon.filamentFalloff);
-        u.intensity.Set(config.neon.intensity);
-        u.huePhase.Set(huePhase);
-        u.glowRadius.Set(config.neon.glowRadius * scale);
-        u.bloomStrength.Set(config.neon.bloomStrength);
-        // The field bake ends at the grade, before the cut, and culls nothing -
-        // see UploadEdgeMaskUniforms: its two cut handles may be null.
-        UploadEdgeMaskUniforms(u.edge, scale, config);
-
-        u.winding.Set(static_cast<int>(config.geometry.winding));
+        // Every pixel-valued uniform here is multiplied by `scale` - the
+        // reduced passes' scale, or 1.0 for the edge ring, which shades at full
+        // resolution. The shader converts neon-tuning.h's own full-res px
+        // constants with uResolutionScale to land in the same space.
+        NeonShadeUniforms u;
+        u.mvp = mvp;
+        u.rectSize = glm::vec2(config.geometry.width * scale, config.geometry.height * scale);
+        u.cornerRadius = GeometryUtils::GetEffectiveCornerRadius(config.geometry) * scale;
+        u.resolutionScale = scale;
+        u.blitOwnsCut = blitOwnsCut ? 1 : 0;
+        u.lineWidth = config.neon.lineWidth * scale;
+        u.filamentFalloff = config.neon.filamentFalloff;
+        u.intensity = config.neon.intensity;
+        u.huePhase = huePhase;
+        u.glowRadius = config.neon.glowRadius * scale;
+        u.bloomStrength = config.neon.bloomStrength;
+        const EdgeMaskValues edge = GetEdgeMaskValues(scale, config);
+        u.glowSide = edge.glowSide;
+        u.glowSideSoftness = edge.glowSideSoftness;
+        u.insideCutoff = edge.insideCutoff;
+        u.insideCutoffSoftness = edge.insideCutoffSoftness;
+        u.outsideCutoff = edge.outsideCutoff;
+        u.outsideCutoffSoftness = edge.outsideCutoffSoftness;
+        u.winding = static_cast<int>(config.geometry.winding);
         // NeonBypass::PERIMETER_UNREAD / GLOW_COVER_UNREAD: the shader walks the
         // pieces / reads the table as it would for any partly lit ring. The
         // table is baked and bound for the second one (see IsGlowCoverUnread's
         // callers, which take the same bit).
-        u.perimeterUnread.Set((!bypasses(NeonBypass::PERIMETER_UNREAD) &&
-                               IsPerimeterUnread(config.neon.segmentBoosts, config, mGradientLUT.IsOpaque()))
-                                  ? 1
-                                  : 0);
-        u.uniformCover.Set(glowCoverUnread(config) ? 1 : 0);
+        u.perimeterUnread = (!bypasses(NeonBypass::PERIMETER_UNREAD) &&
+                             IsPerimeterUnread(config.neon.segmentBoosts, config, mGradientLUT.IsOpaque()))
+                                ? 1
+                                : 0;
+        u.uniformCover = glowCoverUnread(config) ? 1 : 0;
+        // The layout and split the table was baked with, never the config's
+        // own: see GlowCoverLayout.
+        u.glowCoverLayout = mGlowCover.layout.AsUniform();
+        u.glowCoverSplit = mGlowCover.split;
+        u.quadMargin = limits.quadMargin;
+        u.cornerSkip = limits.cornerSkip;
+        return u;
+    }
+
+    void NeonInstance::uploadNeonUniforms(NeonUniforms::Shade &u, const glm::mat4 &mvp, float scale,
+                                          float huePhase, const ShadeLimits &limits, bool blitOwnsCut,
+                                          const InstanceConfig &config)
+    {
+        const NeonShadeUniforms v = makeShadeUniforms(mvp, scale, huePhase, limits, blitOwnsCut, config);
+        u.shape.mvp.Set(v.mvp);
+        u.shape.rectSize.Set(v.rectSize);
+        u.shape.cornerRadius.Set(v.cornerRadius);
+        u.resolutionScale.Set(v.resolutionScale);
+        u.blitOwnsCut.Set(v.blitOwnsCut);
+        u.lineWidth.Set(v.lineWidth);
+        u.filamentFalloff.Set(v.filamentFalloff);
+        u.intensity.Set(v.intensity);
+        u.huePhase.Set(v.huePhase);
+        u.glowRadius.Set(v.glowRadius);
+        u.bloomStrength.Set(v.bloomStrength);
+        // The field bake ends at the grade, before the cut, and culls nothing -
+        // see UploadEdgeMaskUniforms: its two cut handles may be null.
+        u.edge.glowSide.Set(v.glowSide);
+        u.edge.glowSideSoftness.Set(v.glowSideSoftness);
+        u.edge.insideCutoff.Set(v.insideCutoff);
+        u.edge.insideCutoffSoftness.Set(v.insideCutoffSoftness);
+        u.edge.outsideCutoff.Set(v.outsideCutoff);
+        u.edge.outsideCutoffSoftness.Set(v.outsideCutoffSoftness);
+        u.winding.Set(v.winding);
+        u.perimeterUnread.Set(v.perimeterUnread);
+        u.uniformCover.Set(v.uniformCover);
 
         // The three LUT atlases are no longer read by the gather (the emission
         // pre-pass consumes them instead), but the pointwise path still samples
@@ -2208,12 +2301,46 @@ namespace EdgeLighting
             mGradientLUT.Bind(5);
         }
         u.glowCover.Set(5);
-        // The layout and split the table was baked with, never the config's
-        // own: see GlowCoverLayout.
-        u.glowCoverLayout.Set(mGlowCover.layout.AsUniform());
-        u.glowCoverSplit.Set(mGlowCover.split);
-        u.quadMargin.Set(limits.quadMargin);
-        u.cornerSkip.Set(limits.cornerSkip);
+        u.glowCoverLayout.Set(v.glowCoverLayout);
+        u.glowCoverSplit.Set(v.glowCoverSplit);
+        u.quadMargin.Set(v.quadMargin);
+        u.cornerSkip.Set(v.cornerSkip);
+    }
+
+    PassKey NeonInstance::makeShadeKey(const glm::mat4 &mvp, float scale, float huePhase, const ReducedLayout &layout,
+                                       const glm::ivec4 &window, const UVMap &gatherUV, const glm::ivec2 &viewport,
+                                       const InstanceConfig &config) const
+    {
+        // Everything renderShadePass uploads, binds and writes. Add an input to
+        // that pass and it belongs here (a uniform, through NeonShadeUniforms),
+        // or pass 1b is skipped on a frame that input alone moved.
+        PassKey key;
+        makeShadeUniforms(mvp, scale, huePhase, mGlowLimits, true, config).AppendTo(key);
+        key.Add(gatherUV.scale);
+        key.Add(gatherUV.offset);
+        // The textures and blocks it reads, by version: a LUT re-baked by a
+        // cross-fade moves no config field.
+        key.Add(mGradientLUT.GetVersion());
+        key.Add(mSegmentLUT.GetVersion());
+        key.Add(mArcLUT.GetVersion());
+        key.Add(mLightBlocks.segment.GetVersion());
+        key.Add(mLightBlocks.arc.GetVersion());
+        key.Add(mLoopSamplesBlock.GetVersion());
+        key.Add(mGlowCover.produced.stamp);
+        key.Add(mGather.produced.stamp);
+        // The quad it draws (the hole, the margin, the bounds all go through
+        // setupGeometry's upload) and the window of the buffer it writes.
+        key.Add(mGlowMesh.stamp);
+        key.Add(window);
+        key.Add(layout.origin);
+        key.Add(layout.texels);
+        key.Add(layout.grid);
+        key.Add(viewport);
+        // The buffer it writes: a release (the layer switched off) holds
+        // nothing, which no config comparison would see.
+        key.Add(mScaled->GetId());
+        key.Add(mScaled->GetVersion());
+        return key;
     }
 
     bool NeonInstance::glowCoverUnread(const InstanceConfig &config) const
