@@ -30,6 +30,15 @@ namespace EdgeLighting
     /// the program, vertex array, texture bindings and array buffer are not
     /// captured (they are bound before every draw that reads them).
     ///
+    /// Also not here, and so neither set nor captured nor restored: the depth
+    /// function, the stencil function, operations and masks, polygon offset,
+    /// @c GL_RASTERIZER_DISCARD, sample alpha-to-coverage and sample coverage,
+    /// dither, and the indexed per-draw-buffer blend and colour masks. The
+    /// library changes none of these, so they must be sane in the host: a host's
+    /// rasterizer discard, alpha-to-coverage or indexed masks still reach every
+    /// draw (the enabled tests above are off, so the depth and stencil
+    /// functions are never consulted).
+    ///
     /// A preset sets every field and always leaves depth test, stencil test,
     /// culling and the scissor OFF, blending per its name and the colour mask
     /// open. The scissor is the one field a pass sets back from the host: a draw

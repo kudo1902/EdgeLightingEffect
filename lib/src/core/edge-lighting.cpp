@@ -128,25 +128,38 @@ namespace EdgeLighting
         // caller's target is drawn in one unbroken run - see
         // BaseRenderer::RenderOffscreen.
         //
-        // A host's own renderer (a custom id) may change any GL state behind
-        // the cache, so the cache is forgotten after each of its calls and the
-        // next built-in layer sets every field again. A built-in goes through
-        // the cache and needs no such care.
+        // A host's own renderer (a custom id) sees the state its host set, not
+        // whatever the built-in layer before it left (Opaque with the scissor
+        // off in the offscreen phase, premultiplied or screen state in the
+        // draw phase): the captured state is put back before its call. It may
+        // then change any GL state behind the cache, so the cache is forgotten
+        // after the call and the next built-in layer sets every field again. A
+        // built-in goes through the cache and needs no such care.
+        //
+        // With the switch off nothing was captured, so there is nothing to put
+        // back: the custom renderer sees the previous built-in's state, and the
+        // host that chose that must set whatever it relies on itself. The
+        // Forget after the call stays.
+        const auto callHostRenderer = [&](const std::shared_ptr<BaseRenderer> &renderer, auto &&call) {
+            if (IsBuiltin(renderer->GetRendererId()))
+            {
+                call();
+                return;
+            }
+            if (mRestoreHostState)
+            {
+                gl.Restore(hostState);
+            }
+            call();
+            gl.Forget();
+        };
         for (auto &renderer : mRenderers)
         {
-            renderer->RenderOffscreen(ctx);
-            if (!IsBuiltin(renderer->GetRendererId()))
-            {
-                gl.Forget();
-            }
+            callHostRenderer(renderer, [&] { renderer->RenderOffscreen(ctx); });
         }
         for (auto &renderer : mRenderers)
         {
-            renderer->Render(ctx);
-            if (!IsBuiltin(renderer->GetRendererId()))
-            {
-                gl.Forget();
-            }
+            callHostRenderer(renderer, [&] { renderer->Render(ctx); });
         }
 
         if (mRestoreHostState)

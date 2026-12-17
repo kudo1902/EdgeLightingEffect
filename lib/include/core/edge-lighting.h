@@ -134,6 +134,12 @@ namespace EdgeLighting
         /// (enable and box): a draw onto the caller's framebuffer is clipped
         /// by it, so a host can confine the effect to a panel.
         ///
+        /// With it off the host must set its own state every frame: the frame
+        /// can leave any of it as a layer last applied it - the scissor off, for
+        /// one, on an @c opaqueOnly frame with @c OpaqueMode::NONE, which draws
+        /// no composite - so a host that relies on a state surviving the call
+        /// has to set it again before its next draw.
+        ///
         /// Not captured in either case: the program, vertex array, texture
         /// bindings and array buffer. The framebuffer and viewport are
         /// @ref Render's own arguments, as ever.
