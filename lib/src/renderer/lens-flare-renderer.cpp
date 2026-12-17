@@ -282,10 +282,6 @@ namespace EdgeLighting
         if (mScaled.Reusable(makeFlareKey(target, sunPos, rotationTurns, !mScaled.HoldsSubLevels()), mBypass))
         {
             mFrame.scaledReady = true;
-            // The blend state a drawn frame leaves, so a reused one leaves the
-            // same for the layers after it.
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             return;
         }
         // The render target this renderer was handed - framebuffer AND
@@ -300,10 +296,11 @@ namespace EdgeLighting
         // wrong texels of it. The clear and the flare draw would skip
         // everything outside the box, and the blit would then read the region
         // the box maps DOWN to, which is a different region again and one
-        // nothing wrote this frame. See GLUtils::NoScissorScope. The host's
-        // clip is back when this returns, before Render's blit - the one draw
-        // in the caller's coordinates, so the one draw the box describes.
-        GLUtils::NoScissorScope noScissor(true);
+        // nothing wrote this frame. Begin applies PipelineState::Opaque -
+        // scissor off - for its clear and the draw below keeps it off; the
+        // host's clip is Render's blit's, the one draw in the caller's
+        // coordinates, so the one draw the box describes.
+        GLState &gl = AcquireGLState(ctx);
 
         // Resize destroys the attachment on its failure path, so a failure
         // leaves mScaled holding id 0 - and Bind would then bind the
@@ -311,15 +308,14 @@ namespace EdgeLighting
         // no-attachment guard standing between that and erasing everything
         // already drawn this frame (a clear is not clipped by the viewport).
         // Under an OffscreenCapture that target is the capture. Do not lean on
-        // that guard - bail here. Nothing has been drawn and nothing bound, and
-        // the only state touched so far is the scissor enable, which noScissor
-        // puts back as this return unwinds - so returning leaves the frame
-        // exactly as it was found, and Render composites nothing.
+        // that guard - bail here. Nothing has been drawn and nothing bound, so
+        // returning leaves the frame exactly as it was found, and Render
+        // composites nothing.
         // Begin sizes, binds and clears the buffer to transparent black, and
         // forgets the key: from here it describes nothing until the draw
         // below lands, whichever return is taken. The scissor guard above is
         // what makes the clear land where it is meant to.
-        if (!mScaled.Begin(target))
+        if (!mScaled.Begin(gl, target))
         {
             return;
         }
@@ -330,8 +326,7 @@ namespace EdgeLighting
         // Premultiplied "over", as the blit composites it back - see Render.
         // Undithered into half float: the blit dithers once per destination
         // pixel (lens-flare-blit.frag).
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        gl.Apply(PipelineState::PremultipliedOver());
         // A reduced buffer is its own target: its fragments start at 0.
         drawFlare(target, scale, viewportWidth, viewportHeight, time, dither, glm::ivec2(0));
 
@@ -339,11 +334,6 @@ namespace EdgeLighting
         RestoreTarget(ctx);
         mFrame.scaledReady = true;
         mScaled.Commit(makeFlareKey(target, sunPos, rotationTurns, dither));
-
-        // The blend state this layer's Render leaves, for the layers that
-        // composite before it.
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
     void LensFlareRenderer::Render(const FrameContext &ctx)
@@ -388,8 +378,10 @@ namespace EdgeLighting
         // low-brightness ghost wings. The same blend serves the draw into the
         // scaled buffer (RenderOffscreen) and the blit that composites it
         // back.
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        // Under the host's clip: the blit and the direct path's draw are the
+        // draws in the caller's coordinates.
+        GLState &gl = AcquireGLState(ctx);
+        gl.Apply(gl.OnCaller(PipelineState::PremultipliedOver()));
 
         if (scaled)
         {
@@ -414,13 +406,6 @@ namespace EdgeLighting
             drawFlare(ScaledTarget::SizeFor(glm::ivec2(viewportWidth, viewportHeight), scale), scale, viewportWidth,
                       viewportHeight, time, true, ctx.viewportOrigin);
         }
-
-        // Restore the default alpha blend state for any following renderers -
-        // the same hand-back every other renderer does. The premultiplied mode
-        // set above used to leak out of the effect entirely, when this layer
-        // was registered last, and land on whatever the host drew next.
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
     void LensFlareRenderer::OnConfigChanged(const Config &config)

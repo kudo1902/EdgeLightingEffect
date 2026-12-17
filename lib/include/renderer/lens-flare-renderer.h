@@ -50,9 +50,8 @@ namespace EdgeLighting
         /// Phase 1: below scale 1.0, the flare into @c mScaled - sized,
         /// bound and cleared here, under no host scissor - and nothing on the
         /// caller's framebuffer. At 1.0, or with the layer off, nothing.
-        /// Restores the framebuffer and viewport it was handed, and leaves
-        /// @c GL_BLEND on with @c GL_SRC_ALPHA, @c GL_ONE_MINUS_SRC_ALPHA, as
-        /// @ref Render does.
+        /// Restores the framebuffer and viewport it was handed. Applies its own
+        /// whole GL state (@ref PipelineState), so it needs none from the host.
         virtual void RenderOffscreen(const FrameContext &ctx) override;
 
         /// Phase 2, onto the caller's framebuffer, premultiplied over: the
