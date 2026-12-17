@@ -5,6 +5,7 @@
 #include "animation/clock.h"
 #include "gl/shader-program.h"
 #include "gl/vertex-array.h"
+#include "core/scaled-target.h"
 #include "gl/framebuffer.h"
 #include "gl/uniform-buffer.h"
 
@@ -46,7 +47,7 @@ namespace EdgeLighting
         virtual bool Initialize() override;
         virtual void Update(const FrameContext &ctx) override;
 
-        /// Phase 1: below scale 1.0, the flare into @c mScaledBuffer - sized,
+        /// Phase 1: below scale 1.0, the flare into @c mScaled - sized,
         /// bound and cleared here, under no host scissor - and nothing on the
         /// caller's framebuffer. At 1.0, or with the layer off, nothing.
         /// Restores the framebuffer and viewport it was handed, and leaves
@@ -63,7 +64,7 @@ namespace EdgeLighting
         virtual RendererId GetRendererId() const override { return ToId(RendererLayer::LENS_FLARE); }
 
         /// With @p bypass, @ref RenderOffscreen redraws the scaled buffer on
-        /// every frame instead of reusing one whose @ref FlareInputs held - a
+        /// every frame instead of reusing one whose @ref makeFlareKey held - a
         /// verification hook, as NeonRenderer::SetBypass is: a frame drawn with
         /// it is the reference a reused frame must match byte for byte. From
         /// the next frame on.
@@ -72,63 +73,24 @@ namespace EdgeLighting
         bool GetBypass() const { return mBypass; }
 
     private:
-        /// What @ref RenderOffscreen leaves for @ref Render in the same frame.
-        typedef struct FrameState
-        {
-            bool prepared = false;    ///< RenderOffscreen ran for this frame and Render has not consumed it.
-            glm::ivec2 viewport{0};   ///< The viewport it ran for.
-            bool scaledReady = false; ///< @c mScaledBuffer holds this frame's flare: the blit draws.
-        } FrameState;
-
         /// Everything the scaled pass reads, as @ref drawFlare would upload and
-        /// bind it: the key @ref RenderOffscreen compares to decide whether
-        /// @c mScaledBuffer already holds this frame's flare.
+        /// bind it, flattened to the key @ref RenderOffscreen compares to
+        /// decide whether @c mScaled already holds this frame's flare.
         ///
         /// What the pass BINDS, not a list of fields it happens to read today:
-        /// the whole @c LensFlareConfig (its @c operator== covers a field added
-        /// later, and every uniform but two is a function of it alone), and
-        /// for the rest the values themselves - the sun's position in the
-        /// buffer (the geometry and the viewport reach the shader only through
-        /// it), the rays' phase (the time and @c mRotation only through it),
-        /// the target's size and the ghost block's upload count. A new input
-        /// to @ref drawFlare that is not a function of @c Config::lensFlare
+        /// the whole @c LensFlareConfig (field by field - every uniform but
+        /// two is a function of it alone), and for the rest the values
+        /// themselves - the sun's position in the buffer (the geometry and the
+        /// viewport reach the shader only through it), the rays' phase (the
+        /// time and @c mRotation only through it), the target's size, the ghost
+        /// block's stamp and whether the pass dithers. A new input to
+        /// @ref drawFlare that is not a function of @c Config::lensFlare
         /// belongs here, or a frame that moved only it reuses a stale buffer.
-        typedef struct FlareInputs
-        {
-            LensFlareConfig flare;      ///< Config::lensFlare - every uniform derived from it.
-            glm::ivec2 target{0};       ///< The buffer's size, px - uResolution.
-            glm::vec2 sunPos{0.0f};     ///< uSunPos, scaled into the buffer.
-            float rotationTurns = 0.0f; ///< The rays' phase, turns - uRotation over 2 PI.
-            uint64_t ghostVersion = 0;  ///< mGhostBlock.GetVersion() - GhostBlock.
-            bool dither = false;        ///< uDither: the buffer is the RGBA8 fallback (@ref scaledPassDithers).
-
-            bool operator==(const FlareInputs &o) const
-            {
-                return flare == o.flare && target == o.target && sunPos == o.sunPos &&
-                       rotationTurns == o.rotationTurns && ghostVersion == o.ghostVersion && dither == o.dither;
-            }
-            bool operator!=(const FlareInputs &o) const { return !(*this == o); }
-        } FlareInputs;
-
-        /// What @c mScaledBuffer holds: the record that lets a frame skip the
-        /// scaled pass and blit the buffer as it stands.
-        typedef struct ScaledCache
-        {
-            bool drawn = false; ///< The buffer holds a flare at all; false whenever it is released, reallocated or a draw fails.
-            FlareInputs inputs; ///< What it was drawn from.
-        } ScaledCache;
+        PassKey makeFlareKey(const glm::ivec2 &target, const glm::vec2 &sunPos, float rotationTurns,
+                             bool dither) const;
 
         bool setupShaders();
         void setupGeometry();
-        /// Sizes @c mScaledBuffer in the best format the driver will render
-        /// to, walking SCALED_FORMATS (the .cpp) from @c mScaledFormat and
-        /// leaving it on the tier that allocated. @return false if none did.
-        bool resizeScaledBuffer(int width, int height);
-        /// Whether the scaled pass dithers its own write: only into the RGBA8
-        /// fallback, which rounds the haze before the blit could. Into half
-        /// float the blit dithers alone.
-        bool scaledPassDithers() const;
-
         /// Bake the per-ghost distance + colour table into @c mGhostBlock.
         ///
         /// Split out from @ref Render, where it used to run every frame, so
@@ -152,7 +114,7 @@ namespace EdgeLighting
 
         /// uSunPos: the sun on the rect's perimeter, in the
         /// @p viewportWidth x @p viewportHeight viewport's gl_FragCoord px,
-        /// times @p scale. @ref drawFlare uploads it and @ref getFlareInputs
+        /// times @p scale. @ref drawFlare uploads it and @ref makeFlareKey
         /// keys on it, so the two cannot disagree.
         glm::vec2 getSunPosition(float scale, int viewportWidth, int viewportHeight) const;
 
@@ -160,10 +122,6 @@ namespace EdgeLighting
         /// to @p time. Advancing it twice at one time and rate returns one
         /// phase, so the key and the draw read the same value.
         float getRotationTurns(double time);
-
-        /// The scaled pass's @ref FlareInputs for this frame.
-        FlareInputs getFlareInputs(const glm::ivec2 &target, float scale, int viewportWidth, int viewportHeight,
-                                   double time);
 
     private:
         /// The flare program's uniforms, resolved once after link in setupShaders.
@@ -208,15 +166,17 @@ namespace EdgeLighting
         ShaderProgram mBlitShader;
         /// Allocated only when the scaled path first runs; at scale 1.0 this
         /// stays empty and costs nothing. Drawn by @ref RenderOffscreen, read
-        /// by @ref Render. RGBA16F, with an RGBA8 fallback - see
-        /// @c mScaledFormat.
-        Framebuffer mScaledBuffer{"LensFlare.Scaled"};
-        /// Index into SCALED_FORMATS (the .cpp) of the best format the driver
-        /// has accepted for @c mScaledBuffer. Only ever moves forward, so a
-        /// refused format is not retried on every frame although the buffer
-        /// is released between uses. Also picks the scaled pass's
-        /// @c uDither (@ref scaledPassDithers).
-        size_t mScaledFormat = 0;
+        /// by @ref Render. RGBA16F, with an RGBA8 fallback the format list
+        /// walks and remembers (a refused format is not retried on every frame
+        /// although the buffer is released between uses); the pass dithers
+        /// into it only on the fallback (ScaledTarget::HoldsSubLevels). Below
+        /// scale 1.0 a frame whose @ref makeFlareKey matches the key it was
+        /// drawn under skips the draw and blits it as it stands:
+        /// byte-identical, since the buffer is a pure function of that key. At
+        /// 1.0 the flare draws onto the caller's framebuffer, so there is
+        /// nothing to reuse.
+        ScaledTarget mScaled{"LensFlare.Scaled", ScaledTarget::DefaultFormats(),
+                             "The haze is rounded to 8 bits before the blit reads it."};
         /// Per-ghost distance + colour table (std140 GhostBlock). Filled by
         /// @ref bakeGhostBlock when its three inputs move, and bound every
         /// frame by @ref drawFlare.
@@ -241,19 +201,13 @@ namespace EdgeLighting
         /// brought up - @ref Initialize and @ref OnConfigChanged both honour it.
         bool mGhostsBaked = false;
         /// What this frame's @ref RenderOffscreen left for @ref Render - see
-        /// @ref FrameState.
-        FrameState mFrame;
+        /// @ref ScaledFrame.
+        ScaledFrame mFrame;
         /// The rays' rotation in turns: LensFlareConfig::rotationRate - an
         /// animatable float - integrated over the clock's time
         /// (PhaseAccumulator). Advanced in @ref Update, read by @ref drawFlare.
         PhaseAccumulator mRotation;
-        /// What @c mScaledBuffer was last drawn from - see @ref ScaledCache.
-        /// Below scale 1.0 a frame whose @ref FlareInputs match it skips the
-        /// draw and blits the buffer as it stands: byte-identical, since the
-        /// buffer is a pure function of those inputs. At 1.0 the flare draws
-        /// onto the caller's framebuffer, so there is nothing to reuse.
-        ScaledCache mScaledCache;
-        /// @ref SetBypass: never reuse @c mScaledBuffer.
+        /// @ref SetBypass: never reuse @c mScaled.
         bool mBypass = false;
     };
 }

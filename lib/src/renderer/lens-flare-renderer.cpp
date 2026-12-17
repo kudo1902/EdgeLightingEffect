@@ -23,21 +23,8 @@ namespace EdgeLighting
         /// be enabled alongside it.
         constexpr GLuint GHOST_BLOCK_BINDING = 3;
 
-        /// One candidate format for @c mScaledBuffer.
-        typedef struct ScaledFormat
-        {
-            GLint internalFormat; ///< The sized internal format, e.g. GL_RGBA16F.
-            GLenum format;        ///< The pixel format of a transfer, e.g. GL_RGBA.
-            GLenum type;          ///< Its component type, e.g. GL_HALF_FLOAT.
-            /// Whether this format holds the haze unrounded, so the flare draws
-            /// into it undithered and the blit alone dithers. False for RGBA8,
-            /// where lens-flare.frag has to dither into the buffer too.
-            bool holdsSubLevels;
-            const char *name; ///< For the fallback log line.
-        } ScaledFormat;
-
-        /// @c mScaledBuffer's formats in PREFERENCE ORDER, best first - the
-        /// pair the neon and the spotlight use, for the same reason (V32 in
+        /// Why @c mScaled is half float with an RGBA8 fallback (the one list all
+        /// three reduced buffers share, ScaledTarget::DefaultFormats; V32 in
         /// review-findings.md).
         ///
         /// The haze has almost no distance falloff, so the flare lights the
@@ -66,11 +53,8 @@ namespace EdgeLighting
         /// 3.x with EXT_color_buffer_half_float or EXT_color_buffer_float.
         /// Twice the memory: 960 x 540 texels at 1080p and 0.5 is 4.1 MB
         /// instead of 2.1.
-        constexpr ScaledFormat SCALED_FORMATS[] = {
-            {GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, true, "RGBA16F"},
-            {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, false, "RGBA8"},
-        };
-        constexpr size_t SCALED_FORMAT_COUNT = sizeof(SCALED_FORMATS) / sizeof(SCALED_FORMATS[0]);
+        /// The RGBA8 fallback's @c holdsSubLevels is false: the pass then
+        /// dithers into the buffer too (@c uDither).
 
         /// CPU mirror of the shader's GhostBlock. std140 gives a vec4 array a
         /// 16-byte stride, which is glm::vec4's own size, so the array maps
@@ -94,7 +78,7 @@ namespace EdgeLighting
             return std::clamp(flare.resolutionScale, MIN_FLARE_RESOLUTION_SCALE, 1.0f);
         }
 
-        /// Whether this config gives @c mScaledBuffer anything to do.
+        /// Whether this config gives @c mScaled anything to do.
         ///
         /// ONE predicate for the questions that have to agree:
         /// @ref LensFlareRenderer::RenderOffscreen asks it whether there is a
@@ -111,16 +95,6 @@ namespace EdgeLighting
         inline bool UsesScaledBuffer(const LensFlareConfig &flare)
         {
             return flare.enable && GetClampedFlareScale(flare) < 1.0f;
-        }
-
-        /// The size of the target the flare is drawn into at @p scale of the
-        /// viewport, px: the scaled buffer's below 1.0, truncated and at least
-        /// one, and the viewport itself at 1.0 - what @c uResolution says, so
-        /// both paths take it from here.
-        inline glm::ivec2 GetFlareTargetSize(int viewportWidth, int viewportHeight, float scale)
-        {
-            return glm::ivec2(std::max(static_cast<int>(static_cast<float>(viewportWidth) * scale), 1),
-                              std::max(static_cast<int>(static_cast<float>(viewportHeight) * scale), 1));
         }
 
         /// Radius outside which a ghost's bloom term is exactly zero, for
@@ -283,9 +257,8 @@ namespace EdgeLighting
         const double time = ctx.clockTime;
         // A new frame. What Render reads of it is set below, and stays
         // "nothing to composite" on every early return.
-        mFrame = FrameState{};
-        mFrame.prepared = true;
-        mFrame.viewport = glm::ivec2(viewportWidth, viewportHeight);
+        mFrame = ScaledFrame{};
+        mFrame.Begin(glm::ivec2(viewportWidth, viewportHeight));
 
         // Only the scaled path draws offscreen: at 1.0 the flare draws straight
         // onto the caller's framebuffer, in Render. UsesScaledBuffer also says
@@ -295,16 +268,17 @@ namespace EdgeLighting
             return;
         }
         const float scale = GetClampedFlareScale(mCurrentFlare);
-        const glm::ivec2 target = GetFlareTargetSize(viewportWidth, viewportHeight, scale);
+        const glm::ivec2 target = ScaledTarget::SizeFor(glm::ivec2(viewportWidth, viewportHeight), scale);
 
         // Nothing the pass reads has moved since the buffer was drawn: it
         // already holds this frame's flare, so Render blits it as it stands.
-        // Byte-identical - the buffer is a pure function of FlareInputs, and
+        // Byte-identical - the buffer is a pure function of its key (makeFlareKey), and
         // nothing else writes it. The common case is a still sun with the
         // rays not spinning (rotationRate 0, the default). No capture, no
         // bind, no draw: the caller's target is never left.
-        FlareInputs inputs = getFlareInputs(target, scale, viewportWidth, viewportHeight, time);
-        if (!mBypass && mScaledCache.drawn && mScaledCache.inputs == inputs && mScaledBuffer.IsValid())
+        const glm::vec2 sunPos = getSunPosition(scale, viewportWidth, viewportHeight);
+        const float rotationTurns = getRotationTurns(time);
+        if (mScaled.Reusable(makeFlareKey(target, sunPos, rotationTurns, !mScaled.HoldsSubLevels()), mBypass))
         {
             mFrame.scaledReady = true;
             // The blend state a drawn frame leaves, so a reused one leaves the
@@ -313,10 +287,6 @@ namespace EdgeLighting
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             return;
         }
-        // From here the buffer is being rewritten: until the draw below lands,
-        // it describes nothing, whichever return is taken.
-        mScaledCache.drawn = false;
-
         // The render target this renderer was handed - framebuffer AND
         // viewport, saved as a pair because this phase has to put both back.
         // The framebuffer is not always the window's: an offscreen frame
@@ -324,7 +294,7 @@ namespace EdgeLighting
         // would redirect every later layer to the window. The pass puts back
         // the target the context names (RestoreTarget) rather than asking GL.
 
-        // mScaledBuffer is a reduced-size copy of the viewport, so a host
+        // mScaled is a reduced-size copy of the viewport, so a host
         // scissor box - in the CALLER's window coordinates - lands on the
         // wrong texels of it. The clear and the flare draw would skip
         // everything outside the box, and the blit would then read the region
@@ -335,7 +305,7 @@ namespace EdgeLighting
         GLUtils::NoScissorScope noScissor(true);
 
         // Resize destroys the attachment on its failure path, so a failure
-        // leaves mScaledBuffer holding id 0 - and Bind would then bind the
+        // leaves mScaled holding id 0 - and Bind would then bind the
         // CALLER'S framebuffer, with only Framebuffer::ClearBuffer's own
         // no-attachment guard standing between that and erasing everything
         // already drawn this frame (a clear is not clipped by the viewport).
@@ -344,22 +314,17 @@ namespace EdgeLighting
         // the only state touched so far is the scissor enable, which noScissor
         // puts back as this return unwinds - so returning leaves the frame
         // exactly as it was found, and Render composites nothing.
-        if (!resizeScaledBuffer(target.x, target.y))
+        // Begin sizes, binds and clears the buffer to transparent black, and
+        // forgets the key: from here it describes nothing until the draw
+        // below lands, whichever return is taken. The scissor guard above is
+        // what makes the clear land where it is meant to.
+        if (!mScaled.Begin(target))
         {
             return;
         }
         // The format the buffer now has, which a fallback above may have just
         // changed: the draw and the key it is recorded under read the same.
-        inputs.dither = scaledPassDithers();
-        // Bind, then clear to transparent black. Keep the two adjacent:
-        // ClearBuffer acts on whatever is BOUND, so the bind is its
-        // precondition rather than a nicety - see Framebuffer::ClearBuffer,
-        // which also carries the reason the clear touches no context state
-        // (it used to save, overwrite and restore GL_COLOR_CLEAR_VALUE every
-        // frame on this path). The scissor guard above is the other half of
-        // making this clear land where it is meant to.
-        mScaledBuffer.Bind();
-        mScaledBuffer.ClearBuffer();
+        const bool dither = !mScaled.HoldsSubLevels();
 
         // Premultiplied "over", as the blit composites it back - see Render.
         // Undithered into half float: the blit dithers once per destination
@@ -367,13 +332,12 @@ namespace EdgeLighting
         glEnable(GL_BLEND);
         glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         // A reduced buffer is its own target: its fragments start at 0.
-        drawFlare(target, scale, viewportWidth, viewportHeight, time, inputs.dither, glm::ivec2(0));
+        drawFlare(target, scale, viewportWidth, viewportHeight, time, dither, glm::ivec2(0));
 
         // Back to the caller's target and viewport, both at once.
         RestoreTarget(ctx);
         mFrame.scaledReady = true;
-        mScaledCache.drawn = true;
-        mScaledCache.inputs = inputs;
+        mScaled.Commit(makeFlareKey(target, sunPos, rotationTurns, dither));
 
         // The blend state this layer's Render leaves, for the layers that
         // composite before it.
@@ -405,7 +369,7 @@ namespace EdgeLighting
         // The offscreen phase for this frame, if nothing ran it - a host that
         // drives the renderer without EdgeLightingEffect, which runs every
         // layer's RenderOffscreen before any layer's Render.
-        if (scaled && (!mFrame.prepared || mFrame.viewport != glm::ivec2(viewportWidth, viewportHeight)))
+        if (scaled && mFrame.NeedsPrepare(glm::ivec2(viewportWidth, viewportHeight)))
         {
             RenderOffscreen(ctx);
         }
@@ -435,7 +399,7 @@ namespace EdgeLighting
             // this is the one draw in the caller's coordinates.
             mBlitShader.Use();
             mBlit.mvp.Set(glm::mat4(1.0f));
-            mScaledBuffer.BindTexture(0);
+            mScaled->BindTexture(0);
             mBlit.source.Set(0);
             mBlit.viewportSize.Set(glm::vec2(static_cast<float>(viewportWidth), static_cast<float>(viewportHeight)));
             mVertexArray.DrawArrays(GL_TRIANGLES, 6);
@@ -446,7 +410,7 @@ namespace EdgeLighting
             // The direct path: straight onto the caller's framebuffer, at the
             // viewport's own size, under the host's clip - dithered, since
             // this is the write to the 8-bit target.
-            drawFlare(GetFlareTargetSize(viewportWidth, viewportHeight, scale), scale, viewportWidth,
+            drawFlare(ScaledTarget::SizeFor(glm::ivec2(viewportWidth, viewportHeight), scale), scale, viewportWidth,
                       viewportHeight, time, true, ctx.viewportOrigin);
         }
 
@@ -513,10 +477,9 @@ namespace EdgeLighting
         // Release no-ops on the buffer it finds unallocated.
         if (!UsesScaledBuffer(mCurrentFlare))
         {
-            mScaledBuffer.Release();
             // A released buffer holds nothing to reuse - nor does the one a
-            // later Resize allocates in its place.
-            mScaledCache = ScaledCache{};
+            // later Begin allocates in its place (Release forgets the key).
+            mScaled.Release();
         }
     }
 
@@ -574,38 +537,6 @@ namespace EdgeLighting
         // clang-format on
         mVertexArray.SetVertexData(ndc, sizeof(ndc));
         mVertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
-    }
-
-    bool LensFlareRenderer::resizeScaledBuffer(int width, int height)
-    {
-        // Walk SCALED_FORMATS from the last tier that allocated. A refused
-        // format is never asked for again: Resize treats a format change as a
-        // reallocation, and its failure path destroys what was there, so
-        // re-asking every frame would churn the attachment - and the buffer is
-        // released between uses, so it cannot remember the refusal itself.
-        for (; mScaledFormat < SCALED_FORMAT_COUNT; ++mScaledFormat)
-        {
-            const ScaledFormat &f = SCALED_FORMATS[mScaledFormat];
-            if (mScaledBuffer.Resize(width, height, f.internalFormat, f.format, f.type))
-            {
-                return true;
-            }
-            if (mScaledFormat + 1 < SCALED_FORMAT_COUNT)
-            {
-                LOG_E("LensFlareRenderer: %s reduced-scale target unavailable, falling back to %s. "
-                      "The haze is rounded to 8 bits before the blit reads it.",
-                      f.name, SCALED_FORMATS[mScaledFormat + 1].name);
-            }
-        }
-        // Every candidate refused: stay on the last, the one most likely to
-        // allocate on a later frame, rather than off the end of the list.
-        mScaledFormat = SCALED_FORMAT_COUNT - 1;
-        return false;
-    }
-
-    bool LensFlareRenderer::scaledPassDithers() const
-    {
-        return !SCALED_FORMATS[mScaledFormat].holdsSubLevels;
     }
 
     void LensFlareRenderer::bakeGhostBlock(const LensFlareConfig &flare)
@@ -707,18 +638,41 @@ namespace EdgeLighting
         return mRotation.AdvanceCyclePhase(time, mCurrentFlare.rotationRate);
     }
 
-    LensFlareRenderer::FlareInputs LensFlareRenderer::getFlareInputs(const glm::ivec2 &target, float scale,
-                                                                     int viewportWidth, int viewportHeight,
-                                                                     double time)
+    PassKey LensFlareRenderer::makeFlareKey(const glm::ivec2 &target, const glm::vec2 &sunPos, float rotationTurns,
+                                            bool dither) const
     {
-        FlareInputs inputs;
-        inputs.flare = mCurrentFlare;
-        inputs.target = target;
-        inputs.sunPos = getSunPosition(scale, viewportWidth, viewportHeight);
-        inputs.rotationTurns = getRotationTurns(time);
-        inputs.ghostVersion = mGhostBlock.GetVersion();
-        inputs.dither = scaledPassDithers();
-        return inputs;
+        PassKey key;
+        // The whole LensFlareConfig, field by field in declaration order (it
+        // has padding, so it cannot be added as one): every uniform but the
+        // ones below is a function of it alone, and a field added to it
+        // belongs here or a frame that moved only it reuses a stale buffer.
+        const LensFlareConfig &flare = mCurrentFlare;
+        key.Add(flare.enable);
+        key.Add(flare.perimeterPosition);
+        key.Add(flare.perimeterOffset);
+        key.Add(flare.size);
+        key.Add(flare.color);
+        key.Add(flare.intensity);
+        key.Add(flare.spread);
+        key.Add(flare.ghostSpacing);
+        key.Add(flare.ghostSize);
+        key.Add(flare.ghostOffset);
+        key.Add(flare.ghostColor);
+        key.Add(flare.ghostTint);
+        key.Add(flare.flareCenter);
+        key.Add(flare.rayDensity);
+        key.Add(flare.rotationRate);
+        key.Add(flare.resolutionScale);
+        // What is not a function of the config: the buffer's size (uResolution),
+        // the sun in the buffer (uSunPos), the rays' phase (uRotation over
+        // 2 PI), the ghost block's contents and whether the pass dithers
+        // (uDither, which the buffer's format decides).
+        key.Add(target);
+        key.Add(sunPos);
+        key.Add(rotationTurns);
+        key.Add(mGhostBlock.GetStamp());
+        key.Add(static_cast<uint32_t>(dither ? 1u : 0u));
+        return key;
     }
 
 } // namespace EdgeLighting
