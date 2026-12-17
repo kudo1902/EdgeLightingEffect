@@ -806,6 +806,23 @@ script should move it. Dropping the sun's position from the key fails the four
 rect-move frames and the three still frames after them, which is the check
 that the script reaches the key.
 
+## `spotlight-reuse`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check spotlight-reuse [--digest] [--dump DIR]
+```
+
+The spotlight at its reduced scales, as one scripted 54-frame sequence: a
+five-lamp rig at 1.0, 0.5, 0.25 and 0.125, a lamp moving, intensity and tint
+changes, a viewport change and back, a clipped lamp (which pins the scale to
+1.0) and unclipped, the layer off and on, a lamp added, and the scale changing
+between frames. Nothing here judges a frame; with `--digest` each line ends in
+a 64-bit FNV-1a hash of the frame's RGBA bytes, so the output of two builds can
+be diffed. It is the byte gate for a change that moves the spotlight's buffer
+or its reuse without meaning to move a pixel (D3 of the render-kit plan put
+the spotlight on `ScaledTarget` and compared this mode's output before and
+after). `host` renders the spotlight at 1.0 and 0.5 only, against itself.
+
 ## `generate`
 
 ```bash

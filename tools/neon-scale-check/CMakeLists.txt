@@ -139,6 +139,10 @@ if(_el_flare_has_bypass)
     target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_FLARE_REUSE=1)
 endif()
 
+# `spotlight-reuse` renders the spotlight at its reduced scales and prints a
+# digest per frame; it needs nothing a library lacks.
+target_sources(neon-scale-check PRIVATE src/spotlight-reuse.cpp)
+
 # `host` drives EdgeLightingEffect::Render(fbo, origin, size) and the
 # FrameContext the renderers take (C1), so it builds only against a library that
 # has them.

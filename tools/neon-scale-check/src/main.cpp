@@ -78,12 +78,19 @@
 //       (LensFlareRenderer::SetBypass) must match byte for byte; then times
 //       still frames both ways. See flare-reuse.h.
 //
+//   neon-scale-check spotlight-reuse [--digest] [--dump DIR]
+//       The spotlight at 1.0, 0.5, 0.25 and 0.125 through a scripted sequence
+//       (lamps moving, viewport change, a clipped lamp pinning the scale, the
+//       layer off and on); --digest prints a per-frame hash so two builds can
+//       be diffed. See spotlight-reuse.h.
+//
 //   --verbose on any of them passes the library's INFO log through; without it
 //   only the library's WARN and ERROR lines are shown, on stderr.
 
 #include "clock-check.h"
 #include "flare-reuse.h"
 #include "host.h"
+#include "spotlight-reuse.h"
 #include "uniforms-check.h"
 #include "cover.h"
 #include "harness.h"
@@ -1088,6 +1095,10 @@ int main(int argc, char **argv)
         return UniformsCheck(argc, argv);
     }
 #endif
+    if (argc >= 2 && std::strcmp(argv[1], "spotlight-reuse") == 0)
+    {
+        return SpotlightReuseCheck(argc, argv);
+    }
 #ifdef NEON_SCALE_CHECK_FLARE_REUSE
     if (argc >= 2 && std::strcmp(argv[1], "flare-reuse") == 0)
     {
@@ -1112,6 +1123,7 @@ int main(int argc, char **argv)
                  "  neon-scale-check host [--only CASE] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check uniforms [--verbose]\n"
                  "  neon-scale-check flare-reuse [--no-time] [--dump DIR] [--verbose]\n"
+                 "  neon-scale-check spotlight-reuse [--digest] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check animation-target [--verbose]\n"
                  "  neon-scale-check presets generate DIR [--only SUBSTRING] | presets diff DIR_A DIR_B [--ignore SUBSTRING]...\n");
     return 2;
