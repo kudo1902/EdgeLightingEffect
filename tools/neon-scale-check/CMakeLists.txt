@@ -143,6 +143,10 @@ endif()
 # digest per frame; it needs nothing a library lacks.
 target_sources(neon-scale-check PRIVATE src/spotlight-reuse.cpp)
 
+# `state-calls` counts the fixed-function state calls of one frame through the
+# glad pointers; it builds against any tree (before / after numbers).
+target_sources(neon-scale-check PRIVATE src/state-calls.cpp)
+
 # `host` drives EdgeLightingEffect::Render(fbo, origin, size) and the
 # FrameContext the renderers take (C1), so it builds only against a library that
 # has them.

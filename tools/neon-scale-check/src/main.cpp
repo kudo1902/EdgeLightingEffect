@@ -88,6 +88,7 @@
 //   only the library's WARN and ERROR lines are shown, on stderr.
 
 #include "clock-check.h"
+#include "state-calls.h"
 #include "flare-reuse.h"
 #include "host.h"
 #include "spotlight-reuse.h"
@@ -1061,6 +1062,10 @@ int main(int argc, char **argv)
         return MirrorsCheck(argc, argv);
     }
 #endif
+    if (argc >= 2 && std::strcmp(argv[1], "state-calls") == 0)
+    {
+        return StateCallsCheck(argc, argv);
+    }
     if (argc >= 2 && std::strcmp(argv[1], "clock") == 0)
     {
         return ClockCheck(argc, argv);
