@@ -6,14 +6,17 @@
 #include "scenes.h"
 
 #include "core/edge-lighting.h"
+#include "gl/framebuffer.h"
 #include "gl/gl-header.h"
 #include "gl/gl-state.h"
 #include "renderer/base-renderer.h"
+#include "renderer/renderer-registry.h"
 #include "util/capture-util.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -120,6 +123,11 @@ namespace NeonScaleCheck
             SetEverything(origin);
             SetScissorTiny(origin);
         }
+        void SetBlendOnBadScissored(const glm::ivec2 &origin)
+        {
+            SetBlendOnBad(origin);
+            SetScissorTiny(origin);
+        }
         void SetNothing(const glm::ivec2 &) {}
 
         const Hostile HOSTILES[] = {
@@ -135,6 +143,7 @@ namespace NeonScaleCheck
             {"scissor-tiny", SetScissorTiny, true, true},
             {"everything", SetEverything, false, true},
             {"everything-scissored", SetEverythingScissored, true, true},
+            {"blend-on-bad-scissored", SetBlendOnBadScissored, true, true},
         };
 
         /// A host renderer in the stack that changes state behind the library's
@@ -147,10 +156,31 @@ namespace NeonScaleCheck
             void OnConfigChanged(const Config &) override {}
             const RendererId mId = ToolsCommon::NewProbeId();
             RendererId GetRendererId() const override { return mId; }
-            void RenderOffscreen(const FrameContext &) override { vandalise(); }
-            void Render(const FrameContext &) override { vandalise(); }
+            void RenderOffscreen(const FrameContext &) override
+            {
+                record();
+                vandalise();
+            }
+            void Render(const FrameContext &) override
+            {
+                record();
+                vandalise();
+            }
+
+            /// The state this renderer found on entry, one per call, in order.
+            static std::vector<PipelineState> &Entries()
+            {
+                static std::vector<PipelineState> entries;
+                return entries;
+            }
 
         private:
+            static void record()
+            {
+                GLState reader;
+                Entries().push_back(reader.Capture());
+            }
+
             static void vandalise()
             {
                 glDisable(GL_BLEND);
@@ -267,9 +297,11 @@ namespace NeonScaleCheck
         /// Draw two frames of @p effect into the target at @p origin, each over
         /// a fresh prefill and under @p hostile, and read the second back.
         /// Counts, into @p tally, what the host state does not give back.
-        bool DrawUnder(EdgeLightingEffect &effect, HostTarget &target, const glm::ivec2 &origin,
+        typedef std::function<void(const glm::ivec2 &origin, const glm::ivec2 &size)> DrawFn;
+
+        bool DrawUnder(const DrawFn &draw, HostTarget &target, const glm::ivec2 &origin,
                        const std::vector<unsigned char> &prefill, const Hostile &hostile, bool restoreExpected,
-                       CaptureUtil::Image &out, Tally &tally)
+                       bool vandals, CaptureUtil::Image &out, Tally &tally)
         {
             const glm::ivec2 size(FRAME_WIDTH, FRAME_HEIGHT);
             for (int pass = 0; pass < 2; ++pass)
@@ -278,8 +310,28 @@ namespace NeonScaleCheck
                 target.Upload(prefill);
                 hostile.set(origin);
                 const PipelineState before = ReadGLState();
-                effect.Render(target.GetId(), origin, size);
+                StateVandal::Entries().clear();
+                draw(origin, size);
                 const PipelineState after = ReadGLState();
+                if (vandals && restoreExpected)
+                {
+                    // A host renderer in the stack sees the state its host set,
+                    // in both phases, whatever the built-ins before it left.
+                    if (StateVandal::Entries().size() < 2)
+                    {
+                        ++tally.stateFailures;
+                        tally.note = "a custom renderer was not called in both phases";
+                    }
+                    for (const PipelineState &entry : StateVandal::Entries())
+                    {
+                        if (entry != before)
+                        {
+                            ++tally.stateFailures;
+                            tally.note = "a custom renderer did not see the host's state on entry";
+                            break;
+                        }
+                    }
+                }
                 if (restoreExpected && after != before)
                 {
                     ++tally.stateFailures;
@@ -305,6 +357,13 @@ namespace NeonScaleCheck
                 SetGLDefaults();
             }
             return target.Read(out);
+        }
+
+        DrawFn effectDraw(EdgeLightingEffect &effect, HostTarget &target)
+        {
+            return [&effect, &target](const glm::ivec2 &origin, const glm::ivec2 &size) {
+                effect.Render(target.GetId(), origin, size);
+            };
         }
 
         /// Judge @p got against @p owed (both host-target images): inside the
@@ -377,7 +436,8 @@ namespace NeonScaleCheck
             {
                 std::unique_ptr<EdgeLightingEffect> reference = MakeEffect(scene, false);
                 Tally ignored;
-                if (!DrawUnder(*reference, target, origin, prefill, HOSTILES[0], true, owed, ignored))
+                if (!DrawUnder(effectDraw(*reference, target), target, origin, prefill, HOSTILES[0], true, false, owed,
+                               ignored))
                 {
                     std::fprintf(stderr, "neon-scale-check host: the reference target failed to read back\n");
                     return false;
@@ -420,7 +480,8 @@ namespace NeonScaleCheck
                 effect->SetRestoreHostState(run.restore);
                 Tally tally;
                 CaptureUtil::Image got;
-                if (!DrawUnder(*effect, target, origin, prefill, *run.hostile, run.restore, got, tally))
+                if (!DrawUnder(effectDraw(*effect, target), target, origin, prefill, *run.hostile, run.restore,
+                               run.vandals, got, tally))
                 {
                     std::fprintf(stderr, "neon-scale-check host: the host target failed to read back\n");
                     return false;
@@ -439,6 +500,69 @@ namespace NeonScaleCheck
             }
             return allOk;
         }
+
+        /// One renderer driven with NO effect - the host's scissor on and a
+        /// hostile blend - against the same renderer in an effect under the
+        /// same state: the frame must match and the host's state must come back.
+        bool RunDirect(const char *sceneName, RendererLayer layer, const Config &config, const std::string &dumpDir,
+                       bool verbose)
+        {
+            HostTarget target;
+            const glm::ivec2 origin = ORIGIN_ALIGNED;
+            const std::vector<unsigned char> prefill = HostTarget::MakePrefill(origin);
+            const Hostile &hostile = HOSTILES[12];
+            bool allOk = true;
+
+            CaptureUtil::Image owed;
+            {
+                StateScene scene{sceneName, {layer}, config};
+                std::unique_ptr<EdgeLightingEffect> effect = MakeEffect(scene, false);
+                Tally ignored;
+                if (!DrawUnder(effectDraw(*effect, target), target, origin, prefill, hostile, true, false, owed,
+                               ignored))
+                {
+                    std::fprintf(stderr, "neon-scale-check host: the reference target failed to read back\n");
+                    return false;
+                }
+            }
+
+            std::shared_ptr<BaseRenderer> renderer = RendererRegistry::Instance().Create(ToId(layer));
+            if (!renderer || !renderer->Initialize())
+            {
+                std::fprintf(stderr, "neon-scale-check host: a direct renderer failed to initialise\n");
+                return false;
+            }
+            renderer->OnConfigChanged(config);
+            const DrawFn direct = [&renderer, &target](const glm::ivec2 &o, const glm::ivec2 &size) {
+                FrameContext ctx;
+                ctx.targetFbo = target.GetId();
+                ctx.viewportOrigin = o;
+                ctx.viewportSize = size;
+                ctx.wallDeltaTime = STEP;
+                ctx.clockTime = STEP;
+                renderer->Update(ctx);
+                RestoreTarget(ctx);
+                renderer->RenderOffscreen(ctx);
+                renderer->Render(ctx);
+            };
+            Tally tally;
+            CaptureUtil::Image got;
+            if (!DrawUnder(direct, target, origin, prefill, hostile, true, false, got, tally))
+            {
+                std::fprintf(stderr, "neon-scale-check host: the host target failed to read back\n");
+                return false;
+            }
+            const long before = tally.inside + tally.outside;
+            CompareToFrame(got, owed, prefill, origin, hostile.scissor, tally);
+            if (!dumpDir.empty() && tally.inside + tally.outside > before)
+            {
+                const std::string stem = dumpDir + "/state-direct-" + sceneName;
+                CaptureUtil::WritePNG(stem + "-host.png", got);
+                CaptureUtil::WritePNG(stem + "-owed.png", owed);
+            }
+            Report(sceneName, "driven without an effect", tally, verbose, allOk);
+            return allOk;
+        }
     } // namespace
 
     int HostStateCheck(const std::string &only, const std::string &dumpDir, bool verbose, int &run)
@@ -454,6 +578,34 @@ namespace NeonScaleCheck
             ++run;
             const bool ok = RunScene(scene, dumpDir, verbose);
             if (!ok)
+            {
+                ++failed;
+            }
+            else if (!verbose)
+            {
+                std::printf("  %-22s ok\n", caseName.c_str());
+            }
+        }
+
+        // Renderers driven without an effect: each call captures the host's
+        // state itself and gives it back (GLStateScope).
+        const struct
+        {
+            const char *name;
+            RendererLayer layer;
+        } direct[] = {{"direct-neon", RendererLayer::NEON},
+                      {"direct-lens-flare", RendererLayer::LENS_FLARE},
+                      {"direct-spotlight", RendererLayer::SPOTLIGHT},
+                      {"direct-droplets", RendererLayer::DROPLETS}};
+        for (const auto &entry : direct)
+        {
+            const std::string caseName = std::string("state-") + entry.name;
+            if (!only.empty() && only != caseName)
+            {
+                continue;
+            }
+            ++run;
+            if (!RunDirect(entry.name, entry.layer, AllLayers(0.5f), dumpDir, verbose))
             {
                 ++failed;
             }

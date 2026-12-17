@@ -209,6 +209,32 @@ TEST(GLState, OnlyTheChangedFieldsAreSet)
     EXPECT_EQ(gl.calls[0], "blendfunc");
 }
 
+TEST(GLState, AnAlphaOnlyEquationDifferenceIssuesExactlyOneBlendEquationSeparate)
+{
+    FakeGL gl;
+    GLState cache(FakeGL::Driver());
+    cache.Apply(PipelineState::PremultipliedOver());
+    gl.calls.clear();
+    PipelineState alphaMax = PipelineState::PremultipliedOver();
+    alphaMax.blendEquationAlpha = GL_MAX;
+    cache.Apply(alphaMax);
+    ASSERT_EQ(gl.calls.size(), 1u);
+    EXPECT_EQ(gl.calls[0], "blendeq");
+    EXPECT_EQ(gl.state.blendEquationRgb, static_cast<uint32_t>(GL_FUNC_ADD));
+    EXPECT_EQ(gl.state.blendEquationAlpha, static_cast<uint32_t>(GL_MAX));
+
+    // And back: one more call, nothing else.
+    gl.calls.clear();
+    cache.Apply(PipelineState::PremultipliedOver());
+    ASSERT_EQ(gl.calls.size(), 1u);
+    EXPECT_EQ(gl.calls[0], "blendeq");
+}
+
+// ClearBufferRect under an unknown box is not covered here: it clears through a
+// real Framebuffer, so it needs a GL context, which these tests never create
+// (it is exercised by `neon-scale-check host`, whose switch-off cases run it with the box
+// unknown on the first frame).
+
 TEST(GLState, FactorsAreNotSetWhileBlendingStaysOff)
 {
     FakeGL gl;
