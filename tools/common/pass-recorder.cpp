@@ -80,7 +80,7 @@ void main() { fragColor = uColor; }
                 // reduced buffer, or the field bake, into its R16F / RG16F
                 // field - at either scale, so told apart by the target. By its
                 // ALPHA, not by float: the reduced buffer is half float too
-                // wherever the driver renders to it (SCALED_FORMATS, R7).
+                // wherever the driver renders to it (ScaledTarget::DefaultFormats, R7).
                 GLint alphaBits = 0;
                 glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                                                       GL_FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE, &alphaBits);

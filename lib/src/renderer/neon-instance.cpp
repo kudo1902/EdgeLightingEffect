@@ -90,7 +90,7 @@ namespace EdgeLighting
         /// is here.
         ///
         /// WHY ONLY THIS BUFFER, GLOW_COVER_FORMATS, GATHER_FORMATS AND
-        /// SCALED_FORMATS HAVE A LIST. They are the only ones that ask for a
+        /// the scaled list HAVE A LIST. They are the only ones that ask for a
         /// format a conforming driver may refuse. RGBA8 - what
         /// LensFlareRenderer's scaled buffer and OffscreenCapture take - is
         /// mandatory colour-renderable in both GL 3.3 core and GLES 3.0, so
@@ -102,7 +102,7 @@ namespace EdgeLighting
         /// routinely exceed 1.0; the gather buffer stores data that a shading
         /// pass re-amplifies; the reduced buffer stores output, in [0, 1], but
         /// output the blit dithers on its way out (R7), which 8 bits of storage
-        /// would already have rounded - see SCALED_FORMATS.
+        /// would already have rounded - see ScaledTarget::DefaultFormats.
         constexpr TargetFormat EMISSION_FORMATS[] = {
             {GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, "RGBA16F"},
             {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, "RGBA8"},
@@ -160,8 +160,9 @@ namespace EdgeLighting
             {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, "RGBA8"},
         };
 
-        /// The reduced buffer's formats in PREFERENCE ORDER, best first - walked
-        /// by SharedBuffer::BeginWrite (@c mScaled).
+        /// Why the reduced buffer's formats are half float first, RGBA8 second
+        /// (the list is ScaledTarget::DefaultFormats, walked by
+        /// SharedBuffer::BeginWrite for @c mScaled).
         ///
         /// Half float leads because every pixel the blit draws comes from this
         /// buffer, at every scale (1.0 included), and the output dither (R7,
@@ -176,10 +177,8 @@ namespace EdgeLighting
         /// 1.6 -> 3.2 MB for an 800 x 500 rect at 1080p at 0.5 (752 x 540
         /// texels) - 4.1 MB at 1080p and 0.5 now that the buffer is the whole
         /// viewport.
-        constexpr SharedBuffer::Format SCALED_FORMATS[] = {
-            {GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, "RGBA16F"},
-            {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, "RGBA8"},
-        };
+        constexpr const char *SCALED_CONSEQUENCE =
+            "The glow's slow gradients are rounded to 8 bits before the blit dithers them.";
 
         /// Allocate @p buffer at @p width x @p height in the best of the
         /// @p count @p formats the driver will give: walk the list from
@@ -341,17 +340,16 @@ namespace EdgeLighting
         : mIndex(index),
           mLabel(index == 0 ? "NeonRenderer" : "NeonRenderer#" + std::to_string(index)),
           mPrograms(programs),
-          mScaled(MakeSharedBuffer(index == 0 ? std::string("NeonRenderer.Scaled")
-                                              : "NeonRenderer.Scaled#" + std::to_string(index)))
+          mScaled((index == 0 ? std::string("NeonRenderer.Scaled")
+                              : "NeonRenderer.Scaled#" + std::to_string(index)).c_str(),
+                  ScaledTarget::DefaultFormats(), SCALED_CONSEQUENCE)
     {
         nameObjects();
     }
 
     std::shared_ptr<SharedBuffer> NeonInstance::MakeSharedBuffer(const std::string &name)
     {
-        return std::make_shared<SharedBuffer>(
-            name.c_str(), std::vector<SharedBuffer::Format>(std::begin(SCALED_FORMATS), std::end(SCALED_FORMATS)),
-            "The glow's slow gradients are rounded to 8 bits before the blit dithers them.");
+        return std::make_shared<SharedBuffer>(name.c_str(), ScaledTarget::DefaultFormats(), SCALED_CONSEQUENCE);
     }
 
     void NeonInstance::nameObjects()

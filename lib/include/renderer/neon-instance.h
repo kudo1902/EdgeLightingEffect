@@ -5,6 +5,7 @@
 #include "renderer/neon-programs.h"
 #include "renderer/neon-shade-uniforms.h"
 #include "animation/clock.h"
+#include "core/scaled-target.h"
 #include "core/shared-buffer.h"
 #include "gl/shader-program.h"
 #include "gl/uniform-buffer.h"
@@ -522,7 +523,7 @@ namespace EdgeLighting
     ///     guard (I62, reverted for this buffer);
     ///   - premultiplied colour and coverage alpha (the brightest channel),
     ///     tone-mapped as the frame is, NOT dithered - RGBA16F where the driver
-    ///     renders it, RGBA8 where not (SCALED_FORMATS);
+    ///     renders it, RGBA8 where not (ScaledTarget::DefaultFormats);
     ///   - NO opaque fill, which is drawn on the caller's framebuffer only;
     ///   - NOT the one-sided cut or the cutoffs, which the blit applies at full
     ///     resolution (neon-blit.frag): the buffer keeps the glow
@@ -682,7 +683,7 @@ namespace EdgeLighting
         /// The reduced buffer, which is the neon's shared buffer
         /// (@ref SharedBufferId::NEON). @ref NeonInstance claims it in the
         /// effect's registry; the instance owns the buffer and releases it.
-        std::shared_ptr<SharedBuffer> GetScaledBuffer() const { return mScaled; }
+        std::shared_ptr<SharedBuffer> GetScaledBuffer() const { return mScaled.Share(); }
 
         /// A buffer of the reduced buffer's kind - the same format tiers and
         /// fallback text - named @p name: what @ref NeonRenderer's combined
@@ -1224,10 +1225,8 @@ namespace EdgeLighting
         /// What @ref RenderOffscreen leaves for @ref Render in the same frame:
         /// whether the composites draw, and the maps they read the offscreen
         /// buffers through.
-        typedef struct FrameState
+        typedef struct FrameState : FrameCore
         {
-            bool prepared = false;        ///< RenderOffscreen ran for this frame and Render has not consumed it.
-            glm::ivec2 viewport{0};       ///< The viewport it ran for.
             bool glowReady = false;       ///< Every offscreen pass the composites read succeeded: the blit and the ring draw.
             UVMap scaledUV;               ///< Full-res rect-local px -> the reduced buffer's uv, for the blit.
             UVMap gatherUVFull;           ///< Full-res rect-local px -> the gather buffer's uv, for the ring.
@@ -1926,9 +1925,9 @@ namespace EdgeLighting
         /// REGION_ORIGIN_SNAP texels (@ref ReducedLayout), and the neon's
         /// shared buffer is the layer's combined one.
         /// RGBA16F where the driver renders to it, RGBA8 where not
-        /// (SCALED_FORMATS). Shared with the effect's registry, so a reader
+        /// (ScaledTarget::DefaultFormats). Shared with the effect's registry, so a reader
         /// never outlives it; released when the layer is disabled.
-        std::shared_ptr<SharedBuffer> mScaled;
+        ScaledTarget mScaled;
 
         /// The effect's registry accepted @c mScaled as SharedBufferId::NEON,
         /// so the destructor gives the slot back.
