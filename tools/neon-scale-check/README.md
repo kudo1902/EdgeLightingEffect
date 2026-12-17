@@ -734,6 +734,28 @@ spotlight's lamp-local strip coordinates) and the GPU interpolates in window
 coordinates, where the rounding depends on the origin's parity. Nothing outside
 the region is ever tolerant. Each case's `oddTolerance` is in `host.cpp`.
 
+### Host GL state (the D4 cases)
+
+Four scenes (`all-layers` at 1.0 and 0.5, the opaque fill at 0.5, two rects at
+0.5) are drawn with the host's fixed-function state set to something hostile
+before `Render`, one kind per case: `blend-on-bad` and `blend-off-bad-func`
+(blend `ZERO, ONE` with `GL_MAX`), `mask-no-alpha`, `mask-no-red`, `cull-all`,
+`cull-clockwise`, `depth-never` and `stencil-never` (the target has a
+depth / stencil renderbuffer, so both really reject), `scissor-tiny`, and
+`everything` / `everything-scissored`. Each frame must equal the default-state
+frame byte for byte (clipped to the box where the host has a scissor: the
+host's scissor is an input), and every field the effect captures must read
+back exactly as the host set it after `Render`. The same kinds run again with
+`SetRestoreHostState(false)` (`-norestore`: the frame still right, nothing
+given back). `custom-renderer` puts a host renderer between the built-ins that
+vandalises the state and records what it is handed: the layers after it must
+draw as without it, and it must be handed the host's state on entry to both
+phases. `direct-neon`, `direct-lens-flare`, `direct-spotlight` and
+`direct-droplets` drive one renderer with no effect under
+`blend-on-bad-scissored`: the frame must equal the same renderer under an
+effect, and the host's state must come back. Before D4 every one of these
+cases failed (81 FAIL lines on the parent, `9c3ed7b`).
+
 ### Where `gl_FragCoord` is read (the C1 note)
 
 A shader that draws the caller's target reads window coordinates, which a host
@@ -752,6 +774,20 @@ Passes that draw their OWN buffer (emission, glow coverage, gather, pass 1b,
 the combine, the field bakes) read `gl_FragCoord` against that buffer and take
 no origin. A new shader that draws the caller's target and reads
 `gl_FragCoord` joins this table and gets a case here.
+
+## `state-calls`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check state-calls
+```
+
+Counts the fixed-function state calls (`glEnable` / `glDisable`, the blend
+funcs and equations, `glColorMask`, `glDepthMask`, cull, front face, scissor)
+and state queries of a still and a hue frame at scale 0.5, the neon alone and
+all layers, by wrapping the glad function pointers as `PassRecorder` wraps
+`glDrawArrays`. D4 measured 2 -> 0 calls for the neon alone and 21 -> 10 for
+all layers (the cache issues only what differs), plus the 16 queries of the
+capture of the host's state. Informational: it judges nothing.
 
 ## `uniforms`
 
