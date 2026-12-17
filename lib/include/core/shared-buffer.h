@@ -3,6 +3,7 @@
 
 #include "gl/framebuffer.h"
 #include <glm/glm.hpp>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -51,6 +52,11 @@ namespace EdgeLighting
             GLenum format;        ///< The pixel format of a transfer, e.g. GL_RGBA.
             GLenum type;          ///< Its component type, e.g. GL_HALF_FLOAT.
             const char *name;     ///< For the fallback log line.
+            /// Whether the format keeps steps finer than one 8-bit level, so a
+            /// pass may write it undithered and leave the dither to the blit
+            /// that reads it back. False for the 8-bit fallback, where the
+            /// pass has to dither into the buffer as well.
+            bool holdsSubLevels = false;
         } Format;
 
         /// @p name labels the buffer in log messages. @p formats in preference
@@ -63,6 +69,14 @@ namespace EdgeLighting
         SharedBuffer &operator=(const SharedBuffer &) = delete;
 
         // --- Read: any renderer ----------------------------------------------
+
+        /// Whether the format the buffer is in (the tier a write would use,
+        /// before the first one) holds sub-level steps: the producer's pass
+        /// dithers into the buffer iff this is false.
+        bool HoldsSubLevels() const
+        {
+            return !mFormats.empty() && mFormats[std::min(mTier, mFormats.size() - 1)].holdsSubLevels;
+        }
 
         /// Whether the buffer holds this frame's image.
         bool IsReady() const { return mReady && mBuffer.IsValid(); }

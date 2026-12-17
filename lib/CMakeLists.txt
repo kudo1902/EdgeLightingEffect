@@ -180,6 +180,7 @@ add_library(edge-lighting STATIC
     src/core/config-fields.cpp
     src/core/edge-lighting.cpp
     src/core/shared-buffer-registry.cpp
+    src/core/scaled-target.cpp
     src/core/shared-buffer.cpp
     src/renderer/renderer-registry.cpp
     src/renderer/builtin-renderers.cpp
