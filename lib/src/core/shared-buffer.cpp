@@ -31,8 +31,20 @@ namespace EdgeLighting
     {
     }
 
+    bool SharedBuffer::BeginWrite(GLState &gl, const glm::ivec2 &texels, const glm::ivec4 &window,
+                                  const glm::ivec2 &origin, const glm::ivec2 &grid)
+    {
+        return beginWrite(&gl, texels, window, origin, grid);
+    }
+
     bool SharedBuffer::BeginWrite(const glm::ivec2 &texels, const glm::ivec4 &window, const glm::ivec2 &origin,
                                   const glm::ivec2 &grid)
+    {
+        return beginWrite(nullptr, texels, window, origin, grid);
+    }
+
+    bool SharedBuffer::beginWrite(GLState *gl, const glm::ivec2 &texels, const glm::ivec4 &window,
+                                  const glm::ivec2 &origin, const glm::ivec2 &grid)
     {
         // What the buffer is before the resize: a reallocation leaves its
         // texels undefined, so the clear below has to be whole.
@@ -85,6 +97,10 @@ namespace EdgeLighting
         // a clear left. A whole viewport-sized buffer cleared on every frame
         // that redraws it - every hue and intensity frame - cost a small rect up
         // to 1.65x a frame at 4K on an AMD Radeon Pro 5300M.
+        if (gl != nullptr)
+        {
+            gl->Apply(PipelineState::Opaque());
+        }
         mBuffer.Bind();
         if (mDirtyKnown)
         {
@@ -92,7 +108,14 @@ namespace EdgeLighting
             // (else mDirtyKnown is false), in the buffer's own after the shift.
             const glm::ivec2 lo = glm::min(glm::ivec2(mDirty.x, mDirty.y), glm::ivec2(window.x, window.y)) - origin;
             const glm::ivec2 hi = glm::max(glm::ivec2(mDirty.z, mDirty.w), glm::ivec2(window.z, window.w)) - origin;
-            mBuffer.ClearBufferRect(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y);
+            if (gl != nullptr)
+            {
+                mBuffer.ClearBufferRect(*gl, lo.x, lo.y, hi.x - lo.x, hi.y - lo.y);
+            }
+            else
+            {
+                mBuffer.ClearBufferRect(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y);
+            }
         }
         else
         {

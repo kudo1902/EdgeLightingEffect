@@ -6,6 +6,7 @@
 
 namespace EdgeLighting
 {
+    class GLState;
 
     /// Everything a renderer is told about ONE frame, in one value:
     /// where it draws, how big, and what time it is. Handed to
@@ -60,6 +61,15 @@ namespace EdgeLighting
         /// @ref PhaseAccumulator, which integrates the rate (animation/clock.h):
         /// `time * rate` races whenever the rate moves.
         double clockTime = 0.0;
+
+        /// The effect's cache of the GL fixed-function state, for this frame
+        /// (gl/gl-state.h; an opaque pointer here so this header stays free of
+        /// the GL loader). A pass @c Apply s its whole @ref PipelineState to it
+        /// instead of calling glEnable / glBlendFunc. Valid in
+        /// @c RenderOffscreen and @c Render; nullptr in @c Update, which draws
+        /// nothing. A renderer driven without the effect (a tool, a test) is
+        /// handed nullptr there too and uses @ref BaseRenderer::AcquireGLState.
+        GLState *glState = nullptr;
     } FrameContext;
 
 } // namespace EdgeLighting

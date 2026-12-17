@@ -78,6 +78,10 @@ namespace EdgeLighting
         /// Whether the cache holds a state (false after @ref Forget).
         bool IsKnown() const { return mKnown; }
 
+        /// Whether the scissor box in @ref GetCurrent is what GL holds (it need
+        /// not be while the scissor test is off and nothing has read the box).
+        bool IsBoxKnown() const { return mBoxKnown; }
+
         /// What the cache believes. Meaningful only while @ref IsKnown.
         const PipelineState &GetCurrent() const { return mCurrent; }
 

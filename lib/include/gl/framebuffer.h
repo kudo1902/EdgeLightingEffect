@@ -2,6 +2,7 @@
 #define _EDGE_LIGHTING_FRAMEBUFFER_H_
 
 #include "gl/gl-header.h"
+#include "gl/gl-state.h"
 #include "gl/version-stamp.h"
 #include "renderer/frame-context.h"
 #include "util/log-util.h"
@@ -329,8 +330,9 @@ namespace EdgeLighting
         /// @note SCISSOR still applies, and on an offscreen target it is
         ///       almost never wanted - the host's box is in the CALLER's
         ///       coordinate space, which this attachment is not in. Wrap the
-        ///       whole excursion in a @c GLUtils::NoScissorScope; this method
-        ///       cannot, because the guard has to cover the draws too.
+        ///       whole excursion in a state with the scissor off
+        ///       (@ref PipelineState::Opaque, applied through @ref GLState);
+        ///       this method cannot, because that has to cover the draws too.
         void ClearBuffer(GLfloat r = 0.0f, GLfloat g = 0.0f,
                          GLfloat b = 0.0f, GLfloat a = 0.0f) const
         {
@@ -353,6 +355,8 @@ namespace EdgeLighting
         /// for the clear and puts back exactly as it found it - the test's
         /// state and the box. Bind first, as for ClearBuffer. Nothing for an
         /// empty rect.
+        /// (Queries the scissor; superseded by the overload taking a GLState,
+        /// which the layers not yet moved to the state cache still lack.)
         void ClearBufferRect(GLint x, GLint y, GLsizei width, GLsizei height, GLfloat r = 0.0f,
                              GLfloat g = 0.0f, GLfloat b = 0.0f, GLfloat a = 0.0f) const
         {
@@ -370,6 +374,39 @@ namespace EdgeLighting
             if (!scissored)
             {
                 glDisable(GL_SCISSOR_TEST);
+            }
+        }
+
+        /// @ref ClearBuffer, but only over [x, x + width) x [y, y + height)
+        /// of each attachment, in texels: through the scissor, which goes
+        /// through @p gl like every other piece of state - switched on with
+        /// this box for the clear and back to what @p gl held before - the
+        /// test and the box - so the cache stays true and no query is made. The clear is bound by
+        /// the colour mask @p gl holds: the caller applies the state it wants
+        /// written first. Bind first, as for ClearBuffer. Nothing for an empty
+        /// rect.
+        void ClearBufferRect(GLState &gl, GLint x, GLint y, GLsizei width, GLsizei height, GLfloat r = 0.0f,
+                             GLfloat g = 0.0f, GLfloat b = 0.0f, GLfloat a = 0.0f) const
+        {
+            if (!IsValid() || width <= 0 || height <= 0)
+            {
+                return;
+            }
+            if (!gl.IsKnown())
+            {
+                gl.Apply(PipelineState::Opaque());
+            }
+            const PipelineState before = gl.GetCurrent();
+            const bool boxKnown = gl.IsBoxKnown();
+            gl.Apply(before.WithScissor(x, y, width, height));
+            ClearBuffer(r, g, b, a);
+            if (boxKnown)
+            {
+                gl.Restore(before); // the box too, even while the test is off: as found.
+            }
+            else
+            {
+                gl.Apply(before); // no box to put back: this state never knew the host's
             }
         }
 

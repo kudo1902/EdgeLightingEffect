@@ -182,6 +182,7 @@ add_library(edge-lighting STATIC
     src/core/shared-buffer-registry.cpp
     src/core/scaled-target.cpp
     src/core/shared-buffer.cpp
+    src/renderer/base-renderer.cpp
     src/renderer/renderer-registry.cpp
     src/renderer/builtin-renderers.cpp
     src/renderer/neon-renderer.cpp

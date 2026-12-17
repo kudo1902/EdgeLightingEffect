@@ -5,6 +5,7 @@
 #include "util/log-util.h"
 #include "util/gl-utils.h"
 #include "gl/framebuffer.h"
+#include "gl/gl-state.h"
 #include <utility>   // std::swap - refreshActiveConfig swaps the composite scratch
 #include <algorithm> // std::find / find_if - the renderer- and layer-order checks
 
@@ -13,6 +14,7 @@ namespace EdgeLighting
 
     EdgeLightingEffect::EdgeLightingEffect()
         : mAnimationManager(std::make_unique<AnimationManager>()),
+          mGLState(std::make_unique<GLState>()),
           mSharedBufferRegistry(std::make_shared<SharedBufferRegistry>())
     {
     }
@@ -99,18 +101,51 @@ namespace EdgeLighting
         // so the effect binds it rather than relying on a precondition a host
         // can get wrong; every pass then restores exactly this.
         RestoreTarget(ctx);
+
+        // The host's fixed-function state: read once, here, and given back at
+        // the end, so no layer needs the host to have set anything and the host
+        // finds its own state afterwards. Valid for this frame only - the host
+        // may change any of it between frames - hence a fresh read every Render.
+        // With the switch off nothing is read but the host's scissor (an input
+        // to the frame: the clip a composite honours), and the cache starts
+        // unknown so every field of every state is set.
+        GLState &gl = *mGLState;
+        PipelineState hostState;
+        if (mRestoreHostState)
+        {
+            hostState = gl.Capture();
+        }
+        else
+        {
+            gl.Forget();
+            gl.CaptureHostClip();
+        }
+        ctx.glState = &gl;
+
         // Two phases: every layer's offscreen work first, then every layer's
         // composite. A layer that reads another's shared image (SharedBufferRegistry)
         // then sees this frame's wherever it sits in the order, and the
         // caller's target is drawn in one unbroken run - see
         // BaseRenderer::RenderOffscreen.
+        //
+        // A host's own renderer (a custom id) may change any GL state behind
+        // the cache, so the cache is forgotten after each of its calls and the
+        // next built-in layer sets every field again. A built-in goes through
+        // the cache and needs no such care.
         for (auto &renderer : mRenderers)
         {
             renderer->RenderOffscreen(ctx);
+            gl.Forget(); // TEMPORARY: until every built-in goes through the cache.
         }
         for (auto &renderer : mRenderers)
         {
             renderer->Render(ctx);
+            gl.Forget(); // TEMPORARY: until every built-in goes through the cache.
+        }
+
+        if (mRestoreHostState)
+        {
+            gl.Restore(hostState);
         }
     }
 

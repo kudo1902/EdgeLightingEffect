@@ -27,6 +27,11 @@ namespace EdgeLighting
         return glm::ivec2(ExtentFor(viewport.x, scale), ExtentFor(viewport.y, scale));
     }
 
+    bool ScaledTarget::Begin(GLState &gl, const glm::ivec2 &texels)
+    {
+        return Begin(gl, texels, glm::ivec4(0, 0, texels.x, texels.y), glm::ivec2(0), glm::ivec2(0));
+    }
+
     bool ScaledTarget::Begin(const glm::ivec2 &texels)
     {
         return Begin(texels, glm::ivec4(0, 0, texels.x, texels.y), glm::ivec2(0), glm::ivec2(0));
@@ -35,10 +40,17 @@ namespace EdgeLighting
     bool ScaledTarget::Begin(const glm::ivec2 &texels, const glm::ivec4 &window, const glm::ivec2 &origin,
                              const glm::ivec2 &grid)
     {
+        mCache.Invalidate();
+        return mBuffer->BeginWrite(texels, window, origin, grid);
+    }
+
+    bool ScaledTarget::Begin(GLState &gl, const glm::ivec2 &texels, const glm::ivec4 &window, const glm::ivec2 &origin,
+                             const glm::ivec2 &grid)
+    {
         // From here the buffer is being rewritten: until Commit it describes
         // nothing, whichever return is taken.
         mCache.Invalidate();
-        return mBuffer->BeginWrite(texels, window, origin, grid);
+        return mBuffer->BeginWrite(gl, texels, window, origin, grid);
     }
 
     bool ScaledTarget::Reusable(const PassKey &key, bool bypass) const

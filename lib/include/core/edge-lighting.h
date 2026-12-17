@@ -12,6 +12,7 @@
 namespace EdgeLighting
 {
     class AnimationManager;
+    class GLState;
 
     /// @brief Top-level orchestrator for the edge-lighting effect.
     ///
@@ -116,6 +117,30 @@ namespace EdgeLighting
         /// @param origin    Bottom-left of the effect's frame in the target, px.
         /// @param size      The effect's frame size, px.
         void Render(uint32_t targetFbo, const glm::ivec2 &origin, const glm::ivec2 &size);
+
+        /// @brief Whether @ref Render gives the host's GL fixed-function state
+        ///        back (default true).
+        ///
+        /// Every draw the effect makes applies the whole state it needs (a
+        /// @ref PipelineState: blend, colour mask, culling, depth, stencil,
+        /// scissor), so a host's state is never a precondition. With this on,
+        /// @ref Render reads that state once on entry (about 16 glGet /
+        /// glIsEnabled calls) and sets back exactly what it read on exit,
+        /// so the host's next draw finds its own state, not the effect's.
+        /// With it off nothing is read or restored - saving those calls - and
+        /// the host finds whatever the last layer left; the effect still
+        /// applies every field of every state it needs, so the frame is the
+        /// same. The one thing it reads either way is the host's SCISSOR
+        /// (enable and box): a draw onto the caller's framebuffer is clipped
+        /// by it, so a host can confine the effect to a panel.
+        ///
+        /// Not captured in either case: the program, vertex array, texture
+        /// bindings and array buffer. The framebuffer and viewport are
+        /// @ref Render's own arguments, as ever.
+        ///
+        /// C++ only: the C ABI has no mirror of it.
+        void SetRestoreHostState(bool restore) { mRestoreHostState = restore; }
+        bool GetRestoreHostState() const { return mRestoreHostState; }
 
         /// @brief Replace the base configuration and notify all renderers.
         ///
@@ -304,6 +329,11 @@ namespace EdgeLighting
         /// one.
         std::shared_ptr<SharedBufferRegistry> mSharedBufferRegistry;
         std::vector<std::shared_ptr<BaseRenderer>> mRenderers;
+        /// What the library believes the GL fixed-function state is, refreshed
+        /// by every Render and handed to the renderers in their FrameContext.
+        /// Held by pointer so this header needs no GL loader.
+        std::unique_ptr<GLState> mGLState;
+        bool mRestoreHostState = true; ///< See @ref SetRestoreHostState.
         /// Set once @ref Initialize has run, so @ref AddRenderer knows whether
         /// a newly registered renderer still has an Initialize coming or has
         /// missed it and must be initialised immediately.

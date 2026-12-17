@@ -17,8 +17,8 @@ namespace EdgeLighting
     class BaseRenderer
     {
     public:
-        BaseRenderer() = default;
-        virtual ~BaseRenderer() = default;
+        BaseRenderer();
+        virtual ~BaseRenderer();
 
         /// Called once after construction to set up shaders and geometry.
         /// @return false if initialization fails (shader compile/link errors).
@@ -64,10 +64,13 @@ namespace EdgeLighting
         ///      the origin, so a layer draws the same pixels wherever in the
         ///      target the effect's rectangle sits.
         ///
-        ///      The host's scissor, blend, cull and write-mask state are the
-        ///      host's: the effect installs no scissor of its own, and a pass
-        ///      that must ignore the host's scissor does so with
-        ///      @c NoScissorScope for its offscreen draws only.
+        ///      The host's fixed-function state is NOT a precondition: the
+        ///      layer applies the whole state each draw needs through
+        ///      @ref AcquireGLState (a @ref PipelineState), and the effect puts
+        ///      the host's back after the frame. The one thing of the host's
+        ///      that a draw onto the caller's framebuffer honours is its
+        ///      scissor box (@ref GLState::OnCaller); an offscreen draw ignores
+        ///      it.
         ///
         /// @param ctx  The frame - see @ref FrameContext.
         virtual void Render(const FrameContext &ctx) = 0;
@@ -88,6 +91,14 @@ namespace EdgeLighting
         virtual RendererId GetRendererId() const = 0;
 
     protected:
+        /// The GL state cache a draw phase applies its states to: the
+        /// effect's, from @p ctx, or - for a renderer driven without an effect
+        /// - a local one that is forgotten and given the host's current clip on
+        /// every call, so it never trusts a state a host may have changed
+        /// since the last phase. Call once at the top of
+        /// @ref RenderOffscreen and @ref Render.
+        GLState &AcquireGLState(const FrameContext &ctx);
+
         /// The shared-buffer registry of the effect this renderer is
         /// registered with, or nullptr for one no effect holds. A producer
         /// claims its slot there (from its Initialize); a reader takes another
@@ -114,6 +125,7 @@ namespace EdgeLighting
 
     private:
         std::shared_ptr<SharedBufferRegistry> mSharedBufferRegistry; ///< See @ref GetSharedBufferRegistry.
+        std::unique_ptr<GLState> mFallbackGLState; ///< Made on first need; see @ref AcquireGLState.
     };
 
 } // namespace EdgeLighting
