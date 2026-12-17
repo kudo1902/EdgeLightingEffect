@@ -4,6 +4,7 @@
 #include "renderer/base-renderer.h"
 #include "gl/shader-program.h"
 #include "gl/vertex-array.h"
+#include "core/scaled-target.h"
 #include "gl/framebuffer.h"
 
 #include <vector>
@@ -63,7 +64,7 @@ namespace EdgeLighting
     /// dithers after its bilinear read, because a buffer texel is 1 / scale
     /// px wide and the read would average a per-texel dither into blotches -
     /// and an RGBA8 buffer would have rounded the dark tail into blocky
-    /// contours first. See SCALED_FORMATS in the .cpp.
+    /// contours first. See the format note in the .cpp.
     ///
     /// Be aware of what the scale is worth here, because it is NOT the neon's
     /// or the flare's bargain: those shade the whole viewport, so quartering
@@ -123,7 +124,7 @@ namespace EdgeLighting
         virtual bool Initialize() override;
         virtual void Update(const FrameContext &ctx) override;
 
-        /// Phase 1: below scale 1.0, the lamps into @c mScaledBuffer - sized,
+        /// Phase 1: below scale 1.0, the lamps into @c mScaled - sized,
         /// bound and cleared here, under no host scissor - and nothing on the
         /// caller's framebuffer. At 1.0 (a clipped lamp pins it there), or
         /// with the layer off, nothing. Restores the framebuffer and viewport
@@ -139,14 +140,6 @@ namespace EdgeLighting
         virtual RendererId GetRendererId() const override { return ToId(RendererLayer::SPOTLIGHT); }
 
     private:
-        /// What @ref RenderOffscreen leaves for @ref Render in the same frame.
-        typedef struct FrameState
-        {
-            bool prepared = false;    ///< RenderOffscreen ran for this frame and Render has not consumed it.
-            glm::ivec2 viewport{0};   ///< The viewport it ran for.
-            bool scaledReady = false; ///< @c mScaledBuffer holds this frame's lamps: the blit draws.
-        } FrameState;
-
         /// One vertex of a lamp's strip. Declared here rather than in the .cpp
         /// only so @c mStripVerts below can be a member; nothing outside this
         /// class names it. Everything but @c pos and @c local is constant
@@ -188,13 +181,6 @@ namespace EdgeLighting
         bool setupShaders();
         void setupBlitGeometry();
 
-        /// Allocate @c mScaledBuffer at @p width x @p height in the best
-        /// format the driver will render to - half float, else RGBA8 - and
-        /// leave @c mScaledFormat on it. See SCALED_FORMATS in the .cpp.
-        /// @return false only if no format allocated, in which case there is
-        ///         no attachment and nothing may be bound or cleared.
-        bool resizeScaledBuffer(int width, int height);
-
         /// Allocate the VBO at its CEILING size and record the attribute
         /// layout, once. Never sized to the live lamp count: that would put a
         /// reallocation on the animation path, which is the mistake the neon
@@ -234,7 +220,7 @@ namespace EdgeLighting
         /// y-flipped ortho over the @p viewportWidth x @p viewportHeight app
         /// viewport, whatever the target's size - the viewport transform alone
         /// carries the scale. @p scaled says the target is the scaled buffer,
-        /// which picks @c uDither (see @c mScaledFormat). The caller sets the
+        /// which picks @c uDither (see ScaledTarget::HoldsSubLevels). The caller sets the
         /// target and the blend (UseScreenBlend in the .cpp).
         void drawLamps(int viewportWidth, int viewportHeight, bool scaled);
 
@@ -269,15 +255,10 @@ namespace EdgeLighting
         /// Allocated only when the scaled path first runs; at scale 1.0 this
         /// stays empty and costs nothing, and it is released again as soon as
         /// a config stops asking for it. Half float where the driver renders
-        /// to it, RGBA8 otherwise - see @ref resizeScaledBuffer. Drawn by
+        /// to it, RGBA8 otherwise - see ScaledTarget::DefaultFormats. Drawn by
         /// @ref RenderOffscreen, read by @ref Render.
-        Framebuffer mScaledBuffer{"Spotlight.Scaled"};
-        /// Index into SCALED_FORMATS (the .cpp) of the best format the driver
-        /// has not refused for @c mScaledBuffer, where the walk resumes. Kept
-        /// beside the buffer rather than in it because the buffer is released
-        /// between uses. Also picks spotlight.frag's @c uDither on the scaled
-        /// path: 0 in half float, 1 in RGBA8.
-        size_t mScaledFormat = 0;
+        ScaledTarget mScaled{"Spotlight.Scaled", ScaledTarget::DefaultFormats(),
+                             "The dark tail is rounded to 8 bits before the blit reads it."};
         VertexArray mVertexArray{"SpotlightRenderer"};
         /// Fullscreen NDC quad for the blit. A second VAO rather than a reuse
         /// of @c mVertexArray: that one carries the five-attribute strip
@@ -305,8 +286,8 @@ namespace EdgeLighting
         /// brought up - @ref Initialize and @ref OnConfigChanged both honour it.
         bool mBuilt = false;
         /// What this frame's @ref RenderOffscreen left for @ref Render - see
-        /// @ref FrameState.
-        FrameState mFrame;
+        /// @ref ScaledFrame.
+        ScaledFrame mFrame;
     };
 }
 

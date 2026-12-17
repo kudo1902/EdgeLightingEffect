@@ -26,21 +26,10 @@ namespace EdgeLighting
         /// strips are already the cheap part.
         constexpr float MIN_RESOLUTION_SCALE = 0.125f;
 
-        /// One candidate format for @c mScaledBuffer.
-        typedef struct ScaledFormat
-        {
-            GLint internalFormat; ///< The sized internal format, e.g. GL_RGBA16F.
-            GLenum format;        ///< The pixel format of a transfer, e.g. GL_RGBA.
-            GLenum type;          ///< Its component type, e.g. GL_HALF_FLOAT.
-            /// Whether this format holds the dark tail unrounded, so the
-            /// strips draw it undithered and the blit alone dithers. False for
-            /// RGBA8, where spotlight.frag has to dither into the buffer too.
-            bool holdsSubLevels;
-            const char *name; ///< For the fallback log line.
-        } ScaledFormat;
-
-        /// @c mScaledBuffer's formats in PREFERENCE ORDER, best first - the
-        /// same pair, for the same reason, as the neon's SCALED_FORMATS.
+        /// Why @c mScaled is half float with an RGBA8 fallback - the one list
+        /// the neon, the flare and this layer share (ScaledTarget::DefaultFormats).
+        /// Where the fallback is in use, spotlight.frag dithers into the buffer
+        /// too (@c uDither; @c holdsSubLevels is false for it).
         ///
         /// Half float leads because this layer's tail is the flattest gradient
         /// in the library - one 8-bit level every 13 to 50 px at default
@@ -79,11 +68,6 @@ namespace EdgeLighting
         ///
         /// Twice the memory: 960 x 540 texels at 1080p and 0.5 is 4.1 MB
         /// instead of 2.1; 1.0 MB at 0.25.
-        constexpr ScaledFormat SCALED_FORMATS[] = {
-            {GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, true, "RGBA16F"},
-            {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, false, "RGBA8"},
-        };
-        constexpr size_t SCALED_FORMAT_COUNT = sizeof(SCALED_FORMATS) / sizeof(SCALED_FORMATS[0]);
 
         /// Whether any lamp this pass will actually DRAW honours the clip area.
         ///
@@ -164,7 +148,7 @@ namespace EdgeLighting
             return std::min(std::max(spotlight.resolutionScale, MIN_RESOLUTION_SCALE), 1.0f);
         }
 
-        /// Whether this config gives @c mScaledBuffer anything to do.
+        /// Whether this config gives @c mScaled anything to do.
         ///
         /// ONE predicate for two questions that have to agree: @ref Render asks
         /// it to pick the path, and @ref OnConfigChanged asks it to decide
@@ -718,9 +702,8 @@ namespace EdgeLighting
         const int viewportHeight = ctx.viewportSize.y;
         // A new frame. What Render reads of it is set below, and stays
         // "nothing to composite" on every early return.
-        mFrame = FrameState{};
-        mFrame.prepared = true;
-        mFrame.viewport = glm::ivec2(viewportWidth, viewportHeight);
+        mFrame = ScaledFrame{};
+        mFrame.Begin(glm::ivec2(viewportWidth, viewportHeight));
 
         // Only the scaled path draws offscreen: at 1.0 - or pinned there by a
         // clipped lamp - the strips draw straight onto the caller's
@@ -731,8 +714,7 @@ namespace EdgeLighting
             return;
         }
         const float scale = GetClampedSpotScale(mCurrentSpotlight);
-        const int bufW = std::max(static_cast<int>(static_cast<float>(viewportWidth) * scale), 1);
-        const int bufH = std::max(static_cast<int>(static_cast<float>(viewportHeight) * scale), 1);
+        const glm::ivec2 bufSize = ScaledTarget::SizeFor(glm::ivec2(viewportWidth, viewportHeight), scale);
 
         // The render target this renderer was handed - framebuffer AND
         // viewport - is the context's, and this phase puts both back from it
@@ -740,7 +722,7 @@ namespace EdgeLighting
         // window's: an offscreen frame capture binds a real FBO, so returning
         // to 0 would redirect every later layer to the window.
 
-        // mScaledBuffer is a reduced-size copy of the viewport, so a host
+        // mScaled is a reduced-size copy of the viewport, so a host
         // scissor box - in the CALLER's window coordinates - lands on the
         // wrong texels of it. See GLUtils::NoScissorScope. The host's clip is
         // back when this returns, before Render's blit - the one draw in the
@@ -748,18 +730,16 @@ namespace EdgeLighting
         GLUtils::NoScissorScope noScissor(true);
 
         // Resize destroys the attachment on its failure path, so a failure
-        // would leave mScaledBuffer holding id 0 and Bind would then bind the
+        // would leave mScaled holding id 0 and Bind would then bind the
         // CALLER'S framebuffer - with ClearBuffer about to wipe it. Bail
         // instead: nothing has been drawn or bound, noScissor puts the scissor
         // enable back as this return unwinds, and Render composites nothing.
-        if (!resizeScaledBuffer(bufW, bufH))
+        // Begin sizes, binds and clears to transparent black - adjacent by
+        // construction, since a clear acts on whatever is BOUND.
+        if (!mScaled.Begin(bufSize))
         {
             return;
         }
-        // Bind, then clear to transparent black. Keep the two adjacent:
-        // ClearBuffer acts on whatever is BOUND.
-        mScaledBuffer.Bind();
-        mScaledBuffer.ClearBuffer();
 
         // The lamps screened into the cleared buffer, as the blit screens the
         // buffer onto the target - see UseScreenBlend.
@@ -791,7 +771,7 @@ namespace EdgeLighting
         // The offscreen phase for this frame, if nothing ran it - a host that
         // drives the renderer without EdgeLightingEffect, which runs every
         // layer's RenderOffscreen before any layer's Render.
-        if (scaled && (!mFrame.prepared || mFrame.viewport != glm::ivec2(viewportWidth, viewportHeight)))
+        if (scaled && mFrame.NeedsPrepare(glm::ivec2(viewportWidth, viewportHeight)))
         {
             RenderOffscreen(ctx);
         }
@@ -826,7 +806,7 @@ namespace EdgeLighting
             // reaches 1.0.)
             mBlitShader.Use();
             mBlit.mvp.Set(glm::mat4(1.0f));
-            mScaledBuffer.BindTexture(0);
+            mScaled->BindTexture(0);
             mBlit.source.Set(0);
             mBlit.viewportSize.Set(glm::vec2(static_cast<float>(viewportWidth), static_cast<float>(viewportHeight)));
             mBlitQuad.DrawArrays(GL_TRIANGLES, 6);
@@ -858,7 +838,7 @@ namespace EdgeLighting
         // Release no-ops on the buffer it finds unallocated.
         if (!UsesScaledBuffer(config.spotlight))
         {
-            mScaledBuffer.Release();
+            mScaled.Release();
         }
 
         // Before the rebuild gate below, and before mCurrentSpotlight is
@@ -918,33 +898,6 @@ namespace EdgeLighting
         // clang-format on
         mBlitQuad.SetVertexData(ndc, sizeof(ndc));
         mBlitQuad.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
-    }
-
-    bool SpotlightRenderer::resizeScaledBuffer(int width, int height)
-    {
-        // Walk SCALED_FORMATS from the last tier that allocated. A refused
-        // format is never asked for again: Resize treats a format change as a
-        // reallocation, and its failure path destroys what was there, so
-        // re-asking every frame would churn the attachment - and the buffer is
-        // released between uses, so it cannot remember the refusal itself.
-        for (; mScaledFormat < SCALED_FORMAT_COUNT; ++mScaledFormat)
-        {
-            const ScaledFormat &f = SCALED_FORMATS[mScaledFormat];
-            if (mScaledBuffer.Resize(width, height, f.internalFormat, f.format, f.type))
-            {
-                return true;
-            }
-            if (mScaledFormat + 1 < SCALED_FORMAT_COUNT)
-            {
-                LOG_E("SpotlightRenderer: %s reduced-scale target unavailable, falling back to %s. "
-                      "The dark tail is rounded to 8 bits before the blit reads it.",
-                      f.name, SCALED_FORMATS[mScaledFormat + 1].name);
-            }
-        }
-        // Every candidate refused: stay on the last, the one most likely to
-        // allocate on a later frame, rather than off the end of the list.
-        mScaledFormat = SCALED_FORMAT_COUNT - 1;
-        return false;
     }
 
     void SpotlightRenderer::ensureBuffer()
@@ -1325,9 +1278,9 @@ namespace EdgeLighting
         // noise would be one buffer texel - 1 / scale px - wide and the
         // filter would average it into blotches; and an RGBA8 buffer rounds
         // the tail to one-level plateaus before any noise downstream can
-        // help. See SCALED_FORMATS for what that looked like. On the RGBA8
+        // help. See the format note above for what that looked like. On the RGBA8
         // fallback this pass dithers as before and the blit adds its own.
-        const bool blitDithersAlone = scaled && SCALED_FORMATS[mScaledFormat].holdsSubLevels;
+        const bool blitDithersAlone = scaled && mScaled.HoldsSubLevels();
         mStrip.mvp.Set(mvp);
         mStrip.dither.Set(blitDithersAlone ? 0.0f : 1.0f);
 
