@@ -1,4 +1,5 @@
 #include "renderer/lens-flare-renderer.h"
+#include "renderer/lens-flare-key.h"
 #include "renderer/lens-flare-tuning.h"
 #include "animation/clock.h"
 #include "shaders.h"
@@ -642,27 +643,11 @@ namespace EdgeLighting
                                             bool dither) const
     {
         PassKey key;
-        // The whole LensFlareConfig, field by field in declaration order (it
-        // has padding, so it cannot be added as one): every uniform but the
-        // ones below is a function of it alone, and a field added to it
-        // belongs here or a frame that moved only it reuses a stale buffer.
+        // The whole LensFlareConfig (AppendLensFlareConfig, held to the field
+        // table by tests/lens-flare-key-test.cpp): every uniform but the ones
+        // below is a function of it alone.
         const LensFlareConfig &flare = mCurrentFlare;
-        key.Add(flare.enable);
-        key.Add(flare.perimeterPosition);
-        key.Add(flare.perimeterOffset);
-        key.Add(flare.size);
-        key.Add(flare.color);
-        key.Add(flare.intensity);
-        key.Add(flare.spread);
-        key.Add(flare.ghostSpacing);
-        key.Add(flare.ghostSize);
-        key.Add(flare.ghostOffset);
-        key.Add(flare.ghostColor);
-        key.Add(flare.ghostTint);
-        key.Add(flare.flareCenter);
-        key.Add(flare.rayDensity);
-        key.Add(flare.rotationRate);
-        key.Add(flare.resolutionScale);
+        AppendLensFlareConfig(key, flare);
         // What is not a function of the config: the buffer's size (uResolution),
         // the sun in the buffer (uSunPos), the rays' phase (uRotation over
         // 2 PI), the ghost block's contents and whether the pass dithers
