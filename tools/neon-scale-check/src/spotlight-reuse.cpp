@@ -5,6 +5,7 @@
 
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
+#include "core/shared-buffer.h"
 #include "util/capture-util.h"
 
 #include <algorithm>
@@ -173,6 +174,7 @@ namespace NeonScaleCheck
     {
         bool digest = false;
         bool time = false;
+        bool force8bit = false;
         std::string dumpDir;
         for (int i = 2; i < argc; ++i)
         {
@@ -184,6 +186,10 @@ namespace NeonScaleCheck
             {
                 time = true;
             }
+            else if (std::strcmp(argv[i], "--force-8bit") == 0)
+            {
+                force8bit = true;
+            }
             else if (std::strcmp(argv[i], "--dump") == 0 && i + 1 < argc)
             {
                 dumpDir = argv[++i];
@@ -191,6 +197,12 @@ namespace NeonScaleCheck
         }
 
         const GLSession gl;
+        if (force8bit)
+        {
+            // The 8-bit fallback, which the flare and the spotlight dither
+            // into: refuse half float so the format walk lands on RGBA8.
+            SharedBuffer::SetFormatRefuser([](GLint internalFormat) { return internalFormat == GL_RGBA16F; });
+        }
         std::printf("%s\n", RendererName().c_str());
 
         const std::vector<SpotStep> script = BuildScript();

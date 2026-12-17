@@ -10,6 +10,19 @@ namespace EdgeLighting
         /// The last id handed out (GetId); 0 is never one. Atomic only so two
         /// GL contexts on two threads cannot hand out the same one.
         std::atomic<uint64_t> gLastSharedBufferId{0};
+
+        /// SetFormatRefuser's hook; null in every shipped build.
+        SharedBuffer::FormatRefuser gFormatRefuser = nullptr;
+    }
+
+    void SharedBuffer::SetFormatRefuser(FormatRefuser refuse)
+    {
+        gFormatRefuser = refuse;
+    }
+
+    bool SharedBuffer::IsFormatRefused(GLint internalFormat)
+    {
+        return gFormatRefuser != nullptr && gFormatRefuser(internalFormat);
     }
 
     SharedBuffer::SharedBuffer(const char *name, std::vector<Format> formats, const char *consequence)
@@ -36,7 +49,8 @@ namespace EdgeLighting
         for (; mTier < mFormats.size(); ++mTier)
         {
             const Format &f = mFormats[mTier];
-            if (mBuffer.Resize(texels.x, texels.y, f.internalFormat, f.format, f.type, GL_LINEAR, 1))
+            if (!IsFormatRefused(f.internalFormat) &&
+                mBuffer.Resize(texels.x, texels.y, f.internalFormat, f.format, f.type, GL_LINEAR, 1))
             {
                 allocated = true;
                 break;

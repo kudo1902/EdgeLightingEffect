@@ -72,13 +72,13 @@
 //       panel) against the same frames at origin 0, byte for byte, nothing
 //       outside the region touched. See host.h.
 //
-//   neon-scale-check flare-reuse [--no-time] [--dump DIR]
+//   neon-scale-check flare-reuse [--no-time] [--digest] [--force-8bit] [--dump DIR]
 //       A differential gate for the lens flare's scaled-buffer reuse: a
 //       scripted sequence drawn with the reuse and with it bypassed
 //       (LensFlareRenderer::SetBypass) must match byte for byte; then times
 //       still frames both ways. See flare-reuse.h.
 //
-//   neon-scale-check spotlight-reuse [--digest] [--dump DIR]
+//   neon-scale-check spotlight-reuse [--digest] [--force-8bit] [--dump DIR]
 //       The spotlight at 1.0, 0.5, 0.25 and 0.125 through a scripted sequence
 //       (lamps moving, viewport change, a clipped lamp pinning the scale, the
 //       layer off and on); --digest prints a per-frame hash so two builds can
@@ -1122,8 +1122,8 @@ int main(int argc, char **argv)
                  "  neon-scale-check clock [--frames K] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check host [--only CASE] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check uniforms [--verbose]\n"
-                 "  neon-scale-check flare-reuse [--no-time] [--dump DIR] [--verbose]\n"
-                 "  neon-scale-check spotlight-reuse [--digest] [--dump DIR] [--verbose]\n"
+                 "  neon-scale-check flare-reuse [--no-time] [--digest] [--force-8bit] [--dump DIR] [--verbose]\n"
+                 "  neon-scale-check spotlight-reuse [--digest] [--force-8bit] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check animation-target [--verbose]\n"
                  "  neon-scale-check presets generate DIR [--only SUBSTRING] | presets diff DIR_A DIR_B [--ignore SUBSTRING]...\n");
     return 2;

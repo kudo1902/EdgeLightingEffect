@@ -68,6 +68,17 @@ namespace EdgeLighting
         SharedBuffer(const SharedBuffer &) = delete;
         SharedBuffer &operator=(const SharedBuffer &) = delete;
 
+        /// A verification hook, in the style of ShaderProgram::SetResolveObserver:
+        /// the library never sets it. While @p refuse is set, a format it
+        /// returns true for is treated as one the driver refused, so the tier
+        /// walk falls to the next format - which is how a tool reaches the
+        /// 8-bit fallback (where the flare and the spotlight dither into the
+        /// buffer) on a driver that renders half float. nullptr clears it.
+        typedef bool (*FormatRefuser)(GLint internalFormat);
+        static void SetFormatRefuser(FormatRefuser refuse);
+        /// Whether the hook, if set, refuses @p internalFormat.
+        static bool IsFormatRefused(GLint internalFormat);
+
         // --- Read: any renderer ----------------------------------------------
 
         /// Whether the format the buffer is in (the tier a write would use,
