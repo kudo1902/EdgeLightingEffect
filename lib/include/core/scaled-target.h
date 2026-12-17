@@ -48,6 +48,10 @@ namespace EdgeLighting
     /// rect's cuts, the flare and the spotlight dither); whether a layer pins
     /// its scale to 1.0 (a clipped lamp) is the caller's policy, upstream of
     /// the target, which releases it.
+    ///
+    /// The neon does not use the PassCache inside: it takes only the format
+    /// list and FrameCore, because its pass keys live in @c mOffscreen.cache
+    /// and its buffer is a SharedBuffer registered with the effect.
     class ScaledTarget
     {
     public:

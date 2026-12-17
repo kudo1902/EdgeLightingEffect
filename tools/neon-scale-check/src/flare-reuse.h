@@ -5,7 +5,7 @@ namespace NeonScaleCheck
 {
     /// `neon-scale-check flare-reuse [--no-time] [--digest] [--force-8bit] [--dump DIR]`: the lens
     /// flare's reuse of its scaled buffer (LensFlareRenderer's
-    /// @c mScaledCache) against a renderer that redraws it every frame
+    /// reuse key, @c makeFlareKey) against a renderer that redraws it every frame
     /// (LensFlareRenderer::SetBypass).
     ///
     /// Two effects - the neon and the flare, as the demo stacks them - draw

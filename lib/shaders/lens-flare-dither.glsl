@@ -11,8 +11,8 @@ precision highp float;
 // the blit reads that back bilinearly, which averages the noise into blotches
 // one buffer texel wide - and the buffer is half float so that it holds the
 // tail unrounded and the blit has something left to dither. The neon and the
-// spotlight learned the same thing (R7, V27); see LensFlareRenderer's
-// SCALED_FORMATS.
+// spotlight learned the same thing (R7, V27); see
+// ScaledTarget::DefaultFormats (core/scaled-target.h).
 //
 // COLOUR ONLY, as the neon's - not the coverage alpha, which the spotlight's
 // dither moves too. The spotlight screens, so its alpha composites exactly as

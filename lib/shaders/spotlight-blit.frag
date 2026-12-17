@@ -12,8 +12,8 @@ precision highp float;
 // buffer has already rounded the dark tail into one-level plateaus that no
 // later noise can recover. So the buffer is half float and undithered, and the
 // noise goes on here, once per destination pixel, after the filter: the same
-// split the neon makes between mScaledBuffer and neon-blit.frag (R7). Measured
-// in SpotlightRenderer.cpp beside SCALED_FORMATS.
+// split the neon makes between the neon's reduced buffer and neon-blit.frag (R7).
+// The format list is ScaledTarget::DefaultFormats (core/scaled-target.h).
 //
 // The same offset on colour and coverage, as spotlight.frag adds it - the
 // layer's alpha screens exactly as its colour does, so the two take the same

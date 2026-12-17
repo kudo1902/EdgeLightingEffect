@@ -90,7 +90,7 @@ namespace EdgeLighting
         /// is here.
         ///
         /// WHY ONLY THIS BUFFER, GLOW_COVER_FORMATS, GATHER_FORMATS AND
-        /// the scaled list HAVE A LIST. They are the only ones that ask for a
+        /// ScaledTarget::DefaultFormats HAVE A LIST. They are the only ones that ask for a
         /// format a conforming driver may refuse. RGBA8 - what
         /// LensFlareRenderer's scaled buffer and OffscreenCapture take - is
         /// mandatory colour-renderable in both GL 3.3 core and GLES 3.0, so
