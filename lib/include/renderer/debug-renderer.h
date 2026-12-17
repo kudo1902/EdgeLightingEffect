@@ -76,10 +76,11 @@ namespace EdgeLighting
         /// markers are not here - see @ref setupStopMarkerQuad.
         void setupGeometry(const Config &config);
 
-        // STATE OWNERSHIP: as in NeonRenderer - `Render` owns blend state and
-        // sets it before each overlay, and restores a known mode on the way out
-        // because the two overlays want different ones. Neither retargets the
-        // framebuffer, so neither has anything to restore there.
+        // STATE OWNERSHIP: `Render` applies the whole PipelineState before each
+        // overlay (the overlays want different blends), through the effect's
+        // GLState, and leaves it as the last overlay had it - the effect puts
+        // the host's back. None retargets the framebuffer, so none has anything
+        // to restore there.
 
         /// The baked gradient LUT as a strip at the geometry centre.
         /// Caller guards on @c showGradientLUT.

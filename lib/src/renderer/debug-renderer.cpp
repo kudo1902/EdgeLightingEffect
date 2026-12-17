@@ -172,40 +172,38 @@ namespace EdgeLighting
                                static_cast<float>(viewportHeight) - config.GetPrimaryGeometry().position.y - halfRectH);
         const glm::mat4 mvp = proj * glm::translate(glm::mat4(1.0f), glm::vec3(center, 0.0f));
 
+        // Every overlay applies the whole state it draws under, onto the
+        // caller's framebuffer and so under the host's clip.
+        GLState &gl = AcquireGLState(ctx);
+
         // Box first, so the strip and the markers land on top of it rather
         // than being crossed out by a line drawn through them.
         if (wantBox)
         {
             // Unblended, as the old WireframeRenderer drew it: a 1 px line
             // wants no coverage blending.
-            glDisable(GL_BLEND);
+            gl.Apply(gl.OnCaller(PipelineState::Opaque()));
             renderWireframe(mvp, config);
         }
         if (wantStrip)
         {
             // Unblended: the strip overwrites the glow so it stays readable.
-            glDisable(GL_BLEND);
+            gl.Apply(gl.OnCaller(PipelineState::Opaque()));
             renderGradientLUTStrip(mvp, time, config);
         }
         if (wantMarkers)
         {
             // Straight alpha for the discs' anti-aliased edges.
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            gl.Apply(gl.OnCaller(PipelineState::StraightOver()));
             renderColorStopMarkers(proj, center, halfRectW, halfRectH, config);
         }
         if (wantSharedBuffer)
         {
             // Last, over everything: the inset is opaque and overwrites its
             // corner, and its frame is a 1 px line.
-            glDisable(GL_BLEND);
+            gl.Apply(gl.OnCaller(PipelineState::Opaque()));
             renderSharedBuffer(*shared, proj, viewportWidth, viewportHeight, config);
         }
-
-        // Restore a known blend state for following renderers (the box, the
-        // strip and the shared-buffer inset disable blending).
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
     void DebugRenderer::OnConfigChanged(const Config &config)
