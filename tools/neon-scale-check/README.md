@@ -783,7 +783,7 @@ fails it, naming the three programs that read it.
 ## `flare-reuse`
 
 ```bash
-./build/tools/neon-scale-check/neon-scale-check flare-reuse [--no-time] [--dump DIR]
+./build/tools/neon-scale-check/neon-scale-check flare-reuse [--no-time] [--digest] [--dump DIR]
 ```
 
 A differential check of the lens flare's one reuse: below scale 1.0,
@@ -804,7 +804,10 @@ per frame, min of 5 runs of the mean of 40 - both ways at 1920x1080 and
 that is not a function of `Config::lensFlare` belongs in `FlareInputs`, and the
 script should move it. Dropping the sun's position from the key fails the four
 rect-move frames and the three still frames after them, which is the check
-that the script reaches the key.
+that the script reaches the key. `--digest` ends each frame line in an FNV-1a
+hash of the frame, so two builds can be diffed: the reuse check compares a
+renderer with itself, and a change to the buffer's format or dither (D3) moves
+both runs alike.
 
 ## `spotlight-reuse`
 

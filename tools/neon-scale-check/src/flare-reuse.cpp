@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -154,6 +155,18 @@ namespace NeonScaleCheck
             return worst;
         }
 
+        /// FNV-1a over the frame's bytes, for --digest.
+        uint64_t Fnv1a(const RGBA &pixels)
+        {
+            uint64_t h = 1469598103934665603ull;
+            for (unsigned char b : pixels)
+            {
+                h ^= b;
+                h *= 1099511628211ull;
+            }
+            return h;
+        }
+
         /// Minimum over 5 runs of the mean frame time of 40 still frames -
         /// Update(1/60) + Render + glFinish each - after 10 warm-up frames, on
         /// a freshly initialised flare-only effect. ms.
@@ -196,12 +209,17 @@ namespace NeonScaleCheck
     int FlareReuseCheck(int argc, char **argv)
     {
         bool time = true;
+        bool digest = false;
         std::string dumpDir;
         for (int i = 2; i < argc; ++i)
         {
             if (std::strcmp(argv[i], "--no-time") == 0)
             {
                 time = false;
+            }
+            else if (std::strcmp(argv[i], "--digest") == 0)
+            {
+                digest = true;
             }
             else if (std::strcmp(argv[i], "--dump") == 0 && i + 1 < argc)
             {
@@ -235,6 +253,10 @@ namespace NeonScaleCheck
             const bool bad = worst != 0 || frames[0].size() != frames[1].size();
             std::printf("  frame %3zu %4dx%-4d %-14s %s", f, step.viewport.x, step.viewport.y, step.events.c_str(),
                         bad ? "MISMATCH" : "identical");
+            if (digest)
+            {
+                std::printf(" %016llx", static_cast<unsigned long long>(Fnv1a(frames[1])));
+            }
             if (bad)
             {
                 std::printf(" (max %d, %ld px)", worst, differing);

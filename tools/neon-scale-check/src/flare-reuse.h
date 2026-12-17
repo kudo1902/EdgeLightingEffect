@@ -3,7 +3,7 @@
 
 namespace NeonScaleCheck
 {
-    /// `neon-scale-check flare-reuse [--no-time] [--dump DIR]`: the lens
+    /// `neon-scale-check flare-reuse [--no-time] [--digest] [--dump DIR]`: the lens
     /// flare's reuse of its scaled buffer (LensFlareRenderer's
     /// @c mScaledCache) against a renderer that redraws it every frame
     /// (LensFlareRenderer::SetBypass).
@@ -17,7 +17,8 @@ namespace NeonScaleCheck
     /// alpha and the two must match BYTE FOR BYTE. Then, unless --no-time,
     /// times still frames - the flare alone at scale 0.5, Update + Render +
     /// glFinish per frame - with and without the reuse at 1920x1080 and
-    /// 3840x2160. With --dump DIR, writes both runs' frames of any mismatch.
+    /// 3840x2160. With --digest each frame line ends in an FNV-1a digest of the reused run's
+    /// bytes, so two builds can be diffed. With --dump DIR, writes both runs' frames of any mismatch.
     /// Returns the process exit code: non-zero on any mismatch.
     int FlareReuseCheck(int argc, char **argv);
 }
