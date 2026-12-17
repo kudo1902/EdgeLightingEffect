@@ -1,6 +1,7 @@
 #include "renderer/base-renderer.h"
 
 #include "gl/gl-state.h"
+#include "gl/pipeline-state.h"
 
 namespace EdgeLighting
 {
@@ -9,19 +10,31 @@ namespace EdgeLighting
     BaseRenderer::BaseRenderer() = default;
     BaseRenderer::~BaseRenderer() = default;
 
-    GLState &BaseRenderer::AcquireGLState(const FrameContext &ctx)
+    GLStateScope::GLStateScope(const FrameContext &ctx, std::unique_ptr<GLState> &fallback) : mContext(ctx)
     {
         if (ctx.glState != nullptr)
         {
-            return *ctx.glState;
+            return;
         }
-        if (!mFallbackGLState)
+        if (!fallback)
         {
-            mFallbackGLState = std::make_unique<GLState>();
+            fallback = std::make_unique<GLState>();
         }
-        mFallbackGLState->Forget();
-        mFallbackGLState->CaptureHostClip();
-        return *mFallbackGLState;
+        mContext.glState = fallback.get();
+        mCaptured = std::make_unique<PipelineState>(fallback->Capture());
+    }
+
+    GLStateScope::~GLStateScope()
+    {
+        if (mCaptured)
+        {
+            mContext.glState->Restore(*mCaptured);
+        }
+    }
+
+    GLStateScope BaseRenderer::EnterGLState(const FrameContext &ctx)
+    {
+        return GLStateScope(ctx, mFallbackGLState);
     }
 
 } // namespace EdgeLighting

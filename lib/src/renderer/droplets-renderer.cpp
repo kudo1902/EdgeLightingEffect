@@ -148,7 +148,8 @@ namespace EdgeLighting
         // Premultiplied-alpha "over" - the band feathers into the existing
         // framebuffer at its discard boundary - under the host's clip. The
         // whole state, so nothing of the host's is a precondition.
-        GLState &gl = AcquireGLState(ctx);
+        GLStateScope glScope = EnterGLState(ctx);
+        GLState &gl = glScope.Get();
         gl.Apply(gl.OnCaller(PipelineState::PremultipliedOver()));
 
         mShaderProgram.Use();

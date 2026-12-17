@@ -300,7 +300,8 @@ namespace EdgeLighting
         // scissor off - for its clear and the draw below keeps it off; the
         // host's clip is Render's blit's, the one draw in the caller's
         // coordinates, so the one draw the box describes.
-        GLState &gl = AcquireGLState(ctx);
+        GLStateScope glScope = EnterGLState(ctx);
+        GLState &gl = glScope.Get();
 
         // Resize destroys the attachment on its failure path, so a failure
         // leaves mScaled holding id 0 - and Bind would then bind the
@@ -380,7 +381,8 @@ namespace EdgeLighting
         // back.
         // Under the host's clip: the blit and the direct path's draw are the
         // draws in the caller's coordinates.
-        GLState &gl = AcquireGLState(ctx);
+        GLStateScope glScope = EnterGLState(ctx);
+        GLState &gl = glScope.Get();
         gl.Apply(gl.OnCaller(PipelineState::PremultipliedOver()));
 
         if (scaled)

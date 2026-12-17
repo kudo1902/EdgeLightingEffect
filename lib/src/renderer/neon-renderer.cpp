@@ -64,9 +64,11 @@ namespace EdgeLighting
     void NeonRenderer::RenderOffscreen(const FrameContext &hostCtx)
     {
         // The instances and the combine share one state cache: the effect's,
-        // or a local one when this is driven without an effect.
-        FrameContext ctx = hostCtx;
-        ctx.glState = &AcquireGLState(hostCtx);
+        // or - driven without an effect - this call's own scope, which
+        // captures the host's state now and gives it back on return. The
+        // instances are handed the cache and never capture again.
+        GLStateScope glScope = EnterGLState(hostCtx);
+        const FrameContext &ctx = glScope.Context();
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
@@ -80,8 +82,8 @@ namespace EdgeLighting
 
     void NeonRenderer::Render(const FrameContext &hostCtx)
     {
-        FrameContext ctx = hostCtx;
-        ctx.glState = &AcquireGLState(hostCtx);
+        GLStateScope glScope = EnterGLState(hostCtx);
+        const FrameContext &ctx = glScope.Context();
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
         // The offscreen phase for this frame, if nothing ran it - a host that
@@ -90,7 +92,7 @@ namespace EdgeLighting
         // find their own phase done.
         if (!mOffscreenDone || mOffscreenViewport != glm::ivec2(viewportWidth, viewportHeight))
         {
-            RenderOffscreen(hostCtx);
+            RenderOffscreen(ctx);
         }
         mOffscreenDone = false;
         // Back to front: instance 0 first, each over what is already there.

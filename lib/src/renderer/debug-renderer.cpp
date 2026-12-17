@@ -174,7 +174,8 @@ namespace EdgeLighting
 
         // Every overlay applies the whole state it draws under, onto the
         // caller's framebuffer and so under the host's clip.
-        GLState &gl = AcquireGLState(ctx);
+        GLStateScope glScope = EnterGLState(ctx);
+        GLState &gl = glScope.Get();
 
         // Box first, so the strip and the markers land on top of it rather
         // than being crossed out by a line drawn through them.
