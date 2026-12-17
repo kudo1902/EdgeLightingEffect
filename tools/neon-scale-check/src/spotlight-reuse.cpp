@@ -7,6 +7,8 @@
 #include "renderer/base-renderer.h"
 #include "util/capture-util.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -120,15 +122,67 @@ namespace NeonScaleCheck
         }
     }
 
+    namespace
+    {
+        /// Minimum over 5 runs of the mean of 40 still frames - Update + Render
+        /// + glFinish each - after 10 warm-up frames, spotlight alone, the
+        /// five-lamp rig at @p scale. ms. Wall clock, one run: compare two
+        /// numbers from the same run only.
+        double TimeStill(int width, int height, float scale, int lamps)
+        {
+            EdgeLightingEffect effect;
+            effect.Initialize();
+            if (!effect.AddRenderer(RendererLayer::SPOTLIGHT))
+            {
+                std::exit(2);
+            }
+            Config config = SpotBaseConfig();
+            config.spotlight.resolutionScale = scale;
+            config.spotlight.lamps.resize(static_cast<size_t>(lamps));
+            effect.SetConfig(config);
+            effect.Update(0.0f);
+            OffscreenCapture capture;
+            capture.Begin(width, height);
+            auto frame = [&]()
+            {
+                effect.Update(DT);
+                effect.Render(width, height);
+                glFinish();
+            };
+            for (int i = 0; i < 10; ++i)
+            {
+                frame();
+            }
+            double best = 1e30;
+            for (int run = 0; run < 5; ++run)
+            {
+                const auto t0 = std::chrono::high_resolution_clock::now();
+                for (int n = 0; n < 40; ++n)
+                {
+                    frame();
+                }
+                const auto t1 = std::chrono::high_resolution_clock::now();
+                best = std::min(best, std::chrono::duration<double, std::milli>(t1 - t0).count() / 40.0);
+            }
+            capture.End();
+            return best;
+        }
+    }
+
     int SpotlightReuseCheck(int argc, char **argv)
     {
         bool digest = false;
+        bool time = false;
         std::string dumpDir;
         for (int i = 2; i < argc; ++i)
         {
             if (std::strcmp(argv[i], "--digest") == 0)
             {
                 digest = true;
+            }
+            else if (std::strcmp(argv[i], "--time") == 0)
+            {
+                time = true;
             }
             else if (std::strcmp(argv[i], "--dump") == 0 && i + 1 < argc)
             {
@@ -166,7 +220,25 @@ namespace NeonScaleCheck
                 WritePNG4(name, frame, step.viewport.x, step.viewport.y);
             }
         }
-        std::printf("%zu frames\nPASS\n", script.size());
+        std::printf("%zu frames\n", script.size());
+        if (time)
+        {
+            const int SIZES[][2] = {{1920, 1080}, {3840, 2160}};
+            std::printf("\nstill frames, spotlight alone, ms (min of 5 x mean of 40, glFinish per frame):\n");
+            std::printf("%-10s %6s %6s %10s\n", "size", "scale", "lamps", "ms");
+            for (const auto &size : SIZES)
+            {
+                for (float scale : {1.0f, 0.5f, 0.25f})
+                {
+                    for (int lamps : {1, 5})
+                    {
+                        std::printf("%4dx%-5d %6.3f %6d %10.3f\n", size[0], size[1], scale, lamps,
+                                    TimeStill(size[0], size[1], scale, lamps));
+                    }
+                }
+            }
+        }
+        std::printf("PASS\n");
         return 0;
     }
 }

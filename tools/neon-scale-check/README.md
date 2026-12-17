@@ -809,7 +809,7 @@ that the script reaches the key.
 ## `spotlight-reuse`
 
 ```bash
-./build/tools/neon-scale-check/neon-scale-check spotlight-reuse [--digest] [--dump DIR]
+./build/tools/neon-scale-check/neon-scale-check spotlight-reuse [--digest] [--time] [--dump DIR]
 ```
 
 The spotlight at its reduced scales, as one scripted 54-frame sequence: a
@@ -822,6 +822,12 @@ be diffed. It is the byte gate for a change that moves the spotlight's buffer
 or its reuse without meaning to move a pixel (D3 of the render-kit plan put
 the spotlight on `ScaledTarget` and compared this mode's output before and
 after). `host` renders the spotlight at 1.0 and 0.5 only, against itself.
+`--time` times still frames of the rig alone (1 and 5 lamps, scales 1.0, 0.5 and
+0.25, 1080p and 4K; `Update` + `Render` + `glFinish`, min of 5 runs of the mean of
+40): the measurement behind D3 not giving the spotlight a reuse key - skipping
+the scaled draw on a still frame (a hack, not the key) saved 12-15% of a
+0.3-0.85 ms frame at scale 0.5 on an Apple M2 Pro, the blit and the driver
+floor being the rest. Compare numbers from one run only.
 
 ## `generate`
 
