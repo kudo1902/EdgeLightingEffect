@@ -1829,7 +1829,7 @@ scaled by its coverage.*
 | - | - |
 | **Purpose** | Shade the glow at `resolutionScale`, reading the gather's results instead of looping. |
 | **Runs** | At every scale, unless the offscreen buffers are reused or the field's composite (P1c) stands in for it (Part 5.5). |
-| **Target** | `mScaled`, the neon's shared buffer: RGBA16F (RGBA8 fallback, `SCALED_FORMATS`) so the blit's dither has unrounded gradients to work on, one attachment, covering the whole viewport at the scale (`GetViewportRegion`), since it is the neon's shared buffer. Cleared to 0 where it can hold anything else: the glow quad's window and the last write's (`SharedBuffer::BeginWrite`). |
+| **Target** | `mScaled`, the neon's shared buffer: RGBA16F (RGBA8 fallback, `ScaledTarget::DefaultFormats`, the one list the flare and the spotlight use too) so the blit's dither has unrounded gradients to work on, one attachment, covering the whole viewport at the scale (`GetViewportRegion`), since it is the neon's shared buffer. Cleared to 0 where it can hold anything else: the glow quad's window and the last write's (`SharedBuffer::BeginWrite`). |
 | **State** | Blend off: the buffer is fresh and the quad covers each texel once, so blending would only add a destination read. Scissor off. |
 | **Geometry** | `mGlowMesh` through `GetRegionProjection(scaledRegion)`. |
 | **Uniforms** | all of `uploadNeonUniforms` at the real scale with `uBlitOwnsCut` 1, plus `uQuadMargin = mGlowLimits.quadMargin`, `uGatherUVScale` / `uGatherUVOffset` (the map from this pass's `vPos` to the gather buffer's uv). |
