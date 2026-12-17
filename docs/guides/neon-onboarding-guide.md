@@ -307,8 +307,8 @@ Things to know:
   when the driver refuses, and the neon then tries the next format in a list.
 - **Clearing.** `Framebuffer::ClearBuffer()` uses `glClearBufferfv`, which does
   not touch the global clear-colour state. A clear respects the scissor box,
-  which is why offscreen passes disable the host's scissor
-  (`GLUtils::NoScissorScope`).
+  which is why offscreen passes apply a state with the scissor off
+  (`PipelineState::Opaque()`).
 
 **In this code.** The neon owns up to seven FBOs: the emission table
 (always), the gather buffer and the reduced colour buffer (every frame it
@@ -597,20 +597,18 @@ Every layer subclasses `BaseRenderer` (`lib/include/renderer/base-renderer.h`):
 accept it before `Initialize` (the neon stores the config and builds from it
 in `Initialize`).
 
-**What the host must provide** (the library assumes it and never sets it):
-
-- the viewport set to `(0, 0, w, h)` for the `w, h` passed to `Render`
-  (shaders compare `gl_FragCoord` against uniforms with that origin);
-- `GL_CULL_FACE` off (or a winding the geometry survives);
-- the colour write mask fully on, including alpha;
-- the blend equation `GL_FUNC_ADD`;
-- depth test and depth writes off.
-
-Any framebuffer may be bound (the window or an FBO); the neon returns to it
-after its offscreen passes. A host scissor box is honoured on the caller's
-framebuffer and suspended for the neon's own buffers. The guards
-`GLUtils::NoCullScope` and `GLUtils::CompositeStateScope` exist for a host that
-wants to force the state above around its `Render` call.
+**What the host's GL state can be.** Anything, since D4. Every draw applies
+its whole fixed-function state (blend, colour mask, cull, depth, stencil,
+scissor) as a `PipelineState` through the frame's `GLState` cache, and the
+effect captures the host's state at the start of `Render` and gives it back at
+the end (`SetRestoreHostState(false)` turns that off, and the host then sets
+its own state every frame). Any framebuffer may be bound (the window or an
+FBO): `Render(fbo, origin, size)` binds it and sets the viewport, and the neon
+returns to it after its offscreen passes. A host scissor box is honoured on
+the caller's framebuffer and ignored for the neon's own buffers. What the
+library does NOT capture and never changes, so a host must keep it sane:
+rasterizer discard off, alpha-to-coverage off, no indexed per-draw-buffer
+masks (the full list is in `gl/pipeline-state.h`).
 
 ### 2.4 The GL wrappers
 
@@ -1725,7 +1723,7 @@ Part 7.3 walks through it.
 | **Purpose** | Pre-compute, once per sample, everything the gather needs that does not depend on the pixel. |
 | **Runs** | Only when `makeEmissionKey` missed (`isEmissionTableStale`): an input it binds moved (a uniform, a LUT re-bake or cross-fade frame, a light-block repack), or the hue is rotating. |
 | **Target** | `mEmission.buffer`, 128 x 2 texels, RGBA16F (RGBA8 fallback), `GL_NEAREST`. It restores the caller's target from the context (`RestoreTarget(ctx)`). |
-| **State** | Blend off. Scissor off (`NoScissorScope`: the host's scissor box is in window coordinates). No clear: the quad covers every texel. |
+| **State** | Blend off. Scissor off (`PipelineState::Opaque()`: the host's scissor box is in window coordinates). No clear: the quad covers every texel. |
 | **Geometry** | `mFullscreenVertexArray`, identity MVP: one fragment per texel. |
 | **Uniforms** | `uMVP` (identity), `uHuePhase`, `uNumSamples`. |
 | **Textures** | unit 0 `uGradientLUT`, unit 1 `uSegmentLUT`, unit 2 `uArcLUT`. |
