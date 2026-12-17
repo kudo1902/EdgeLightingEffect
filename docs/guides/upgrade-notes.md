@@ -839,3 +839,37 @@ C++ only: the C ABI is unchanged (89 exports) apart from logging less.
   platform (they were live on Linux / Tizen). There is no C log control yet.
 - A host linking BOTH the static library and `libedge-lighting-c.dylib` has two
   copies of the log state; a sink set on one does not see the other's lines.
+
+## 18. The effect owns the GL fixed-function state and gives the host's back (D4)
+
+Until D4 the library assumed the host's state (cull off, a full colour mask,
+`GL_FUNC_ADD`, depth and stencil off) and left blend on `SRC_ALPHA,
+ONE_MINUS_SRC_ALPHA` after `Render`. Now every draw applies its whole state
+through a cache (`PipelineState`, `GLState`), and `EdgeLightingEffect::Render`
+captures the host's state at the start and restores it at the end. What a
+host sees change:
+
+- **Any host state renders the same frame.** A stray cull face, colour mask,
+  `GL_MAX`, depth or stencil test no longer breaks a layer.
+- **The host's blend state comes back after `Render`**, not the library's
+  leftover `SRC_ALPHA` blend. A host that drew after the effect relying on
+  that leftover now has to set its own blend (neither demo did).
+- **Depth and stencil no longer mask the effect.** A host that enabled a
+  stencil or depth test to clip the effect used to have it honoured by every
+  draw (the library never touched those tests, and the opaque fill fell back
+  from its clear to a quad to keep it); every draw now applies them off. Clip with the scissor, which composites honour, or
+  draw the effect into a target of your own and composite that.
+- **`SetRestoreHostState(false)`** (C++ only) skips the ~16 state queries of
+  the capture. The host must then set its own state every frame: a frame may
+  leave the scissor off.
+- **`GLUtils::NoScissorScope`, `NoCullScope` and `CompositeStateScope` are
+  gone** (`util/gl-utils.h`). The effect does what they did.
+- **A renderer of your own** (`RendererRegistry` id, bit 31) is handed the
+  host's captured state before each call, not what the previous layer left,
+  and may change any state: the library re-applies everything after it. It
+  takes the cache like a built-in: `GLStateScope state = EnterGLState(ctx);`
+  at the top of `RenderOffscreen` and `Render`, then `state.Get().Apply(...)`.
+- **A renderer driven without an effect** captures and restores the host's
+  state around each `RenderOffscreen` / `Render` call on its own.
+- The C ABI is unchanged (89 exports); `el_effect_render` and
+  `el_effect_render_to` restore the host's state like the C++ call.
