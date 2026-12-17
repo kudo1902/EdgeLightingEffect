@@ -159,6 +159,20 @@ if(_el_has_frame_context)
     target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_HOST=1)
 endif()
 
+# The host-state cases of `host` (D4) need the library's GLState and
+# EdgeLightingEffect::SetRestoreHostState.
+if(_el_has_frame_context)
+    if(EL_ROOT)
+        set(_el_gl_state_header "${EL_ROOT}/lib/include/gl/gl-state.h")
+    else()
+        set(_el_gl_state_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/gl/gl-state.h")
+    endif()
+    if(EXISTS "${_el_gl_state_header}")
+        target_sources(neon-scale-check PRIVATE src/host-state.cpp)
+        target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_HOST_STATE=1)
+    endif()
+endif()
+
 # `uniforms` needs ShaderProgram::SetResolveObserver (the uniform handles, D5).
 if(EL_ROOT)
     set(_el_shader_program_header "${EL_ROOT}/lib/include/gl/shader-program.h")
