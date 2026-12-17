@@ -783,12 +783,12 @@ fails it, naming the three programs that read it.
 ## `flare-reuse`
 
 ```bash
-./build/tools/neon-scale-check/neon-scale-check flare-reuse [--no-time] [--digest] [--dump DIR]
+./build/tools/neon-scale-check/neon-scale-check flare-reuse [--no-time] [--digest] [--force-8bit] [--dump DIR]
 ```
 
 A differential check of the lens flare's one reuse: below scale 1.0,
 `LensFlareRenderer::RenderOffscreen` skips the draw into its scaled buffer when
-nothing the pass reads has moved (`FlareInputs`, `mScaledCache`) and `Render`
+nothing the pass reads has moved (`makeFlareKey`, a `PassKey` checked by `ScaledTarget::Reusable`) and `Render`
 blits what the buffer holds. Two effects - the neon and the flare - draw one
 scripted 75-frame sequence, one with the reuse and one with it bypassed
 (`LensFlareRenderer::SetBypass(true)`): still frames, the sun moving, the rays
@@ -801,7 +801,7 @@ writes both frames of a mismatch). Then, unless `--no-time`, it times still
 frames of the flare alone at scale 0.5 - `Update(1/60)` + `Render` + `glFinish`
 per frame, min of 5 runs of the mean of 40 - both ways at 1920x1080 and
 3840x2160. Run it after adding anything `drawFlare` uploads or binds: an input
-that is not a function of `Config::lensFlare` belongs in `FlareInputs`, and the
+that is not a function of `Config::lensFlare` belongs in `makeFlareKey`, and the
 script should move it. Dropping the sun's position from the key fails the four
 rect-move frames and the three still frames after them, which is the check
 that the script reaches the key. `--digest` ends each frame line in an FNV-1a
@@ -812,7 +812,7 @@ both runs alike.
 ## `spotlight-reuse`
 
 ```bash
-./build/tools/neon-scale-check/neon-scale-check spotlight-reuse [--digest] [--time] [--dump DIR]
+./build/tools/neon-scale-check/neon-scale-check spotlight-reuse [--digest] [--time] [--force-8bit] [--dump DIR]
 ```
 
 The spotlight at its reduced scales, as one scripted 54-frame sequence: a
@@ -831,6 +831,15 @@ after). `host` renders the spotlight at 1.0 and 0.5 only, against itself.
 the scaled draw on a still frame (a hack, not the key) saved 12-15% of a
 0.3-0.85 ms frame at scale 0.5 on an Apple M2 Pro, the blit and the driver
 floor being the rest. Compare numbers from one run only.
+
+**`--force-8bit`** (here and on `flare-reuse`) refuses `GL_RGBA16F` through
+`SharedBuffer::SetFormatRefuser`, a tool-only hook the library never sets, so
+the scaled buffers fall to RGBA8 - the tier where `HoldsSubLevels()` is false
+and the flare's and the spotlight's pass dither into the buffer themselves. No
+GPU this runs on fails half float, so without it that path is never drawn.
+The forced digests differ from the half-float ones (the hook reaches the
+tier); D3 checked them by hand against its parent, with the same refusal
+patched into the parent's three format walkers: identical on every frame.
 
 ## `generate`
 
