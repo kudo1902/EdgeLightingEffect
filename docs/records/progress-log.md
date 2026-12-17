@@ -5,6 +5,40 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-17 - D3: one reduced-resolution target
+
+The neon, the lens flare and the spotlight draw their reduced-resolution
+buffers through one `ScaledTarget` (`core/scaled-target.h`; 1b77fdb..5c91020):
+one format list (`ScaledTarget::DefaultFormats`), one size rule, one frame
+struct (`FrameCore` / `ScaledFrame`), and for the flare a `PassKey`
+(`makeFlareKey`) in place of the hand-written `FlareInputs`. Three copies of
+`SCALED_FORMATS`, two walkers and three frame structs are gone; the neon keeps
+`ResizeInBestFormat` for its emission, gather and coverage buffers, which are
+not scaled targets. Design and the differences from the plan: the "Built
+(2026-12-17)" note under D3 in
+[`docs/design/architecture-redesign-plan.md`](../design/architecture-redesign-plan.md).
+
+**Decided (measured, no owner input needed):** the spotlight gets no reuse
+key. An upper bound - skipping its scaled draw on a still frame - saved 12-15%
+of a 0.3-0.85 ms frame at scale 0.5 on the M2 (`spotlight-reuse --time`).
+
+**Review:** no HIGH. Two MEDIUMs fixed: the byte key had lost the coverage the
+config's derived `operator==` gave a new `LensFlareConfig` field, so the config
+part is `AppendLensFlareConfig`, held to the field table by a CPU test
+(bce6b82); and nothing drew the RGBA8 fallback, where the flare's and the
+spotlight's pass dither themselves, so `--force-8bit` reaches it through a
+tool-only `SharedBuffer::SetFormatRefuser` (f7f413c).
+
+**Gates:** the full set passes, byte-identical to the parent: all three
+sequence digests (`normal` included), cover at max 0, presets 0 / 133, and the
+flare and spotlight per-frame digests of two new modes (`spotlight-reuse`,
+`flare-reuse --digest`), since nothing else renders those layers at reduced
+scale across builds; the forced-8bit digests were compared with the parent by
+hand. 474 CPU tests, 89 C exports.
+
+**Open:** the two digest modes have no stored baseline (a change is judged by
+diffing against the build before it). Next: D4, `PipelineState`.
+
 ## 2026-12-15 - D2: pass keys
 
 Each neon pass's skip is now a `PassKey` of what it reads, compared byte for

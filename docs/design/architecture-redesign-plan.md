@@ -757,6 +757,39 @@ the model - `FlareInputs`), then the neon's `mScaled`. Done when
 `SCALED_FORMATS` exists once and `flare-reuse` plus the neon gates are
 byte-identical.
 
+Built (2026-12-17), `1b77fdb`..`5c91020`: `ScaledTarget`
+(`core/scaled-target.h`) is a `SharedBuffer` plus a `PassCache` and nothing
+else; `ScaledTarget::DefaultFormats()` is the one list (RGBA16F with
+`holdsSubLevels`, then RGBA8), `SizeFor` the one size rule, and `FrameCore` /
+`ScaledFrame` the one frame struct. The flare (`a96afd4`) keys its reuse with
+`makeFlareKey`, a `PassKey`; the spotlight (`92a170b`) and the neon's `mScaled`
+(`857e936`) moved onto it; the three walkers, format lists and frame structs
+went with them. Differences from the plan above: (1) the blit is NOT in it -
+each layer reads its buffer differently (the neon's cut and cutoffs, the
+spotlight's `vPos` position, the flare's dither) - nor is the region and its
+uv map, which is neon geometry; (2) the neon uses the target's format list,
+`Begin` overload and `FrameCore` but not its `PassCache`: its buffer is written
+by several passes keyed in `mOffscreen.cache` since D2; (3) the spotlight got
+no reuse key: skipping its scaled draw on a still frame (a hack, an upper
+bound) saved 12-15% of a 0.3-0.85 ms frame at 0.5 on an M2, not enough for a
+key whose staleness would be silent (`spotlight-reuse --time`); (4) a byte key
+lost what `FlareInputs` had for free - the config's table-derived
+`operator==` covering a new field - so the config part is
+`AppendLensFlareConfig` (`lens-flare-key.h`, `bce6b82`), held to the field
+table by `tests/lens-flare-key-test.cpp`, which perturbs every
+`LENS_FLARE` leaf and fails if the key does not move. Byte-identical: every
+gate, all three sequence digests (`normal` included), cover at max 0, 0 / 133
+presets, and the flare and spotlight per-frame digests against the parent
+build - two new modes, `spotlight-reuse` and `flare-reuse --digest`, since
+`check`, `host` and cover never render either layer across builds. The RGBA8
+tier, where the flare's and the spotlight's pass dither themselves, is reached
+with `--force-8bit` (`f7f413c`, a tool-only `SharedBuffer::SetFormatRefuser`)
+and was compared by hand against the parent with the same refusal patched in:
+identical. Mutations caught: `holdsSubLevels` ignored (only by the two digest
+modes - every other gate compares a build with itself), a flare key input
+dropped (`flare-reuse`), `SizeFor` rounding (two CPU tests and the spotlight
+digest).
+
 **D4. `PipelineState`.** A value (blend enable / func / equation, colour
 mask, cull, depth, scissor) applied whole before each draw through a small
 cache of the current state. Replaces every `glDisable(GL_BLEND)` /

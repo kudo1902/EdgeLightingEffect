@@ -181,6 +181,7 @@ correctness / structure step, not a CPU win.
   (d) intensity-only move then stop, (e) scale change.
 
 ### D3. ScaledTarget (medium-large)
+- 2026-12-17: BUILT, byte-identical, with differences from this section (the neon leaves the target's cache unused; no spotlight key, measured; the flare's config key held to the field table by a test). See the "Built (2026-12-17)" note under D3 in [`architecture-redesign-plan.md`](architecture-redesign-plan.md).
 - Make SharedBuffer the one engine; `ScaledTarget` is a thin composition `{SharedBuffer buffer; PassCache cache;}` in a new
   gl/ or renderer/ header (renderer-private: a new C export is NOT needed).
   API: `ScaledTarget(name, formats, consequence)`; `bool Begin(texels, window = whole, origin = 0, grid = 0)` (= BeginWrite, clear,
