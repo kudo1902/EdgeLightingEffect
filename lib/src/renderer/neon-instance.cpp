@@ -31,30 +31,6 @@ namespace EdgeLighting
         using NeonDetail::GlowCoverLayout;
         using NeonDetail::UVMap;
 
-        /// Would a glClear land on the same pixels a coverage-1 fullscreen
-        /// draw would, given the CURRENT GL state?
-        ///
-        /// A clear is not a draw, and the difference is entirely in what CLIPS
-        /// it. Scissor and colour mask apply to both, which is what makes the
-        /// substitution work at all. The DEPTH and STENCIL tests apply only to
-        /// the draw - a clear is defined to ignore them. So a host masking the
-        /// effect through a stencil buffer (a rounded window, a cut-out, a
-        /// portal) had that honoured by the fullscreen quad and would find a
-        /// clear painting straight through it.
-        ///
-        /// Queried rather than assumed because this renderer never touches
-        /// either test: whatever they hold is the host's, and the host is
-        /// exactly who would be relying on them.
-        ///
-        /// @note Blending is NOT part of this question even though a clear
-        ///       ignores it too - @ref NeonInstance::Render owns the blend
-        ///       mode for the phase and sets premultiplied-over immediately
-        ///       above, under which a coverage-1 source composites to itself.
-        inline bool ClearClipsLikeDraw()
-        {
-            return !glIsEnabled(GL_STENCIL_TEST) && !glIsEnabled(GL_DEPTH_TEST);
-        }
-
         /// The uniform-block binding points, one per block and the same in
         /// every program that declares it: NeonInstance::ensureProgram binds
         /// each program's blocks to these by name, and the passes bind the
@@ -502,6 +478,7 @@ namespace EdgeLighting
 
     void NeonInstance::RenderOffscreen(const FrameContext &ctx)
     {
+        mGL = ctx.glState;
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
         const double time = ctx.clockTime;
@@ -757,17 +734,14 @@ namespace EdgeLighting
             if (emissionStale)
             {
                 // A table write is not a composite: blending would mix this
-                // frame's emission into last frame's. Every later pass sets its
-                // own blend mode, so leaving this off changes nothing
-                // downstream.
-                glDisable(GL_BLEND);
+                // frame's emission into last frame's. The pass applies
+                // PipelineState::Opaque itself.
                 renderEmissionPass(ctx, huePhase, config);
             }
 
             // --- Pass 0b: the glow coverage table, when glowCoverStale says.
             if (glowCoverStale)
             {
-                glDisable(GL_BLEND);
                 renderGlowCoverPass(ctx, config);
             }
 
@@ -821,7 +795,6 @@ namespace EdgeLighting
             // on the caller's framebuffer read through them.
             if (!reuseOffscreen && !gatherCurrent)
             {
-                glDisable(GL_BLEND);
                 glowReady =
                     renderGatherPass(GetRegionProjection(gatherRegion, scale), gatherRegion.texels, scale, config);
                 mGather.cache.key.Commit(gatherKey, glowReady);
@@ -854,11 +827,10 @@ namespace EdgeLighting
                 scaledUV = GetRegionUVMap(mRegionBuffers ? GetWindowRegion(scaledRegion, glm::ivec4(layout.origin, layout.origin + layout.texels)) : scaledRegion, 1.0f);
                 if (!reuseOffscreen)
                 {
-                    // Unblended, set HERE: pass 1a, which used to set it
-                    // just above, is skipped on a frame its inputs held,
-                    // and pass 1b then drew with the previous frame's
-                    // GL_SRC_ALPHA blend into its cleared buffer.
-                    glDisable(GL_BLEND);
+                    // Unblended: each of these passes applies
+                    // PipelineState::Opaque itself, so none depends on pass
+                    // 1a above having run - it is skipped on a frame its
+                    // inputs held.
                     if (field.bake)
                     {
                         bakeFieldPass(fieldRegion, gatherUV);
@@ -879,7 +851,6 @@ namespace EdgeLighting
             // --- Pass 1r: the edge ring's field, after the gather it reads.
             if (ringField.bake && glowReady)
             {
-                glDisable(GL_BLEND);
                 const bool baked = renderRingFieldPass(gatherUVFull, huePhase, config);
                 mRingField.schedule.OnBaked(baked, config.neon.intensity);
                 ringField.use = ringField.use && baked;
@@ -932,16 +903,11 @@ namespace EdgeLighting
         mFrame.scaledUV = scaledUV;
         mFrame.gatherUVFull = gatherUVFull;
         mFrame.ringField = ringField;
-
-        // Every call leaves the blend state a frame of this layer leaves - the
-        // offscreen passes turn blending off, and the layers that composite
-        // before this one's Render find it as Render would leave it.
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
     void NeonInstance::Render(const FrameContext &ctx)
     {
+        mGL = ctx.glState;
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
         const InstanceConfig &config = mCurrentConfig;
@@ -971,20 +937,17 @@ namespace EdgeLighting
         {
             if (config.neon.opaqueMode != OpaqueMode::NONE)
             {
-                glEnable(GL_BLEND);
-                glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+                applyCompositeState();
                 renderFillPass(ctx, config);
             }
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             return;
         }
 
         // ===== Caller's framebuffer ==========================================
         // Premultiplied-alpha "over": final = src.rgb + dst * (1 - src.a), for
         // every pass from here on, so each composites cleanly over the last.
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        // The whole state, under the host's clip (see applyCompositeState).
+        applyCompositeState();
 
         // --- Pass 2a: opaque-mode background fill ---------------------------
         // Full-res on the caller's framebuffer, under the glow: before the
@@ -1023,10 +986,11 @@ namespace EdgeLighting
                 renderRingPass(fullResMvp, mFrame.gatherUVFull, mFrame.huePhase, ctx.viewportOrigin, config);
             }
         }
+    }
 
-        // Restore a known blend state for following renderers.
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    void NeonInstance::applyCompositeState()
+    {
+        mGL->Apply(mGL->OnCaller(PipelineState::PremultipliedOver()));
     }
 
     void NeonInstance::OnConfigChanged(const NeonRectConfig &rect, const NeonLayerInputs &layer)
@@ -2504,10 +2468,11 @@ namespace EdgeLighting
         // host scissor box - which is in the CALLER's window coordinates -
         // means nothing here and would discard most of the bake. The table is
         // two texels tall, so any box with a y origin above 1 discards ALL of
-        // it and the gather reads whatever the buffer held last frame. See
-        // GLUtils::NoScissorScope; the host's clip still applies to pass 1,
-        // which is where it belongs.
-        GLUtils::NoScissorScope noScissor;
+        // it and the gather reads whatever the buffer held last frame.
+        // PipelineState::Opaque has the scissor off; the host's clip still
+        // applies to the draws on the caller's framebuffer, which is where it
+        // belongs.
+        mGL->Apply(PipelineState::Opaque());
 
         // Binds the FBO and sets the viewport to NEON_MAX_LOOP_SAMPLES x 2. No
         // clear: the NDC quad covers every texel, so each one is written.
@@ -2548,8 +2513,9 @@ namespace EdgeLighting
     {
         // Hand back the framebuffer and viewport from @p ctx, and keep a
         // host scissor off the table's texels - both for the reasons
-        // renderEmissionPass gives.
-        GLUtils::NoScissorScope noScissor;
+        // renderEmissionPass gives. Each group below applies its own colour
+        // mask, so the host's is neither read nor put back.
+        mGL->Apply(PipelineState::Opaque());
 
         // Every length as a fraction of the full-res perimeter, which is what
         // lets the reduced-scale shading and the full-res ring share the
@@ -2588,8 +2554,7 @@ namespace EdgeLighting
             // quad drawn through a matrix onto a texel-aligned rectangle writes
             // exactly that rectangle's texels and no others (its edges sit on
             // whole texels, and every centre is half a texel inside one), and
-            // nothing of the host's scissor state - box included, which
-            // NoScissorScope does not restore - is touched.
+            // nothing of the host's scissor state is touched.
             const float width = static_cast<float>(tableLayout.width);
             const float height = static_cast<float>(GLOW_COVER_HEIGHT);
             for (int band = 0; band < 4; ++band)
@@ -2649,8 +2614,6 @@ namespace EdgeLighting
         {
             mGlowCover.produced.MarkDrawn();
         }
-        GLboolean hostMask[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
-        glGetBooleanv(GL_COLOR_WRITEMASK, hostMask);
         typedef struct Group
         {
             uint32_t pieces;
@@ -2672,7 +2635,7 @@ namespace EdgeLighting
             }
             mPrograms.glowCoverUniforms.bakeArcs.Set(group.arcs ? 1 : 0);
             mPrograms.glowCoverUniforms.bakeSegments.Set(group.segments ? 1 : 0);
-            glColorMask(group.arcs, group.arcs, group.segments, group.segments);
+            mGL->Apply(PipelineState::Opaque().WithMask(group.arcs, group.arcs, group.segments, group.segments));
             drawPieces(mPrograms.glowCoverUniforms.mvp, group.pieces, layout, split);
         }
 
@@ -2690,7 +2653,7 @@ namespace EdgeLighting
             mPrograms.glowCoverUniforms.bakeTarget.Set(1);
             mPrograms.glowCoverUniforms.bakeArcs.Set(0);
             mPrograms.glowCoverUniforms.bakeSegments.Set(1);
-            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            mGL->Apply(PipelineState::Opaque());
             drawPieces(mPrograms.glowCoverUniforms.mvp, segments, segLayout, segSplit);
             mPrograms.glowCover.Unuse();
 
@@ -2707,7 +2670,7 @@ namespace EdgeLighting
             mPrograms.glowCoverFillUniforms.haloWidth.Set(haloWidth / perimeter);
             mPrograms.glowCoverFillUniforms.straightSize.Set(straights / perimeter);
             mPrograms.glowCoverFillUniforms.radius.Set(radius / perimeter);
-            glColorMask(GL_FALSE, GL_FALSE, GL_TRUE, GL_TRUE);
+            mGL->Apply(PipelineState::Opaque().WithMask(false, false, true, true));
             drawPieces(mPrograms.glowCoverFillUniforms.mvp, segments, layout, split);
             mPrograms.glowCoverFill.Unuse();
         }
@@ -2715,7 +2678,6 @@ namespace EdgeLighting
         {
             mPrograms.glowCover.Unuse();
         }
-        glColorMask(hostMask[0], hostMask[1], hostMask[2], hostMask[3]);
 
         // Stays although RenderOffscreen restores after its passes: a pass
         // that returns early on a failure never reaches that one.
@@ -2729,7 +2691,7 @@ namespace EdgeLighting
     {
         // A reduced-size target, so the host's scissor is in the wrong
         // coordinates here - see renderShadePass.
-        GLUtils::NoScissorScope noScissor(true);
+        mGL->Apply(PipelineState::Opaque());
 
         // Attachment 0 holds the hue and the arc coverage, attachment 1 the
         // segments' - only when there ARE segments, keyed on the count so an
@@ -2774,7 +2736,7 @@ namespace EdgeLighting
     {
         // An offscreen target: the host's scissor is in the wrong coordinates
         // here - see renderShadePass.
-        GLUtils::NoScissorScope noScissor(true);
+        mGL->Apply(PipelineState::Opaque());
 
         // Half float: Fa, and Fs beside it with segments (GetFieldFormat). No
         // 8-bit fallback: Fa runs well past 1 and the tone map is steep near 0,
@@ -2816,15 +2778,14 @@ namespace EdgeLighting
         // everything outside the box, and pass 2b would then read the region
         // the box maps DOWN to, which is a different region again and one
         // nothing wrote this frame: last frame's pixels, blitted back under
-        // the host's clip. See GLUtils::NoScissorScope. The blit and the ring
-        // get the host's clip back once this scope ends, which is before
-        // Render calls them.
-        GLUtils::NoScissorScope noScissor(true);
+        // the host's clip. Opaque has the scissor off; the blit and the ring
+        // apply the host's clip themselves, in Render.
+        mGL->Apply(PipelineState::Opaque());
         if (bypasses(NeonBypass::CLEAR))
         {
             mScaled->ForgetContents();
         }
-        if (!mScaled->BeginWrite(layout.texels, window, layout.origin, layout.grid))
+        if (!mScaled->BeginWrite(*mGL, layout.texels, window, layout.origin, layout.grid))
         {
             return false;
         }
@@ -2850,12 +2811,12 @@ namespace EdgeLighting
         // Pass 1b's target, set up as renderShadePass sets it up - the host's
         // scissor lifted, the reduced buffer sized, bound and cleared - for
         // the same reasons, given there.
-        GLUtils::NoScissorScope noScissor(true);
+        mGL->Apply(PipelineState::Opaque());
         if (bypasses(NeonBypass::CLEAR))
         {
             mScaled->ForgetContents();
         }
-        if (!mScaled->BeginWrite(layout.texels, window, layout.origin, layout.grid))
+        if (!mScaled->BeginWrite(*mGL, layout.texels, window, layout.origin, layout.grid))
         {
             return false;
         }
@@ -2887,7 +2848,7 @@ namespace EdgeLighting
     {
         // An offscreen target: the host's scissor is in the wrong coordinates
         // here - see renderShadePass.
-        GLUtils::NoScissorScope noScissor(true);
+        mGL->Apply(PipelineState::Opaque());
 
         // Half float, one channel or two, NEAREST - as the shading's field,
         // for its reasons (renderFieldPass).
@@ -3053,105 +3014,56 @@ namespace EdgeLighting
         // Both measurements are desktop macOS, an immediate-mode renderer;
         // the tiler behaviour is reasoned, not measured on device.
         //
-        // @ref ClearClipsLikeDraw is the second half of the condition, and it
-        // is a correctness guard rather than an optimisation: the clear is an
-        // exact substitute only while nothing that clips a draw but not a
-        // clear is switched on. When one is, this falls through to the shader
-        // path below and pays the full-viewport shade, which is the right way
-        // round - a host enabled those tests in order to clip something, and
-        // the saving is not worth silently ignoring it. Note the short-circuit
-        // ordering: the two glIsEnabled queries run only for the modes that
-        // could actually use a clear, not on every frame of every mode.
-        if (FillsWholeViewport(config.neon) && ClearClipsLikeDraw())
+        if (FillsWholeViewport(config.neon))
         {
+            // The state is applied whole first: the composite state has depth
+            // and stencil tests off, so a clear and the quad it replaces clip
+            // identically (the old guard against a host's tests is not
+            // needed), and the colour mask is full.
+            applyCompositeState();
+
             // glClear is bounded by the SCISSOR, not the viewport, so a
             // framebuffer larger than the viewport would be wiped outside it.
-            // Hence a scissor of our own - but INTERSECTED with whatever the
-            // host already had, never replacing it. The quad this replaced was
-            // clipped by a host scissor like any other draw; a clear box set
-            // to the bare viewport is not, and would paint over exactly the
-            // region the host clipped this pass out of. A host clipping the
-            // effect to a sub-rect saw the whole surface go opaque.
-            //
-            // Every piece of state touched here is restored: a host that keeps
-            // its own scissor must not find it changed. The scissor is now the
-            // ONLY state this branch touches - see the glClearBufferfv note
-            // below for how the clear colour stopped being part of that list.
-            //
-            // These two queries are the irreducible ones. The box has to be
-            // read to be intersected with, and whether the test is on decides
-            // both the intersection and the restore - there is no way to ask
-            // "clear this rectangle" without going through the scissor, and no
-            // shadow copy would be trustworthy since the host owns this state
-            // between frames. Both are static-state reads, the cheap kind of
-            // glGet; they are not the pipeline-draining kind that reads back a
-            // result. Kept deliberately, not overlooked.
-            const GLboolean prevScissor = glIsEnabled(GL_SCISSOR_TEST);
-            GLint prevBox[4];
-            glGetIntegerv(GL_SCISSOR_BOX, prevBox);
-
-            // The box starts at the frame's own rectangle of the target - the
-            // viewport the effect set (ctx.viewportOrigin, ctx.viewportSize) -
-            // so the clear erases exactly what a fullscreen NDC quad (what it
-            // replaced) would cover, and a host drawing the effect into a
-            // sub-rectangle of a larger target never has the rest of it
-            // erased. Taken from the context, not queried: the effect is what
-            // set the viewport.
+            // Hence a scissor of our own - the frame's rectangle of the
+            // target (ctx.viewportOrigin, ctx.viewportSize), so a host drawing
+            // the effect into a sub-rectangle never has the rest erased -
+            // INTERSECTED with the host's own clip (GLState::GetHostClipState),
+            // never replacing it: the quad this replaced was clipped by it.
             GLint clearX = ctx.viewportOrigin.x;
             GLint clearY = ctx.viewportOrigin.y;
             GLint clearW = ctx.viewportSize.x;
             GLint clearH = ctx.viewportSize.y;
-            if (prevScissor)
+            const PipelineState &hostClip = mGL->GetHostClipState();
+            if (hostClip.scissorEnable != 0)
             {
-                const GLint maxX = std::min(clearX + clearW, prevBox[0] + prevBox[2]);
-                const GLint maxY = std::min(clearY + clearH, prevBox[1] + prevBox[3]);
-                clearX = std::max(clearX, prevBox[0]);
-                clearY = std::max(clearY, prevBox[1]);
+                const GLint maxX = std::min(clearX + clearW, hostClip.scissorX + hostClip.scissorWidth);
+                const GLint maxY = std::min(clearY + clearH, hostClip.scissorY + hostClip.scissorHeight);
+                clearX = std::max(clearX, hostClip.scissorX);
+                clearY = std::max(clearY, hostClip.scissorY);
                 clearW = std::max(maxX - clearX, 0);
                 clearH = std::max(maxY - clearY, 0);
             }
-            // The host has clipped this pass away entirely. Return BEFORE
-            // touching any state, so there is nothing to put back.
+            // The host has clipped this pass away entirely.
             if (clearW <= 0 || clearH <= 0)
             {
                 return;
             }
 
-            glEnable(GL_SCISSOR_TEST);
-            glScissor(clearX, clearY, clearW, clearH);
+            const PipelineState composite = mGL->OnCaller(PipelineState::PremultipliedOver());
+            mGL->Apply(composite.WithScissor(clearX, clearY, clearW, clearH));
 
-            // glClearBufferfv, not glClearColor + glClear. It takes the colour
-            // as an ARGUMENT instead of reading it out of context state, which
-            // deletes the whole save-mutate-restore dance this used to need:
-            // one glGetFloatv(GL_COLOR_CLEAR_VALUE) and two glClearColor calls
-            // per frame, all three of them gone. Better than making the query
-            // cheap - the clear colour is now never touched, so there is no
-            // window in which a host that reads its own GL_COLOR_CLEAR_VALUE
-            // could observe it as transparent black, and no restore to get
-            // wrong on an early return.
-            //
-            // Same clipping semantics as the glClear it replaces, which is
-            // what makes the swap safe: scissor and colour mask apply, depth
-            // and stencil do not (hence @ref ClearClipsLikeDraw above, still
-            // exactly the right guard). GL 3.0 / GLES 3.0 core, so it is
-            // available on both of this project's version lines. Only draw
-            // buffer 0 is cleared rather than every enabled one, which is the
-            // same thing here - these targets carry a single colour
-            // attachment.
-            //
-            // Alpha 1, matching the coverage the shader path writes - the
-            // fill is opaque, whatever uOpaqueColor.a says (see the note on
-            // the colour uniform in black-rect.frag).
+            // glClearBufferfv takes the colour as an argument, so the clear
+            // colour state is never touched. Same clipping as glClear: scissor
+            // and colour mask apply. Alpha 1, matching the coverage the shader
+            // path writes - the fill is opaque, whatever uOpaqueColor.a says
+            // (see the note on the colour uniform in black-rect.frag).
             const GLfloat fillRGBA[4] = {config.neon.opaqueColor.r,
                                          config.neon.opaqueColor.g,
                                          config.neon.opaqueColor.b, 1.0f};
             glClearBufferfv(GL_COLOR, 0, fillRGBA);
 
-            glScissor(prevBox[0], prevBox[1], prevBox[2], prevBox[3]);
-            if (!prevScissor)
-            {
-                glDisable(GL_SCISSOR_TEST);
-            }
+            // Back to the composite state for the passes that follow.
+            mGL->Apply(composite);
             return;
         }
 

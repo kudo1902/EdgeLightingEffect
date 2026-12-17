@@ -16,6 +16,7 @@
 #include "renderer/span-atlas-lut.h"
 #include "renderer/gradient-ring-lut.h"
 #include <glm/glm.hpp>
+#include "gl/gl-state.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -1735,6 +1736,11 @@ namespace EdgeLighting
         /// paint through a mask the host set up to clip this pass.
         void renderFillPass(const FrameContext &ctx, const InstanceConfig &config);
 
+        /// Applies the state every composite onto the caller's framebuffer
+        /// draws under: PipelineState::PremultipliedOver, confined to the
+        /// host's clip (GLState::OnCaller).
+        void applyCompositeState();
+
         /// Pass 2b: bilinear composite of the reduced buffer onto the caller's
         /// framebuffer, AND the one-sided glow cut and the inside/outside
         /// cutoffs, at full resolution, for what pass 1b drew (the ring applies
@@ -1936,6 +1942,10 @@ namespace EdgeLighting
         /// What this frame's @ref RenderOffscreen left for @ref Render - see
         /// @ref FrameState.
         FrameState mFrame;
+
+        /// The frame's state cache (FrameContext::glState), set at the top of
+        /// each phase; never null while a pass runs.
+        GLState *mGL = nullptr;
     };
 }
 

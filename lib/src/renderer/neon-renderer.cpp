@@ -61,8 +61,12 @@ namespace EdgeLighting
         }
     }
 
-    void NeonRenderer::RenderOffscreen(const FrameContext &ctx)
+    void NeonRenderer::RenderOffscreen(const FrameContext &hostCtx)
     {
+        // The instances and the combine share one state cache: the effect's,
+        // or a local one when this is driven without an effect.
+        FrameContext ctx = hostCtx;
+        ctx.glState = &AcquireGLState(hostCtx);
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
@@ -72,14 +76,12 @@ namespace EdgeLighting
         updateSharedBuffer(ctx);
         mOffscreenDone = true;
         mOffscreenViewport = glm::ivec2(viewportWidth, viewportHeight);
-        // Every call leaves the blend state a frame of this layer leaves: the
-        // combine sets its own and gives this one back.
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
-    void NeonRenderer::Render(const FrameContext &ctx)
+    void NeonRenderer::Render(const FrameContext &hostCtx)
     {
+        FrameContext ctx = hostCtx;
+        ctx.glState = &AcquireGLState(hostCtx);
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
         // The offscreen phase for this frame, if nothing ran it - a host that
@@ -88,7 +90,7 @@ namespace EdgeLighting
         // find their own phase done.
         if (!mOffscreenDone || mOffscreenViewport != glm::ivec2(viewportWidth, viewportHeight))
         {
-            RenderOffscreen(ctx);
+            RenderOffscreen(hostCtx);
         }
         mOffscreenDone = false;
         // Back to front: instance 0 first, each over what is already there.
@@ -192,23 +194,21 @@ namespace EdgeLighting
                                 std::max(bounds.w, w.w));
         }
 
-        // Hand the framebuffer and viewport back from the context and keep
-        // the host's scissor off; its clip means nothing on a viewport-sized
-        // buffer of ours.
-        GLUtils::NoScissorScope noScissor(true);
+        // Hand the framebuffer and viewport back from the context. BeginWrite
+        // applies PipelineState::Opaque, which has the scissor off: the host's
+        // clip means nothing on a viewport-sized buffer of ours.
         if ((mBypass & static_cast<uint32_t>(NeonBypass::CLEAR)) != 0)
         {
             mCombined->ForgetContents();
         }
-        if (!mCombined->BeginWrite(texels, bounds))
+        if (!mCombined->BeginWrite(*ctx.glState, texels, bounds))
         {
             RestoreTarget(ctx);
             return false;
         }
 
         // The frame's own blend: premultiplied over, back to front.
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        ctx.glState->Apply(PipelineState::PremultipliedOver());
         mPrograms.combine.Use();
         mPrograms.combineUniforms.mvp.Set(glm::mat4(1.0f));
         mPrograms.combineUniforms.source.Set(0);
@@ -230,7 +230,6 @@ namespace EdgeLighting
             mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
         }
         mPrograms.combine.Unuse();
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         RestoreTarget(ctx);
 
         mCombined->MarkReady(viewport);
