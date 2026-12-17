@@ -799,6 +799,35 @@ which also retires the "caller must supply cull, mask, equation" contract.
 Done when `neon-scale-check host` passes with a hostile host state (alpha mask off,
 `GL_MAX`, culling on, depth on) - today it would not.
 
+Built (2026-12-17), `33aa4cc`..`3524fed`: `PipelineState`
+(`gl/pipeline-state.h`, a memcmp-able value with presets and `With*`
+modifiers) applied through `GLState` (`gl/gl-state.h`, a cache over a
+`GLStateDriver` table the CPU tests fake), reached through
+`FrameContext::glState` and `GLStateScope` (`EnterGLState(ctx)` at the top of
+each phase). Every renderer migrated; the effect captures the host's state
+once per `Render` and restores it (`SetRestoreHostState`, C++ only, default
+on). Retired: `ClearClipsLikeDraw`, the coverage bake's host-mask read, every
+closing "leave blend on" call, the three `GLUtils` scope guards and the "caller
+must supply" contract. Differences from the plan above: (1) the host's scissor
+is an INPUT, not just state to give back - composites onto the caller's
+framebuffer are clipped by it, offscreen passes ignore it, as they did; (2) a
+renderer driven without an effect captures and restores per call (review
+finding: a per-call fallback cache otherwise lost the host's scissor between
+the two phases); (3) a host's own renderer is handed the host's captured state
+before each call, not what the previous layer left (review finding), and the
+cache forgets after it; (4) GLES has no polygon mode, so it is not a field;
+depth func, stencil func / op and the like are neither changed nor captured
+(listed in the header). Default-host frames byte-identical on every gate; the
+new `host` cases (hostile blend, `GL_MAX`, masks, cull, depth and stencil
+never-pass, a tiny scissor; switch off; a vandalising host renderer; each layer
+driven directly) failed on the parent (81 FAIL lines) and pass. State calls
+per frame fell (21 -> 10 for all layers, 2 -> 0 for the neon alone, plus 16
+capture queries; `state-calls`). Mutations caught: capture skipped, one
+renderer's `Apply` dropped, the `Forget` after a host renderer removed, the
+scope's restore dropped. The capture's cost on a Tizen / ES driver that syncs
+on queries is unmeasured; the switch is the way out if it shows.
+
+
 **D5. Uniform handles.** `ShaderProgram` resolves each uniform a pass uses
 once, after link, into a typed handle; `SetUniform("uName", ...)` by string
 goes. A uniform the compiler removed resolves to a null handle that ignores

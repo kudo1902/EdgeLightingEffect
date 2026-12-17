@@ -206,6 +206,7 @@ correctness / structure step, not a CPU win.
   (check with `cover diff --max 0` and `host`).
 
 ### D4. PipelineState (large; first step that can move pixels on NON-default hosts)
+- 2026-12-17: BUILT, default-host byte-identical, with differences from this section (the host's scissor an input; per-call capture for a renderer driven alone; a host renderer handed the host's state). See the "Built (2026-12-17)" note under D4 in [`architecture-redesign-plan.md`](architecture-redesign-plan.md).
 - `PipelineState` (gl/pipeline-state.h): value struct, memcmp-able, fields: blendEnable; blend src/dst RGB/alpha; blend equation
   RGB/alpha; colorMask[4]; cullEnable (+face, front); depthTest; depthMask; stencilTest; scissorEnable (+box); polygonMode FILL;
   framebufferSrgb off; sampleAlphaToCoverage off. Named presets: `Opaque()` (no blend, all mask), `PremultipliedOver()`,

@@ -5,6 +5,40 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-17 - D4: the library owns the GL fixed-function state
+
+Every draw applies its whole fixed-function state as a `PipelineState` through
+a `GLState` cache that issues only the calls that differ, and
+`EdgeLightingEffect::Render` captures the host's state at the start and
+restores it at the end (33aa4cc..3524fed). A host's stray cull, mask, blend
+equation, depth or stencil test no longer breaks a layer, and the host gets
+its own blend state back instead of the library's leftover `SRC_ALPHA` blend.
+`SetRestoreHostState(false)` (C++ only) skips the ~16 queries of the capture.
+Retired: `ClearClipsLikeDraw`, the coverage bake's host-mask read, the closing
+"leave blend on" calls, the `GLUtils` scope guards, and the "caller must
+supply cull, mask, equation" contract. A host that masked the effect with a
+depth or stencil test loses that (upgrade notes section 18). Design and the
+differences from the plan: the "Built (2026-12-17)" note under D4 in
+[`docs/design/architecture-redesign-plan.md`](../design/architecture-redesign-plan.md).
+
+**Review:** no HIGH. Two MEDIUMs fixed: a renderer driven without an effect
+lost the host's scissor between its two phases (it now captures and restores
+per call, `GLStateScope`, e303666), and a host's own renderer saw what the
+previous layer left (it is now handed the host's state, bfbfd69). Also fixed
+in passing: `presets diff` passed having compared nothing when `--ignore` came
+before the directories (1479ab6).
+
+**Gates:** the full set passes and default-host frames are byte-identical: all
+three sequence digests, cover at max 0, presets 0 / 133, the flare and
+spotlight digests against the parent (with and without `--force-8bit`). The
+new `host` cases - hostile host state, the switch off, a vandalising host
+renderer, each layer driven alone - failed on the parent and pass (28 of 28).
+State calls per frame: 21 -> 10 for all layers (`state-calls`). 492 CPU tests,
+89 C exports.
+
+**Open:** the capture's cost on a Tizen / ES driver that syncs on state
+queries is unmeasured. Next: D6, context loss (C++ only for now).
+
 ## 2026-12-17 - D3: one reduced-resolution target
 
 The neon, the lens flare and the spotlight draw their reduced-resolution
