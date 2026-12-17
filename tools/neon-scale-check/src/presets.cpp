@@ -487,23 +487,50 @@ namespace NeonScaleCheck
 
         int Diff(int argc, char **argv)
         {
-            if (argc < 5)
-            {
-                std::fprintf(stderr, "usage: neon-scale-check presets diff DIR_A DIR_B [--ignore SUBSTRING]...\n");
-                return 2;
-            }
-            const std::string dirA = argv[3];
-            const std::string dirB = argv[4];
+            // Options may come anywhere after "diff". They used to be read only
+            // after the two directories, so "--ignore .id A B" took "--ignore"
+            // and ".id" as the directories, listed no case in either and
+            // printed PASS: a gate that compared nothing. Any option is now
+            // recognised wherever it sits, an unknown one is refused, and a
+            // side with no case fails.
+            const char *usage = "usage: neon-scale-check presets diff DIR_A DIR_B [--ignore SUBSTRING]...\n";
+            std::vector<std::string> dirs;
             std::vector<std::string> ignore;
-            for (int i = 5; i + 1 < argc; ++i)
+            for (int i = 3; i < argc; ++i)
             {
                 if (std::strcmp(argv[i], "--ignore") == 0)
                 {
+                    if (i + 1 >= argc)
+                    {
+                        std::fprintf(stderr, "presets diff: --ignore needs a SUBSTRING\n%s", usage);
+                        return 2;
+                    }
                     ignore.push_back(argv[++i]);
                 }
+                else if (std::strncmp(argv[i], "--", 2) == 0)
+                {
+                    std::fprintf(stderr, "presets diff: unknown option %s\n%s", argv[i], usage);
+                    return 2;
+                }
+                else
+                {
+                    dirs.push_back(argv[i]);
+                }
             }
+            if (dirs.size() != 2)
+            {
+                std::fprintf(stderr, "%s", usage);
+                return 2;
+            }
+            const std::string &dirA = dirs[0];
+            const std::string &dirB = dirs[1];
             const std::vector<std::string> na = ListTxt(dirA);
             const std::vector<std::string> nb = ListTxt(dirB);
+            if (na.empty() || nb.empty())
+            {
+                std::printf("presets diff: no case in %s - FAIL\n", na.empty() ? dirA.c_str() : dirB.c_str());
+                return 1;
+            }
             int differing = 0;
             for (const std::string &n : na)
             {
