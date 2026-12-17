@@ -135,12 +135,18 @@ namespace EdgeLighting
         for (auto &renderer : mRenderers)
         {
             renderer->RenderOffscreen(ctx);
-            gl.Forget(); // TEMPORARY: until every built-in goes through the cache.
+            if (!IsBuiltin(renderer->GetRendererId()))
+            {
+                gl.Forget();
+            }
         }
         for (auto &renderer : mRenderers)
         {
             renderer->Render(ctx);
-            gl.Forget(); // TEMPORARY: until every built-in goes through the cache.
+            if (!IsBuiltin(renderer->GetRendererId()))
+            {
+                gl.Forget();
+            }
         }
 
         if (mRestoreHostState)

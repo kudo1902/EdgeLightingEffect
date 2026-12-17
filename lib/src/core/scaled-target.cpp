@@ -32,18 +32,6 @@ namespace EdgeLighting
         return Begin(gl, texels, glm::ivec4(0, 0, texels.x, texels.y), glm::ivec2(0), glm::ivec2(0));
     }
 
-    bool ScaledTarget::Begin(const glm::ivec2 &texels)
-    {
-        return Begin(texels, glm::ivec4(0, 0, texels.x, texels.y), glm::ivec2(0), glm::ivec2(0));
-    }
-
-    bool ScaledTarget::Begin(const glm::ivec2 &texels, const glm::ivec4 &window, const glm::ivec2 &origin,
-                             const glm::ivec2 &grid)
-    {
-        mCache.Invalidate();
-        return mBuffer->BeginWrite(texels, window, origin, grid);
-    }
-
     bool ScaledTarget::Begin(GLState &gl, const glm::ivec2 &texels, const glm::ivec4 &window, const glm::ivec2 &origin,
                              const glm::ivec2 &grid)
     {

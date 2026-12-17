@@ -174,12 +174,6 @@ namespace EdgeLighting
         bool BeginWrite(GLState &gl, const glm::ivec2 &texels, const glm::ivec4 &window,
                         const glm::ivec2 &origin = glm::ivec2(0), const glm::ivec2 &grid = glm::ivec2(0));
 
-        /// As above for a layer not yet on the state cache: the caller lifts
-        /// the host's scissor itself and the clear queries and restores the
-        /// scissor (the old @c ClearBufferRect).
-        bool BeginWrite(const glm::ivec2 &texels, const glm::ivec4 &window, const glm::ivec2 &origin = glm::ivec2(0),
-                        const glm::ivec2 &grid = glm::ivec2(0));
-
         /// Treat the texels as undefined: the next @ref BeginWrite clears the
         /// whole buffer rather than two windows. Moves nothing else. For
         /// verification (NeonBypass::CLEAR) - a producer never needs it.
@@ -197,9 +191,6 @@ namespace EdgeLighting
         void Release();
 
     private:
-        bool beginWrite(GLState *gl, const glm::ivec2 &texels, const glm::ivec4 &window, const glm::ivec2 &origin,
-                        const glm::ivec2 &grid);
-
         Framebuffer mBuffer;          ///< The image: one attachment.
         std::vector<Format> mFormats; ///< Candidate formats, best first.
         size_t mTier = 0;             ///< Index of the best format the driver has not refused. Only ever advances.

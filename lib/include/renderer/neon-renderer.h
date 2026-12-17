@@ -111,8 +111,7 @@ namespace EdgeLighting
         /// @ref NeonInstance::RenderOffscreen. Then the shared buffer: which
         /// buffer is registered, and with two or more rects drawing, the
         /// combine pass. Restores the framebuffer and
-        /// viewport it was handed, and returns with @c GL_BLEND on and
-        /// @c GL_SRC_ALPHA, @c GL_ONE_MINUS_SRC_ALPHA.
+        /// viewport it was handed; every pass applies its own whole GL state.
         virtual void RenderOffscreen(const FrameContext &ctx) override;
 
         /// Phase 2 of the neon's frame, onto the caller's framebuffer,

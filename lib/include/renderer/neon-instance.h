@@ -607,9 +607,9 @@ namespace EdgeLighting
         ///
         /// @par GL state
         /// Restores the framebuffer and the viewport it was handed - whatever
-        /// framebuffer that is, never framebuffer 0 - lifts the host's scissor
-        /// only for its offscreen passes, and returns with @c GL_BLEND on and
-        /// @c GL_SRC_ALPHA, @c GL_ONE_MINUS_SRC_ALPHA, as @ref Render does.
+        /// framebuffer that is, never framebuffer 0 - and every offscreen pass
+        /// applies PipelineState::Opaque (scissor, blend, mask, cull, depth and
+        /// stencil all off), so none needs anything of the host's.
         /// @pre As @ref Render's.
         void RenderOffscreen(const FrameContext &ctx);
 
@@ -626,12 +626,11 @@ namespace EdgeLighting
         /// fails to build leaves the frame the fill alone too.
         ///
         /// @par GL state
-        /// Owns blending: a frame that draws returns with @c GL_BLEND on and
-        /// @c GL_SRC_ALPHA, @c GL_ONE_MINUS_SRC_ALPHA (a disabled layer
-        /// touches nothing). It sets nothing else the host owns, so the host
-        /// supplies: no face culling (or a front face the meshes' winding
-        /// survives), a full colour and alpha write mask, @c GL_FUNC_ADD, and
-        /// depth test and write off.
+        /// Applies PipelineState::PremultipliedOver, confined to the host's
+        /// clip, before its composites (a disabled layer touches nothing). The
+        /// host supplies no fixed-function state: culling, masks, equation, depth
+        /// and stencil are set by the state applied, and the effect gives the
+        /// host's own back at the end of its Render.
         /// @pre The target and viewport @p ctx names are bound - see
         ///      @ref BaseRenderer::Render; and @ref OnConfigChanged has
         ///      run for any change to the config, which the effect does before
@@ -1584,9 +1583,10 @@ namespace EdgeLighting
         // 1a, 1b, and the fields' bakes) runs first, then everything on the
         // caller's framebuffer, so that target is drawn in one unbroken run.
 
-        // STATE OWNERSHIP. `Render` owns blend state - enable and func - and
-        // sets it immediately before each pass that depends on it, so no pass
-        // touches GL_BLEND and the whole blend timeline reads in one place.
+        // STATE OWNERSHIP. Every pass applies the WHOLE PipelineState it draws
+        // under through the frame's GLState (offscreen passes Opaque; the
+        // composites applyCompositeState), so no pass depends on an earlier
+        // one's leftover state and nothing here reads the host's.
         // A pass owns its shader, and a pass that RETARGETS the framebuffer
         // restores it (an excursion, unlike a mode). Preconditions each pass
         // relies on are stated in its @pre below.
@@ -1729,11 +1729,9 @@ namespace EdgeLighting
         /// Draws @c mFillMesh (the band ring from
         /// @ref setupFillGeometry) for every mode whose coverage is shaped.
         /// A fill that covers every pixel at coverage 1 runs no shader: it is
-        /// a scissored @c glClear, bounded by the intersection of the queried
-        /// viewport with the host's own scissor. That substitution is dropped -
-        /// for the fullscreen quad, shader and all - when @c GL_STENCIL_TEST
-        /// or @c GL_DEPTH_TEST is enabled, since a clear ignores both and would
-        /// paint through a mask the host set up to clip this pass.
+        /// a scissored @c glClear, bounded by the intersection of the viewport
+        /// with the host's own clip (from the state cache). The composite state
+        /// has depth and stencil off, so the clear and the quad clip alike.
         void renderFillPass(const FrameContext &ctx, const InstanceConfig &config);
 
         /// Applies the state every composite onto the caller's framebuffer

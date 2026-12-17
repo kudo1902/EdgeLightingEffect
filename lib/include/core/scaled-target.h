@@ -85,14 +85,12 @@ namespace EdgeLighting
         /// for the draw - and forget the reuse key: a buffer being rewritten describes nothing until Commit.
         /// @return false if no format allocates; nothing is bound then.
         bool Begin(GLState &gl, const glm::ivec2 &texels);
-        bool Begin(const glm::ivec2 &texels); ///< For a layer not yet on the state cache; see SharedBuffer::BeginWrite.
 
         /// SharedBuffer::BeginWrite with its window, origin and grid, for a
         /// producer that clears and draws a part of a larger grid (the neon).
         /// Forgets the reuse key as @ref Begin does.
         bool Begin(GLState &gl, const glm::ivec2 &texels, const glm::ivec4 &window, const glm::ivec2 &origin,
                    const glm::ivec2 &grid);
-        bool Begin(const glm::ivec2 &texels, const glm::ivec4 &window, const glm::ivec2 &origin, const glm::ivec2 &grid);
 
         /// Whether the buffer still holds what a pass would draw under @p key:
         /// allocated, committed under an equal key, and @p bypass (the pass's
