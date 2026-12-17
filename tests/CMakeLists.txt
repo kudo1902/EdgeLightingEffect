@@ -27,6 +27,8 @@ add_executable(edge-lighting-tests
     scaled-target-test.cpp
     lens-flare-key-test.cpp
     uniform-test.cpp
+    pipeline-state-test.cpp
+    gl-state-test.cpp
     neon-shade-uniforms-test.cpp
 )
 
