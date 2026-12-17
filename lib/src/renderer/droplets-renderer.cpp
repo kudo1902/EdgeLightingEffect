@@ -1,4 +1,5 @@
 #include "renderer/droplets-renderer.h"
+#include "gl/gl-state.h"
 #include "renderer/droplets-tuning.h"
 #include "animation/clock.h"
 #include "util/geometry-utils.h"
@@ -145,9 +146,10 @@ namespace EdgeLighting
         const glm::mat4 mvp = proj * glm::translate(glm::mat4(1.0f), glm::vec3(rectCenter, 0.0f));
 
         // Premultiplied-alpha "over" - the band feathers into the existing
-        // framebuffer at its discard boundary.
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        // framebuffer at its discard boundary - under the host's clip. The
+        // whole state, so nothing of the host's is a precondition.
+        GLState &gl = AcquireGLState(ctx);
+        gl.Apply(gl.OnCaller(PipelineState::PremultipliedOver()));
 
         mShaderProgram.Use();
         mUniforms.mvp.Set(mvp);
@@ -175,9 +177,6 @@ namespace EdgeLighting
         mVertexArray.DrawArrays(GL_TRIANGLES, mVertexCount);
 
         mShaderProgram.Unuse();
-
-        // Restore the blend state convention the other renderers leave behind.
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
     void DropletsRenderer::OnConfigChanged(const Config &config)
