@@ -165,72 +165,67 @@ namespace EdgeLighting
             return spotlight.enable && GetClampedSpotScale(spotlight) < 1.0f;
         }
 
-        /// The spotlight's blend: SCREENED, colour and alpha alike - `dst + src * (1 - dst)` - and the
-        /// only separate-alpha blend in the library.
-        ///
-        /// COLOUR is GL_ONE_MINUS_DST_COLOR / GL_ONE. Light still only adds - a
-        /// lamp never darkens what is under it - but the sum now APPROACHES full
-        /// scale instead of crossing it. That is the whole point: spotlight.frag's
-        /// highlight shoulder keeps ONE lamp under 1.0 and cannot see the
-        /// others, so under the GL_ONE / GL_ONE this used to be, two beams
-        /// crossing at ~0.6 each summed to ~1.2 and the RGBA8 target clipped
-        /// the overlap to a flat white disc with a hard rim - V12a in
-        /// docs/records/review-findings.md. Screened, the same pair reads ~0.84 and
-        /// shades smoothly through the crossing, and the blend costs exactly
-        /// what the add did.
-        ///
-        /// Still ORDER-INDEPENDENT: 1 - (1 - a)(1 - b) is symmetric and
-        /// associative, so the lamp order in the config cannot change the
-        /// image, and the scaled path - lamps screened into a cleared buffer,
-        /// the buffer screened onto the target - makes the same
-        /// composite as the direct path up to the buffer's rounding.
-        ///
-        /// What it gives up against the add, measured at 3840x2160:
-        ///   - nothing over a transparent clear, which is the Tizen surface: a
-        ///     lone lamp is byte-identical there, colour and alpha;
-        ///   - a lamp adds LESS over anything already lit - up to 9 levels at a
-        ///     default lamp's core over the demo's (0.03, 0.03, 0.05) clear, and
-        ///     more over a bright neon glow, which the add clipped as well;
-        ///   - it screens per CHANNEL, so a coloured overlap drifts towards
-        ///     white: two 2700 K beams cross at green/red 0.80 against 0.72 for
-        ///     one beam alone (the clipped sum read 0.87).
-        /// Putting the hue-preserving shoulder on the SUM instead - every lamp
-        /// evaluating the lamps it overlaps - was built and measured against
-        /// this and rejected: 2.5x to 9.3x the GPU time on overlapping rigs, and
-        /// a crease wherever two differently coloured beams cross. See V12a.
-        ///
-        /// ALPHA is GL_ONE_MINUS_DST_ALPHA / GL_ONE: the coverage composites the
-        /// same way the colour does, so N overlapping lamps saturate towards 1
-        /// whatever order they are in. And it has to be WRITTEN at all, which it
-        /// once was not. Every other layer writes a coverage alpha; the
-        /// spotlight wrote 0 and so left the surface transparent wherever it was
-        /// the only thing that drew. On a desktop window that is invisible - the
-        /// window is opaque and nobody reads the alpha back. On an embedded
-        /// surface it is fatal: a compositor or hardware video plane finishes
-        /// the frame with `out = ui.rgb * ui.a + video * (1 - ui.a)`, and every
-        /// lit spotlight pixel is multiplied by zero. That is the Tizen report -
-        /// the layer missing over a playing video while neon, droplets and the
-        /// flare (all of which write coverage) came through.
-        ///
-        /// Measured offscreen at 640x360 over a transparent clear, before the
-        /// fix: one lamp lit 72,615 pixels of colour and 0 pixels of alpha, and
-        /// composited to nothing at all.
-        ///
-        /// One host-state assumption the add did not make: (1 - dst) is a
-        /// weight only while the destination is in [0, 1]. Every target this
-        /// library owns is RGBA8, but a host that hands Render a FLOAT
-        /// framebuffer already holding values above 1 turns the factor negative,
-        /// and the layer subtracts light there.
-        ///
-        /// ONE place for it, because three draws take it: the lamps onto the
-        /// caller's framebuffer at 1.0, and below it the lamps into the
-        /// scaled buffer (RenderOffscreen) and that buffer onto the
-        /// framebuffer (Render).
-        void UseScreenBlend()
-        {
-            glEnable(GL_BLEND);
-            glBlendFuncSeparate(GL_ONE_MINUS_DST_COLOR, GL_ONE, GL_ONE_MINUS_DST_ALPHA, GL_ONE);
-        }
+        // The spotlight's blend, PipelineState::Screen(): SCREENED, colour and alpha alike - `dst + src * (1 - dst)` - and the
+        // only separate-alpha blend in the library.
+        //
+        // COLOUR is GL_ONE_MINUS_DST_COLOR / GL_ONE. Light still only adds - a
+        // lamp never darkens what is under it - but the sum now APPROACHES full
+        // scale instead of crossing it. That is the whole point: spotlight.frag's
+        // highlight shoulder keeps ONE lamp under 1.0 and cannot see the
+        // others, so under the GL_ONE / GL_ONE this used to be, two beams
+        // crossing at ~0.6 each summed to ~1.2 and the RGBA8 target clipped
+        // the overlap to a flat white disc with a hard rim - V12a in
+        // docs/records/review-findings.md. Screened, the same pair reads ~0.84 and
+        // shades smoothly through the crossing, and the blend costs exactly
+        // what the add did.
+        //
+        // Still ORDER-INDEPENDENT: 1 - (1 - a)(1 - b) is symmetric and
+        // associative, so the lamp order in the config cannot change the
+        // image, and the scaled path - lamps screened into a cleared buffer,
+        // the buffer screened onto the target - makes the same
+        // composite as the direct path up to the buffer's rounding.
+        //
+        // What it gives up against the add, measured at 3840x2160:
+        //   - nothing over a transparent clear, which is the Tizen surface: a
+        //     lone lamp is byte-identical there, colour and alpha;
+        //   - a lamp adds LESS over anything already lit - up to 9 levels at a
+        //     default lamp's core over the demo's (0.03, 0.03, 0.05) clear, and
+        //     more over a bright neon glow, which the add clipped as well;
+        //   - it screens per CHANNEL, so a coloured overlap drifts towards
+        //     white: two 2700 K beams cross at green/red 0.80 against 0.72 for
+        //     one beam alone (the clipped sum read 0.87).
+        // Putting the hue-preserving shoulder on the SUM instead - every lamp
+        // evaluating the lamps it overlaps - was built and measured against
+        // this and rejected: 2.5x to 9.3x the GPU time on overlapping rigs, and
+        // a crease wherever two differently coloured beams cross. See V12a.
+        //
+        // ALPHA is GL_ONE_MINUS_DST_ALPHA / GL_ONE: the coverage composites the
+        // same way the colour does, so N overlapping lamps saturate towards 1
+        // whatever order they are in. And it has to be WRITTEN at all, which it
+        // once was not. Every other layer writes a coverage alpha; the
+        // spotlight wrote 0 and so left the surface transparent wherever it was
+        // the only thing that drew. On a desktop window that is invisible - the
+        // window is opaque and nobody reads the alpha back. On an embedded
+        // surface it is fatal: a compositor or hardware video plane finishes
+        // the frame with `out = ui.rgb * ui.a + video * (1 - ui.a)`, and every
+        // lit spotlight pixel is multiplied by zero. That is the Tizen report -
+        // the layer missing over a playing video while neon, droplets and the
+        // flare (all of which write coverage) came through.
+        //
+        // Measured offscreen at 640x360 over a transparent clear, before the
+        // fix: one lamp lit 72,615 pixels of colour and 0 pixels of alpha, and
+        // composited to nothing at all.
+        //
+        // One host-state assumption the add did not make: (1 - dst) is a
+        // weight only while the destination is in [0, 1]. Every target this
+        // library owns is RGBA8, but a host that hands Render a FLOAT
+        // framebuffer already holding values above 1 turns the factor negative,
+        // and the layer subtracts light there.
+        //
+        // ONE preset for it, because three draws take it: the lamps onto the
+        // caller's framebuffer at 1.0, and below it the lamps into the
+        // scaled buffer (RenderOffscreen) and that buffer onto the
+        // framebuffer (Render).
 
         /// Sub-samples per half-interval when widening a strip sample to the
         /// support's maximum over the span its chords cover. CPU-only, and it
@@ -724,36 +719,31 @@ namespace EdgeLighting
 
         // mScaled is a reduced-size copy of the viewport, so a host
         // scissor box - in the CALLER's window coordinates - lands on the
-        // wrong texels of it. See GLUtils::NoScissorScope. The host's clip is
-        // back when this returns, before Render's blit - the one draw in the
-        // caller's coordinates, so the one draw the box describes.
-        GLUtils::NoScissorScope noScissor(true);
+        // wrong texels of it: Begin applies PipelineState::Opaque, scissor off,
+        // for its clear, and the draw below keeps it off. The host's clip is
+        // Render's blit's, the one draw in the caller's coordinates and so the
+        // one draw the box describes.
+        GLState &gl = AcquireGLState(ctx);
 
         // Resize destroys the attachment on its failure path, so a failure
         // would leave mScaled holding id 0 and Bind would then bind the
         // CALLER'S framebuffer - with ClearBuffer about to wipe it. Bail
-        // instead: nothing has been drawn or bound, noScissor puts the scissor
-        // enable back as this return unwinds, and Render composites nothing.
-        // Begin sizes, binds and clears to transparent black - adjacent by
-        // construction, since a clear acts on whatever is BOUND.
-        if (!mScaled.Begin(bufSize))
+        // instead: nothing has been drawn or bound, and Render composites
+        // nothing. Begin sizes, binds and clears to transparent black -
+        // adjacent by construction, since a clear acts on whatever is BOUND.
+        if (!mScaled.Begin(gl, bufSize))
         {
             return;
         }
 
         // The lamps screened into the cleared buffer, as the blit screens the
-        // buffer onto the target - see UseScreenBlend.
-        UseScreenBlend();
+        // buffer onto the target - see PipelineState::Screen.
+        gl.Apply(PipelineState::Screen());
         drawLamps(viewportWidth, viewportHeight, true);
 
         // Back to the caller's target and viewport, both at once.
         RestoreTarget(ctx);
         mFrame.scaledReady = true;
-
-        // The blend state this layer's Render leaves, for the layers that
-        // composite before it: glBlendFunc sets the RGB and alpha factors to
-        // the same pair, so it also undoes the split above.
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
     void SpotlightRenderer::Render(const FrameContext &ctx)
@@ -784,7 +774,11 @@ namespace EdgeLighting
             return;
         }
 
-        UseScreenBlend();
+        // Screened onto the caller's framebuffer, under the host's clip: the
+        // blit below and the direct path's strips are the draws in the
+        // caller's coordinates.
+        GLState &gl = AcquireGLState(ctx);
+        gl.Apply(gl.OnCaller(PipelineState::Screen()));
         if (scaled)
         {
             // The buffer holds the lamps' screened colour and coverage, and the
@@ -818,12 +812,6 @@ namespace EdgeLighting
             // framebuffer, under the host's clip.
             drawLamps(viewportWidth, viewportHeight, false);
         }
-
-        // Restore the blend state convention the other renderers leave behind.
-        // glBlendFunc sets the RGB and alpha factors to the same pair, so it
-        // also undoes UseScreenBlend's glBlendFuncSeparate - nothing downstream
-        // inherits this pass's split.
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
     void SpotlightRenderer::OnConfigChanged(const Config &config)
@@ -1243,17 +1231,13 @@ namespace EdgeLighting
         // the buffer depends only on Config::spotlight and a resize costs this
         // uniform rather than a rebuild.
         //
-        // The flip reverses triangle winding, which used to be written off
-        // here as harmless because nothing in THIS library enables
-        // GL_CULL_FACE. That was the wrong half of the question - the host owns
-        // that state, and on a shared surface view so does whatever else draws
-        // into the context. buildStrips winds for the flip, so the strips come
-        // out front-facing under the default GL_CCW / GL_BACK configuration
-        // like every other layer, rather than being the one piece of geometry
-        // a culling host deletes; see it for the measurement. The other ways a
-        // host can cull (GL_FRONT, a GL_CW front face) are not covered anywhere
-        // in this library, so they are the caller's to settle before it calls
-        // Render. No other handedness has to be kept in step, since the
+        // The flip reverses triangle winding. buildStrips winds for the flip,
+        // so the strips come out front-facing under the default GL_CCW /
+        // GL_BACK configuration like every other layer (see it for the
+        // measurement). Whether a host's own culling state could delete them no
+        // longer matters: every pass applies a PipelineState with culling off,
+        // so the winding is a convention kept for a host that bypasses the
+        // state cache. No other handedness has to be kept in step, since the
         // fragment stage reads no gl_FragCoord.
         const glm::mat4 mvp = glm::ortho(0.0f, static_cast<float>(viewportWidth),
                                          static_cast<float>(viewportHeight), 0.0f,

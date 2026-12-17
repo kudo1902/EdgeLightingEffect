@@ -30,8 +30,8 @@ namespace EdgeLighting
     /// alpha 0, which costs nothing on an opaque desktop window and erases the
     /// entire layer on an embedded surface a compositor or hardware video
     /// plane blends by alpha. A screen rather than an add so that overlapping
-    /// lamps approach full scale instead of clipping. See UseScreenBlend in the
-    /// .cpp for the blend and the measurements.
+    /// lamps approach full scale instead of clipping. See PipelineState::Screen
+    /// and the .cpp for the blend and the measurements.
     ///
     /// **One renderer, two resolution paths**, selected by
     /// @c SpotlightConfig::resolutionScale: at 1.0 the strips draw straight
@@ -128,7 +128,8 @@ namespace EdgeLighting
         /// bound and cleared here, under no host scissor - and nothing on the
         /// caller's framebuffer. At 1.0 (a clipped lamp pins it there), or
         /// with the layer off, nothing. Restores the framebuffer and viewport
-        /// it was handed, and leaves the blend as @ref Render does.
+        /// it was handed. Applies its own whole GL state, so it needs none
+        /// from the host.
         virtual void RenderOffscreen(const FrameContext &ctx) override;
 
         /// Phase 2, onto the caller's framebuffer, screened: the scaled buffer
@@ -221,7 +222,7 @@ namespace EdgeLighting
         /// viewport, whatever the target's size - the viewport transform alone
         /// carries the scale. @p scaled says the target is the scaled buffer,
         /// which picks @c uDither (see ScaledTarget::HoldsSubLevels). The caller sets the
-        /// target and the blend (UseScreenBlend in the .cpp).
+        /// target and applies the state (PipelineState::Screen).
         void drawLamps(int viewportWidth, int viewportHeight, bool scaled);
 
     private:
