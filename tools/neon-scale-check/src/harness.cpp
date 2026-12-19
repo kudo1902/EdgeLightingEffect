@@ -10,6 +10,9 @@
 #include "stb/stb_image.h"
 #include "stb/stb_image_write.h"
 
+#if defined(__APPLE__)
+#include <mach/mach.h>
+#endif
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -485,6 +488,57 @@ namespace NeonScaleCheck
         return timing;
     }
 
+    namespace
+    {
+        size_t gFootprintLimitMB = 4096;
+        size_t gFootprintPeakBytes = 0;
+        bool gFootprintLimitFromEnv = false;
+    }
+
+    size_t FootprintBytes()
+    {
+#if defined(__APPLE__)
+        task_vm_info_data_t info;
+        mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+        if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS)
+        {
+            return static_cast<size_t>(info.phys_footprint);
+        }
+#endif
+        return 0;
+    }
+
+    void SetFootprintLimitMB(size_t megabytes)
+    {
+        gFootprintLimitMB = megabytes;
+        gFootprintLimitFromEnv = true;
+    }
+
+    void CheckFootprint(const char *where)
+    {
+        if (!gFootprintLimitFromEnv)
+        {
+            gFootprintLimitFromEnv = true;
+            if (const char *env = std::getenv("NEON_SCALE_CHECK_MAX_FOOTPRINT_MB"))
+            {
+                gFootprintLimitMB = static_cast<size_t>(std::strtoull(env, nullptr, 10));
+            }
+        }
+        const size_t bytes = FootprintBytes();
+        gFootprintPeakBytes = std::max(gFootprintPeakBytes, bytes);
+        if (gFootprintLimitMB != 0 && bytes > gFootprintLimitMB * 1024ull * 1024ull)
+        {
+            std::fprintf(stderr, "[FAIL] memory footprint %zu MB exceeds the %zu MB limit at %s - aborting (a leak?)\n",
+                         bytes / (1024 * 1024), gFootprintLimitMB, where);
+            std::fflush(stderr);
+            std::exit(3);
+        }
+    }
+
+    size_t PeakFootprintMB() { return gFootprintPeakBytes / (1024 * 1024); }
+
+    void ResetPeakFootprint() { gFootprintPeakBytes = 0; }
+
     RGBA RenderOnce(EdgeLightingEffect &effect, int width, int height)
     {
         OffscreenCapture capture;
@@ -495,6 +549,7 @@ namespace NeonScaleCheck
         CaptureUtil::Image image;
         capture.Read(image);
         capture.End();
+        CheckFootprint("RenderOnce");
         return image.pixels;
     }
 

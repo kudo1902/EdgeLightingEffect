@@ -183,6 +183,22 @@ namespace NeonScaleCheck
     /// its alpha. No SetConfig, no Update: the caller drives the effect.
     RGBA RenderOnce(EdgeLightingEffect &effect, int width, int height);
 
+    /// The process's own memory footprint (macOS `phys_footprint`: what Force Quit reports,
+    /// compressed pages included), bytes; 0 where it cannot be read.
+    size_t FootprintBytes();
+    /// The limit `CheckFootprint` enforces, MB. Default 4096; the environment variable
+    /// NEON_SCALE_CHECK_MAX_FOOTPRINT_MB or a mode's `--max-footprint-mb` overrides it.
+    /// 0 disables the guard.
+    void SetFootprintLimitMB(size_t megabytes);
+    /// Read the footprint, remember the peak, and above the limit print a FAIL naming @p where and
+    /// exit(3): a leak fails the gate instead of taking the machine down. Called after every
+    /// frame the harness renders.
+    void CheckFootprint(const char *where);
+    /// The highest footprint `CheckFootprint` has seen since the last reset, MB.
+    size_t PeakFootprintMB();
+    /// Forget the peak (a scene's own peak is wanted).
+    void ResetPeakFootprint();
+
     /// Errors of @p image against @p reference. Fills @p heatmap with the
     /// page's error ramp when it is non-null.
     Metrics Measure(const RGB &image, const RGB &reference, RGB *heatmap);
