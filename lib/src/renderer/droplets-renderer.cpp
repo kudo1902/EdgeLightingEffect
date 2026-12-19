@@ -1,4 +1,5 @@
 #include "renderer/droplets-renderer.h"
+#include "gl/gl-state-scope.h"
 #include "gl/gl-state.h"
 #include "renderer/droplets-tuning.h"
 #include "animation/clock.h"

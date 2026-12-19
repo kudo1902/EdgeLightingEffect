@@ -1,4 +1,5 @@
 #include "renderer/neon-renderer.h"
+#include "gl/gl-state-scope.h"
 #include "gl/framebuffer.h"
 #include "util/gl-utils.h"
 #include "util/log-util.h"

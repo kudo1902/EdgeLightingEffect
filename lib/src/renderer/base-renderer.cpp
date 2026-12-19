@@ -1,4 +1,5 @@
 #include "renderer/base-renderer.h"
+#include "gl/gl-state-scope.h"
 
 #include "gl/gl-state.h"
 #include "gl/pipeline-state.h"

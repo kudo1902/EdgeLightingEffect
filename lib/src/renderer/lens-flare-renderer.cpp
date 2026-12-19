@@ -1,4 +1,5 @@
 #include "renderer/lens-flare-renderer.h"
+#include "gl/gl-state-scope.h"
 #include "renderer/lens-flare-key.h"
 #include "renderer/lens-flare-tuning.h"
 #include "animation/clock.h"

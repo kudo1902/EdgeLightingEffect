@@ -1,4 +1,5 @@
 #include "probe-id.h"
+#include "gl/gl-state-scope.h"
 #include "host-state.h"
 
 #include "harness.h"

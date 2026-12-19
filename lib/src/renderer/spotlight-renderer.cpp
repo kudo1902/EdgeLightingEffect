@@ -1,4 +1,5 @@
 #include "renderer/spotlight-renderer.h"
+#include "gl/gl-state-scope.h"
 #include "renderer/spotlight-tuning.h"
 #include "util/log-util.h"
 #include "util/gl-utils.h"
