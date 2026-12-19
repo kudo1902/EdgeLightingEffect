@@ -153,7 +153,9 @@ namespace EdgeLighting
             // ring. Sampler state is per-texture-object and survives a
             // sub-upload, so it only has to be re-sent when the object is
             // re-specified or the wrap mode actually moves.
-            const bool respecify = !mUploaded || width != mTextureWidth || height != mTextureHeight;
+            // A texture regenerated after a context loss has no storage: respecify it
+            // (HasUploaded is false for it), never sub-upload into nothing.
+            const bool respecify = !HasUploaded() || width != mTextureWidth || height != mTextureHeight;
             if (respecify)
             {
                 mTexture.SetData(data, width, height, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
