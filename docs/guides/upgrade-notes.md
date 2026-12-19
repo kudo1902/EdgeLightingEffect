@@ -906,3 +906,48 @@ objects. Now (C++ only):
 - A `VertexArray` whose buffer holds no data now skips its draw (logged once)
   instead of drawing.
 - The C ABI is unchanged (89 exports): a C host cannot report a loss yet.
+
+## 20. Public, GL kit and internal headers; the host owns glad (E2)
+
+Until E2 the whole of `lib/include/` was public and both libraries handed out
+glad: the static library through its `PUBLIC` link, the C dylib by exporting
+glad's ~4000 symbols (4508 exports in all, 89 of them the C ABI). Now:
+
+- **The host owns glad.** Neither library contains or links it. Link your own
+  glad (a glad1 build for GL 3.3 core, or a compatible one) and call
+  `gladLoadGLLoader` before the first library call that draws. The library's
+  GL calls go through glad's pointers, which resolve to your copy.
+- **C hosts too.** `libedge-lighting-c.dylib` looks glad's symbols up in the
+  host process when it loads and fails to load without them
+  (`symbol not found in flat namespace '_glad_gl...'`). Link glad into the
+  executable (on ELF export it, `-rdynamic`); a P/Invoke host loads a glad
+  library first. A glad kept in an `RTLD_LOCAL` plugin is not found. The C
+  ABI itself is unchanged (89 exports), and the dylib exports nothing else.
+- **Public headers include no GL.** `lib/include/` - the effect, `Config`,
+  fields, animations, `BaseRenderer` - can be included beside
+  `<OpenGL/gl3.h>` or your own glad, in any order. Include names are
+  unchanged.
+- **The GL wrappers are an opt-in target.** `ShaderProgram`, `VertexArray`,
+  `Framebuffer`, `Texture2D`, `UniformBuffer`, `GLState` / `PipelineState`,
+  capture and stb-image moved to `lib/gl-kit/include/`: link
+  `edge-lighting::gl-kit` (and your glad) to use them. `GLStateScope` /
+  `EnterGLState` need `gl/gl-state-scope.h`.
+- **The concrete renderers are internal.** `NeonRenderer`, `LensFlareRenderer`,
+  `SpotlightRenderer`, `DropletsRenderer` and `DebugRenderer` are no longer
+  includable: add them with `AddRenderer(RendererId)` /
+  `AddRenderer(RendererLayer)` and configure them through `Config`.
+- **Reading the neon's shared buffer** goes through
+  `core/shared-buffer-view.h`: `Find` returns
+  `std::shared_ptr<const SharedBufferView>` (`IsReady`, `GetTextureId`,
+  `GetViewport`, ...); bind `GetTextureId()` with your GL or the kit's
+  `BindSharedBuffer(view, unit)`. A host renderer can no longer PRODUCE a
+  shared buffer (`SharedBuffer` is internal).
+- **The capacities are constants, not macros.** `MAX_ARCS`,
+  `MAX_SEGMENT_BOOSTS`, `SPOT_MAX_LAMPS` and `NEON_MAX_LOOP_SAMPLES` are
+  `EdgeLighting::` constants in `core/capacities.h`; `SPOT_BLOOM_WINDOW_OUTER`
+  is `EdgeLighting::Limits::SPOT_BLOOM_SUPPORT`. The tuning headers are
+  internal.
+- **CMake.** Link `edge-lighting` (core) and, for the wrappers,
+  `edge-lighting::gl-kit`, plus your glad. `edge-lighting-internal` is for the
+  library's own tools and tests.
+
