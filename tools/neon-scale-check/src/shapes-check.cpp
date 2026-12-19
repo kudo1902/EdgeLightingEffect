@@ -177,6 +177,34 @@ namespace NeonScaleCheck
             Differ("the second rect draws", Fresh(shared), Fresh(alone));
         }
 
+        void DebugAnnotation()
+        {
+            std::printf("the debug strip and dots follow the annotated rect\n");
+            Config c = LayersConfig();
+            c.droplets.enable = false;
+            c.lensFlare.enable = false;
+            c.spotlight.enable = false;
+            NeonRectConfig second = c.neon.rects[0];
+            second.colorStops = {Stop(0.0f, 1.0f, 0.5f, 0.1f)};
+            ToolShapes::AddRectOnShape(c, second, SecondShape());
+            c.debug.enable = true;
+            c.debug.showGradientLUT = true;
+            c.debug.showColorStops = true;
+            // Rect 0 is annotated and off, rect 1 draws: nothing to annotate.
+            c.debug.rect = 0;
+            c.neon.rects[0].enable = false;
+            Config none = c;
+            none.debug.showGradientLUT = false;
+            none.debug.showColorStops = false;
+            Same("an annotated rect that is off draws no strip or dots", Fresh(c), Fresh(none));
+            Config on = c;
+            on.debug.rect = 1;
+            Config onNone = on;
+            onNone.debug.showGradientLUT = false;
+            onNone.debug.showColorStops = false;
+            Differ("the annotated rect on draws them", Fresh(on), Fresh(onNone));
+        }
+
         void Disabled()
         {
             std::printf("a disabled shape hides its followers\n");
@@ -251,6 +279,7 @@ namespace NeonScaleCheck
         Dangling();
         RectLessShape();
         SharedShape();
+        DebugAnnotation();
         Disabled();
         Clip();
         std::printf("shapes: %d failure(s)\n", gFailures);

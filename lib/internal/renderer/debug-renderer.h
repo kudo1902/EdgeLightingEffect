@@ -65,7 +65,7 @@ namespace EdgeLighting
     private:
         bool setupShaders();
 
-        /// Show the strip's ring for @p config's primary rect at @c mClockTime.
+        /// Show the strip's ring for @p config's annotated rect (DebugConfig::rect) at @c mClockTime.
         void showRing(const Config &config);
         /// Upload the static unit quad every colour-stop marker is drawn from.
         /// Called once from @ref Initialize: the geometry reaches each marker

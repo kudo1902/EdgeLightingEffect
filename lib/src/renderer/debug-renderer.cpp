@@ -40,31 +40,18 @@ namespace EdgeLighting
         /// taken for one another.
         const glm::vec4 SHARED_BUFFER_FRAME_COLOR(1.0f, 0.8f, 0.2f, 1.0f);
 
-        /// Whether the LUT strip will be drawn this frame.
-        ///
-        /// @ref DebugRenderer::renderGradientLUTStrip is the ONLY thing that
-        /// samples @c mGradientLUT, so this is also the condition under which
-        /// the ring is worth maintaining at all - the bake and the cross-fade
-        /// tick both gate on it. This renderer keeps its own ring rather than
-        /// borrowing the neon one (that separation is the point - see the
-        /// class note), which means every frame of a colour cross-fade blended
-        /// and re-uploaded a SECOND ring for an overlay that is off by
-        /// default and invisible even when the whole debug layer is on.
-        ///
-        /// One predicate, shared by the gate and the draw, so the two cannot
-        /// drift: a gate that stopped matching would show a stale ring the
-        /// moment the strip was switched on, which is exactly the sort of bug
-        /// a debug overlay must not have.
         /// The neon rect the strip, the stop dots and the hue annotate: the debug
         /// layer's one named read of neon config (E1). @c DebugConfig::rect is an
-        /// index, clamped to the group; an empty group gives a default rect.
+        /// index, clamped to the rects that are DRAWN (at most MAX_NEON_RECTS, as
+        /// the neon renderer caps them); an empty group gives a default rect.
         inline const NeonRectConfig &GetAnnotatedRect(const Config &config)
         {
             if (config.neon.rects.empty())
             {
                 return config.GetNeonRectOrDefault(0);
             }
-            const int last = static_cast<int>(config.neon.rects.size()) - 1;
+            const int drawn = static_cast<int>(std::min(config.neon.rects.size(), static_cast<size_t>(MAX_NEON_RECTS)));
+            const int last = drawn - 1;
             return config.neon.rects[static_cast<size_t>(std::min(std::max(config.debug.rect, 0), last))];
         }
 
@@ -81,10 +68,36 @@ namespace EdgeLighting
             return config.ResolveShape(config.debug.shape);
         }
 
+        /// Whether the glow the strip and the dots describe is drawn: the
+        /// annotated rect is on, its shape is on and the neon layer is on (the
+        /// neon's own enable rule), and the neon is not in its fill-only mode.
+        /// With several rects, another rect being on does not count: the strip
+        /// would annotate a glow that is not there.
+        inline bool IsAnnotatedGlowVisible(const Config &config)
+        {
+            const NeonRectConfig &rect = GetAnnotatedRect(config);
+            return config.neon.enable && !config.neon.rects.empty() && rect.enable && config.GetShapeOf(rect).enable &&
+                   !config.debug.opaqueOnly;
+        }
+
+        /// Whether the LUT strip will be drawn this frame.
+        ///
+        /// @ref DebugRenderer::renderGradientLUTStrip is the ONLY thing that
+        /// samples @c mGradientLUT, so this is also the condition under which
+        /// the ring is worth maintaining at all - the bake and the cross-fade
+        /// tick both gate on it. This renderer keeps its own ring rather than
+        /// borrowing the neon one (that separation is the point - see the
+        /// class note), which means every frame of a colour cross-fade blended
+        /// and re-uploaded a SECOND ring for an overlay that is off by
+        /// default and invisible even when the whole debug layer is on.
+        ///
+        /// One predicate, shared by the gate and the draw, so the two cannot
+        /// drift: a gate that stopped matching would show a stale ring the
+        /// moment the strip was switched on, which is exactly the sort of bug
+        /// a debug overlay must not have.
         inline bool IsStripVisible(const Config &config)
         {
-            return config.debug.enable && config.debug.showGradientLUT &&
-                   config.IsAnyNeonEnabled() && !config.debug.opaqueOnly;
+            return config.debug.enable && config.debug.showGradientLUT && IsAnnotatedGlowVisible(config);
         }
     }
 
@@ -160,7 +173,7 @@ namespace EdgeLighting
         //
         // (`enable` above covers all three but NOT opaqueOnly, which is a mode
         // of the neon renderer that happens to live in the same struct.)
-        const bool glowVisible = config.IsAnyNeonEnabled() && !config.debug.opaqueOnly;
+        const bool glowVisible = IsAnnotatedGlowVisible(config);
         // The same predicate the ring's bake and tick gate on, so the strip can
         // never be drawn from a ring those two decided not to maintain.
         // (Re-tests debug.enable, which the early return above already
