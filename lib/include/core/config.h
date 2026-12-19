@@ -2,7 +2,7 @@
 #define _EDGE_LIGHTING_CONFIG_H_
 
 #include "core/color-transition.h"
-#include "renderer/neon-tuning.h" // MAX_SEGMENT_BOOSTS + MAX_ARCS shared with the shaders
+#include "core/capacities.h" // MAX_SEGMENT_BOOSTS + MAX_ARCS, tied to the shaders by tests/limits-test.cpp
 #include <glm/glm.hpp>
 #include <cstdint>
 #include <vector>

@@ -4,6 +4,7 @@
 #include "renderer/base-renderer.h"
 #include "renderer/neon-programs.h"
 #include "renderer/neon-shade-uniforms.h"
+#include "renderer/neon-tuning.h"
 #include "animation/clock.h"
 #include "core/scaled-target.h"
 #include "core/shared-buffer.h"

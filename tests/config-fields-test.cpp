@@ -1,6 +1,6 @@
 #include "core/config-fields.h"
 
-#include "renderer/spotlight-tuning.h" // SPOT_MAX_LAMPS
+#include "core/capacities.h" // SPOT_MAX_LAMPS
 
 #include "util/light-ids.h"
 
