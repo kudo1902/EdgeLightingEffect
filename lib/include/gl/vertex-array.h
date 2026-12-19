@@ -1,9 +1,12 @@
 #ifndef _EDGE_LIGHTING_VERTEX_ARRAY_H_
 #define _EDGE_LIGHTING_VERTEX_ARRAY_H_
 
+#include "gl/gl-context.h"
 #include "gl/gl-header.h"
 #include "util/log-util.h"
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace EdgeLighting
 {
@@ -11,6 +14,13 @@ namespace EdgeLighting
     ///
     /// Provides convenience methods for uploading vertex data, setting
     /// attribute pointers, and issuing draw calls. Move-only.
+    ///
+    /// Context loss (see @ref GLContext): the names of a lost context are
+    /// stale. They are never deleted (the destructor and move-assignment
+    /// forget them) and the first use afterwards generates a new, EMPTY pair
+    /// and replays the attribute pointers @ref SetAttribPointer recorded, so
+    /// the vertex format survives. The vertex DATA does not: its owner uploads
+    /// it again (@ref SetVertexData).
     class VertexArray
     {
     public:
@@ -19,23 +29,14 @@ namespace EdgeLighting
         VertexArray(const char *name = nullptr)
             : mName(name ? name : "unnamed")
         {
-            glGenVertexArrays(1, &mVao);
-            glGenBuffers(1, &mVbo);
-            LOG_I("VertexArray[%s] created (vao=%u, vbo=%u).", mName.c_str(), mVao, mVbo);
+            generate();
+            LOG_I("VertexArray[%s] created (vao=%u, vbo=%u).", mName.c_str(), mVao.Get(), mVbo.Get());
         }
 
-        /// Deletes the VBO and VAO.
+        /// Deletes the VBO and VAO - the live ones; a stale pair is forgotten.
         ~VertexArray()
         {
-            if (mVbo != 0)
-            {
-                glDeleteBuffers(1, &mVbo);
-            }
-
-            if (mVao != 0)
-            {
-                glDeleteVertexArrays(1, &mVao);
-            }
+            deleteLive();
             LOG_I("VertexArray[%s] destroyed.", mName.c_str());
         }
 
@@ -43,33 +44,27 @@ namespace EdgeLighting
         VertexArray &operator=(const VertexArray &) = delete;
 
         VertexArray(VertexArray &&other) noexcept
-            : mVao(other.mVao), mVbo(other.mVbo), mName(std::move(other.mName))
+            : mVao(other.mVao), mVbo(other.mVbo), mName(std::move(other.mName)),
+              mAttribs(std::move(other.mAttribs))
         {
-            other.mVao = 0;
-            other.mVbo = 0;
-            LOG_I("VertexArray[%s] moved (vao=%u, vbo=%u).", mName.c_str(), mVao, mVbo);
+            other.mVao.Forget();
+            other.mVbo.Forget();
+            LOG_I("VertexArray[%s] moved (vao=%u, vbo=%u).", mName.c_str(), mVao.Get(), mVbo.Get());
         }
 
         VertexArray &operator=(VertexArray &&other) noexcept
         {
             if (this != &other)
             {
-                if (mVbo != 0)
-                {
-                    glDeleteBuffers(1, &mVbo);
-                }
-
-                if (mVao != 0)
-                {
-                    glDeleteVertexArrays(1, &mVao);
-                }
                 LOG_I("VertexArray[%s] move-assign replaced (vao=%u->%u, vbo=%u->%u).",
-                      mName.c_str(), mVao, other.mVao, mVbo, other.mVbo);
+                      mName.c_str(), mVao.Get(), other.mVao.Get(), mVbo.Get(), other.mVbo.Get());
+                deleteLive();
                 mVao = other.mVao;
                 mVbo = other.mVbo;
                 mName = std::move(other.mName);
-                other.mVao = 0;
-                other.mVbo = 0;
+                mAttribs = std::move(other.mAttribs);
+                other.mVao.Forget();
+                other.mVbo.Forget();
             }
             return *this;
         }
@@ -77,7 +72,8 @@ namespace EdgeLighting
         /// Binds the VAO.
         void Bind() const
         {
-            glBindVertexArray(mVao);
+            ensureNames();
+            glBindVertexArray(mVao.Get());
         }
 
         /// Unbinds the current VAO.
@@ -90,7 +86,8 @@ namespace EdgeLighting
         /// Required before calling @c glBufferSubData on this buffer.
         void BindBuffer() const
         {
-            glBindBuffer(GL_ARRAY_BUFFER, mVbo);
+            ensureNames();
+            glBindBuffer(GL_ARRAY_BUFFER, mVbo.Get());
         }
 
         /// Uploads vertex data to the VBO (binds VAO internally).
@@ -100,7 +97,7 @@ namespace EdgeLighting
         void SetVertexData(const void *data, size_t size, GLenum usage = GL_STATIC_DRAW) const
         {
             Bind();
-            glBindBuffer(GL_ARRAY_BUFFER, mVbo);
+            glBindBuffer(GL_ARRAY_BUFFER, mVbo.Get());
             glBufferData(GL_ARRAY_BUFFER, size, data, usage);
         }
 
@@ -112,8 +109,9 @@ namespace EdgeLighting
         /// @param offset    Byte offset to the first attribute value.
         void SetAttribPointer(GLuint location, GLint size, GLenum type, GLsizei stride, size_t offset) const
         {
+            record(Attrib{location, size, type, stride, offset});
             Bind();
-            glBindBuffer(GL_ARRAY_BUFFER, mVbo);
+            glBindBuffer(GL_ARRAY_BUFFER, mVbo.Get());
             glEnableVertexAttribArray(location);
             glVertexAttribPointer(location, size, type, GL_FALSE, stride, (void *)offset);
         }
@@ -130,9 +128,80 @@ namespace EdgeLighting
         void SetName(const char *name) { mName = name ? name : "unnamed"; }
 
     private:
-        GLuint mVao = 0; ///< Vertex Array Object handle.
-        GLuint mVbo = 0; ///< Vertex Buffer Object handle.
+        typedef struct Attrib
+        {
+            GLuint location;
+            GLint size;
+            GLenum type;
+            GLsizei stride;
+            size_t offset;
+        } Attrib;
+
+        /// Remembered by location, so a replay after a context loss has the format.
+        void record(const Attrib &attrib) const
+        {
+            for (Attrib &known : mAttribs)
+            {
+                if (known.location == attrib.location)
+                {
+                    known = attrib;
+                    return;
+                }
+            }
+            mAttribs.push_back(attrib);
+        }
+
+        void generate() const
+        {
+            GLuint vao = 0;
+            GLuint vbo = 0;
+            glGenVertexArrays(1, &vao);
+            glGenBuffers(1, &vbo);
+            mVao.Set(vao);
+            mVbo.Set(vbo);
+        }
+
+        /// A stale pair (its context is gone) is forgotten, never deleted, and
+        /// replaced by a new pair with the recorded attribute pointers.
+        void ensureNames() const
+        {
+            if (!mVao.IsStale() && !mVbo.IsStale())
+            {
+                return;
+            }
+            mVao.Take();
+            mVbo.Take();
+            generate();
+            glBindVertexArray(mVao.Get());
+            glBindBuffer(GL_ARRAY_BUFFER, mVbo.Get());
+            for (const Attrib &a : mAttribs)
+            {
+                glEnableVertexAttribArray(a.location);
+                glVertexAttribPointer(a.location, a.size, a.type, GL_FALSE, a.stride, (void *)a.offset);
+            }
+            LOG_I("VertexArray[%s] regenerated after a context loss (vao=%u, vbo=%u).", mName.c_str(),
+                  mVao.Get(), mVbo.Get());
+        }
+
+        void deleteLive()
+        {
+            const GLuint vbo = mVbo.Take();
+            if (vbo != 0)
+            {
+                glDeleteBuffers(1, &vbo);
+            }
+            const GLuint vao = mVao.Take();
+            if (vao != 0)
+            {
+                glDeleteVertexArrays(1, &vao);
+            }
+        }
+
+    private:
+        mutable GLName mVao; ///< Vertex Array Object name.
+        mutable GLName mVbo; ///< Vertex Buffer Object name.
         std::string mName = "unnamed";
+        mutable std::vector<Attrib> mAttribs; ///< See @ref record.
     };
 
 } // namespace EdgeLighting
