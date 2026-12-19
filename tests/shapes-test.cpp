@@ -157,3 +157,44 @@ TEST(ShapesTest, AGrowGivesEachNewShapeAFreshId)
         }
     }
 }
+
+TEST(ShapesTest, ShrinkingRepointsLikeAnEraseSoAGrowDoesNotRetargetAReference)
+{
+    // Arrange: rect, droplets, flare, debug and clip all name shape 3
+    Config config = ThreeShapes();
+    config.neon.rects.resize(1);
+    config.neon.rects[0].shapeId = 3;
+    config.droplets.followShape = 3;
+    config.lensFlare.followShape = 3;
+    config.debug.shape = 3;
+    config.spotlight.clipShape = 3;
+    const CollectionInfo *info = GetCollectionInfo(FieldCollection::SHAPES);
+    ASSERT_NE(info, nullptr);
+
+    // Act: shrink drops shape 3, a grow hands its id (one past the highest) out again
+    ASSERT_TRUE(info->resize(config, FieldIndex(), 2));
+    ASSERT_TRUE(info->resize(config, FieldIndex(), 3));
+
+    // Assert: the references stayed on the first shape; none landed on the new one
+    EXPECT_EQ(config.shapes[2].id, 3u);
+    EXPECT_EQ(config.neon.rects[0].shapeId, 0u);
+    EXPECT_EQ(config.droplets.followShape, 0u);
+    EXPECT_EQ(config.lensFlare.followShape, 0u);
+    EXPECT_EQ(config.debug.shape, 0u);
+    EXPECT_EQ(config.spotlight.clipShape, 0u);
+}
+
+TEST(ShapesTest, ShrinkingLeavesReferencesToTheShapesThatStay)
+{
+    // Arrange
+    Config config = ThreeShapes();
+    config.droplets.followShape = 2;
+    const CollectionInfo *info = GetCollectionInfo(FieldCollection::SHAPES);
+    ASSERT_NE(info, nullptr);
+
+    // Act
+    ASSERT_TRUE(info->resize(config, FieldIndex(), 2));
+
+    // Assert
+    EXPECT_EQ(config.droplets.followShape, 2u);
+}

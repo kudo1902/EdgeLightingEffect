@@ -475,20 +475,15 @@ namespace EdgeLighting
         void AfterGrow(std::vector<SegmentBoost> &v, size_t oldSize) { AssignNewIds(v, oldSize, MAX_SEGMENT_BOOSTS); }
         void AfterGrow(std::vector<Shape> &v, size_t oldSize) { AssignNewIds(v, oldSize, MAX_SHAPES); }
 
-        /// Erases shape @p index and repoints every reference to its id to 0 (the
-        /// first shape): a rect's shapeId, both followShape fields, debug.shape
-        /// and clipShape. The ids of the later shapes are untouched.
-        bool EraseShape(Config &c, const FieldIndex &, int index)
+        /// Points every reference to shape @p id back to 0 (the first shape): a
+        /// rect's shapeId, both followShape fields, debug.shape and clipShape.
+        /// Run whenever a shape leaves the list, or a later grow would hand its
+        /// id to a NEW shape and silently retarget whatever still named it.
+        void RepointShapeReferences(Config &c, uint32_t id)
         {
-            if (index < 0 || static_cast<size_t>(index) >= c.shapes.size())
-            {
-                return false;
-            }
-            const uint32_t id = c.shapes[static_cast<size_t>(index)].id;
-            c.shapes.erase(c.shapes.begin() + index);
             if (id == 0)
             {
-                return true;
+                return;
             }
             const auto repoint = [id](uint32_t &ref)
             {
@@ -505,7 +500,35 @@ namespace EdgeLighting
             repoint(c.lensFlare.followShape);
             repoint(c.debug.shape);
             repoint(c.spotlight.clipShape);
+        }
+
+        /// Erases shape @p index and repoints every reference to its id to 0. The
+        /// ids of the later shapes are untouched. Erasing the FIRST shape moves
+        /// every 0-reference to the new first shape.
+        bool EraseShape(Config &c, const FieldIndex &, int index)
+        {
+            if (index < 0 || static_cast<size_t>(index) >= c.shapes.size())
+            {
+                return false;
+            }
+            const uint32_t id = c.shapes[static_cast<size_t>(index)].id;
+            c.shapes.erase(c.shapes.begin() + index);
+            RepointShapeReferences(c, id);
             return true;
+        }
+
+        /// Called before a resize to @p n: a no-op for every list but the shapes,
+        /// where the dropped tail's ids are repointed like an erase does.
+        template <typename V>
+        void BeforeResize(Config &, V &, size_t)
+        {
+        }
+        void BeforeResize(Config &c, std::vector<Shape> &v, size_t n)
+        {
+            for (size_t i = n; i < v.size(); ++i)
+            {
+                RepointShapeReferences(c, v[i].id);
+            }
         }
 
 #define ERASE_ROW(accessor)                                                              \
@@ -541,6 +564,7 @@ namespace EdgeLighting
             {                                                                            \
                 return false;                                                            \
             }                                                                            \
+            BeforeResize(c, *v, static_cast<size_t>(n));                                 \
             const size_t oldSize = v->size();                                            \
             v->resize(static_cast<size_t>(n), DefaultElement<ElementOf<decltype(*v)>>()); \
             AfterGrow(*v, oldSize);                                                      \

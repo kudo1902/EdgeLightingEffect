@@ -173,7 +173,7 @@ extern "C"
         EL_COLLECTION_ARC_STOPS = 5,          /**< neon.rects[rect].arcs[item].colorStops[stop] */
         EL_COLLECTION_SEGMENT_STOPS = 6,      /**< neon.rects[rect].segmentBoosts[item].colorStops[stop] */
         EL_COLLECTION_LAMPS = 7,              /**< spotlight.lamps[item] */
-        EL_COLLECTION_SHAPES = 8              /**< shapes[item]: the outlines the neon rects and the other layers follow, by id (resizable, erasable; an erase repoints every reference to it at the first shape) */
+        EL_COLLECTION_SHAPES = 8              /**< shapes[item]: the outlines the neon rects and the other layers follow, by id (resizable, erasable; an erase or a shrinking resize repoints every reference to a dropped shape at the first shape, so erasing the FIRST shape moves every 0-reference to the new first shape) */
     } el_collection_e;
 
     /** @brief The indices that address a field inside its collections.

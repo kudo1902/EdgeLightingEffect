@@ -756,11 +756,55 @@ namespace
         ExpectCode(el_effect_resize(e, collection, &rect0, GROWN), EL_SUCCESS, path, "back to the working size");
     }
 
+    /// A shape that leaves the list - by erase or by a shrinking resize - takes
+    /// every reference to it back to 0 (the first shape), so a later grow that
+    /// reuses its id cannot retarget them onto a new shape.
+    void CheckShapeReferences(el_effect_handle_t e)
+    {
+        std::printf("shape references\n");
+        const el_field_index_t none = Idx(0, 0, 0);
+        const int32_t refFields[] = {EL_CFG_DROPLETS_FOLLOW_SHAPE, EL_CFG_LENS_FLARE_FOLLOW_SHAPE, EL_CFG_DEBUG_SHAPE,
+                                     EL_CFG_SPOTLIGHT_CLIP_SHAPE, EL_CFG_NEON_RECT_SHAPE_ID};
+        const auto pointAll = [&](int32_t id)
+        {
+            for (const int32_t field : refFields)
+            {
+                el_effect_set_i32(e, field, &none, id);
+            }
+        };
+        const auto allAre = [&](int32_t id)
+        {
+            bool all = true;
+            for (const int32_t field : refFields)
+            {
+                int32_t value = -1;
+                el_effect_get_i32(e, field, &none, &value);
+                all = all && value == id;
+            }
+            return all;
+        };
+        ExpectCode(el_effect_resize(e, EL_COLLECTION_SHAPES, &none, 3), EL_SUCCESS, "shape references", "three shapes");
+        const int32_t third = ReadId(e, EL_CFG_SHAPE_ID, 2);
+        pointAll(third);
+        Expect(allAre(third), "shape references", "every reference names shape 3");
+        ExpectCode(el_effect_resize(e, EL_COLLECTION_SHAPES, &none, 2), EL_SUCCESS, "shape references", "shrink to 2");
+        ExpectCode(el_effect_resize(e, EL_COLLECTION_SHAPES, &none, 3), EL_SUCCESS, "shape references", "grow back to 3");
+        Expect(ReadId(e, EL_CFG_SHAPE_ID, 2) == third, "shape references", "the grow reuses the dropped id");
+        Expect(allAre(0), "shape references", "a shrink repointed every reference to 0, none landed on the new shape");
+
+        const int32_t second = ReadId(e, EL_CFG_SHAPE_ID, 1);
+        pointAll(second);
+        ExpectCode(el_effect_erase(e, EL_COLLECTION_SHAPES, &none, 1), EL_SUCCESS, "shape references", "erase shape 2");
+        Expect(allAre(0), "shape references", "an erase repointed every reference to 0");
+        ExpectCode(el_effect_resize(e, EL_COLLECTION_SHAPES, &none, GROWN), EL_SUCCESS, "shape references", "back to the working size");
+    }
+
     void CheckEraseAndFind(el_effect_handle_t e)
     {
         std::printf("erase and find by id\n");
         CheckLightIds(e, EL_COLLECTION_ARCS, EL_CFG_NEON_RECT_ARC_ID, "arcs");
         CheckLightIds(e, EL_COLLECTION_SEGMENTS, EL_CFG_NEON_RECT_SEGMENT_ID, "segments");
+        CheckShapeReferences(e);
 
         const el_field_index_t rect0 = Idx(0, 0, 0);
         int32_t index = 0;

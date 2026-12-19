@@ -362,6 +362,12 @@ namespace EdgeLighting
     /// resolves to the first shape too (@ref Config::ResolveShape), and the layer
     /// logs it once per change.
     ///
+    /// Leaving the list - an erase, or a resize that drops the tail - repoints
+    /// every reference to the shape's id to 0, "the first shape", so a later grow
+    /// that reuses the id cannot retarget them. Note that erasing the FIRST shape
+    /// therefore moves every 0-reference (and every dangling one) to the NEW
+    /// first shape.
+    ///
     /// @c id is identity, not configuration (B6): read-only through the generic
     /// surface, handed out when the collection grows. @c enable false hides
     /// every follower except a spotlight clip, which stays so a lamp is never
