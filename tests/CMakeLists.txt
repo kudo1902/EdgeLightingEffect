@@ -24,6 +24,7 @@ add_executable(edge-lighting-tests
     log-util-test.cpp
     log-util-compiled-out-test.cpp
     version-stamp-test.cpp
+    gl-context-test.cpp
     scaled-target-test.cpp
     lens-flare-key-test.cpp
     uniform-test.cpp
