@@ -123,7 +123,7 @@ namespace EdgeLighting
             glDrawArrays(mode, first, count);
         }
 
-    /// Relabel the array in log messages - for an owner that makes several
+        /// Relabel the array in log messages - for an owner that makes several
         /// of one kind and has to tell them apart.
         void SetName(const char *name) { mName = name ? name : "unnamed"; }
 

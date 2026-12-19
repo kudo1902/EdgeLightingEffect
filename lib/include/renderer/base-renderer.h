@@ -138,6 +138,12 @@ namespace EdgeLighting
         /// object. Does nothing by default: a host's own renderer that holds
         /// raw GL names (not library wrappers) must drop them itself here,
         /// without a GL call. @pre No GL call.
+        ///
+        /// A host renderer whose Initialize guards on its own "initialised"
+        /// flag (or any "already built" record) must clear it here, or
+        /// override @ref OnContextRestored: the default restore runs
+        /// Initialize, which would otherwise return at once over objects that
+        /// no longer exist.
         virtual void OnContextLost() {}
 
         /// A new context is current: remake what @ref OnContextLost forgot. The
