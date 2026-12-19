@@ -137,7 +137,9 @@ namespace NeonScaleCheck
                 break;
             }
             case FieldCollection::LAMPS:
+#ifndef EL_TOOLS_PRE_SHAPES
             case FieldCollection::SHAPES:
+#endif
             {
                 for (idx.item = 0; idx.item < Count(config, c, idx); ++idx.item)
                 {

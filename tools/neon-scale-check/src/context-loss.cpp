@@ -172,7 +172,7 @@ namespace NeonScaleCheck
         /// The config the edits-while-lost scenes set: the rect resizes and brightens, the flare and the lamps move.
         Config EditedConfig(Config c)
         {
-            c.shapes[0].geometry.width = 700.0f;
+            ToolShapes::Sh(c, 0).geometry.width = 700.0f;
             c.neon.rects[0].intensity = 1.5f;
             // Not a rate (hue, droplets speed, flare rotation): a rate integrates over time, so an
             // effect that held the old rate for four frames is not a fresh effect at the new one.
@@ -210,7 +210,7 @@ namespace NeonScaleCheck
             {
                 Config c = NeonScene(0.5f, 0.0f);
                 NeonRectConfig second = c.neon.rects[0];
-                Shape secondShape = c.shapes[0];
+                ToolShapes::ShapeData secondShape = ToolShapes::ShapeAt(c, 0);
                 secondShape.geometry.position = glm::vec2(500.0f, 260.0f);
                 secondShape.geometry.width = 400.0f;
                 secondShape.geometry.height = 300.0f;

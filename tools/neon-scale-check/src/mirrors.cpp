@@ -1,4 +1,5 @@
 #include "mirrors.h"
+#include "config-shapes.h"
 
 #include "buffer-probe.h"
 #include "harness.h"
@@ -265,7 +266,7 @@ namespace NeonScaleCheck
         Config Rect(float w, float h, float radius, float scale)
         {
             Config c = BaseConfig();
-            RectGeometry &g = c.shapes[0].geometry;
+            RectGeometry &g = ToolShapes::Sh(c, 0).geometry;
             g.width = w;
             g.height = h;
             g.position = glm::vec2((FRAME_WIDTH - w) * 0.5f, (FRAME_HEIGHT - h) * 0.5f);
@@ -342,7 +343,7 @@ namespace NeonScaleCheck
                                         }
                                         case 3:
                                         {
-                                            c.shapes[0].glowSide = GlowSide::INSIDE;
+                                            ToolShapes::Sh(c, 0).glowSide = GlowSide::INSIDE;
                                             break;
                                         }
                                         case 4:
@@ -416,7 +417,7 @@ namespace NeonScaleCheck
                                     }
                                     case 3:
                                     {
-                                        c.shapes[0].glowSide = GlowSide::OUTSIDE;
+                                        ToolShapes::Sh(c, 0).glowSide = GlowSide::OUTSIDE;
                                         n.lineWidth = 8.0f;
                                         break;
                                     }
@@ -474,7 +475,7 @@ namespace NeonScaleCheck
                                     }
                                     case 2:
                                     {
-                                        c.shapes[0].glowSide = GlowSide::OUTSIDE;
+                                        ToolShapes::Sh(c, 0).glowSide = GlowSide::OUTSIDE;
                                         break;
                                     }
                                     case 3:
@@ -534,7 +535,7 @@ namespace NeonScaleCheck
         {
             InstanceConfig ic;
             const NeonRectConfig &rect = c.neon.rects[0];
-            const Shape &shape = c.GetShapeOf(rect);
+            const ToolShapes::ShapeData shape = ToolShapes::ShapeOf(c, rect);
             ic.geometry = shape.geometry;
             static_cast<NeonRectConfig &>(ic.neon) = rect;
             ic.neon.glowSide = shape.glowSide;

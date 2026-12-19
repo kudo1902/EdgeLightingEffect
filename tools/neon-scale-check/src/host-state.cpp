@@ -256,7 +256,7 @@ namespace NeonScaleCheck
                 c.neon.resolutionScale = 0.5f;
                 c.neon.rects[0].hueRotationRate = 0.5f;
                 NeonRectConfig second = c.neon.rects[0];
-                Shape secondShape = c.shapes[0];
+                ToolShapes::ShapeData secondShape = ToolShapes::ShapeAt(c, 0);
                 secondShape.geometry.position = glm::vec2(520.0f, 280.0f);
                 secondShape.geometry.width = 500.0f;
                 secondShape.geometry.height = 300.0f;

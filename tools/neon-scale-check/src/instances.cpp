@@ -71,7 +71,7 @@ namespace NeonScaleCheck
         }
 
         /// The shape a spec's rect is drawn on: its own, so rect i sits on shape i.
-        Shape AsShape(const RectSpec &spec)
+        ToolShapes::ShapeData AsShape(const RectSpec &spec)
         {
             return ToolShapes::MakeShape(spec.geometry, spec.glowSide, spec.glowSideSoftness);
         }
@@ -107,9 +107,7 @@ namespace NeonScaleCheck
             Config c = BaseConfig();
             c.neon.resolutionScale = rects[0].scale;
             c.neon.rects[0] = AsRect(rects[k]);
-            c.neon.rects[0].shapeId = c.shapes[0].id;
-            c.shapes[0] = AsShape(rects[k]);
-            c.shapes[0].id = c.neon.rects[0].shapeId;
+            ToolShapes::AssignShape(c, 0, AsShape(rects[k]));
             if (k != firstEnabled && c.neon.rects[0].opaqueMode == OpaqueMode::ALL)
             {
                 c.neon.rects[0].opaqueMode = OpaqueMode::NONE;
@@ -169,7 +167,7 @@ namespace NeonScaleCheck
             {
                 Config c = BaseConfig();
                 SCENES[(variant * 5 + i * 7) % sceneCount].apply(c);
-                RectGeometry &g = c.shapes[0].geometry;
+                RectGeometry &g = ToolShapes::Sh(c, 0).geometry;
                 g.width = 420.0f + 70.0f * float((i + variant) % 4);
                 g.height = 240.0f + 50.0f * float((i * 2 + variant) % 3);
                 g.position = glm::vec2(80.0f + 190.0f * float(i), 60.0f + 120.0f * float((i + variant) % 3));
@@ -178,7 +176,7 @@ namespace NeonScaleCheck
                 // One-sided glow, cutoffs and arcs on the second and third.
                 if (i == 1 && variant % 2 == 0)
                 {
-                    c.shapes[0].glowSide = GlowSide::OUTSIDE;
+                    ToolShapes::Sh(c, 0).glowSide = GlowSide::OUTSIDE;
                     n.outsideCutoff = Cutoff{true, 18.0f, 4.0f};
                 }
                 if (i == 2)
@@ -226,9 +224,9 @@ namespace NeonScaleCheck
                     n.opaqueMode = OpaqueMode::NONE;
                 }
                 RectSpec spec;
-                spec.geometry = c.shapes[0].geometry;
-                spec.glowSide = c.shapes[0].glowSide;
-                spec.glowSideSoftness = c.shapes[0].glowSideSoftness;
+                spec.geometry = ToolShapes::Sh(c, 0).geometry;
+                spec.glowSide = ToolShapes::Sh(c, 0).glowSide;
+                spec.glowSideSoftness = ToolShapes::Sh(c, 0).glowSideSoftness;
                 spec.neon = c.neon.rects[0];
                 spec.scale = scale;
                 rects.push_back(spec);
@@ -559,7 +557,7 @@ namespace NeonScaleCheck
                 SCENES[scene].apply(one);
                 one.neon.resolutionScale = 0.5f;
                 Config two = one;
-                ToolShapes::AddRectOnShape(two, one.neon.rects[0], one.shapes[0]);
+                ToolShapes::AddRectOnShape(two, one.neon.rects[0], ToolShapes::ShapeAt(one, 0));
                 // The same light from ONE rect at twice the intensity - the noise a
                 // single layer's dither gives the same tail value.
                 Config twice = one;

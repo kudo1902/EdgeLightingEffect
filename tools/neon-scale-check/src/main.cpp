@@ -96,6 +96,7 @@
 //   only the library's WARN and ERROR lines are shown, on stderr.
 
 #include "clock-check.h"
+#include "config-shapes.h"
 #include "state-calls.h"
 #include "flare-reuse.h"
 #include "host.h"
@@ -116,7 +117,9 @@
 #ifdef NEON_SCALE_CHECK_INSTANCES
 #include "instances.h"
 #include "animation-target.h"
+#ifndef EL_TOOLS_PRE_SHAPES
 #include "shapes-check.h"
+#endif
 #endif
 #ifdef NEON_SCALE_CHECK_PRESETS
 #include "presets.h"
@@ -334,10 +337,10 @@ namespace
         for (int k = 0; k < SWEEP_STEPS; ++k)
         {
             Config c = SceneConfig(scene, scale);
-            c.shapes[0].geometry.position.y += float(k * SWEEP_STEP_PX);
+            ToolShapes::Sh(c, 0).geometry.position.y += float(k * SWEEP_STEP_PX);
             const RGB frame = Render(effect, c);
-            const int column = int(c.shapes[0].geometry.position.x + c.shapes[0].geometry.width * 0.5f);
-            steps.push_back(MeasureSweep(frame, column, c.shapes[0].geometry.position.y));
+            const int column = int(ToolShapes::Sh(c, 0).geometry.position.x + ToolShapes::Sh(c, 0).geometry.width * 0.5f);
+            steps.push_back(MeasureSweep(frame, column, ToolShapes::Sh(c, 0).geometry.position.y));
             if (sprite && k < SPRITE_FRAMES)
             {
                 for (int y = 0; y < SPRITE_H; ++y)
@@ -660,11 +663,11 @@ namespace
                     continue;
                 }
                 Config c = SceneConfig(scene, 1.0f);
-                c.shapes[0].geometry.position.x *= kx;
-                c.shapes[0].geometry.position.y *= ky;
-                c.shapes[0].geometry.width *= kx;
-                c.shapes[0].geometry.height *= ky;
-                c.shapes[0].geometry.cornerRadius *= std::min(kx, ky);
+                ToolShapes::Sh(c, 0).geometry.position.x *= kx;
+                ToolShapes::Sh(c, 0).geometry.position.y *= ky;
+                ToolShapes::Sh(c, 0).geometry.width *= kx;
+                ToolShapes::Sh(c, 0).geometry.height *= ky;
+                ToolShapes::Sh(c, 0).geometry.cornerRadius *= std::min(kx, ky);
                 timed.push_back({scene.id, c, width, height});
             }
         }
@@ -1088,10 +1091,12 @@ int main(int argc, char **argv)
         return InstancesCheck(argc, argv);
     }
 #endif
+#ifndef EL_TOOLS_PRE_SHAPES
     if (argc >= 2 && std::strcmp(argv[1], "shapes") == 0)
     {
         return ShapesCheck(argc, argv);
     }
+#endif
 #ifdef NEON_SCALE_CHECK_ANIMATION_TARGET
     if (argc >= 2 && std::strcmp(argv[1], "animation-target") == 0)
     {

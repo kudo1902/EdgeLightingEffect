@@ -1,4 +1,5 @@
 #include "presets-cases.h"
+#include "config-shapes.h"
 
 #include "presets-cases-common.h"
 #include "scenes.h"
@@ -112,7 +113,7 @@ namespace NeonScaleCheck
                 {
                     return;
                 }
-                const RectGeometry &geometry = cfg.GetShapeOf(*rect).geometry;
+                const RectGeometry geometry = ToolShapes::ShapeOf(cfg, *rect).geometry;
                 const float w = geometry.width;
                 const float h = geometry.height;
                 const float r = std::min(std::max(geometry.cornerRadius, 0.0f), 0.5f * std::min(w, h));
@@ -320,14 +321,12 @@ namespace NeonScaleCheck
         {
             Config c = StartBase();
             const NeonRectConfig first = c.neon.rects[0]; // not a reference into the vector assign refills
-            c.neon.rects.assign(2, first);
-            Shape shape1 = c.shapes[0];
+            c.neon.rects.assign(1, first);
+            ToolShapes::ShapeData shape1 = ToolShapes::ShapeAt(c, 0);
             shape1.geometry.width = 200.0f;
             shape1.geometry.height = 110.0f;
             shape1.geometry.position = glm::vec2(200.0f, 120.0f);
-            shape1.id = 2;
-            c.shapes.push_back(shape1);
-            c.neon.rects[1].shapeId = 2;
+            ToolShapes::AddRectOnShape(c, first, shape1); // shape id 2, rect 1 on it
             NeonRectConfig &r1 = c.neon.rects[1];
             r1.intensity = 1.2f;
             r1.glowRadius = 18.0f;
@@ -570,7 +569,7 @@ namespace NeonScaleCheck
             t.push_back({"demo.EdgeExpand.6arc", []() { return One<MakeEdgeExpand>(StartArcs(6)); }});
             t.push_back({"demo.EdgeExpand.ccw", []() {
                              Config c = StartArcs(1);
-                             c.shapes[0].geometry.winding = Winding::COUNTER_CLOCKWISE;
+                             ToolShapes::Sh(c, 0).geometry.winding = Winding::COUNTER_CLOCKWISE;
                              return One<MakeEdgeExpand>(c);
                          }});
             t.push_back({"demo.Heartbeat", []() { return One<MakeDemoHeartbeat>(StartBase()); }});

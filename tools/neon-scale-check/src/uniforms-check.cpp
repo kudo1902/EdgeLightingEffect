@@ -369,7 +369,7 @@ void main()
             segment.id = 1;
             rect.segmentBoosts = {segment};
             NeonRectConfig second = rect;
-            Shape secondShape = c.shapes[0];
+            ToolShapes::ShapeData secondShape = ToolShapes::ShapeAt(c, 0);
             secondShape.geometry.position = glm::vec2(500.0f, 260.0f);
             ToolShapes::AddRectOnShape(c, second, secondShape);
             c.droplets.enable = true;

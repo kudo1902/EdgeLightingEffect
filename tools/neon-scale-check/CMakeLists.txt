@@ -98,7 +98,6 @@ add_executable(neon-scale-check
     src/partition.cpp
     src/shared-buffer.cpp
     src/clock-check.cpp
-    src/shapes-check.cpp
     ../common/pass-recorder.cpp
 )
 
@@ -124,6 +123,18 @@ if(_el_has_shortcuts AND EXISTS "${_el_src}/renderer/neon/neon-geometry.h")
     target_sources(neon-scale-check PRIVATE src/mirrors.cpp)
     target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_MIRRORS=1)
     target_include_directories(neon-scale-check PRIVATE "${_el_src}")
+endif()
+
+# E1's shapes (Config::shapes). A checkout from before them keeps a rect's outline
+# on the rect: the tool is then built with EL_TOOLS_PRE_SHAPES, which makes
+# tools/common/config-shapes.h read and write the outline there, and without the
+# `shapes` mode and the shape cases of `animation-target` and `presets`.
+el_find_header(_el_config_header core/config.h)
+file(STRINGS "${_el_config_header}" _el_has_shapes REGEX "} Shape;")
+if(_el_has_shapes)
+    target_sources(neon-scale-check PRIVATE src/shapes-check.cpp)
+else()
+    target_compile_definitions(neon-scale-check PRIVATE EL_TOOLS_PRE_SHAPES=1)
 endif()
 
 # `instances` needs NeonRectConfig (the per-rect group), which a checkout from before the

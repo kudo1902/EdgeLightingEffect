@@ -94,7 +94,7 @@ namespace NeonScaleCheck
         /// those, so its light is compared only where none is set.
         bool IsUnmasked(const Config &c)
         {
-            return c.shapes[0].glowSide == GlowSide::BOTH && !c.neon.rects[0].insideCutoff.enable &&
+            return ToolShapes::Sh(c, 0).glowSide == GlowSide::BOTH && !c.neon.rects[0].insideCutoff.enable &&
                    !c.neon.rects[0].outsideCutoff.enable && c.neon.rects[0].opaqueMode == OpaqueMode::NONE;
         }
 
@@ -198,7 +198,7 @@ namespace NeonScaleCheck
         /// A rect with the shape it is drawn on (E1: the outline is the shape's).
         typedef struct ShapedRect : public NeonRectConfig
         {
-            Shape shape;
+            ToolShapes::ShapeData shape;
         } ShapedRect;
 
         /// The light of @p image on the line of @p config's rect - Rec. 709
@@ -239,7 +239,7 @@ namespace NeonScaleCheck
         {
             ShapedRect rect;
             static_cast<NeonRectConfig &>(rect) = config.neon.rects[0];
-            rect.shape = config.GetShapeOf(config.neon.rects[0]);
+            rect.shape = ToolShapes::ShapeOf(config, config.neon.rects[0]);
             return LineEnergyRatioRect(image, reference, rect);
         }
 
@@ -260,10 +260,10 @@ namespace NeonScaleCheck
         Config MovedRect(const Config &from)
         {
             Config to = from;
-            to.shapes[0].geometry.width *= 0.5f;
-            to.shapes[0].geometry.height *= 0.5f;
-            to.shapes[0].geometry.position.x += from.shapes[0].geometry.width * 0.4f;
-            to.shapes[0].geometry.position.y += from.shapes[0].geometry.height * 0.3f;
+            ToolShapes::Sh(to, 0).geometry.width *= 0.5f;
+            ToolShapes::Sh(to, 0).geometry.height *= 0.5f;
+            ToolShapes::Sh(to, 0).geometry.position.x += ToolShapes::Sh(from, 0).geometry.width * 0.4f;
+            ToolShapes::Sh(to, 0).geometry.position.y += ToolShapes::Sh(from, 0).geometry.height * 0.3f;
             return to;
         }
 
@@ -297,7 +297,7 @@ namespace NeonScaleCheck
             SCENES[scene].apply(c);
             ShapedRect r;
             static_cast<NeonRectConfig &>(r) = c.neon.rects[0];
-            r.shape = c.shapes[0];
+            r.shape = ToolShapes::ShapeAt(c, 0);
             r.shape.geometry.position = position;
             r.shape.geometry.width = width;
             r.shape.geometry.height = height;
