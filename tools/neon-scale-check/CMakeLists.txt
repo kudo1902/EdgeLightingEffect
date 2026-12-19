@@ -81,8 +81,10 @@ if(NOT TARGET edge-lighting)
         INTERFACE_COMPILE_DEFINITIONS PLATFORM_MACOS
     )
     # In-tree this is the INTERFACE target that adds lib/internal and the kit;
-    # standalone the imported library above already carries every root.
+    # standalone the imported library above already carries every root, so it
+    # only has to bring the library (and its glad) along.
     add_library(edge-lighting-internal INTERFACE)
+    target_link_libraries(edge-lighting-internal INTERFACE edge-lighting)
     add_library(glfw SHARED IMPORTED)
     set_target_properties(glfw PROPERTIES
         IMPORTED_LOCATION "${EL_ROOT}/external/lib/${_el_arch}/libglfw.3.dylib"

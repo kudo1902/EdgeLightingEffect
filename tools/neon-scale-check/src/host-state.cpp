@@ -1,5 +1,7 @@
 #include "probe-id.h"
-#include "gl/gl-state-scope.h"
+#if __has_include("gl/gl-state-scope.h")
+#include "gl/gl-state-scope.h" // before E2 GLStateScope was in base-renderer.h
+#endif
 #include "host-state.h"
 
 #include "harness.h"

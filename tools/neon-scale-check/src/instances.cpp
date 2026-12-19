@@ -602,7 +602,7 @@ namespace NeonScaleCheck
             RendererId GetRendererId() const override { return mId; }
             void Render(const FrameContext &ctx) override
             {
-                const std::shared_ptr<const SharedBufferView> buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
+                const auto buffer = /* a shared_ptr to the reader's view (a SharedBuffer before E2) */ GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
                 ready = buffer && buffer->IsReady();
                 texels = ready ? buffer->GetTexels() : glm::ivec2(0);
                 data.clear();
