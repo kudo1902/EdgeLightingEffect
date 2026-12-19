@@ -923,6 +923,29 @@ dependencies, replacing `configure_file` and the `@NAME@` chunks. Done when
 adding a shader is one file plus one line in a list, editing a shader does
 not re-configure, and the generated sources are byte-identical to today's.
 
+Built (2026-12-19), `62dac57`..`1849c49` (owner: E3 first, then E2, then E1;
+a CMake script, so no Python joins the library build): `lib/shaders/shader-list.cmake`
+is the one list of programs, and `lib/shaders/generate-shaders.cmake`, run with
+`cmake -P` from an `add_custom_command`, resolves each program's
+`#include "x"` lines (chunks under `lib/shaders/`, tuning headers under
+`lib/include/`) into `generated/shaders.h`, same variables and namespace, so
+no C++ file changed. All 24 strings were byte-identical to the configure-time
+scheme's for both version lines (`330 core` built; `300 es` generated into
+scratch, since a Linux build does not configure on the Mac); the comment sweep
+after it changed comment lines only, and the cover set stayed at max 0. Under
+Ninja the script writes a depfile of every file it read and rewrites the
+header only when its text changed (the custom command is `restat`), so an
+edit re-runs the script and recompiles only what moved, with no re-configure.
+It fails the build, naming file and line, on a missing include, a cycle, a
+malformed directive, a leftover `#include` or `@NAME@`, or the raw-string
+terminator (ctest `shader-preprocessor`). Differences from the plan above: a
+per-program define (`NEON_GLOW_COVER_BAKE`, `NEON_GLOW_COVER_FILL`) is a
+plain `#define` line in that program's file rather than a list entry; a
+non-Ninja generator falls back to a configure-time glob, so a NEW chunk needs
+a re-configure there; an `@NAME@` inside a `//` comment is not refused (a
+leftover of the comments the sweep then rewrote). `62dac57` alone does not
+build (it already removes `shaders.h.in`); `68a3b3b` does.
+
 ### Phase F - only if more rects are needed (F9)
 
 **F1. Batched neon.** Not scheduled. If `MAX_NEON_RECTS` must exceed 4, or

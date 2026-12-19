@@ -5,6 +5,31 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-19 - E3: shaders are embedded at build time
+
+Phase E started (owner, 2026-12-19: order E3, E2, E1; the GL wrappers to an
+opt-in GL kit target in E2; the plan's shape model in E1; a CMake script for
+E3). Shaders now name their chunks and tuning headers with `#include "x"`
+lines, a `cmake -P` script resolves them at build time into the same
+`generated/shaders.h`, and `lib/shaders/shader-list.cmake` is the one list:
+adding a shader is one file and one line, and editing a shader, chunk or
+tuning header no longer re-runs the configure (62dac57..1849c49). The old
+`file(READ)` / `configure_file` / `@NAME@` scheme and its trap - a placeholder
+in `shaders.h.in`'s own comment broke the build - are gone; the build now
+fails, naming the line, on a missing include, a cycle or a leftover
+placeholder (ctest `shader-preprocessor`). Design and differences: the "Built
+(2026-12-19)" note under E3 in
+[`docs/design/architecture-redesign-plan.md`](../design/architecture-redesign-plan.md).
+
+**Gates:** all 24 shader strings byte-identical to the old scheme's (both
+version lines), then comment-only changes from the comment sweep; cover at
+max 0; `uniforms`, `check`, `host`, `shared-buffer`, `context-loss`, ctest
+(502 tests), capi-check and 89 exports pass, Release and Debug without
+warnings. Every gate ran one process at a time (peak 345 MB).
+
+**Open:** `62dac57` alone does not build (bisect past it). Next: E2, the
+public / private header split and the GL kit target.
+
 ## 2026-12-19 - D6: the effect survives a lost GL context
 
 A host whose GL context was lost calls `EdgeLightingEffect::OnContextLost()`,
