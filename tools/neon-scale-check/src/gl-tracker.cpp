@@ -60,7 +60,14 @@ namespace NeonScaleCheck
                             ++s.report.collisions;
                         }
                     }
-                    s.highest[k] = std::max(s.highest[k], ids[i]);
+                    // Only names the LIBRARY made count toward the bound (not the ones BurnNames
+                    // makes, which run in Phase::OFF): burned names feeding back doubled every
+                    // burn, and the driver's name space is process-global, so the burns compounded
+                    // across scenes into tens of GB.
+                    if (s.phase != Phase::OFF)
+                    {
+                        s.highest[k] = std::max(s.highest[k], ids[i]);
+                    }
                 }
             }
 
@@ -260,6 +267,12 @@ namespace NeonScaleCheck
             {
                 names.clear();
             }
+            // A scene starts from nothing: the bound is about the names ITS library made.
+            for (int k = 0; k < KIND_COUNT; ++k)
+            {
+                s.highest[k] = 0;
+                s.bound[k] = 0;
+            }
         }
 
         void BurnNames()
@@ -269,49 +282,47 @@ namespace NeonScaleCheck
             s.phase = Phase::OFF;
             for (int k = 0; k < KIND_COUNT; ++k)
             {
-                const GLsizei count = static_cast<GLsizei>(s.highest[k]);
-                std::vector<GLuint> burned(static_cast<size_t>(count) + 1, 0);
+                // The new context's names must exceed every name the library ever made. The
+                // driver's name space may already continue the old one's (macOS: it does), so ask
+                // it for one name first and burn only the shortfall, in one call: the burn is
+                // bounded by the library's own highest name, never by what a past burn made.
+                const GLuint libraryHighest = s.highest[k];
+                GLuint probe = 0;
                 switch (static_cast<Kind>(k))
                 {
                 case Kind::TEXTURE:
                 {
-                    glGenTextures(count, burned.data());
+                    glGenTextures(1, &probe);
                     break;
                 }
                 case Kind::BUFFER:
                 {
-                    glGenBuffers(count, burned.data());
+                    glGenBuffers(1, &probe);
                     break;
                 }
                 case Kind::VERTEX_ARRAY:
                 {
-                    glGenVertexArrays(count, burned.data());
+                    glGenVertexArrays(1, &probe);
                     break;
                 }
                 case Kind::FRAMEBUFFER:
                 {
-                    glGenFramebuffers(count, burned.data());
+                    glGenFramebuffers(1, &probe);
                     break;
                 }
                 case Kind::RENDERBUFFER:
                 {
-                    glGenRenderbuffers(count, burned.data());
+                    glGenRenderbuffers(1, &probe);
                     break;
                 }
                 case Kind::PROGRAM:
                 {
-                    for (GLsizei i = 0; i < count; ++i)
-                    {
-                        burned[static_cast<size_t>(i)] = glCreateProgram();
-                    }
+                    probe = glCreateProgram();
                     break;
                 }
                 case Kind::SHADER:
                 {
-                    for (GLsizei i = 0; i < count; ++i)
-                    {
-                        burned[static_cast<size_t>(i)] = glCreateShader(GL_FRAGMENT_SHADER);
-                    }
+                    probe = glCreateShader(GL_FRAGMENT_SHADER);
                     break;
                 }
                 default:
@@ -319,12 +330,67 @@ namespace NeonScaleCheck
                     break;
                 }
                 }
-                // Hand the next generation of this kind a name above the old bound.
-                for (GLsizei i = 0; i < count; ++i)
+                GLuint top = probe;
+                if (probe <= libraryHighest)
                 {
-                    s.highest[k] = std::max(s.highest[k], burned[static_cast<size_t>(i)]);
+                    const GLsizei count = static_cast<GLsizei>(libraryHighest - probe);
+                    std::vector<GLuint> burned(static_cast<size_t>(count) + 1, 0);
+                    switch (static_cast<Kind>(k))
+                    {
+                    case Kind::TEXTURE:
+                    {
+                        glGenTextures(count, burned.data());
+                        break;
+                    }
+                    case Kind::BUFFER:
+                    {
+                        glGenBuffers(count, burned.data());
+                        break;
+                    }
+                    case Kind::VERTEX_ARRAY:
+                    {
+                        glGenVertexArrays(count, burned.data());
+                        break;
+                    }
+                    case Kind::FRAMEBUFFER:
+                    {
+                        glGenFramebuffers(count, burned.data());
+                        break;
+                    }
+                    case Kind::RENDERBUFFER:
+                    {
+                        glGenRenderbuffers(count, burned.data());
+                        break;
+                    }
+                    case Kind::PROGRAM:
+                    {
+                        for (GLsizei i = 0; i < count; ++i)
+                        {
+                            burned[static_cast<size_t>(i)] = glCreateProgram();
+                        }
+                        break;
+                    }
+                    case Kind::SHADER:
+                    {
+                        for (GLsizei i = 0; i < count; ++i)
+                        {
+                            burned[static_cast<size_t>(i)] = glCreateShader(GL_FRAGMENT_SHADER);
+                        }
+                        break;
+                    }
+                    default:
+                    {
+                        break;
+                    }
+                    }
+                    for (GLsizei i = 0; i < count; ++i)
+                    {
+                        top = std::max(top, burned[static_cast<size_t>(i)]);
+                    }
                 }
-                s.bound[k] = s.highest[k];
+                // The library's next names are above `top` in a driver that hands names out
+                // upward; anything at or below the bound is reported as a collision.
+                s.bound[k] = std::max(libraryHighest, top);
             }
             s.phase = before;
         }
