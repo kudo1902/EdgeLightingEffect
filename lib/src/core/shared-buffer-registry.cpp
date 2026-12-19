@@ -38,7 +38,7 @@ namespace EdgeLighting
         }
     }
 
-    std::shared_ptr<const SharedBuffer> SharedBufferRegistry::Find(SharedBufferId id) const
+    std::shared_ptr<const SharedBufferView> SharedBufferRegistry::Find(SharedBufferId id) const
     {
         return isValidId(id) ? mBuffers[static_cast<size_t>(id)] : nullptr;
     }

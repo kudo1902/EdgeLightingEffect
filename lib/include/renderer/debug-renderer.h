@@ -107,7 +107,7 @@ namespace EdgeLighting
         /// through @p proj, the viewport's own ortho. Caller guards on
         /// @c showSharedBuffer and a ready buffer.
         /// @pre Blending disabled - the inset overwrites what is under it.
-        void renderSharedBuffer(const SharedBuffer &buffer, const glm::mat4 &proj, int viewportWidth,
+        void renderSharedBuffer(const SharedBufferView &buffer, const glm::mat4 &proj, int viewportWidth,
                                 int viewportHeight, const Config &config);
 
     private:

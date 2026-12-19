@@ -68,7 +68,7 @@ namespace NeonScaleCheck
             void Update(const FrameContext &) override {}
             void Render(const FrameContext &) override
             {
-                const std::shared_ptr<const SharedBuffer> buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
+                const std::shared_ptr<const SharedBufferView> buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
                 mSeen = Seen{};
                 if (buffer)
                 {

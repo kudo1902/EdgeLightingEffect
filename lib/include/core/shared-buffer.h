@@ -1,6 +1,7 @@
 #ifndef _EDGE_LIGHTING_SHARED_BUFFER_H_
 #define _EDGE_LIGHTING_SHARED_BUFFER_H_
 
+#include "core/shared-buffer-view.h"
 #include "gl/framebuffer.h"
 #include <glm/glm.hpp>
 #include <algorithm>
@@ -42,7 +43,7 @@ namespace EdgeLighting
     /// keeps the format tier, the version and which texels may hold anything
     /// but 0 - so a write clears only the window it draws into and the one the
     /// last write drew, rather than the whole viewport-sized buffer.
-    class SharedBuffer
+    class SharedBuffer : public SharedBufferView
     {
     public:
         /// A format the buffer may be allocated in.
@@ -90,7 +91,7 @@ namespace EdgeLighting
         }
 
         /// Whether the buffer holds this frame's image.
-        bool IsReady() const { return mReady && mBuffer.IsValid(); }
+        bool IsReady() const override { return mReady && mBuffer.IsValid(); }
 
         /// Bind colour attachment 0 to texture unit @p unit.
         void BindTexture(GLuint unit) const { mBuffer.BindTexture(unit); }
@@ -98,17 +99,17 @@ namespace EdgeLighting
         /// The GL texture name of attachment 0; 0 while unallocated. For a
         /// reader that has to attach it elsewhere (a read-back); bind it with
         /// @ref BindTexture to sample it.
-        GLuint GetTextureId() const { return mBuffer.GetTextureId(); }
+        uint32_t GetTextureId() const override { return mBuffer.GetTextureId(); }
 
         /// The buffer's size, texels.
-        glm::ivec2 GetTexels() const { return glm::ivec2(mBuffer.GetWidth(), mBuffer.GetHeight()); }
+        glm::ivec2 GetTexels() const override { return glm::ivec2(mBuffer.GetWidth(), mBuffer.GetHeight()); }
 
         /// The viewport it was drawn for, px: uv (0, 0) to (1, 1) spans it.
-        glm::ivec2 GetViewport() const { return mViewport; }
+        glm::ivec2 GetViewport() const override { return mViewport; }
 
         /// Writes so far. Compared only for equality, and only between reads
         /// of the same buffer (@ref GetId): every buffer counts from 0.
-        uint32_t GetVersion() const { return mVersion; }
+        uint32_t GetVersion() const override { return mVersion; }
 
         /// Which buffer this is: unique among every SharedBuffer the process
         /// ever made, so a key of (id, version) cannot match a buffer that
@@ -116,7 +117,7 @@ namespace EdgeLighting
         /// one made at the same place, written as often, read as the old one
         /// - which kept a removed neon rect in the combined buffer
         /// (NeonRenderer's combine key, mCombineCache).
-        uint64_t GetId() const { return mId; }
+        uint64_t GetId() const override { return mId; }
 
         /// The window of the last write, x0, y0, x1, y1, in the texels of the
         /// GRID (@ref GetGrid) - not the buffer's own, which differ by
@@ -130,18 +131,18 @@ namespace EdgeLighting
         /// The texel grid the buffer is a part of: the texels of the whole
         /// viewport at the producer's scale. @ref GetTexels for a buffer that
         /// covers it all.
-        glm::ivec2 GetGrid() const { return mGrid; }
+        glm::ivec2 GetGrid() const override { return mGrid; }
 
         /// The grid texel the buffer's texel (0, 0) is: (0, 0) for a buffer
         /// that covers the grid, the window's corner for one sized to a window
         /// of it (the neon's instances once several rects draw).
-        glm::ivec2 GetOrigin() const { return mOrigin; }
+        glm::ivec2 GetOrigin() const override { return mOrigin; }
 
         /// Whether the buffer covers the whole grid, so that it holds the image
         /// of the whole viewport and a reader's uv is its pixel over the
         /// viewport. Only such a buffer may be handed out as the neon's
         /// shared buffer.
-        bool IsGridWide() const { return mOrigin == glm::ivec2(0) && GetTexels() == mGrid; }
+        bool IsGridWide() const override { return mOrigin == glm::ivec2(0) && GetTexels() == mGrid; }
 
         // --- Write: the producer alone ---------------------------------------
 

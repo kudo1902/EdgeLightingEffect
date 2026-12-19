@@ -25,7 +25,7 @@ namespace NeonScaleCheck
         void Update(const EdgeLighting::FrameContext &) override {}
         void Render(const EdgeLighting::FrameContext &ctx) override
         {
-            const std::shared_ptr<const EdgeLighting::SharedBuffer> buffer = GetSharedBufferRegistry()->Find(EdgeLighting::SharedBufferId::NEON);
+            const std::shared_ptr<const EdgeLighting::SharedBufferView> buffer = GetSharedBufferRegistry()->Find(EdgeLighting::SharedBufferId::NEON);
             mReady = buffer && buffer->IsReady();
             mTexels = mReady ? buffer->GetTexels() : glm::ivec2(0);
             mData.clear();

@@ -1,6 +1,8 @@
 #ifndef _EDGE_LIGHTING_SHARED_BUFFER_REGISTRY_H_
 #define _EDGE_LIGHTING_SHARED_BUFFER_REGISTRY_H_
 
+#include "core/shared-buffer-view.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -8,11 +10,10 @@
 
 namespace EdgeLighting
 {
-    // Declared, not included: this header reaches every host through
-    // base-renderer.h and edge-lighting.h, and shared-buffer.h brings the GL
-    // loader with it - which collides with a host's own GL headers. A producer
-    // or a reader, which calls into the buffer, includes core/shared-buffer.h
-    // itself.
+    // Declared, not included: SharedBuffer is the PRODUCER's type (it owns the GL
+    // framebuffer, so its header brings the GL loader). A reader never needs it:
+    // @ref SharedBufferRegistry::Find hands out the GL-free
+    // @ref SharedBufferView. A producer includes core/shared-buffer.h itself.
     class SharedBuffer;
 
     /// Which layer's offscreen image a @ref SharedBuffer is: one value per
@@ -56,10 +57,10 @@ namespace EdgeLighting
         /// Producer: give @p id back, if @p buffer is the one holding it.
         void Unregister(SharedBufferId id, const SharedBuffer *buffer);
 
-        /// Reader: @p id's buffer, held const, or nullptr while no producer
+        /// Reader: @p id's buffer as a read-only view, or nullptr while no producer
         /// holds the slot. Shared, so a reader may keep it across frames: it
         /// stays valid, reporting not ready once its producer is gone.
-        std::shared_ptr<const SharedBuffer> Find(SharedBufferId id) const;
+        std::shared_ptr<const SharedBufferView> Find(SharedBufferId id) const;
 
     private:
         /// Whether @p id names a slot; logs one that does not.

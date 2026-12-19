@@ -1,5 +1,6 @@
 #include "renderer/debug-renderer.h"
-#include "core/shared-buffer.h"
+#include "core/shared-buffer-view.h"
+#include "gl/bind-shared-buffer.h"
 #include "animation/clock.h"
 #include "util/geometry-utils.h"
 #include "shaders.h"
@@ -144,7 +145,7 @@ namespace EdgeLighting
         // since the effect runs every layer's offscreen phase before any layer
         // composites. Not ready while the neon is off or in its fill-only mode,
         // so no glow test.
-        std::shared_ptr<const SharedBuffer> shared;
+        std::shared_ptr<const SharedBufferView> shared;
         if (config.debug.showSharedBuffer && GetSharedBufferRegistry())
         {
             shared = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
@@ -389,7 +390,7 @@ namespace EdgeLighting
         mWireframeShader.Unuse();
     }
 
-    void DebugRenderer::renderSharedBuffer(const SharedBuffer &buffer, const glm::mat4 &proj, int viewportWidth,
+    void DebugRenderer::renderSharedBuffer(const SharedBufferView &buffer, const glm::mat4 &proj, int viewportWidth,
                                            int viewportHeight, const Config &config)
     {
         // The inset: the asked-for share of the viewport's width, the
@@ -421,7 +422,7 @@ namespace EdgeLighting
         mSharedBuffer.mvp.Set(mvp);
         mSharedBuffer.insetSize.Set(glm::vec2(insetW, insetH));
         mSharedBuffer.frameColor.Set(SHARED_BUFFER_FRAME_COLOR);
-        buffer.BindTexture(0);
+        BindSharedBuffer(buffer, 0);
         mSharedBuffer.buffer.Set(0);
         mSharedBufferInsetVertexArray.DrawArrays(GL_TRIANGLES, 6);
         mSharedBufferShader.Unuse();
