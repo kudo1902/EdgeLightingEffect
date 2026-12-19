@@ -1,3 +1,7 @@
+#include "renderer/neon-tuning.h"
+#include "neon-grade.glsl"
+#include "neon-sdf.glsl"
+#include "neon-field-common.glsl"
 // ---------------------------------------------------------------------------
 // The hue-invariant field's composite (pass 1c). The factorisation it rests
 // on, the uniforms it shares with the edge ring's composite

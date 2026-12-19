@@ -1,3 +1,7 @@
+#include "renderer/neon-tuning.h"
+#include "neon-grade.glsl"
+#include "neon-sdf.glsl"
+#include "neon-field-common.glsl"
 // ---------------------------------------------------------------------------
 // The edge ring's field composite (pass 2r): at every scale, onto the caller's
 // framebuffer, in pass 2c's place. The factorisation it rests on, the uniforms

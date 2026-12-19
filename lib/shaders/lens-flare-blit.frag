@@ -1,3 +1,5 @@
+#include "renderer/lens-flare-tuning.h"
+#include "lens-flare-dither.glsl"
 precision highp float;
 
 // LensFlareRenderer's composite of its reduced-resolution buffer back over the

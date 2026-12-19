@@ -1,3 +1,6 @@
+#include "renderer/neon-tuning.h"
+#define NEON_GLOW_COVER_BAKE
+#include "neon-pieces.glsl"
 precision highp float;
 
 // ---------------------------------------------------------------------------

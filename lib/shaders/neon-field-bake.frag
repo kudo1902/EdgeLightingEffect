@@ -1,3 +1,9 @@
+#include "renderer/neon-tuning.h"
+#include "neon-common.glsl"
+#include "neon-pieces.glsl"
+#include "neon-sdf.glsl"
+#include "neon-grade.glsl"
+#include "neon-shade.glsl"
 // ---------------------------------------------------------------------------
 // The hue-invariant field's bake (pass 1f, and pass 1r for the edge ring's
 // field): the neon's shading, neonShade from neon-shade.glsl, with the arc

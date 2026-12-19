@@ -1,3 +1,4 @@
+#include "neon-sdf.glsl"
 precision highp float;
 
 // Opaque background pass drawn behind the neon when

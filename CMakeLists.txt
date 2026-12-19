@@ -42,7 +42,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 #
 # Each platform contributes:
 #  - one compile-def consumed by gl-header.h and main.cpp
-#  - the GLSL version line injected into shaders.h.in via @GLSL_VERSION@
+#  - the GLSL version line handed to the shader preprocessor (lib/shaders/generate-shaders.cmake)
 if(APPLE)
     set(PLATFORM_DEFINE "PLATFORM_MACOS")
     set(GLSL_VERSION "#version 330 core")

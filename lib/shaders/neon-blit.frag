@@ -1,3 +1,6 @@
+#include "renderer/neon-tuning.h"
+#include "neon-grade.glsl"
+#include "neon-sdf.glsl"
 precision highp float;
 
 // Pass 2b of the scaled neon path: bilinear composite of the reduced-resolution

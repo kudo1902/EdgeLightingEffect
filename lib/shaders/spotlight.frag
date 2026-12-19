@@ -1,3 +1,5 @@
+#include "renderer/spotlight-tuning.h"
+#include "spotlight-dither.glsl"
 precision highp float;
 
 // Spotlight fragment stage: one lamp's cone plus its aperture bloom, evaluated
