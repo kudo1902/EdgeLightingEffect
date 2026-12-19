@@ -248,6 +248,7 @@ correctness / structure step, not a CPU win.
   Done-when: `grep -n 'SetUniform("' lib/src lib/include` is empty and the program wrapper's string API is deleted.
 
 ### D6. Context loss (medium)
+- 2026-12-19: BUILT, byte-identical with no loss, with differences from this section (a process-global generation rather than a per-wrapper `Abandon`; an effect that was not told heals itself; config changes while lost are kept and handed over at the restore; the gate is its own mode, `context-loss`, not cases in `host`). See the "Built (2026-12-19)" note under D6 in [`architecture-redesign-plan.md`](architecture-redesign-plan.md).
 - API (C++ only, no C export - on hold): `EdgeLightingEffect::OnContextLost()` then `OnContextRestored()`;
   `BaseRenderer::ReleaseGL()` (pure-virtual-with-default: no-op, so host renderers need not change; but the plan names it
   so a built-in implements it). Needs a C export `el_effect_context_lost/restored` to be useful to a C host: Q5.

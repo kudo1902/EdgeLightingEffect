@@ -5,6 +5,51 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-19 - D6: the effect survives a lost GL context
+
+A host whose GL context was lost calls `EdgeLightingEffect::OnContextLost()`,
+makes a new context current and calls `OnContextRestored()`; the frames after
+it are what a fresh effect with the same config and clock time draws
+(ff6ea62..7a9eb8f). No GL call reaches a name from the old context - not even
+a destructor's `glDelete`, which would land in the new context and could free
+a live object that reused the number. The mechanism is one process-global
+context generation (`gl/gl-context.h`): every wrapper forgets a name from an
+older generation instead of deleting it, and the renderers reset what they
+remember having built. C++ only; the C ABI stays at 89 exports. What a host
+sees: [upgrade notes section 19](../guides/upgrade-notes.md#19-the-effect-survives-a-lost-gl-context-d6).
+Design and the differences from the plan: the "Built (2026-12-19)" note under
+D6 in [`docs/design/architecture-redesign-plan.md`](../design/architecture-redesign-plan.md).
+
+**Review:** two HIGHs, fixed. `SetConfig`, `AddRenderer` and `Initialize`
+still made GL calls while lost, and a config set then was dropped at the
+restore (they are now kept, refused, refused - 4ab52cd); and a second effect
+in the process, not told of the loss, drew from empty wrappers - one draw
+went through buffer 0 and segfaulted in the driver - so an effect now heals
+itself when it sees the generation move (4ab52cd), and `VertexArray` never
+draws a buffer with no data (7a9eb8f). Also fixed: restoring an effect that
+was never initialised, and the format tiers and coverage-width hysteresis a
+fresh effect would not have (825b073).
+
+**Incident:** the new gate's first version compounded the GL names it burns
+per context across scenes; a run reached 89 GB on the 16 GB Mac before it was
+killed, and the crashing RED runs of the bystander scenes left crash reports.
+Fixed (34366ea), and the tool now fails above a 4 GB footprint (ea0da0f). Gates
+run one process at a time from now on.
+
+**Gates:** the full set passes and every frame without a loss is
+byte-identical: the three sequence digests, cover at max 0, presets 0 / 133,
+the flare and spotlight digests against the parent. `context-loss` passes 21
+of 21 scenes in about 8 s at a 296 MB peak; on the tree before D6 every scene
+failed. Mutations caught: a wrapper's stale check removed, the LUTs' upload
+generation ignored, the self-heal disabled. Not caught, so redundant: the
+explicit pass-cache and `LazyBake` resets (the stamps already make those keys
+miss). 501 CPU tests, 89 C exports.
+
+**Open:** only the Apple M2 was tested; a real context loss on Tizen / EGL
+and an ES driver's name reuse are unverified. The C mirror
+(`el_effect_context_lost` / `restored`) waits on the hold on new exports.
+Phase D is complete.
+
 ## 2026-12-17 - D4: the library owns the GL fixed-function state
 
 Every draw applies its whole fixed-function state as a `PipelineState` through

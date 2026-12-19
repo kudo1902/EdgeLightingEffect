@@ -856,6 +856,47 @@ existing lazy `Ensure*` paths, versions reset so every `PassKey` misses. Done
 when `neon-scale-check host` destroys and recreates the context mid-run and the next
 frames match a fresh effect.
 
+Built (2026-12-19), `ff6ea62`..`7a9eb8f`: `GLContext::Generation()` /
+`Lost()` (`gl/gl-context.h`, one process-global counter) and `GLName`, a name
+plus the generation it was made in. Every wrapper that owns a GL name
+(`Framebuffer`, `Texture`, `VertexArray`, `UniformBuffer`, `ShaderProgram`,
+and through them the LUTs, meshes and shared buffers) forgets a name from an
+older generation the first time anything asks - `IsValid` false, never a
+`glDelete`, from a destructor either - and makes a fresh one on its next
+creating use; `Stamp::renewIfLost` gives it a new id, so every `PassKey`
+naming it misses. `BaseRenderer` gains `OnContextLost()` (default no-op) and
+`OnContextRestored()` (default `Initialize()`); the neon, the flare and the
+spotlight reset every "already done" they hold (pass caches, `LazyBake`s,
+program-built and failed-program flags, coverage layout, masks and width
+hysteresis, frame state, format tiers), and the droplets and debug layers
+need nothing, since their `Initialize` rebuilds on stale wrappers. The effect's
+`OnContextLost()` / `OnContextRestored()` are C++ only (no C export: the hold
+on new exports stands). Differences from the plan above: (1) the
+generation, not a per-wrapper `Abandon` list, is what makes a name stale - the
+plan's own recommendation (item 5b), and nothing can be left off a list; (2)
+while lost the effect is inert (`Update` and `Render` return at once, the clock
+does not run), `SetConfig` keeps the config without notifying the renderers
+and the restore hands them the latest, and `Initialize` / `AddRenderer` are
+refused, since each creates GL objects (review finding H1: a config set while
+lost uploaded with no context and the restore then re-uploaded nothing); (3)
+an effect that was NOT told notices the moved generation at its next
+`Update`, `Render`, `SetConfig` or `AddRenderer` and rebuilds itself (H2:
+otherwise a second effect in the process drew from empty wrappers, and one
+draw went through buffer 0 and faulted in the driver); (4)
+`VertexArray::DrawArrays` skips a draw whose buffer holds no data, so no path
+can make the driver read attrib offsets as client pointers; (5) the gate is
+its own mode, `neon-scale-check context-loss`, not cases in `host`: 21
+scenes, each restored frame and the shared buffer byte-identical to a fresh
+effect, before and after a config change, a resize and a layer toggle, with
+every glad entry point the library names wrapped to fail on a GL call or a
+delete while lost and on a delete of a name the new context did not make. The
+gate's own first version burned names that compounded across scenes (89 GB
+on a 16 GB Mac before it was killed); it now has a footprint guard
+(`phys_footprint`, 4 GB by default). Limits: one generation per binary (the
+static library and `libedge-lighting-c.dylib` each hold their own), and a
+host must report the loss before it creates any GL object in the new context,
+or the library declares those stale and leaks them (forgotten, never deleted).
+
 ### Phase E - shape of the scene and the package (F8, F11, F13)
 
 **E1. Shapes own geometry.** `Scene { shapes[], neon, droplets, flare,
@@ -902,12 +943,12 @@ Every step runs, before and after, on the same build type:
 | `neon-scale-check sequence` (and `--isolate` on a failure) | every skip key against a renderer with all of them bypassed - the gate for phase D |
 | `generate --set cover` + `diff --max 0` against the step's parent | byte-identical frames; a step that may move pixels says so and uses the plan's 2-level criterion instead |
 | `capi-check` (brought back in B3) | the C ABI, linking only the shared library |
-| `neon-scale-check host` (new in C1, extended in D4 and D6) | sub-viewport, hostile host state, context loss |
+| `neon-scale-check host` (new in C1, extended in D4) and `context-loss` (D6) | sub-viewport, hostile host state; context loss |
 | `python3 tools/check-doc-links.py` | after any doc move |
 
 New gates this plan adds: `mirrors` (A3), `presets` (B5), the field-coverage
 and C round-trip tests (B1, B3), the pause case in `clock` (C3), the
-`host` mode with its sub-viewport, hostile-state and context-loss cases.
+`host` mode with its sub-viewport and hostile-state cases, and `context-loss` (D6).
 
 Not covered by any gate: the AMD 5300M and Tizen devices. Phase D steps
 should be run there before they merge, as steps 3-5 of the multi-rect plan
