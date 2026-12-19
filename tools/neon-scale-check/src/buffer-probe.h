@@ -17,7 +17,11 @@ namespace NeonScaleCheck
     class BufferProbe : public EdgeLighting::BaseRenderer
     {
     public:
-        bool Initialize() override { return true; }
+        bool Initialize() override
+        {
+            ++mInitializeCalls;
+            return true;
+        }
         void Update(const EdgeLighting::FrameContext &) override {}
         void Render(const EdgeLighting::FrameContext &ctx) override
         {
@@ -47,6 +51,8 @@ namespace NeonScaleCheck
         const EdgeLighting::RendererId mId = ToolsCommon::NewProbeId();
         EdgeLighting::RendererId GetRendererId() const override { return mId; }
 
+        /// How many times the effect initialised this probe.
+        int GetInitializeCalls() const { return mInitializeCalls; }
         /// Whether the last Render was handed a ready buffer.
         bool IsReady() const { return mReady; }
         /// Its size, texels; 0 when not ready.
@@ -55,6 +61,7 @@ namespace NeonScaleCheck
         const std::vector<float> &GetData() const { return mData; }
 
     private:
+        int mInitializeCalls = 0;
         bool mReady = false;
         glm::ivec2 mTexels{0};
         std::vector<float> mData;

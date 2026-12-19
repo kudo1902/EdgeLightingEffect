@@ -47,6 +47,11 @@ namespace NeonScaleCheck
             bool frameWhileLost = false;
             bool twice = false;        ///< Lost / Restored again straight after the first.
             bool destroyedLost = false; ///< The effect is destroyed after the loss, never restored.
+            bool configWhileLost = false;    ///< SetConfig with a changed config while the context is lost.
+            bool addWhileLost = false;       ///< AddRenderer (both overloads) and Initialize while lost: all refused.
+            bool animationWhileLost = false; ///< An animation attached, then SetConfig, while lost.
+            bool bystander = false;          ///< A second effect alive across the loss, never told of it.
+            bool lateInit = false;           ///< The effect is lost and restored before its Initialize.
         } SceneCase;
 
         /// One effect with its host-renderer tap and its animation.
@@ -56,7 +61,10 @@ namespace NeonScaleCheck
             Rig(const SceneCase &c)
             {
                 mEffect = std::make_unique<EdgeLightingEffect>();
-                mEffect->Initialize();
+                if (!c.lateInit)
+                {
+                    mEffect->Initialize();
+                }
                 for (const RendererLayer layer : c.layers)
                 {
                     if (!mEffect->AddRenderer(layer))
@@ -79,6 +87,14 @@ namespace NeonScaleCheck
             }
 
             EdgeLightingEffect &Effect() { return *mEffect; }
+
+            /// An intensity pulse, attached and playing.
+            void AttachPulse()
+            {
+                mAnimation = MakeIntensityPulse(1.0f, 0.4f, 1.0f);
+                mEffect->Attach(mAnimation);
+                mAnimation->Play();
+            }
             const BufferProbe &Tap() const { return *mTap; }
             void Destroy() { mEffect.reset(); }
             bool Alive() const { return mEffect != nullptr; }
@@ -149,6 +165,21 @@ namespace NeonScaleCheck
             c.debug.showGradientLUT = true;
             c.debug.showColorStops = true;
             c.debug.showSharedBuffer = true;
+            return c;
+        }
+
+        /// The config the edits-while-lost scenes set: the rect resizes and brightens, the flare and the lamps move.
+        Config EditedConfig(Config c)
+        {
+            c.neon.rects[0].geometry.width = 700.0f;
+            c.neon.rects[0].intensity = 1.5f;
+            // Not a rate (hue, droplets speed, flare rotation): a rate integrates over time, so an
+            // effect that held the old rate for four frames is not a fresh effect at the new one.
+            c.lensFlare.perimeterPosition = 0.4f;
+            for (SpotLight &lamp : c.spotlight.lamps)
+            {
+                lamp.angle = 70.0f;
+            }
             return c;
         }
 
@@ -243,6 +274,48 @@ namespace NeonScaleCheck
                 c.destroyedLost = true;
                 scenes.push_back(c);
             }
+
+            // The effect's other entry points while the context is lost.
+            {
+                SceneCase c = scenes[1];
+                c.name = "setconfig-while-lost";
+                c.configWhileLost = true;
+                scenes.push_back(c);
+            }
+            {
+                SceneCase c = scenes[2];
+                c.name = "addrenderer-while-lost";
+                c.addWhileLost = true;
+                scenes.push_back(c);
+            }
+            {
+                SceneCase c = scenes[1];
+                c.name = "animation-while-lost";
+                c.animationWhileLost = true;
+                c.configWhileLost = true;
+                scenes.push_back(c);
+            }
+            // Two effects alive across the loss; only the first is told.
+            {
+                SceneCase c = scenes[1];
+                c.name = "two-effects-one-told";
+                c.bystander = true;
+                scenes.push_back(c);
+            }
+            {
+                SceneCase c = scenes[2];
+                c.name = "bystander-hue";
+                c.bystander = true;
+                c.loss = Loss::LOST_FIRST;
+                scenes.push_back(c);
+            }
+            // Lost and restored before the effect was ever initialised.
+            {
+                SceneCase c = scenes[3];
+                c.name = "restore-before-initialize";
+                c.lateInit = true;
+                scenes.push_back(c);
+            }
             return scenes;
         }
 
@@ -285,6 +358,7 @@ namespace NeonScaleCheck
                 return false;
             }
             GLTracker::BurnNames();
+            CheckFootprint("NewContext (after burning names)");
             GLTracker::SetPhase(GLTracker::Phase::NEW);
             return true;
         }
@@ -338,10 +412,45 @@ namespace NeonScaleCheck
             return true;
         }
 
+        /// One frame after the restore: the config in force and the size drawn.
+        typedef struct AfterFrame
+        {
+            Config config;
+            int width;
+            int height;
+        } AfterFrame;
+
+        /// The frames compared after the restore: settled frames first, then a config change
+        /// (intensity up, a segment appearing), a viewport resize, and a layer switched off and on.
+        std::vector<AfterFrame> AfterFrames(const Config &current)
+        {
+            Config edited = current;
+            edited.neon.rects[0].intensity += 0.4f;
+            SegmentBoost extra;
+            extra.position = 0.4f;
+            extra.length = 0.05f;
+            extra.boost = 2.0f;
+            extra.colorStops = {Stop(0.0f, 0.6f, 1.0f, 0.2f)};
+            edited.neon.rects[0].segmentBoosts.push_back(extra);
+            Config off = edited;
+            off.neon.enable = false;
+            std::vector<AfterFrame> frames;
+            for (int i = 0; i < FRAMES_AFTER; ++i)
+            {
+                frames.push_back({current, W, H});
+            }
+            frames.push_back({edited, W, H});
+            frames.push_back({edited, 960, 540});
+            frames.push_back({off, 960, 540});
+            frames.push_back({edited, W, H});
+            return frames;
+        }
+
         bool RunScene(const SceneCase &c, bool verbose)
         {
             GLTracker::SetPhase(GLTracker::Phase::OLD);
             GLTracker::ResetCounts();
+            ResetPeakFootprint();
             std::string failure;
             bool ok = true;
             auto fail = [&](const std::string &what) {
@@ -350,11 +459,31 @@ namespace NeonScaleCheck
             };
 
             std::unique_ptr<Rig> lost = std::make_unique<Rig>(c);
-            for (int i = 0; i < FRAMES_BEFORE; ++i)
+            std::unique_ptr<Rig> other = c.bystander ? std::make_unique<Rig>(c) : nullptr;
+            for (int i = 0; i < FRAMES_BEFORE && !c.lateInit; ++i)
             {
                 Drive(*lost);
                 RenderOnce(lost->Effect(), W, H);
+                if (other)
+                {
+                    Drive(*other);
+                    RenderOnce(other->Effect(), W, H);
+                }
             }
+
+            const Config current = c.configWhileLost ? EditedConfig(c.config) : c.config;
+            // What a host does to an effect that is lost: set a config, attach an animation. The
+            // reference gets the same edits once it exists.
+            auto editLost = [&](Rig &rig) {
+                if (c.animationWhileLost)
+                {
+                    rig.AttachPulse();
+                }
+                if (c.configWhileLost)
+                {
+                    rig.Effect().SetConfig(current);
+                }
+            };
 
             const int losses = c.twice ? 2 : 1;
             for (int n = 0; n < losses; ++n)
@@ -366,6 +495,27 @@ namespace NeonScaleCheck
                     lost->Effect().Update(STEP);
                     lost->Effect().Render(W, H);
                     lost->Effect().Render(0u, glm::ivec2(0), glm::ivec2(W, H));
+                }
+                if (n == 0)
+                {
+                    editLost(*lost);
+                }
+                if (c.addWhileLost)
+                {
+                    const size_t before = lost->Effect().GetLayerOrder().size();
+                    if (lost->Effect().AddRenderer(RendererLayer::DROPLETS))
+                    {
+                        fail("AddRenderer(id) was accepted while the context was lost");
+                    }
+                    lost->Effect().AddRenderer(std::make_shared<BufferProbe>());
+                    if (lost->Effect().Initialize())
+                    {
+                        fail("Initialize was accepted while the context was lost");
+                    }
+                    if (lost->Effect().GetLayerOrder().size() != before)
+                    {
+                        fail("a renderer was added while the context was lost");
+                    }
                 }
                 std::string problem;
                 if (c.destroyedLost && n == losses - 1)
@@ -379,6 +529,17 @@ namespace NeonScaleCheck
                 if (!lost->Effect().OnContextRestored())
                 {
                     fail("OnContextRestored returned false");
+                }
+            }
+            if (c.lateInit)
+            {
+                if (lost->Tap().GetInitializeCalls() != 0)
+                {
+                    fail("OnContextRestored initialised a renderer of an effect that was never initialised");
+                }
+                if (!lost->Effect().Initialize())
+                {
+                    fail("Initialize after the restore failed");
                 }
             }
 
@@ -418,26 +579,66 @@ namespace NeonScaleCheck
             else
             {
                 // The reference: a fresh effect in the new context at the restored effect's clock
-                // time and animation state.
+                // time and animation state, with the same edits.
                 Rig fresh(c);
-                fresh.MatchTimeOf(*lost);
-                for (int i = 0; i < FRAMES_AFTER && ok; ++i)
+                if (c.lateInit)
                 {
+                    fresh.Effect().Initialize();
+                }
+                editLost(fresh);
+                fresh.MatchTimeOf(*lost);
+                Config applied = current;
+                int index = 0;
+                for (const AfterFrame &frame : AfterFrames(current))
+                {
+                    ++index;
+                    if (!ok)
+                    {
+                        break;
+                    }
+                    if (!(frame.config == applied))
+                    {
+                        lost->Effect().SetConfig(frame.config);
+                        fresh.Effect().SetConfig(frame.config);
+                        if (other)
+                        {
+                            other->Effect().SetConfig(frame.config);
+                        }
+                        applied = frame.config;
+                    }
                     Drive(*lost);
                     Drive(fresh);
-                    const RGBA a = RenderOnce(lost->Effect(), W, H);
-                    const RGBA b = RenderOnce(fresh.Effect(), W, H);
+                    const RGBA a = RenderOnce(lost->Effect(), frame.width, frame.height);
+                    const RGBA b = RenderOnce(fresh.Effect(), frame.width, frame.height);
                     std::string why;
+                    const std::string at = "frame " + std::to_string(index) + " after the restore";
                     if (!SameFrame(a, b, why))
                     {
-                        fail("frame " + std::to_string(i + 1) + " after the restore differs from a fresh effect's: " + why);
+                        fail(at + " differs from a fresh effect's: " + why);
                     }
                     else if (!SameTap(lost->Tap(), fresh.Tap(), why))
                     {
-                        fail("frame " + std::to_string(i + 1) + " after the restore: " + why);
+                        fail(at + ": " + why);
+                    }
+                    if (other)
+                    {
+                        Drive(*other);
+                        const RGBA o = RenderOnce(other->Effect(), frame.width, frame.height);
+                        if (!SameFrame(o, b, why))
+                        {
+                            fail(at + ", the effect that was never told, differs from a fresh effect's: " + why);
+                        }
                     }
                 }
+                if (c.lateInit && lost->Tap().GetInitializeCalls() != 1)
+                {
+                    fail("a renderer was initialised " + std::to_string(lost->Tap().GetInitializeCalls()) + " times, not once");
+                }
                 lost->Destroy();
+                if (other)
+                {
+                    other->Destroy();
+                }
             }
 
             const GLTracker::Report report = GLTracker::GetReport();
@@ -447,7 +648,7 @@ namespace NeonScaleCheck
             }
             GLTracker::SetPhase(GLTracker::Phase::OFF);
 
-            std::printf("[%s] %s%s\n", ok ? "ok" : "FAIL", c.name.c_str(),
+            std::printf("[%s] %s (peak footprint %zu MB)%s\n", ok ? "ok" : "FAIL", c.name.c_str(), PeakFootprintMB(),
                         (!ok || verbose) ? (std::string(": ") + (ok ? report.Describe() : failure)).c_str() : "");
             return ok;
         }
@@ -462,6 +663,10 @@ namespace NeonScaleCheck
             if (std::strcmp(argv[i], "--only") == 0 && i + 1 < argc)
             {
                 only = argv[++i];
+            }
+            else if (std::strcmp(argv[i], "--max-footprint-mb") == 0 && i + 1 < argc)
+            {
+                SetFootprintLimitMB(static_cast<size_t>(std::strtoull(argv[++i], nullptr, 10)));
             }
             else if (std::strcmp(argv[i], "--verbose") == 0)
             {
