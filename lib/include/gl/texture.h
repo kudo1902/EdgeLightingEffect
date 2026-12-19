@@ -1,20 +1,34 @@
 #ifndef _EDGE_LIGHTING_TEXTURE_H_
 #define _EDGE_LIGHTING_TEXTURE_H_
 
+#include "gl/gl-context.h"
 #include "gl/gl-header.h"
 
 namespace EdgeLighting
 {
+    /// A GL texture name. Created in the constructor.
+    ///
+    /// Context loss (see @ref GLContext): a name from a lost context is stale.
+    /// It is never deleted (the destructor, move-assignment and @ref GetId's
+    /// users cannot reach GL with it), @ref IsValid is false for it, @ref GetId
+    /// reads 0, and the first use that needs a texture (@c Bind, an upload in a
+    /// subclass) generates a fresh, EMPTY one - the owner re-specifies it.
     class Texture
     {
     public:
-        Texture() { glGenTextures(1, &mId); }
+        Texture()
+        {
+            GLuint id = 0;
+            glGenTextures(1, &id);
+            mName.Set(id);
+        }
 
         virtual ~Texture()
         {
-            if (mId != 0)
+            const GLuint id = mName.Take();
+            if (id != 0)
             {
-                glDeleteTextures(1, &mId);
+                glDeleteTextures(1, &id);
             }
         }
 
@@ -22,30 +36,47 @@ namespace EdgeLighting
         Texture &operator=(const Texture &) = delete;
 
         Texture(Texture &&other) noexcept
-            : mId(other.mId)
+            : mName(other.mName)
         {
-            other.mId = 0;
+            other.mName.Forget();
         }
 
         Texture &operator=(Texture &&other) noexcept
         {
             if (this != &other)
             {
-                if (mId != 0)
+                const GLuint id = mName.Take();
+                if (id != 0)
                 {
-                    glDeleteTextures(1, &mId);
+                    glDeleteTextures(1, &id);
                 }
-                mId = other.mId;
-                other.mId = 0;
+                mName = other.mName;
+                other.mName.Forget();
             }
             return *this;
         }
 
-        GLuint GetId() const { return mId; }
-        bool IsValid() const { return mId != 0; }
+        /// The live name, 0 when it is stale or moved from.
+        GLuint GetId() const { return mName.Get(); }
+        bool IsValid() const { return mName.IsLive(); }
 
     protected:
-        GLuint mId = 0;
+        /// The name to use: a stale one (its context is gone) is forgotten, not
+        /// deleted, and replaced by a new texture. Const because Bind is.
+        GLuint ensureName() const
+        {
+            if (mName.IsStale())
+            {
+                mName.Take();
+                GLuint id = 0;
+                glGenTextures(1, &id);
+                mName.Set(id);
+            }
+            return mName.Get();
+        }
+
+    private:
+        mutable GLName mName;
     };
 
 } // namespace EdgeLighting

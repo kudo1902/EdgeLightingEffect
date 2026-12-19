@@ -15,7 +15,7 @@ namespace EdgeLighting
         void Bind(int unit = 0) const
         {
             glActiveTexture(GL_TEXTURE0 + unit);
-            glBindTexture(GL_TEXTURE_2D, mId);
+            glBindTexture(GL_TEXTURE_2D, ensureName());
         }
 
         void Unbind(int unit = 0) const

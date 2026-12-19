@@ -62,7 +62,7 @@ namespace EdgeLighting
         /// @c Texture2D::IsValid would report true while the texture has no
         /// image at all - which in core profile samples as undefined data
         /// rather than failing loudly.
-        bool IsValid() const { return mTexture.IsValid() && mUploaded; }
+        bool IsValid() const { return mTexture.IsValid() && HasUploaded(); }
 
         /// The raw texture name, for reading the baked image back through
         /// @c CaptureUtil::ReadTexture2D - the LUT dumps that helper exists
@@ -101,7 +101,13 @@ namespace EdgeLighting
         /// GradientRingLUT with nothing on screen yet must upload whatever it
         /// is shown, and a SpanAtlasLUT with no texture yet is dirty by
         /// definition. Both are the same event, so it lives in one place.
-        bool HasUploaded() const { return mUploaded; }
+        ///
+        /// False again after a context loss (@ref GLContext): the image died
+        /// with the context, so every such gate re-bakes and re-uploads by
+        /// itself - the owner keeps no "already uploaded" copy to clear. The
+        /// first @ref Upload then re-specifies the regenerated texture, as it
+        /// does for any texture without storage.
+        bool HasUploaded() const { return mUploaded && mUploadedGeneration == GLContext::Generation(); }
 
         /// Upload one baked RGBA8 image and set the sampling policy.
         ///
@@ -164,6 +170,7 @@ namespace EdgeLighting
                 mTextureWrapS = wrapS;
             }
             mUploaded = true;
+            mUploadedGeneration = GLContext::Generation();
             mStamp.Bump();
 
             glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prevTexture));
