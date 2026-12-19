@@ -25,6 +25,6 @@ target_include_directories(edge-lighting-demo PRIVATE
 
 target_link_libraries(edge-lighting-demo PRIVATE
     edge-lighting-gl-kit
-    glad
+    glad # the host owns glad; the kit would link it in this tree anyway
     glfw
 )
