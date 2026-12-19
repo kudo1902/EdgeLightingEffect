@@ -1,6 +1,7 @@
 #ifndef _EDGE_LIGHTING_UNIFORM_BUFFER_H_
 #define _EDGE_LIGHTING_UNIFORM_BUFFER_H_
 
+#include "gl/gl-context.h"
 #include "gl/gl-header.h"
 #include "gl/version-stamp.h"
 #include "util/log-util.h"
@@ -16,6 +17,12 @@ namespace EdgeLighting
     /// Backs a std140 `uniform` block. @ref SetData caches the last-uploaded
     /// bytes and skips the GL call when the contents are unchanged (same idea
     /// as ShaderProgram's per-uniform caches). Move-only.
+    ///
+    /// Context loss (see @ref GLContext): a stale name is forgotten, never
+    /// deleted. The first use afterwards makes a new, EMPTY buffer and drops
+    /// the cached bytes, so the next @ref SetData uploads even when the bytes
+    /// are the ones the lost buffer held, and the stamp has already been
+    /// renewed (a key naming it misses).
     class UniformBuffer
     {
     public:
@@ -24,15 +31,18 @@ namespace EdgeLighting
         UniformBuffer(const char *name = nullptr)
             : mName(name ? name : "unnamed")
         {
-            glGenBuffers(1, &mUbo);
-            LOG_I("UniformBuffer[%s] created (ubo=%u).", mName.c_str(), mUbo);
+            GLuint ubo = 0;
+            glGenBuffers(1, &ubo);
+            mUbo.Set(ubo);
+            LOG_I("UniformBuffer[%s] created (ubo=%u).", mName.c_str(), ubo);
         }
 
         ~UniformBuffer()
         {
-            if (mUbo != 0)
+            const GLuint ubo = mUbo.Take();
+            if (ubo != 0)
             {
-                glDeleteBuffers(1, &mUbo);
+                glDeleteBuffers(1, &ubo);
             }
             LOG_I("UniformBuffer[%s] destroyed.", mName.c_str());
         }
@@ -44,25 +54,26 @@ namespace EdgeLighting
             : mUbo(other.mUbo), mName(std::move(other.mName)), mCache(std::move(other.mCache)),
               mStamp(std::move(other.mStamp))
         {
-            other.mUbo = 0;
-            LOG_I("UniformBuffer[%s] moved (ubo=%u).", mName.c_str(), mUbo);
+            other.mUbo.Forget();
+            LOG_I("UniformBuffer[%s] moved (ubo=%u).", mName.c_str(), mUbo.Get());
         }
 
         UniformBuffer &operator=(UniformBuffer &&other) noexcept
         {
             if (this != &other)
             {
-                if (mUbo != 0)
+                const GLuint ubo = mUbo.Take();
+                if (ubo != 0)
                 {
-                    glDeleteBuffers(1, &mUbo);
+                    glDeleteBuffers(1, &ubo);
                 }
                 LOG_I("UniformBuffer[%s] move-assign replaced (ubo=%u->%u).",
-                      mName.c_str(), mUbo, other.mUbo);
+                      mName.c_str(), ubo, other.mUbo.Get());
                 mUbo = other.mUbo;
                 mName = std::move(other.mName);
                 mCache = std::move(other.mCache);
                 mStamp = std::move(other.mStamp);
-                other.mUbo = 0;
+                other.mUbo.Forget();
             }
             return *this;
         }
@@ -72,13 +83,14 @@ namespace EdgeLighting
         void SetData(const void *data, size_t size, GLenum usage = GL_DYNAMIC_DRAW)
         {
             const uint8_t *bytes = static_cast<const uint8_t *>(data);
+            ensureName();
             if (mCache.size() == size && std::memcmp(mCache.data(), bytes, size) == 0)
             {
                 return;
             }
 
             mCache.assign(bytes, bytes + size);
-            glBindBuffer(GL_UNIFORM_BUFFER, mUbo);
+            glBindBuffer(GL_UNIFORM_BUFFER, mUbo.Get());
             glBufferData(GL_UNIFORM_BUFFER, size, data, usage);
             glBindBuffer(GL_UNIFORM_BUFFER, 0);
             mStamp.Bump();
@@ -100,7 +112,7 @@ namespace EdgeLighting
         /// ShaderProgram::SetUniformBlockBinding on the same point.
         void BindBase(GLuint bindingPoint) const
         {
-            glBindBufferBase(GL_UNIFORM_BUFFER, bindingPoint, mUbo);
+            glBindBufferBase(GL_UNIFORM_BUFFER, bindingPoint, ensureName());
         }
 
         /// Relabel the buffer in log messages - for an owner that makes several
@@ -108,9 +120,24 @@ namespace EdgeLighting
         void SetName(const char *name) { mName = name ? name : "unnamed"; }
 
     private:
-        GLuint mUbo = 0; ///< Uniform Buffer Object handle.
+        /// A stale name is forgotten (never deleted) and replaced; the cached
+        /// bytes go with it, since they described the lost buffer's contents.
+        GLuint ensureName() const
+        {
+            if (mUbo.IsStale())
+            {
+                mUbo.Take();
+                GLuint ubo = 0;
+                glGenBuffers(1, &ubo);
+                mUbo.Set(ubo);
+                mCache.clear();
+            }
+            return mUbo.Get();
+        }
+
+        mutable GLName mUbo; ///< Uniform Buffer Object name.
         std::string mName = "unnamed";
-        std::vector<uint8_t> mCache; ///< Last-uploaded bytes; skips redundant glBufferData.
+        mutable std::vector<uint8_t> mCache; ///< Last-uploaded bytes; skips redundant glBufferData.
         Stamp mStamp;                ///< Bumped by uploads that changed the contents; see GetStamp.
     };
 
