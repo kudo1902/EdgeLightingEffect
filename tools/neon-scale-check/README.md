@@ -775,6 +775,38 @@ the combine, the field bakes) read `gl_FragCoord` against that buffer and take
 no origin. A new shader that draws the caller's target and reads
 `gl_FragCoord` joins this table and gets a case here.
 
+## `context-loss`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check context-loss
+```
+
+The gate for D6. Each scene draws a few frames, reports
+`OnContextLost()`, destroys the GL context and makes a new one
+(`Harness::RecreateContext`), reports `OnContextRestored()`, and then compares
+every frame - and the neon's shared buffer - byte for byte against a FRESH
+effect made in the new context with the same config and clock time, before and
+after a config change (intensity up, a segment appearing), a viewport resize
+and a layer toggled off and on. 21 scenes: every layer at 1.0 and 0.5, a
+rotating hue, an intensity animation, two rects, the flare and the spotlight
+below 1.0, the debug inset, frames drawn while lost, `SetConfig`,
+`AddRenderer` and an animation while lost, a loss before the first frame,
+two losses in a row, restore before `Initialize`, an effect destroyed after a
+loss with no restore, and a second effect that is not told.
+
+`gl-tracker.cpp` wraps every glad entry point the library names and fails on
+(a) a `glDelete*` while lost, (b) after the restore, a delete of a name the new
+context did not generate, and (c) any GL call at all while lost (calls are
+counted and skipped). For (b) to mean anything the new context's names must
+not reuse the old ones, and on macOS the name space is shared across contexts,
+so each new context first burns names up to the highest the LIBRARY made;
+a name the tool burned never counts, or the burn doubles every scene (the
+first version did, and reached 89 GB).
+
+Every frame checks the process's `phys_footprint` and fails above 4096 MB
+(`--max-footprint-mb N` or `NEON_SCALE_CHECK_MAX_FOOTPRINT_MB`); each scene
+prints its peak. The whole run takes about 8 s at ~300 MB.
+
 ## `state-calls`
 
 ```bash
