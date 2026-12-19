@@ -183,6 +183,8 @@ namespace EdgeLighting
         /// texture NAME exists from construction, so this is the only thing
         /// that distinguishes an empty LUT from a baked one.
         bool mUploaded = false;
+        /// The context generation of the last @ref Upload; see @ref HasUploaded.
+        uint64_t mUploadedGeneration = 0;
         /// Completed @ref Upload calls and this LUT's identity; see
         /// @ref GetStamp. A 64-bit version cannot wrap in practice.
         Stamp mStamp;
