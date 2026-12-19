@@ -1,6 +1,7 @@
 #ifndef _EDGE_LIGHTING_FRAMEBUFFER_H_
 #define _EDGE_LIGHTING_FRAMEBUFFER_H_
 
+#include "gl/gl-context.h"
 #include "gl/gl-header.h"
 #include "gl/gl-state.h"
 #include "gl/version-stamp.h"
@@ -37,6 +38,13 @@ namespace EdgeLighting
     /// Move-only ownership. Pass a @p name (e.g. via brace-init at declaration:
     /// @c Framebuffer mFoo{"MyPass.Foo"}; ) so log lines are attributable when
     /// several FBOs live in one process.
+    ///
+    /// Context loss (see @ref GLContext): the FBO and its textures are a stale
+    /// group once the context is lost. They are forgotten - never deleted, by
+    /// the destructor, @ref Release or @ref Resize - the first time anything
+    /// asks, and the object then reads as one that was never allocated
+    /// (@ref IsValid false, size 0), so the next @ref Resize allocates for real
+    /// whatever size it is asked for. The stamp has been renewed by then.
     class Framebuffer
     {
     public:
@@ -59,6 +67,7 @@ namespace EdgeLighting
 
         Framebuffer(Framebuffer &&other) noexcept
             : mFbo(other.mFbo),
+              mGeneration(other.mGeneration),
               mAttachmentCount(other.mAttachmentCount),
               mWidth(other.mWidth),
               mHeight(other.mHeight),
@@ -84,6 +93,7 @@ namespace EdgeLighting
             {
                 destroy();
                 mFbo = other.mFbo;
+                mGeneration = other.mGeneration;
                 for (int i = 0; i < MAX_COLOR_ATTACHMENTS; ++i)
                 {
                     mTextures[i] = other.mTextures[i];
@@ -152,6 +162,7 @@ namespace EdgeLighting
                     GLenum type = GL_UNSIGNED_BYTE, GLint filter = GL_LINEAR,
                     int colorAttachments = 1)
         {
+            forgetIfStale();
             if (width <= 0 || height <= 0)
             {
                 LOG_E("Framebuffer[%s]: invalid size %dx%d requested.", mName.c_str(), width, height);
@@ -208,6 +219,7 @@ namespace EdgeLighting
 
             destroy();
 
+            mGeneration = GLContext::Generation();
             glGenTextures(colorAttachments, mTextures);
             for (int i = 0; i < colorAttachments; ++i)
             {
@@ -285,6 +297,7 @@ namespace EdgeLighting
         ///       into. Call it outside a pass, not in the middle of one.
         void Release()
         {
+            forgetIfStale();
             if (mFbo == 0 && mTextures[0] == 0)
             {
                 return;
@@ -305,6 +318,7 @@ namespace EdgeLighting
         ///       @ref FrameContext (@ref RestoreTarget), so neither is a query.
         void Bind() const
         {
+            forgetIfStale();
             glBindFramebuffer(GL_FRAMEBUFFER, mFbo);
             glViewport(0, 0, mWidth, mHeight);
         }
@@ -436,7 +450,11 @@ namespace EdgeLighting
             glBindTexture(GL_TEXTURE_2D, GetTextureId(attachment));
         }
 
-        bool IsValid() const { return mFbo != 0; }
+        bool IsValid() const
+        {
+            forgetIfStale();
+            return mFbo != 0;
+        }
         /// Which allocation this is. THE RULE: the stamp moves whenever the
         /// storage changes or goes - each (re)allocation in @ref Resize, and
         /// every destruction (@ref Release, a failed Resize, the destructor) of
@@ -446,9 +464,21 @@ namespace EdgeLighting
         const Stamp &GetStamp() const { return mStamp; }
         uint32_t GetVersion() const { return mStamp.GetVersion(); }
 
-        int GetWidth() const { return mWidth; }
-        int GetHeight() const { return mHeight; }
-        GLuint GetId() const { return mFbo; }
+        int GetWidth() const
+        {
+            forgetIfStale();
+            return mWidth;
+        }
+        int GetHeight() const
+        {
+            forgetIfStale();
+            return mHeight;
+        }
+        GLuint GetId() const
+        {
+            forgetIfStale();
+            return mFbo;
+        }
 
         /// The internal format currently backing the attachment, valid only
         /// while @ref IsValid. Exposed so a caller that wants a preferred
@@ -457,22 +487,51 @@ namespace EdgeLighting
         /// driver refused it would churn the texture + FBO once per frame,
         /// because @ref Resize treats a format change as a reallocation and
         /// @c destroy resets this to the default on the failure path.
-        GLint GetInternalFormat() const { return mInternalFormat; }
+        GLint GetInternalFormat() const
+        {
+            forgetIfStale();
+            return mInternalFormat;
+        }
         /// Texture name of colour attachment @p attachment, or 0 if this
         /// framebuffer has no such attachment.
         GLuint GetTextureId(int attachment = 0) const
         {
+            forgetIfStale();
             return (attachment >= 0 && attachment < mAttachmentCount) ? mTextures[attachment] : 0;
         }
         /// How many colour attachments the current allocation has: 1 unless a
         /// @ref Resize asked for more, and 1 again after @ref Release.
-        int GetAttachmentCount() const { return mAttachmentCount; }
+        int GetAttachmentCount() const
+        {
+            forgetIfStale();
+            return mAttachmentCount;
+        }
         const char *GetName() const { return mName.c_str(); }
         void SetName(const char *name) { mName = name ? name : "unnamed"; }
 
     private:
+        /// Names from a lost context are forgotten, never deleted, and the
+        /// object goes back to the state of one never allocated.
+        void forgetIfStale() const
+        {
+            if ((mFbo != 0 || mTextures[0] != 0) && mGeneration != GLContext::Generation())
+            {
+                mFbo = 0;
+                for (int i = 0; i < MAX_COLOR_ATTACHMENTS; ++i)
+                {
+                    mTextures[i] = 0;
+                }
+                mAttachmentCount = 1;
+                mWidth = 0;
+                mHeight = 0;
+                mInternalFormat = GL_RGBA8;
+                mFilter = GL_LINEAR;
+            }
+        }
+
         void destroy()
         {
+            forgetIfStale();
             // The stamp's rule: it moves whenever the storage changes OR goes.
             // A key holding it must not match a buffer whose texels were
             // deleted (a failed Resize, a Release) - and a Resize that then
@@ -503,13 +562,15 @@ namespace EdgeLighting
         }
 
     private:
-        GLuint mFbo = 0;
-        GLuint mTextures[MAX_COLOR_ATTACHMENTS] = {0, 0, 0}; ///< Attachment i at GL_COLOR_ATTACHMENT0 + i.
-        int mAttachmentCount = 1;                            ///< Tracked so a count change forces a realloc.
-        int mWidth = 0;
-        int mHeight = 0;
-        GLint mInternalFormat = GL_RGBA8; ///< Tracked so a format change forces a realloc.
-        GLint mFilter = GL_LINEAR;        ///< Tracked for the same reason.
+        // Mutable: forgetIfStale runs in the const accessors.
+        mutable GLuint mFbo = 0;
+        mutable GLuint mTextures[MAX_COLOR_ATTACHMENTS] = {0, 0, 0}; ///< Attachment i at GL_COLOR_ATTACHMENT0 + i.
+        uint64_t mGeneration = 0;                                    ///< The context generation the names above were made in.
+        mutable int mAttachmentCount = 1;                            ///< Tracked so a count change forces a realloc.
+        mutable int mWidth = 0;
+        mutable int mHeight = 0;
+        mutable GLint mInternalFormat = GL_RGBA8; ///< Tracked so a format change forces a realloc.
+        mutable GLint mFilter = GL_LINEAR;        ///< Tracked for the same reason.
         std::string mName = "unnamed";
         Stamp mStamp; ///< See @ref GetStamp.
     };
