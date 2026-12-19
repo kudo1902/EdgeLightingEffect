@@ -1,6 +1,7 @@
 #ifndef _EDGE_LIGHTING_SHADER_PROGRAM_H_
 #define _EDGE_LIGHTING_SHADER_PROGRAM_H_
 
+#include "gl/gl-context.h"
 #include "gl/gl-header.h"
 #include "gl/uniform.h"
 #include "util/log-util.h"
@@ -24,6 +25,12 @@ namespace EdgeLighting
     /// links it right after building the program.
     ///
     /// Caller contract: call @ref Use before setting through a handle.
+    ///
+    /// Context loss (see @ref GLContext): a program from a lost context is
+    /// stale. It is never deleted (the destructor and move-assignment forget
+    /// it), @ref IsValid is false and @ref GetId reads 0. It is not rebuilt
+    /// here: the owner builds a new one (and resolves its handles again), as
+    /// it does for a program that failed to link.
     class ShaderProgram
     {
     public:
@@ -48,34 +55,35 @@ namespace EdgeLighting
                 return;
             }
 
-            mId = glCreateProgram();
-            glAttachShader(mId, vs);
-            glAttachShader(mId, fs);
-            glLinkProgram(mId);
+            const GLuint program = glCreateProgram();
+            glAttachShader(program, vs);
+            glAttachShader(program, fs);
+            glLinkProgram(program);
             glDeleteShader(vs);
             glDeleteShader(fs);
 
             GLint ok = 0;
-            glGetProgramiv(mId, GL_LINK_STATUS, &ok);
+            glGetProgramiv(program, GL_LINK_STATUS, &ok);
             if (!ok)
             {
                 char log[1024];
                 GLsizei len = 0;
-                glGetProgramInfoLog(mId, sizeof(log), &len, log);
+                glGetProgramInfoLog(program, sizeof(log), &len, log);
                 LOG_E("ShaderProgram[%s] link error:\n%s", mName.c_str(), log);
-                glDeleteProgram(mId);
-                mId = 0;
+                glDeleteProgram(program);
                 return;
             }
 
-            LOG_I("ShaderProgram[%s] linked (id=%u).", mName.c_str(), mId);
+            mId.Set(program);
+            LOG_I("ShaderProgram[%s] linked (id=%u).", mName.c_str(), program);
         }
 
         ~ShaderProgram()
         {
-            if (mId != 0)
+            const GLuint program = mId.Take();
+            if (program != 0)
             {
-                glDeleteProgram(mId);
+                glDeleteProgram(program);
             }
         }
 
@@ -86,37 +94,38 @@ namespace EdgeLighting
             : mId(other.mId),
               mName(std::move(other.mName))
         {
-            other.mId = 0;
+            other.mId.Forget();
         }
 
         ShaderProgram &operator=(ShaderProgram &&other) noexcept
         {
             if (this != &other)
             {
-                if (mId != 0)
+                const GLuint program = mId.Take();
+                if (program != 0)
                 {
-                    glDeleteProgram(mId);
+                    glDeleteProgram(program);
                 }
 
                 mId = other.mId;
                 mName = std::move(other.mName);
 
-                other.mId = 0;
+                other.mId.Forget();
             }
             return *this;
         }
 
         /// Returns true if the program compiled and linked successfully.
-        bool IsValid() const { return mId != 0; }
+        bool IsValid() const { return mId.IsLive(); }
 
         const char *GetName() const { return mName.c_str(); }
 
-        GLuint GetId() const { return mId; }
+        GLuint GetId() const { return mId.Get(); }
 
         /// Activates this shader program (@c glUseProgram).
         void Use() const
         {
-            glUseProgram(mId);
+            glUseProgram(mId.Get());
         }
 
         /// Deactivates the current shader program (@c glUseProgram(0)).
@@ -129,7 +138,7 @@ namespace EdgeLighting
         /// after linking; pair with UniformBuffer::BindBase on the same point.
         void SetUniformBlockBinding(const char *blockName, GLuint bindingPoint) const
         {
-            GLuint index = glGetUniformBlockIndex(mId, blockName);
+            GLuint index = glGetUniformBlockIndex(mId.Get(), blockName);
             if (index == GL_INVALID_INDEX)
             {
                 LOG_E("ShaderProgram[%s]: uniform block '%s' not found.",
@@ -137,7 +146,7 @@ namespace EdgeLighting
                 return;
             }
 
-            glUniformBlockBinding(mId, index, bindingPoint);
+            glUniformBlockBinding(mId.Get(), index, bindingPoint);
         }
 
         // -------------------------------------------------------------------
@@ -199,7 +208,7 @@ namespace EdgeLighting
         /// has no such uniform, with the observer told and one LOG_D.
         GLint locate(const char *name, GLenum handleType)
         {
-            GLint location = mId != 0 ? glGetUniformLocation(mId, name) : -1;
+            GLint location = mId.IsLive() ? glGetUniformLocation(mId.Get(), name) : -1;
             if (location < 0)
             {
                 LOG_D("ShaderProgram[%s]: uniform '%s' not present (optimised out or absent).",
@@ -207,7 +216,7 @@ namespace EdgeLighting
             }
             if (observerSlot() != nullptr)
             {
-                observerSlot()(mName.c_str(), mId, name, handleType, location >= 0, observerUser());
+                observerSlot()(mName.c_str(), mId.Get(), name, handleType, location >= 0, observerUser());
             }
             return location;
         }
@@ -225,7 +234,7 @@ namespace EdgeLighting
         }
 
     private:
-        GLuint mId = 0;
+        GLName mId;
         std::string mName;
     };
 
