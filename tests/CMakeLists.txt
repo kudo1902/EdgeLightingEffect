@@ -36,8 +36,8 @@ add_executable(edge-lighting-tests
 # edge-lighting-c: only the C ABI's introspection exports are called (capi-field-parity-test.cpp).
 # edge-lighting-internal: the concrete renderers' headers, the generated shaders.h
 # and lib/src (for example renderer/neon/neon-geometry.h), which hosts never see.
-# glad: the library ships none; the tests link it but never create a context.
-target_link_libraries(edge-lighting-tests PRIVATE edge-lighting-internal edge-lighting-c glad GTest::gtest_main)
+# glad comes with the kit (the library ships none); the tests never create a context.
+target_link_libraries(edge-lighting-tests PRIVATE edge-lighting-internal edge-lighting-c GTest::gtest_main)
 
 gtest_discover_tests(edge-lighting-tests)
 
@@ -46,7 +46,7 @@ gtest_discover_tests(edge-lighting-tests)
 # a clang; without either the check is skipped with a message, and the sizeof
 # tripwires in config-fields-test.cpp remain as the first line of defence.
 add_executable(config-field-paths config-field-paths.cpp)
-target_link_libraries(config-field-paths PRIVATE edge-lighting-internal glad)
+target_link_libraries(config-field-paths PRIVATE edge-lighting-internal)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -103,5 +103,5 @@ target_include_directories(field-panel-test PRIVATE
     ${DEMO_COMMON_DIR}
     ${PROJECT_SOURCE_DIR}/demo/src
     ${PROJECT_SOURCE_DIR}/external/include/imgui)
-target_link_libraries(field-panel-test PRIVATE edge-lighting-internal glad GTest::gtest_main)
+target_link_libraries(field-panel-test PRIVATE edge-lighting-internal GTest::gtest_main)
 gtest_discover_tests(field-panel-test)

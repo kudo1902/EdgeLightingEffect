@@ -154,7 +154,6 @@ target_include_directories(edge-lighting
 )
 
 add_dependencies(edge-lighting edge-lighting-shaders)
-target_link_libraries(edge-lighting PUBLIC glad) # removed again by the glad step
 
 # The GL kit: headers only (their .cpp files are in edge-lighting). A host links
 # it TOGETHER WITH ITS OWN glad, which these headers need for <glad/glad.h> and
@@ -205,6 +204,33 @@ target_include_directories(edge-lighting-c PRIVATE
     ${EXTERNAL_INC_DIR}
 )
 target_link_libraries(edge-lighting-c PRIVATE edge-lighting)
+
+# Export ONLY the C ABI (it was 4508 symbols: glad, GLVersion and ~330 C++
+# internals), and leave glad undefined - the library ships none, the HOST
+# supplies it and calls gladLoadGLLoader. The dylib's glad_gl* references are
+# data symbols bound when it loads, against the host's copy:
+#   - Apple: `-undefined dynamic_lookup` makes them flat-namespace lookups
+#     through the process (the host executable exports its glad symbols as an
+#     ordinary executable does). A per-symbol `-U` list would be stricter but
+#     would need ~700 names kept in step with glad; instead the exports-dylib
+#     gate (tests/CMakeLists.txt) requires every undefined symbol of the dylib
+#     to be glad's or come from a system library, so a stray unresolved
+#     reference still fails the build of the tests.
+#   - ELF: undefined symbols in a shared library are allowed by default and
+#     resolve against the executable, which must export them (link it with
+#     -rdynamic / --export-dynamic if the glad symbols are not otherwise exported).
+if(APPLE)
+    target_link_options(edge-lighting-c PRIVATE
+        "LINKER:-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/capi/exports-apple.txt"
+        "LINKER:-undefined,dynamic_lookup")
+    set_target_properties(edge-lighting-c PROPERTIES
+        LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/capi/exports-apple.txt")
+elseif(UNIX)
+    target_link_options(edge-lighting-c PRIVATE
+        "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/capi/exports-elf.map")
+    set_target_properties(edge-lighting-c PROPERTIES
+        LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/capi/exports-elf.map")
+endif()
 
 set_target_properties(edge-lighting-c PROPERTIES
     CXX_VISIBILITY_PRESET hidden

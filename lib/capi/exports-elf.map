@@ -1,0 +1,7 @@
+/* Exported symbols of libedge-lighting-c.so (ELF: --version-script). Only the C ABI. */
+EDGE_LIGHTING_C {
+    global:
+        el_*;
+    local:
+        *;
+};

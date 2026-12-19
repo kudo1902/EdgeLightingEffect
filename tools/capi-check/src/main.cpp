@@ -1081,6 +1081,14 @@ namespace
     }
 }
 
+// The library ships no glad: libedge-lighting-c leaves glad's glad_gl* pointers
+// undefined and dyld binds them to the HOST's copy when it loads. A real host
+// pulls glad.o in by calling gladLoadGLLoader; this check makes no GL call, but
+// it has to hold the same object, or the dylib does not load ("symbol not found
+// in flat namespace '_glad_glActiveTexture'"). Referencing the loader is enough.
+extern "C" int gladLoadGL(void);
+__attribute__((used)) static int (*volatile gKeepGladLinked)(void) = &gladLoadGL;
+
 int main(int argc, char **argv)
 {
     for (int i = 1; i < argc; ++i)
