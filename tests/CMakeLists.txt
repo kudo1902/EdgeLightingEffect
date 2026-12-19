@@ -49,6 +49,7 @@ add_executable(config-field-paths config-field-paths.cpp)
 target_link_libraries(config-field-paths PRIVATE edge-lighting-internal)
 
 find_package(Python3 COMPONENTS Interpreter)
+add_subdirectory(public-headers)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set(EDGE_LIGHTING_CLANG "${CMAKE_CXX_COMPILER}")
 else()
@@ -105,3 +106,15 @@ target_include_directories(field-panel-test PRIVATE
     ${PROJECT_SOURCE_DIR}/external/include/imgui)
 target_link_libraries(field-panel-test PRIVATE edge-lighting-internal GTest::gtest_main)
 gtest_discover_tests(field-panel-test)
+
+# The library's symbol tables (E2): the dylib exports exactly the C ABI and no
+# glad; the static library defines no glad symbol and holds no glad member.
+set(EDGE_LIGHTING_C_EXPORT_COUNT 89)
+if(Python3_FOUND)
+    add_test(NAME exports-dylib
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-exports.py"
+            --dylib $<TARGET_FILE:edge-lighting-c> --count ${EDGE_LIGHTING_C_EXPORT_COUNT})
+    add_test(NAME exports-static
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-exports.py"
+            --static $<TARGET_FILE:edge-lighting>)
+endif()

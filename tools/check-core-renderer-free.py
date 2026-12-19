@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Fails if the effect's core names a concrete renderer.
 
-Core is lib/src/core, lib/include/core and the code in lib/capi. Adding a
+Core is lib/src/core, lib/include/core, lib/internal/core and the code in lib/capi. Adding a
 built-in layer must touch none of it: the effect asks RendererRegistry for a
 renderer by id, and the one file that names the classes is
 lib/src/renderer/builtin-renderers.cpp. So core may include only the renderer
 interface headers (base-renderer.h, renderer-id.h, renderer-registry.h,
-frame-context.h) and the shader tuning headers, and may not use a concrete
+frame-context.h) - and, in the one file that ties core/capacities.h to them,
+the shader tuning headers - and may not use a concrete
 renderer's name in code (comments are ignored).
 """
 import re
@@ -14,7 +15,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CORE_DIRS = ["lib/src/core", "lib/include/core", "lib/capi"]
+CORE_DIRS = ["lib/src/core", "lib/include/core", "lib/internal/core", "lib/capi"]
+# The one file of core that may include the shader tuning headers: it ties the
+# public capacities (core/capacities.h) to them. A public header never does.
+TUNING_ALLOWED_IN = {"lib/src/core/capacities-check.cpp"}
 ALLOWED_INCLUDES = {
     "base-renderer.h",
     "renderer-id.h",
@@ -45,7 +49,9 @@ def main():
                 inc = INCLUDE.search(line)
                 if inc:
                     name = inc.group(2)
-                    if name not in ALLOWED_INCLUDES and not name.endswith("-tuning.h"):
+                    rel = str(path.relative_to(ROOT))
+                    tuning_ok = name.endswith("-tuning.h") and rel in TUNING_ALLOWED_IN
+                    if name not in ALLOWED_INCLUDES and not tuning_ok:
                         problems.append(f"{path.relative_to(ROOT)}:{number}: includes renderer/{name}")
                 if CONCRETE.search(line):
                     problems.append(f"{path.relative_to(ROOT)}:{number}: names a concrete renderer: {line.strip()}")

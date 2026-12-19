@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Fails if a public header's include closure leaves the public headers.
+
+Every header under lib/include is compiled with ONLY `-I lib/include` and glm
+(`-MM`, the compiler's own dependency output). The closure of each must stay
+inside lib/include and glm: nothing under glad/, KHR/, gl-kit/ or internal/,
+and no header that is not itself public (a tuning header, a concrete renderer).
+A header that reaches for one fails to resolve or shows up in the closure.
+
+The public set is the glob of lib/include by default, so a header added there
+is covered with no edit here. `--public-list FILE` replaces the glob with the
+names in FILE (one path relative to lib/include per line): how this check is
+run against a tree from before the split, whose lib/include still holds the
+internal headers.
+"""
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+FORBIDDEN_PARTS = ("glad", "KHR", "gl-kit", "internal")
+
+
+def closure(compiler, header, public_root, glm_dir, extra):
+    cmd = [compiler, "-std=c++17", "-x", "c++", "-MM", "-I", str(public_root), "-I", str(glm_dir), *extra, str(header)]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        return None, result.stderr.strip().splitlines()[:3]
+    text = result.stdout.replace("\\\n", " ")
+    deps = text.split(":", 1)[1].split()
+    return [Path(d) for d in deps], []
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--compiler", required=True)
+    parser.add_argument("--public-root", required=True, help="lib/include")
+    parser.add_argument("--glm-dir", required=True, help="a directory holding glm/ and nothing else")
+    parser.add_argument("--public-list")
+    parser.add_argument("--isysroot")
+    args = parser.parse_args()
+
+    root = Path(args.public_root).resolve()
+    glm = Path(args.glm_dir)
+    extra = ["-isysroot", args.isysroot] if args.isysroot else []
+    if args.public_list:
+        names = [n.strip() for n in Path(args.public_list).read_text().splitlines() if n.strip()]
+        headers = sorted(root / n for n in names)
+    else:
+        headers = sorted(root.rglob("*.h"))
+    public = {h.resolve() for h in headers}
+
+    problems = []
+    for header in headers:
+        deps, errors = closure(args.compiler, header, root, glm, extra)
+        if deps is None:
+            problems.append(f"{header.relative_to(root)}: does not compile on lib/include + glm alone: {' | '.join(errors)}")
+            continue
+        for dep in deps:
+            # glm is compared by the path the compiler printed (the glm
+            # directory may be a symlink to the real one), the public headers
+            # by their real path.
+            inside_glm = str(dep).startswith(str(glm) + "/")
+            if dep.suffix not in (".h", ".hpp", ".hh", ".inl", ".inc"):
+                continue  # not a header: the SDK's own bookkeeping (SDKSettings.json)
+            resolved = dep.resolve()
+            if resolved in public or inside_glm:
+                continue
+            bad = [p for p in FORBIDDEN_PARTS if p in resolved.parts]
+            why = f"under {bad[0]}/" if bad else "not a public header"
+            problems.append(f"{header.relative_to(root)}: includes {resolved} ({why})")
+    for problem in problems:
+        print(problem)
+    if problems:
+        print(f"{len(problems)} public-header closure violation(s)", file=sys.stderr)
+        return 1
+    print(f"{len(headers)} public headers: closure stays inside lib/include and glm")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

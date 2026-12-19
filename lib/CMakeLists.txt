@@ -126,6 +126,8 @@ endif()
 if(NOT EXISTS "${EDGE_LIGHTING_GLM_DIR}/glm")
     set(EDGE_LIGHTING_GLM_DIR "${EXTERNAL_DIR}/include")
 endif()
+# The gates under tests/ compile with exactly this directory and lib/include.
+set(EDGE_LIGHTING_GLM_DIR "${EDGE_LIGHTING_GLM_DIR}" PARENT_SCOPE)
 
 # The three header roots (E2):
 #   include/         PUBLIC. Core headers a host includes. They include no GL
