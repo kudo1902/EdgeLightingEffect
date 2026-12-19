@@ -252,26 +252,30 @@ by field, start with [`neon-onboarding-guide.md`](neon-onboarding-guide.md).
 
 ## 7. Shader and C++ interop
 
-**Shaders are embedded at configure time, not loaded at runtime.**
-[`lib/CMakeLists.txt`](../../lib/CMakeLists.txt) reads `lib/shaders/*.{vert,frag}`
-and substitutes them into `shaders.h.in`, producing
-`build/lib/generated/shaders.h` with each source as a `const char* const` raw
-string in `EdgeLighting::ShaderSource::*`. No runtime file I/O, no shader
-directory to ship.
+**Shaders are embedded at build time, not loaded at runtime.**
+[`lib/shaders/generate-shaders.cmake`](../../lib/shaders/generate-shaders.cmake)
+(plain CMake, run with `cmake -P` from a custom command in
+[`lib/CMakeLists.txt`](../../lib/CMakeLists.txt)) reads each program named in
+[`lib/shaders/shader-list.cmake`](../../lib/shaders/shader-list.cmake), resolves
+its `#include` lines, and writes `build/lib/generated/shaders.h` with each source
+as a `const char* const` raw string in `EdgeLighting::ShaderSource::*`. No
+runtime file I/O, no shader directory to ship.
 
-- `@GLSL_VERSION@` supplies the version line (`330 core` on desktop,
+- The GLSL version line comes from `lib/CMakeLists.txt` (`330 core` on desktop,
   `300 es` on the mobile branches).
-- `@NEON_TUNING@` injects [`renderer/neon-tuning.h`](../../lib/include/renderer/neon-tuning.h)
+- `#include "renderer/neon-tuning.h"` pastes in
+  [`renderer/neon-tuning.h`](../../lib/include/renderer/neon-tuning.h)
   verbatim, so tuning constants are shared between shader and C++ and cannot
   drift. That is why the file is `#define`-based: GLSL ES 3.00 has no
   `constexpr` and rejects the `f` literal suffix, so plain macros are the only
-  form valid in both languages.
-- `CMAKE_CONFIGURE_DEPENDS` lists every shader plus `neon-tuning.h`, so editing
-  any of them re-configures on the next build.
+  form valid in both languages. A `.glsl` chunk is included the same way
+  (`#include "neon-common.glsl"`).
+- Editing a shader, a chunk or a tuning header re-runs only that command (under
+  Ninja it writes a depfile of every file it read): no re-configure.
 
-**Adding a shader means updating three places**: the `CMAKE_CONFIGURE_DEPENDS`
-list and the `file(READ ...)` list in `lib/CMakeLists.txt`, and
-`lib/shaders/shaders.h.in`.
+**Adding a shader is one new file plus one line** in
+`lib/shaders/shader-list.cmake`. The build fails, naming the file and line, on
+an `#include` it cannot find.
 
 Bulk data reaches the shader three ways:
 
@@ -510,7 +514,7 @@ helpers).
 | Change the gather loop | `neon-gather.frag` (`gatherPerimeter`) - the loop and its encode; the decode in `neon.frag` changes with it |
 | Change what the gather bakes | `neon-emission.frag` **and** `neon-gather.frag` - keep the pre-pass invariant (§6) |
 | Add a config field | `config.h`, its row in `config-fields.cpp` (and a `FieldId`, the C ABI `el_field_e` mirror); the renderer that reads it. The demos draw it from the row |
-| Add a shader | `lib/CMakeLists.txt` (two lists) and `shaders.h.in` |
+| Add a shader | the file under `lib/shaders/` and one line in `lib/shaders/shader-list.cmake` |
 | Add a renderer | `BaseRenderer` subclass, `Config` sub-struct and its table rows, `main.cpp` registration, `el_renderer_flags_e` bit, a name in `layer-order-panel.cpp` |
 | Reorder a mirrored enum | the `static_assert` wall in `capi-internal.h` |
 | Change how a field is drawn | `demo-common/src/field-panel.cpp` (both demos); a compound tool in `demo/src/debug-ui.cpp` **and** its `demo-capi/` counterpart |

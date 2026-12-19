@@ -482,29 +482,31 @@ with and without that ring.
 
 ### 2.1 How shaders get into the binary
 
-Shaders are not loaded from disk. At **CMake configure time**,
-`lib/CMakeLists.txt` reads every file in `lib/shaders/` with `file(READ ...)`
-and substitutes it into `lib/shaders/shaders.h.in` with `configure_file`,
-producing `build/lib/generated/shaders.h`. Each shader becomes a C++ raw
-string, for example `EdgeLighting::ShaderSource::NEON_FRAG_SRC`.
+Shaders are not loaded from disk. At **build time**,
+`lib/shaders/generate-shaders.cmake` (plain CMake, run from a custom command in
+`lib/CMakeLists.txt`) reads each program listed in
+`lib/shaders/shader-list.cmake`, replaces its `#include` lines with the named
+files' text, and writes `build/lib/generated/shaders.h`. Each shader becomes a
+C++ raw string, for example `EdgeLighting::ShaderSource::NEON_FRAG_SRC`.
 
-The final source of `neon.frag` is assembled in this order:
+The final source of `neon.frag` is assembled in this order (the top of the
+file is the `#include` lines, the version line is added by the script):
 
 ```
-#version 330 core                  <- @GLSL_VERSION@: "330 core" on macOS, "300 es" elsewhere
-<contents of neon-tuning.h>        <- @NEON_TUNING@: shared constants, verbatim
-<contents of neon-common.glsl>     <- @NEON_COMMON@: starts with "precision highp float;"
-<contents of neon-pieces.glsl>     <- @NEON_PIECES@: the corner geometry and the coverage table's read
-<contents of neon-sdf.glsl>        <- @NEON_SDF@: sdRoundBox, sdRoundBoxFwidth, the band boundaries
-<contents of neon-grade.glsl>      <- @NEON_GRADE@: the tone map and the output dither
-<contents of neon-shade.glsl>      <- @NEON_SHADE@: every uniform and helper, and neonShade - the shading up to the grade
-<contents of neon.frag>            <- main(): the grade, the cut, the cutoffs, the dither
+#version 330 core                  <- the GLSL version: "330 core" on macOS, "300 es" elsewhere
+<contents of neon-tuning.h>        <- #include "renderer/neon-tuning.h": shared constants, verbatim
+<contents of neon-common.glsl>     <- #include "neon-common.glsl": starts with "precision highp float;"
+<contents of neon-pieces.glsl>     <- #include "neon-pieces.glsl": the corner geometry and the coverage table's read
+<contents of neon-sdf.glsl>        <- #include "neon-sdf.glsl": sdRoundBox, sdRoundBoxFwidth, the band boundaries
+<contents of neon-grade.glsl>      <- #include "neon-grade.glsl": the tone map and the output dither
+<contents of neon-shade.glsl>      <- #include "neon-shade.glsl": every uniform and helper, and neonShade - the shading up to the grade
+<contents of neon.frag>            <- the rest of the file: main(): the grade, the cut, the cutoffs, the dither
 ```
 
 `neon-gather.frag` is built the same way up to `neon-common.glsl`, with its own
 contents straight after. The coverage bake (`neon-glow-cover.frag`, P0b) takes
-the tuning header, then `#define NEON_GLOW_COVER_BAKE`, then `neon-pieces.glsl`,
-then its own source; its fill (`neon-glow-cover-fill.frag`, P0f) the same with
+the tuning header, then a `#define NEON_GLOW_COVER_BAKE` line in its own file,
+then `neon-pieces.glsl`, then its own source; its fill (`neon-glow-cover-fill.frag`, P0f) the same with
 `NEON_GLOW_COVER_FILL`. `neon-blit.frag` takes the tuning
 header, `neon-grade.glsl` and `neon-sdf.glsl`; the two field
 composites (`neon-field.frag`, `neon-ring-field.frag`) the same, then
@@ -515,10 +517,11 @@ composites (`neon-field.frag`, `neon-ring-field.frag`) the same, then
   identically as C++ and as GLSL. That is how the CPU and the shader share
   constants like `MAX_ARCS` or `GLOW_REACH_RADIUS_FACTOR` without drifting.
   (GLSL ES 3.00 has no `constexpr` and rejects the `f` suffix, hence macros.)
-  It is injected into every neon fragment shader except `black-rect.frag`,
-  and not into `neon.vert`.
-- **Shared GLSL chunks.** GLSL has no `#include`, so code two shaders share
-  goes in a `.glsl` file injected the same way. `neon-common.glsl` holds what
+  It is included by every neon fragment shader except `black-rect.frag`,
+  and not by `neon.vert`.
+- **Shared GLSL chunks.** GLSL has no `#include`, so the build supplies one
+  (`generate-shaders.cmake`); code two shaders share goes in a `.glsl` file
+  that each of them includes. `neon-common.glsl` holds what
   the gather pass and the shading both declare - the fragment position, the
   rect's shape, the segment block, `rectPerimeter`; it goes into `neon.frag`
   and `neon-gather.frag`. The gather loop itself (`gatherPerimeter`) is
@@ -536,12 +539,12 @@ composites (`neon-field.frag`, `neon-ring-field.frag`) the same, then
   `main()`, which calls `neonShade` with `fieldBake` set and writes what it
   returns. `#version` stays the first line, which must stay first. Part 7.4 lists what
   each program includes.
-- **Editing a shader or a tuning header re-runs configure automatically** on
-  the next build, because `CMAKE_CONFIGURE_DEPENDS` lists them all.
-- **Adding a new shader file** means updating three places: both lists in
-  `lib/CMakeLists.txt` and `shaders.h.in`. Do not write an `@NAME@`
-  placeholder in a comment in `shaders.h.in`: `configure_file` expands it
-  there too.
+- **Editing a shader, a chunk or a tuning header re-runs only the generator**
+  on the next build (no re-configure): under Ninja it records every file it
+  read in a depfile.
+- **Adding a new shader file** is the new file plus one line in
+  `lib/shaders/shader-list.cmake`. An `#include` it cannot resolve, and an
+  `@NAME@` left in a generated source outside a comment, fail the build.
 
 ### 2.2 The orchestrator and one frame
 
@@ -1989,7 +1992,7 @@ same place relative to the piece, so P0b bakes it once per config change and
 `neon.frag` reads it with one filtered fetch per piece. Two files do it:
 
 - **`neon-pieces.glsl`**, a shared chunk like `neon-common.glsl` (Part 2.1),
-  injected into `neon.frag` and the bake. It holds the corner arcs'
+  included by `neon.frag` and the bake. It holds the corner arcs'
   development onto a straight line (`arcTangentSegment`) and the table's
   layout: each **forward map** (where `neon.frag` reads a piece's coverage)
   next to its **inverse** (what position each texel holds, for the bake).
@@ -2152,7 +2155,7 @@ is compiled as P1b's program and as the ring's (P2c, a second object), and
 `neon-field-bake.frag` runs the same shading as the field bakes' (P1f, P1r).
 Both take `neon-common.glsl` (Part 2.1). The shading up to the grade -
 `neonShade`, and every uniform and helper - is in `neon-shade.glsl`, which
-both shading programs inject; `neon.frag` itself is only the `main()` that
+both shading programs include; `neon.frag` itself is only the `main()` that
 grades and masks it. Everything else in this section is that shading, and
 calls it `neon.frag`.
 
@@ -2629,11 +2632,10 @@ scaled path ships to.
 is visible to `neon.frag`, `neon-gather.frag`, `neon-emission.frag`,
 `neon-blit.frag` and the C++ code at once.
 
-**Add a shader file:** `lib/CMakeLists.txt` (both the
-`CMAKE_CONFIGURE_DEPENDS` list and the `file(READ ...)` list) and
-`lib/shaders/shaders.h.in`. If it needs code another shader has, move that
-code into a `.glsl` chunk injected into both (as `neon-common.glsl` is) rather
-than copying it.
+**Add a shader file:** the file under `lib/shaders/` and one line in
+`lib/shaders/shader-list.cmake`. If it needs code another shader has, move that
+code into a `.glsl` chunk that both `#include` (as `neon-common.glsl` is)
+rather than copying it.
 
 ### 9.6 Exercises
 

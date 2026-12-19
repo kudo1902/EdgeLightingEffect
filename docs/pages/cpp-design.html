@@ -472,7 +472,7 @@
             <tr><td class="mono nw">lib/include/util/</td><td>Geometry (<code>GetPointOnRectangle</code>), colour sampling, segment merging, GL scope guards, offscreen capture, logging.</td></tr>
             <tr><td class="mono nw">lib/src/</td><td>The definitions, mirroring the include tree. <code>neon-renderer.cpp</code> (about 5000 lines) is most of it.</td></tr>
             <tr><td class="mono nw">lib/capi/</td><td>The flat <code>extern "C"</code> surface built as <code>libedge-lighting-c.dylib</code>.</td></tr>
-            <tr><td class="mono nw">lib/shaders/</td><td>GLSL sources and <code>shaders.h.in</code>; CMake turns them into <code>build/lib/generated/shaders.h</code>.</td></tr>
+            <tr><td class="mono nw">lib/shaders/</td><td>GLSL sources, <code>shader-list.cmake</code> (the one list of programs) and <code>generate-shaders.cmake</code>, which turns them into <code>build/lib/generated/shaders.h</code> at build time.</td></tr>
           </tbody>
         </table>
       </div>
@@ -1383,13 +1383,13 @@ if (neon &amp;&amp; neon-&gt;IsReady())
     <section id="s16">
       <h2 class="sec"><span class="num">16</span> Shaders as build products</h2>
 
-      <p>There is no runtime shader I/O. <code>lib/CMakeLists.txt</code> reads every <code>lib/shaders/*.{vert,frag}</code> and substitutes it into <code>shaders.h.in</code> through <code>configure_file()</code>, producing <code>build/lib/generated/shaders.h</code>: each source a <code>const char* const</code> raw string in <code>EdgeLighting::ShaderSource</code>. The C++ side sees a shader as a string constant and nothing more.</p>
+      <p>There is no runtime shader I/O. a custom command in <code>lib/CMakeLists.txt</code> runs <code>lib/shaders/generate-shaders.cmake</code> (plain CMake, <code>cmake -P</code>) over each program in <code>lib/shaders/shader-list.cmake</code>, resolving its <code>#include</code> lines at build time and producing <code>build/lib/generated/shaders.h</code>: each source a <code>const char* const</code> raw string in <code>EdgeLighting::ShaderSource</code>. The C++ side sees a shader as a string constant and nothing more.</p>
       <ul class="body">
-        <li><strong>Constants shared by both languages</strong> live in the four tuning headers (<code>neon-</code>, <code>droplets-</code>, <code>lens-flare-</code>, <code>spotlight-tuning.h</code>), written with <code>#define</code> - the only form valid in C++ and GLSL ES 3.00 - and injected verbatim, so a shader constant and its CPU mirror cannot drift.</li>
-        <li><strong>GLSL shared by several programs</strong> lives in <code>.glsl</code> chunks (<code>neon-common</code>, <code>neon-pieces</code>, <code>neon-sdf</code>, <code>neon-grade</code>, <code>spotlight-dither</code>) injected the same way, since GLSL has no <code>#include</code>.</li>
+        <li><strong>Constants shared by both languages</strong> live in the four tuning headers (<code>neon-</code>, <code>droplets-</code>, <code>lens-flare-</code>, <code>spotlight-tuning.h</code>), written with <code>#define</code> - the only form valid in C++ and GLSL ES 3.00 - and pasted in verbatim by an <code>#include</code> line, so a shader constant and its CPU mirror cannot drift.</li>
+        <li><strong>GLSL shared by several programs</strong> lives in <code>.glsl</code> chunks (<code>neon-common</code>, <code>neon-pieces</code>, <code>neon-sdf</code>, <code>neon-grade</code>, <code>spotlight-dither</code>) included the same way; GLSL has no <code>#include</code>, so the generator supplies it.</li>
         <li><strong>Variants</strong> are sources of their own over a shared chunk (the field bake is <code>neon-field-bake.frag</code> over <code>neon-shade.glsl</code>, calling <code>neonShade</code> with a constant argument), not a runtime branch in a hot program.</li>
         <li><strong>Per-index data</strong> goes in a <code>layout(std140)</code> uniform block uploaded through <code>UniformBuffer</code>, never a bare uniform array - the form is unavailable on the restricted targets the library ships to and compiles fine on desktop GL, so testing would not catch it.</li>
-        <li><strong>Adding a shader</strong> touches three places: both lists in <code>lib/CMakeLists.txt</code> (<code>CMAKE_CONFIGURE_DEPENDS</code> and <code>file(READ ...)</code>) and <code>shaders.h.in</code>.</li>
+        <li><strong>Adding a shader</strong> is the new file plus one line in <code>lib/shaders/shader-list.cmake</code>; editing a shader, a chunk or a tuning header re-runs only the generator, never a configure, and an unresolved <code>#include</code> fails the build.</li>
       </ul>
     </section>
 
