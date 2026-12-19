@@ -637,3 +637,37 @@ TEST(AnimationComposeTest, AShapeBindingWithItemZeroFollowsTheTargetRectsShape)
     EXPECT_FLOAT_EQ(first.shapes[0].geometry.width, 77.0f);
     EXPECT_EQ(first.shapes[1], base.shapes[1]);
 }
+
+TEST(AnimationComposeTest, AShapeBindingFollowingNoRectWritesNothing)
+{
+    // Arrange: item 0 follows the target rect's shape; the target is past the group
+    Config base;
+    base.shapes[0].geometry.width = 100.0f;
+    auto a = std::make_shared<FieldBoundAnimation>();
+    ASSERT_TRUE(a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 0, 0}, K(9.0f)));
+    a->SetNeonTarget(4);
+    AnimationManager manager;
+    manager.Attach(Started(a));
+
+    // Act
+    Config c = base;
+    manager.Apply(c);
+    Config empty = base;
+    empty.neon.rects.clear();
+    a->SetNeonTarget(0);
+    manager.Apply(empty);
+
+    // Assert
+    EXPECT_TRUE(c == base);
+    EXPECT_TRUE(empty.shapes == base.shapes);
+}
+
+TEST(AnimationComposeTest, ANegativeShapeIdIsRefusedAtBind)
+{
+    // Arrange
+    FieldBoundAnimation a;
+
+    // Act / Assert
+    EXPECT_FALSE(a.Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, -1, 0}, K(1.0f)));
+    EXPECT_TRUE(a.Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 0, 0}, K(1.0f)));
+}

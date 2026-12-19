@@ -50,8 +50,10 @@ namespace EdgeLighting
     ///
     /// For the SHAPES fields (a shape's outline, glow side, enable) @c index.item
     /// is the shape's id (Shape::id), and 0 means the shape the animation's neon
-    /// target rect is drawn on (its @c shapeId, or the first shape when that is 0,
-    /// dangling, or there is no rect at the target). The id is resolved when the
+    /// target rect is drawn on (its @c shapeId, or the first shape when that is 0
+    /// or dangling). With no rect at the target (past the group, an empty group)
+    /// item 0 writes nothing, like every neon binding; a negative item is refused
+    /// at Bind. The id is resolved when the
     /// channel is keyed, so a binding with item 0 and one naming that id are ONE
     /// channel: their ADD / MULTIPLY terms compose instead of overwriting. A
     /// missing id is a logged-once no-op.
@@ -177,7 +179,8 @@ namespace EdgeLighting
         ///                  a missing id is a logged-once apply-time no-op), a
         ///                  lamp (its slot);
         ///                  the stops of an arc or segment take that light's id too;
-        ///                  a shape: its id, 0 = the shape of the neon target rect;
+        ///                  a shape: its id (never negative), 0 = the shape of the neon
+        ///                  target rect (nothing when there is no such rect);
         ///                  @c stop for a colour stop. @c rect is ignored (the
         ///                  animation's neon target decides).
         /// @param component 0 for a FLOAT; 0..n-1 for a vector of n components.
@@ -325,6 +328,10 @@ namespace EdgeLighting
         {
             bool captured = false;
             float value = 0.0f;
+            /// The channel the value was read from. RestoreBaseline writes through
+            /// THIS key, never one resolved again: a rect's shapeId that changed
+            /// since the capture would otherwise send shape A's value to shape B.
+            ChannelKey key;
         } SavedChannel;
 
         std::vector<FieldBinding> mBindings;

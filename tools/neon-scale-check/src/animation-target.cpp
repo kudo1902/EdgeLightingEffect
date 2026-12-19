@@ -209,8 +209,8 @@ namespace NeonScaleCheck
                        "item = shape id 3 writes shape 3 whatever the target");
             }
             {
-                // Item 0 with no rect at the target: the first shape, as every
-                // other 0 and dangling reference resolves.
+                // Item 0 with no rect at the target: nothing to follow, so nothing
+                // is written (D10, as every neon binding).
                 auto a = std::make_shared<FieldBoundAnimation>();
                 a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 0, 0}, std::make_shared<Constant>(77.0f));
                 a->SetNeonTarget(5);
@@ -218,9 +218,32 @@ namespace NeonScaleCheck
                 a->Update(0.1f);
                 Config c = base;
                 a->Apply(c);
-                Expect(ShapesChanged(base, c) == 1u && c.shapes[0].geometry.width == 77.0f &&
-                           c.neon.rects == base.neon.rects,
-                       "item 0, target past the count writes the first shape");
+                Expect(c == base, "item 0, target past the count writes nothing");
+                Config empty = base;
+                empty.neon.rects.clear();
+                Config after = empty;
+                a->Apply(after);
+                Expect(after == empty, "item 0, empty rect group writes nothing");
+                a->SetNeonTarget(-1);
+                Config negative = base;
+                a->Apply(negative);
+                Expect(negative == base, "item 0, negative target writes nothing");
+            }
+            {
+                // A rect whose shapeId is 0 or dangling follows the first shape.
+                Config c = base;
+                c.neon.rects[1].shapeId = 99;
+                auto a = std::make_shared<FieldBoundAnimation>();
+                a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 0, 0}, std::make_shared<Constant>(88.0f));
+                a->SetNeonTarget(1);
+                a->Play();
+                a->Update(0.1f);
+                Config before = c;
+                a->Apply(c);
+                Expect(ShapesChanged(before, c) == 1u && c.shapes[0].geometry.width == 88.0f,
+                       "item 0 on a rect with a dangling shapeId writes the first shape");
+                Expect(!a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, -1, 0}, std::make_shared<Constant>(1.0f)),
+                       "a negative shape id is refused at Bind");
             }
         }
 

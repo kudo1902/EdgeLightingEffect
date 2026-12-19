@@ -70,6 +70,15 @@ namespace EdgeLighting
             return MakeChannelKey(*b.descriptor, b.index, neonTarget, b.component, &cfg);
         }
 
+        // A shape binding that follows the target rect's shape (item 0) when there
+        // is no rect at the target: nothing to follow, silent like every neon
+        // binding of a rect that is not there.
+        bool followsMissingRect(const FieldBoundAnimation::FieldBinding &b, const Config &cfg, int neonTarget)
+        {
+            return b.descriptor->collection == FieldCollection::SHAPES && b.index.item == 0 &&
+                   !cfg.GetNeonRect(neonTarget);
+        }
+
         // Whether a field lives under a neon rect (so a missing rect is why it
         // cannot be found, and that is a no-op, not a mistake worth a log line).
         bool underNeonRect(FieldCollection collection)
@@ -235,6 +244,11 @@ namespace EdgeLighting
         if (!modulator)
         {
             LOG_E("FieldBoundAnimation::Bind: %s given a null modulator", descriptor->path);
+            return false;
+        }
+        if (descriptor->collection == FieldCollection::SHAPES && index.item < 0)
+        {
+            LOG_E("FieldBoundAnimation::Bind: %s given a negative shape id", descriptor->path);
             return false;
         }
         const int modeValue = static_cast<int>(mode);
@@ -483,7 +497,8 @@ namespace EdgeLighting
             if (!leaf)
             {
                 if (!b.missingLogged && logsMissing(*b.descriptor) &&
-                    (!underNeonRect(b.descriptor->collection) || cfg.GetNeonRect(key.rect)))
+                    (!underNeonRect(b.descriptor->collection) || cfg.GetNeonRect(key.rect)) &&
+                    !followsMissingRect(b, cfg, GetNeonTarget()))
                 {
                     b.missingLogged = true;
                     LOG_E("FieldBoundAnimation: no element for %s (rect=%d item=%d stop=%d); skipping",
@@ -553,11 +568,13 @@ namespace EdgeLighting
             {
                 continue;
             }
-            const float *leaf = LocateChannel(cfg, *b.descriptor, keyOf(b, GetNeonTarget(), cfg));
+            const ChannelKey key = keyOf(b, GetNeonTarget(), cfg);
+            const float *leaf = LocateChannel(cfg, *b.descriptor, key);
             if (leaf)
             {
                 mSaved[i].captured = true;
                 mSaved[i].value = *leaf;
+                mSaved[i].key = key;
             }
         }
     }
@@ -581,7 +598,7 @@ namespace EdgeLighting
             {
                 continue;
             }
-            float *leaf = LocateChannel(cfg, *b.descriptor, keyOf(b, GetNeonTarget(), cfg));
+            float *leaf = LocateChannel(cfg, *b.descriptor, mSaved[i].key);
             if (leaf)
             {
                 *leaf = mSaved[i].value;

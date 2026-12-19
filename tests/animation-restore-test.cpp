@@ -412,3 +412,35 @@ TEST(RestoreMixedContextTest, ManagerFramesDoNotConsumeAPendingStandaloneRestore
     // Assert: the standalone apply still restores the snapshot
     EXPECT_EQ(Intensity(persistent), BASE_INTENSITY);
 }
+
+// --- Shape channels -------------------------------------------------------
+
+TEST(RestoreShapeChannelTest, RestoresIntoTheShapeItCapturedEvenIfTheRectMovedToAnotherShape)
+{
+    // Arrange: rect 0 is on shape 1 (width 100); shape 2 holds 200. The binding
+    // names "the target rect's shape" (item 0), captured while that was shape 1.
+    Config cfg;
+    cfg.shapes.resize(2);
+    cfg.shapes[0].id = 1;
+    cfg.shapes[0].geometry.width = 100.0f;
+    cfg.shapes[1].id = 2;
+    cfg.shapes[1].geometry.width = 200.0f;
+    cfg.neon.rects[0].shapeId = 1;
+    auto a = std::make_shared<FieldBoundAnimation>();
+    ASSERT_TRUE(a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 0, 0}, K(5.0f)));
+    a->SetEndAction(EndAction::RESTORE);
+    a->CaptureBaseline(cfg);
+    a->Play();
+    a->Update(0.1f);
+    a->Apply(cfg);
+    ASSERT_EQ(cfg.shapes[0].geometry.width, 5.0f);
+
+    // Act: the rect moves to shape 2, then the animation stops and restores
+    cfg.neon.rects[0].shapeId = 2;
+    a->Stop();
+    a->Apply(cfg);
+
+    // Assert: shape 1 got its own value back; shape 2 was not written
+    EXPECT_EQ(cfg.shapes[0].geometry.width, 100.0f);
+    EXPECT_EQ(cfg.shapes[1].geometry.width, 200.0f);
+}

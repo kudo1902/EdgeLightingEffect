@@ -17,8 +17,11 @@ namespace EdgeLighting
         }
 
         /// The id of the shape @p item names for a SHAPES channel: itself when
-        /// non-zero, else (0) the shape the neon rect @p rect is drawn on,
-        /// falling back to the first shape. 0 when there is none to name.
+        /// positive, else (0) the shape the neon rect @p rect is drawn on - the
+        /// first shape when that rect's shapeId is 0 or dangling. 0, which names
+        /// nothing and so writes nothing, when @p item is 0 and there is no rect
+        /// at @p rect (D10: a binding with no rect to follow is a no-op, as every
+        /// other neon binding is) or @p item is negative.
         uint32_t canonicalShapeId(const Config &cfg, int rect, int item)
         {
             if (item > 0)
@@ -26,7 +29,11 @@ namespace EdgeLighting
                 return static_cast<uint32_t>(item);
             }
             const NeonRectConfig *target = cfg.GetNeonRect(rect);
-            return cfg.ResolveShape(target ? target->shapeId : 0).id;
+            if (item < 0 || !target)
+            {
+                return 0;
+            }
+            return cfg.ResolveShape(target->shapeId).id;
         }
 
         // The FieldIndex that locates @p key. The lights (and their stops) are
@@ -175,7 +182,11 @@ namespace EdgeLighting
             // target), which still locates, and still compares equal to itself.
             if (cfg)
             {
-                key.item = static_cast<int>(canonicalShapeId(*cfg, neonTarget, index.item));
+                // 0 means "nothing to name" (no rect at the target): the key then
+                // holds -1, which locates nothing - a 0 would be read back as
+                // "the target rect's shape" and write the first shape.
+                const uint32_t id = canonicalShapeId(*cfg, neonTarget, index.item);
+                key.item = id == 0 ? -1 : static_cast<int>(id);
             }
             else
             {
