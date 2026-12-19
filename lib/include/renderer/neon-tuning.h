@@ -5,8 +5,9 @@
 // Shared neon tuning constants - single source of truth.
 //
 // Consumed by BOTH:
-//   - the neon shaders (neon.frag, neon-emission.frag), where CMake
-//     text-injects this file via @NEON_TUNING@ in shaders.h.in, and
+//   - the neon shaders (neon.frag, neon-emission.frag), which
+//     #include this file (lib/shaders/generate-shaders.cmake pastes it in at
+//     build time), and
 //   - the C++ renderer (neon-renderer.cpp), which #includes it for the
 //     glow-reach quad-sizing factors.
 //
@@ -23,7 +24,7 @@
 // because these values must also live inside the shaders.)
 //
 // ASCII only: keep this file free of non-ASCII so every GLSL compiler accepts
-// the injected text.
+// the included text.
 // ---------------------------------------------------------------------------
 
 // clang-format off

@@ -6,7 +6,7 @@
 // The hue-invariant field's composite (pass 1c). The factorisation it rests
 // on, the uniforms it shares with the edge ring's composite
 // (neon-ring-field.frag) and the shading itself, fieldShade, are in
-// neon-field-common.glsl, injected ahead of this file.
+// neon-field-common.glsl, included ahead of this file.
 //
 // "Nothing after the grade": pass 1b leaves the one-sided cut and the cutoffs
 // to the blit (uBlitOwnsCut), so the shading never applies them after its tone

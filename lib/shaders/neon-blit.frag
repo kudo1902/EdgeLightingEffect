@@ -64,8 +64,8 @@ precision highp float;
 // shader as a plain composite of their own reduced-resolution buffers, and had
 // to upload GLOW_SIDE_BOTH to switch off a cut they have no rect for. They use
 // blit.frag now, so anything added here lands on the neon alone - which is
-// also why the neon's tuning header is injected into this shader (see
-// shaders.h.in) and not into that one.
+// also why the neon's tuning header is included by this shader and not by
+// that one.
 //
 // These three values are the ordinals of EdgeLighting::GlowSide, which
 // neon-renderer.cpp casts straight to an int. The two numberings are one
@@ -101,7 +101,7 @@ uniform float uGlowSideSoftness; // NOT pre-multiplied by the resolution scale.
 // The inside / outside cutoffs, in FULL-RES px like everything above: the same
 // four values neon.frag receives, without the scale. A disabled side arrives
 // as the CPU's CUTOFF_DISABLED_SIZE sentinel, which no realistic geometry
-// reaches - see CUTOFF_NEUTRALISED in neon-tuning.h, injected above.
+// reaches - see CUTOFF_NEUTRALISED in neon-tuning.h, included above.
 uniform float uInsideCutoff;
 uniform float uInsideCutoffSoftness;
 uniform float uOutsideCutoff;

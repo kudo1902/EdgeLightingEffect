@@ -4,13 +4,14 @@
 // mask it) and neon-field-bake.frag (the hue-invariant field's bake, which
 // writes it as it is).
 //
-// Not a shader: it has no main(). shaders.h.in injects it into those two,
+// Not a shader: it has no main(). Those two #include it
+// (lib/shaders/generate-shaders.cmake resolves the line at build time),
 // after neon-common.glsl, neon-pieces.glsl, neon-sdf.glsl and neon-grade.glsl,
 // and each main() calls neonShade once.
 // ---------------------------------------------------------------------------
 
 // precision, vPos, uRectSize / uCornerRadius, the segment block and PI are in
-// neon-common.glsl, which is injected ahead of this file and neon-gather.frag;
+// neon-common.glsl, which is included ahead of this file and by neon-gather.frag;
 // the perimeter gather itself (gatherPerimeter) is neon-gather.frag's.
 
 // ---------------------------------------------------------------------------
@@ -22,8 +23,8 @@
 #define GLOW_SIDE_OUTSIDE 2
 
 // All other tuning constants (FILAMENT_*, HALO_*, BLOOM_*, grading, epsilons)
-// are injected from lib/include/renderer/neon-tuning.h via @NEON_TUNING@ in
-// shaders.h.in - single source of truth shared with the C++ renderer.
+// come from lib/include/renderer/neon-tuning.h, which the shader includes - single
+// source of truth shared with the C++ renderer.
 //
 // (Far culling lives on the CPU: the draw quad is sized to rect + glowReach,
 //  so there's no per-fragment discard here. See neon-renderer.cpp.)
@@ -229,7 +230,7 @@ float bloomSegmentPedestalled(float a, float t1, float t2, float k, float reach,
 }
 
 // --- Corner arcs, developed onto their tangent -------------------------
-// arcTangentSegment is in neon-pieces.glsl, injected ahead of this file: the
+// arcTangentSegment is in neon-pieces.glsl, included ahead of this file: the
 // glow coverage bake (neon-glow-cover.frag) lays each corner's coverage along
 // the same line this file integrates the corner's halo and bloom along, so the
 // two share one copy.

@@ -17,7 +17,7 @@ precision highp float;
 // neon.frag scales each piece's halo and bloom - itself that piece's integral
 // of K - by one filtered fetch of it, so the product is the piece's integral
 // of cover * K. The table's layout, and where a fragment reads it, is in
-// neon-pieces.glsl, injected ahead of this file.
+// neon-pieces.glsl, included ahead of this file.
 //
 // Why a table
 // -----------

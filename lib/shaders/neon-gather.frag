@@ -16,7 +16,7 @@
 // section 10.
 //
 // precision, vPos, the shape uniforms and the segment block are in
-// neon-common.glsl, which is injected ahead of this file and neon.frag. The
+// neon-common.glsl, which is included ahead of this file and neon.frag. The
 // loop and what only it reads - the sample block, the count, the emission
 // table - are below; then what makes this a PASS: where the results go, and in
 // what encoding.

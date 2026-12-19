@@ -6,7 +6,7 @@
 // The edge ring's field composite (pass 2r): at every scale, onto the caller's
 // framebuffer, in pass 2c's place. The factorisation it rests on, the uniforms
 // it shares with pass 1c's composite (neon-field.frag) and the shading itself,
-// fieldShade, are in neon-field-common.glsl, injected ahead of this file.
+// fieldShade, are in neon-field-common.glsl, included ahead of this file.
 //
 // Its field is full resolution but holds only the ring, PACKED: the ring is an
 // axis-aligned annulus - a box minus a hole (setupRingGeometry) - so its

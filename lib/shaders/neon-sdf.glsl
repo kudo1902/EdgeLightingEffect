@@ -3,8 +3,9 @@
 // band's two boundaries, shared by neon.frag, neon-blit.frag, neon-field.frag,
 // neon-ring-field.frag and black-rect.frag.
 //
-// Not a shader: it has no main(). shaders.h.in injects it into the four
-// programs that have to agree on the shape to the pixel - the glow, the
+// Not a shader: it has no main(). The four programs that have to agree on the
+// shape to the pixel #include it (lib/shaders/generate-shaders.cmake resolves
+// the line at build time) - the glow, the
 // scaled path's blit (which re-applies the glow's cut and cutoffs at full
 // resolution), the ring field's composite (which re-applies the ring's) and
 // the opaque fill (which has to register with the glow's edge) - so the four

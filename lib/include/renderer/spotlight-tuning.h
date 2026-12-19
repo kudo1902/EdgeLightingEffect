@@ -6,8 +6,8 @@
 //
 // Consumed by BOTH:
 //   - the spotlight shaders (spotlight.frag, and spotlight-blit.frag for
-//     SPOT_DITHER_STEPS), where CMake text-injects this file via
-//     @SPOTLIGHT_TUNING@ in shaders.h.in, and
+//     SPOT_DITHER_STEPS), which #include this file
+//     (lib/shaders/generate-shaders.cmake pastes it in at build time), and
 //   - the C++ renderer (spotlight-renderer.cpp), which #includes it to solve
 //     each lamp's support and size the strip it draws.
 //
@@ -63,7 +63,7 @@
 // neon-tuning.h.
 //
 // ASCII only: keep this file free of non-ASCII so every GLSL compiler accepts
-// the injected text.
+// the included text.
 // ---------------------------------------------------------------------------
 
 // clang-format off

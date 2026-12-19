@@ -9,7 +9,7 @@
 // buffer) and the edge ring (at full resolution, onto the target), two
 // program objects from this one source (NeonRenderer::ensureGlowPrograms).
 // The shading itself - every uniform and every term up to the grade - is
-// neonShade, in neon-shade.glsl, injected ahead of this file. What is here
+// neonShade, in neon-shade.glsl, included ahead of this file. What is here
 // is what follows the grade: the tone map, the one-sided cut and the
 // cutoffs as coverage, the alpha and the dither - none of which the field
 // bake (neon-field-bake.frag) runs.

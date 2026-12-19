@@ -2,9 +2,10 @@
 // What neon.frag and neon-gather.frag share
 // ---------------------------------------------------------------------------
 //
-// Not a shader on its own. lib/CMakeLists.txt reads it and shaders.h.in
-// injects it into both, after the version line and @NEON_TUNING@ and ahead of
-// the file's own source - so everything here is declared before either file's
+// Not a shader on its own. neon.frag and neon-gather.frag
+// #include it (lib/shaders/generate-shaders.cmake pastes it in at build time),
+// after the version line and the tuning header and ahead of the file's own
+// source - so everything here is declared before either file's
 // first line, and neither declares any of it again.
 //
 // It is what the gather pass and the shading that reads it back both declare:

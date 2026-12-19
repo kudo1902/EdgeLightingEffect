@@ -2,7 +2,7 @@ precision highp float;
 
 // The lens flare's output dither, shared by the two programs that write the
 // layer to the caller's framebuffer: lens-flare.frag at resolutionScale 1.0,
-// and lens-flare-blit.frag below it. Injected after @LENS_FLARE_TUNING@ (it
+// and lens-flare-blit.frag below it. Included after lens-flare-tuning.h (it
 // reads FLARE_DITHER_STEPS), so it declares its own precision - a #version 300
 // es fragment shader has no default float precision, and this lands ahead of
 // the file's own precision line. Not a shader: no main().

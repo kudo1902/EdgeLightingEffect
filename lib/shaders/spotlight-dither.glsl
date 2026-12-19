@@ -2,7 +2,7 @@ precision highp float;
 
 // The spotlight's output dither, shared by the two programs that write the
 // layer to the caller's framebuffer: spotlight.frag at resolutionScale 1.0, and
-// spotlight-blit.frag below it. Injected after @SPOTLIGHT_TUNING@ (it reads
+// spotlight-blit.frag below it. Included after spotlight-tuning.h (it reads
 // SPOT_DITHER_STEPS), so it declares its own precision - a #version 300 es
 // fragment shader has no default float precision, and this lands ahead of the
 // file's own precision line. Not a shader: no main().

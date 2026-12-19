@@ -6,8 +6,9 @@
 //
 // Consumed by BOTH:
 //   - the flare shader (lens-flare.frag) and its blit (lens-flare-blit.frag),
-//     where CMake text-injects this file via @LENS_FLARE_TUNING@ in
-//     shaders.h.in - the blit reads only FLARE_DITHER_STEPS - and
+//     which #include this file
+//     (lib/shaders/generate-shaders.cmake pastes it in at build time) - the
+//     blit reads only FLARE_DITHER_STEPS - and
 //   - the C++ renderer (lens-flare-renderer.cpp), which #includes it to derive
 //     the two support bounds it uploads as uniforms.
 //
@@ -95,7 +96,7 @@
 // neon-tuning.h.
 //
 // ASCII only: keep this file free of non-ASCII so every GLSL compiler accepts
-// the injected text.
+// the included text.
 // ---------------------------------------------------------------------------
 
 // clang-format off

@@ -5,8 +5,8 @@
 // Shared droplet band constants - single source of truth.
 //
 // Consumed by BOTH:
-//   - the droplet shader (droplets.frag), where CMake text-injects this file
-//     via @DROPLETS_TUNING@ in shaders.h.in, and
+//   - the droplet shader (droplets.frag), which #includes this file
+//     (lib/shaders/generate-shaders.cmake pastes it in at build time), and
 //   - the C++ renderer (droplets-renderer.cpp), which #includes it to size the
 //     draw quad.
 //
@@ -21,7 +21,7 @@
 // neon-tuning.h.
 //
 // ASCII only: keep this file free of non-ASCII so every GLSL compiler accepts
-// the injected text.
+// the included text.
 // ---------------------------------------------------------------------------
 
 // clang-format off

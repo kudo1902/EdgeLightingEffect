@@ -20,9 +20,10 @@
 // segments Fs is 0 and the field is one channel (R16F); with them it is two
 // (RG16F), and uFieldSegments says which (D3).
 //
-// Not a shader: it has no main(). shaders.h.in injects it into the two
-// composites, after neon-grade.glsl and neon-sdf.glsl, so both read the
-// field's inputs and tone-map them one way.
+// Not a shader: it has no main(). The two composites #include it
+// (lib/shaders/generate-shaders.cmake resolves the line at build time), after
+// neon-grade.glsl and neon-sdf.glsl, so both read the field's inputs and
+// tone-map them one way.
 // ---------------------------------------------------------------------------
 
 precision highp float;

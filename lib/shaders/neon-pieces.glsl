@@ -1,8 +1,9 @@
 // ---------------------------------------------------------------------------
 // The emitter's pieces, shared by neon.frag and neon-glow-cover.frag.
 //
-// Not a shader: it has no main(). shaders.h.in injects it, after the tuning
-// header, into the two programs that have to agree on it to the texel:
+// Not a shader: it has no main(). The two programs that have to agree on it
+// to the texel #include it, after the tuning header
+// (lib/shaders/generate-shaders.cmake resolves the line at build time):
 // neon.frag, which sums the halo and bloom over the emitter's eight pieces and
 // scales each by that piece's coverage from the glow coverage table, and
 // neon-glow-cover.frag, which bakes the table. Three things live here because
