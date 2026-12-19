@@ -12,6 +12,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <sstream>
 #include <string>
@@ -394,9 +395,127 @@ namespace NeonScaleCheck
                          config.end());
         }
 
+        /// Keys the E1 shapes added: only B (the new build) has them, so
+        /// --legacy-paths drops every line naming one. Frame hashes are never
+        /// dropped.
+        const char *const LEGACY_NEW_KEYS[] = {"shapes[].id",          "shapes[].enable",      "#shapes",
+                                               "neon.rects[].shapeId", ".followShape",         "debug.shape",
+                                               "debug.rect",           "clipFollowsShape",     "clipShape"};
+
+        /// Rewrites one config line of a pre-E1 dump to the E1 paths: the rect
+        /// geometry and the one-sided cut moved from "neon.rects[]" to
+        /// "shapes[]", and the rect index of their [rect,item,stop] token
+        /// became the shape's item index (every scene gave rect i shape i).
+        /// Any other line is returned unchanged.
+        std::string LegacyRewrite(const std::string &line)
+        {
+            const bool removal = !line.empty() && line[0] == '-';
+            const size_t start = removal ? 1 : 0;
+            static const char *const MOVED[] = {"neon.rects[].geometry.", "neon.rects[].glowSide"};
+            for (const char *prefix : MOVED)
+            {
+                const size_t len = std::strlen(prefix);
+                if (line.compare(start, len, prefix) != 0)
+                {
+                    continue;
+                }
+                const size_t open = line.find('[', start + len);
+                const size_t close = line.find(']', open == std::string::npos ? 0 : open);
+                if (open == std::string::npos || close == std::string::npos)
+                {
+                    return line;
+                }
+                int rect = 0;
+                int item = 0;
+                int stop = 0;
+                if (std::sscanf(line.c_str() + open, "[%d,%d,%d]", &rect, &item, &stop) != 3)
+                {
+                    return line;
+                }
+                const std::string leaf = line.substr(start + std::strlen("neon.rects[]."), open - (start + std::strlen("neon.rects[].")));
+                char token[48];
+                std::snprintf(token, sizeof(token), "[%d,%d,%d]", item, rect, stop);
+                return std::string(removal ? "-" : "") + "shapes[]." + leaf + token + line.substr(close + 1);
+            }
+            return line;
+        }
+
+        bool IsLegacyNewKey(const std::string &line)
+        {
+            for (const char *k : LEGACY_NEW_KEYS)
+            {
+                if (line.find(k) != std::string::npos)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// The --legacy-paths comparison of the config lines: A rewritten, the
+        /// new keys dropped, each frame's lines compared as a SORTED SET (the
+        /// rewrite changes the keys' order). Returns the first differing line
+        /// text in @p what, empty when equal.
+        bool LegacyConfigEqual(std::vector<std::pair<int, std::string>> ca, std::vector<std::pair<int, std::string>> cb,
+                               std::string &what)
+        {
+            std::map<int, std::vector<std::string>> fa;
+            std::map<int, std::vector<std::string>> fb;
+            for (auto &l : ca)
+            {
+                if (l.second.compare(0, std::strlen(FRAME_PREFIX), FRAME_PREFIX) != 0)
+                {
+                    const std::string r = LegacyRewrite(l.second);
+                    if (!IsLegacyNewKey(r))
+                    {
+                        fa[l.first].push_back(r);
+                    }
+                }
+            }
+            for (auto &l : cb)
+            {
+                if (l.second.compare(0, std::strlen(FRAME_PREFIX), FRAME_PREFIX) != 0 && !IsLegacyNewKey(l.second))
+                {
+                    fb[l.first].push_back(l.second);
+                }
+            }
+            fa[-1];
+            fb[-1];
+            for (auto &kv : fa)
+            {
+                std::sort(kv.second.begin(), kv.second.end());
+            }
+            for (auto &kv : fb)
+            {
+                std::sort(kv.second.begin(), kv.second.end());
+            }
+            if (fa.size() != fb.size())
+            {
+                what = "frame count differs";
+                return false;
+            }
+            for (const auto &kv : fa)
+            {
+                const auto it = fb.find(kv.first);
+                if (it == fb.end() || it->second != kv.second)
+                {
+                    std::vector<std::string> onlyA;
+                    std::vector<std::string> onlyB;
+                    const std::vector<std::string> empty;
+                    const std::vector<std::string> &vb = it == fb.end() ? empty : it->second;
+                    std::set_difference(kv.second.begin(), kv.second.end(), vb.begin(), vb.end(), std::back_inserter(onlyA));
+                    std::set_difference(vb.begin(), vb.end(), kv.second.begin(), kv.second.end(), std::back_inserter(onlyB));
+                    what = "frame " + std::to_string(kv.first) + ": A-only \"" + (onlyA.empty() ? "" : onlyA[0]) +
+                           "\" B-only \"" + (onlyB.empty() ? "" : onlyB[0]) + "\"";
+                    return false;
+                }
+            }
+            return true;
+        }
+
         /// Compares one case; prints what differs. Returns true when equal.
         bool DiffCase(const std::string &name, const std::string &fileA, const std::string &fileB,
-                      const std::vector<std::string> &ignore)
+                      const std::vector<std::string> &ignore, bool legacyPaths)
         {
             bool okA = false;
             bool okB = false;
@@ -416,6 +535,17 @@ namespace NeonScaleCheck
             DropIgnored(ca, ignore);
             DropIgnored(cb, ignore);
             bool same = true;
+            if (legacyPaths)
+            {
+                std::string what;
+                if (!LegacyConfigEqual(ca, cb, what))
+                {
+                    same = false;
+                    std::printf("DIFF %s: config (legacy paths), %s\n", name.c_str(), what.c_str());
+                }
+                ca.clear();
+                cb.clear();
+            }
             const size_t n = std::min(ca.size(), cb.size());
             for (size_t i = 0; i < n && same; ++i)
             {
@@ -493,12 +623,17 @@ namespace NeonScaleCheck
             // printed PASS: a gate that compared nothing. Any option is now
             // recognised wherever it sits, an unknown one is refused, and a
             // side with no case fails.
-            const char *usage = "usage: neon-scale-check presets diff DIR_A DIR_B [--ignore SUBSTRING]...\n";
+            const char *usage = "usage: neon-scale-check presets diff DIR_A DIR_B [--legacy-paths] [--ignore SUBSTRING]...\n";
             std::vector<std::string> dirs;
             std::vector<std::string> ignore;
+            bool legacyPaths = false;
             for (int i = 3; i < argc; ++i)
             {
-                if (std::strcmp(argv[i], "--ignore") == 0)
+                if (std::strcmp(argv[i], "--legacy-paths") == 0)
+                {
+                    legacyPaths = true;
+                }
+                else if (std::strcmp(argv[i], "--ignore") == 0)
                 {
                     if (i + 1 >= argc)
                     {
@@ -540,7 +675,7 @@ namespace NeonScaleCheck
                     ++differing;
                     continue;
                 }
-                if (!DiffCase(n.substr(0, n.size() - 4), dirA + "/" + n, dirB + "/" + n, ignore))
+                if (!DiffCase(n.substr(0, n.size() - 4), dirA + "/" + n, dirB + "/" + n, ignore, legacyPaths))
                 {
                     ++differing;
                 }
@@ -570,7 +705,7 @@ namespace NeonScaleCheck
             return Diff(argc, argv);
         }
         std::fprintf(stderr, "usage: neon-scale-check presets generate DIR [--only SUBSTRING]\n"
-                             "       neon-scale-check presets diff DIR_A DIR_B [--ignore SUBSTRING]...\n");
+                             "       neon-scale-check presets diff DIR_A DIR_B [--legacy-paths] [--ignore SUBSTRING]...\n");
         return 2;
     }
 }
