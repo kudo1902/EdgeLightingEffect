@@ -398,12 +398,69 @@ namespace NeonScaleCheck
                          config.end());
         }
 
-        /// Keys the E1 shapes added: only B (the new build) has them, so
-        /// --legacy-paths drops every line naming one. Frame hashes are never
-        /// dropped.
+        /// Keys the E1 shapes added: only B (the new build) has them. A pre-E1
+        /// dump cannot show them, so --legacy-paths does not drop them blindly: it
+        /// requires each to hold the value a scene that never heard of shapes
+        /// gets (CheckNewKey), so a binding, a default or an erase that moved a
+        /// shape reference still shows. Frame hashes are never dropped.
         const char *const LEGACY_NEW_KEYS[] = {"shapes[].id",          "shapes[].enable",      "#shapes",
                                                "neon.rects[].shapeId", ".followShape",         "debug.shape",
                                                "debug.rect",           "clipFollowsShape",     "clipShape"};
+
+        /// The value of a dump line "key[r,i,s] = value" (everything after " = ").
+        std::string LineValue(const std::string &line)
+        {
+            const size_t eq = line.find(" = ");
+            return eq == std::string::npos ? std::string() : line.substr(eq + 3);
+        }
+
+        /// The first index of a dump line's [rect,item,stop] token.
+        bool LineIndex(const std::string &line, int &rect, int &item)
+        {
+            const size_t open = line.rfind('[', line.find(" = "));
+            int stop = 0;
+            return open != std::string::npos && std::sscanf(line.c_str() + open, "[%d,%d,%d]", &rect, &item, &stop) == 3;
+        }
+
+        /// Whether the new-key @p line holds what an E1-unaware scene gives it:
+        /// every shape enabled and numbered by its slot (id = slot + 1), rect r
+        /// on the default shape (0) or on shape r + 1 - the shape of "rect i sits
+        /// on shape i" - one shape per rect (the #shapes count equals the rect
+        /// count, or 1 for an empty group), and every follow / debug / clip
+        /// reference left at its default (0 or false).
+        bool CheckNewKey(const std::string &line, int rectCount, std::string &why)
+        {
+            const std::string value = LineValue(line);
+            int rect = 0;
+            int item = 0;
+            const bool indexed = LineIndex(line, rect, item);
+            const auto bad = [&](const char *rule)
+            {
+                why = std::string(rule) + ": \"" + line + "\"";
+                return false;
+            };
+            if (line.find("shapes[].enable") != std::string::npos)
+            {
+                return value == "true" ? true : bad("a shape is disabled");
+            }
+            if (line.find("shapes[].id") != std::string::npos)
+            {
+                return indexed && value == std::to_string(item + 1) ? true : bad("a shape id is not slot + 1");
+            }
+            if (line.find("#shapes") != std::string::npos)
+            {
+                return value == std::to_string(std::max(rectCount, 1)) ? true : bad("shape count is not one per rect");
+            }
+            if (line.find("neon.rects[].shapeId") != std::string::npos)
+            {
+                return indexed && (value == "0" || value == std::to_string(rect + 1)) ? true : bad("a rect names another rect's shape");
+            }
+            if (line.find("clipFollowsShape") != std::string::npos)
+            {
+                return value == "false" ? true : bad("the clip follows a shape");
+            }
+            return value == "0" ? true : bad("a layer follows a shape");
+        }
 
         /// Rewrites one config line of a pre-E1 dump to the E1 paths: the rect
         /// geometry and the one-sided cut moved from "neon.rects[]" to
@@ -464,6 +521,27 @@ namespace NeonScaleCheck
         {
             std::map<int, std::vector<std::string>> fa;
             std::map<int, std::vector<std::string>> fb;
+            // The rect count of each B frame, for the shape count's check.
+            std::map<int, int> rectCountB;
+            for (auto &l : cb)
+            {
+                if (l.second.compare(0, std::strlen("#neon.rects[0,"), "#neon.rects[0,") == 0)
+                {
+                    rectCountB[l.first] = std::atoi(LineValue(l.second).c_str());
+                }
+            }
+            for (auto &l : cb)
+            {
+                if (l.second.compare(0, std::strlen(FRAME_PREFIX), FRAME_PREFIX) != 0 && IsLegacyNewKey(l.second))
+                {
+                    std::string why;
+                    if (!CheckNewKey(l.second, rectCountB[l.first], why))
+                    {
+                        what = "frame " + std::to_string(l.first) + ": a key E1 added is not at its default: " + why;
+                        return false;
+                    }
+                }
+            }
             for (auto &l : ca)
             {
                 if (l.second.compare(0, std::strlen(FRAME_PREFIX), FRAME_PREFIX) != 0)
