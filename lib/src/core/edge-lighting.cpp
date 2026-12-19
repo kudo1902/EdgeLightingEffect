@@ -388,6 +388,10 @@ namespace EdgeLighting
         return SetRendererOrder(renderers);
     }
 
+    void EdgeLightingEffect::OnContextLost() {}
+
+    bool EdgeLightingEffect::OnContextRestored() { return true; }
+
     Clock &EdgeLightingEffect::GetClock() { return mClock; }
     const Clock &EdgeLightingEffect::GetClock() const { return mClock; }
 

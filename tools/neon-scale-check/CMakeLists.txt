@@ -177,6 +177,18 @@ if(_el_has_frame_context)
     endif()
 endif()
 
+# `context-loss` (D6) needs EdgeLightingEffect::OnContextLost.
+if(EL_ROOT)
+    set(_el_effect_header "${EL_ROOT}/lib/include/core/edge-lighting.h")
+else()
+    set(_el_effect_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/core/edge-lighting.h")
+endif()
+file(STRINGS "${_el_effect_header}" _el_has_context_loss REGEX "OnContextLost")
+if(_el_has_context_loss)
+    target_sources(neon-scale-check PRIVATE src/context-loss.cpp src/gl-tracker.cpp)
+    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_CONTEXT_LOSS=1)
+endif()
+
 # `uniforms` needs ShaderProgram::SetResolveObserver (the uniform handles, D5).
 if(EL_ROOT)
     set(_el_shader_program_header "${EL_ROOT}/lib/include/gl/shader-program.h")

@@ -51,6 +51,16 @@ namespace NeonScaleCheck
     void InitGL();
     void ShutdownGL();
 
+    /// Context loss, for `context-loss`: DestroyContext destroys the window and
+    /// its context, leaving NO context current (GL calls are then undefined,
+    /// which is the point); CreateContext makes a new hidden window and context
+    /// with no sharing, current; RecreateContext is both. glad is not reloaded:
+    /// its entry points are the same functions whatever the context, and a
+    /// reload would overwrite the tool's own hooks on them.
+    void DestroyContext();
+    void CreateContext();
+    void RecreateContext();
+
     /// InitGL for the life of a scope, ShutdownGL when it ends. Declare it
     /// BEFORE anything in that scope that owns GL objects: locals are destroyed
     /// in reverse order, so the context then outlives every destructor that

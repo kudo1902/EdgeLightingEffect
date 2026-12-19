@@ -58,6 +58,27 @@ namespace NeonScaleCheck
         }
     }
 
+    namespace
+    {
+        /// A hidden GL 3.3 core window made current; exits on failure.
+        void createWindowAndContext()
+        {
+            glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+            glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+            glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+            glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+            glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+            // No share window: the new context owns none of the old one's objects.
+            gWindow = glfwCreateWindow(64, 64, "neon-scale-check", nullptr, nullptr);
+            if (!gWindow)
+            {
+                std::fprintf(stderr, "neon-scale-check: could not create a GL 3.3 core context\n");
+                std::exit(2);
+            }
+            glfwMakeContextCurrent(gWindow);
+        }
+    }
+
     void InitGL()
     {
         if (!glfwInit())
@@ -65,24 +86,38 @@ namespace NeonScaleCheck
             std::fprintf(stderr, "neon-scale-check: glfwInit failed\n");
             std::exit(2);
         }
-        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
-        gWindow = glfwCreateWindow(64, 64, "neon-scale-check", nullptr, nullptr);
-        if (!gWindow)
-        {
-            std::fprintf(stderr, "neon-scale-check: could not create a GL 3.3 core context\n");
-            std::exit(2);
-        }
-        glfwMakeContextCurrent(gWindow);
+        createWindowAndContext();
         if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(glfwGetProcAddress)))
         {
             std::fprintf(stderr, "neon-scale-check: GLAD could not load GL\n");
             std::exit(2);
         }
         std::fprintf(stderr, "GL renderer: %s\n", reinterpret_cast<const char *>(glGetString(GL_RENDERER)));
+    }
+
+    void DestroyContext()
+    {
+        if (gWindow != nullptr)
+        {
+            glfwMakeContextCurrent(nullptr);
+            glfwDestroyWindow(gWindow);
+            gWindow = nullptr;
+        }
+    }
+
+    void CreateContext()
+    {
+        if (gWindow == nullptr)
+        {
+            // glad stays loaded: on macOS the entry points do not depend on the context.
+            createWindowAndContext();
+        }
+    }
+
+    void RecreateContext()
+    {
+        DestroyContext();
+        CreateContext();
     }
 
     void ShutdownGL()

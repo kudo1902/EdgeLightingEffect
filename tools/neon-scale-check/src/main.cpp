@@ -67,6 +67,11 @@
 //       handle, and every uniform every renderer's programs resolve. See
 //       uniforms-check.h.
 //
+//   neon-scale-check context-loss [--only SCENE] [--verbose]
+//       OnContextLost / OnContextRestored: the frames after a lost and
+//       recreated context against a fresh effect's, byte for byte, and no GL
+//       call or glDelete on a name of the old context. See context-loss.h.
+//
 //   neon-scale-check host [--only CASE] [--dump DIR]
 //       the effect drawn into a sub-rectangle of a larger target (a host's
 //       panel) against the same frames at origin 0, byte for byte, nothing
@@ -91,6 +96,9 @@
 #include "state-calls.h"
 #include "flare-reuse.h"
 #include "host.h"
+#ifdef NEON_SCALE_CHECK_CONTEXT_LOSS
+#include "context-loss.h"
+#endif
 #include "spotlight-reuse.h"
 #include "uniforms-check.h"
 #include "cover.h"
@@ -1094,6 +1102,12 @@ int main(int argc, char **argv)
         return HostCheck(argc, argv);
     }
 #endif
+#ifdef NEON_SCALE_CHECK_CONTEXT_LOSS
+    if (argc >= 2 && std::strcmp(argv[1], "context-loss") == 0)
+    {
+        return ContextLossCheck(argc, argv);
+    }
+#endif
 #ifdef NEON_SCALE_CHECK_UNIFORMS
     if (argc >= 2 && std::strcmp(argv[1], "uniforms") == 0)
     {
@@ -1126,6 +1140,7 @@ int main(int argc, char **argv)
                  "  neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--dither] [--memory] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check clock [--frames K] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check host [--only CASE] [--dump DIR] [--verbose]\n"
+                 "  neon-scale-check context-loss [--only SCENE] [--verbose]\n"
                  "  neon-scale-check uniforms [--verbose]\n"
                  "  neon-scale-check flare-reuse [--no-time] [--digest] [--force-8bit] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check spotlight-reuse [--digest] [--force-8bit] [--dump DIR] [--verbose]\n"

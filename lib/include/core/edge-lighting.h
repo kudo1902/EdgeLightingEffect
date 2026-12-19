@@ -118,6 +118,12 @@ namespace EdgeLighting
         /// @param size      The effect's frame size, px.
         void Render(uint32_t targetFbo, const glm::ivec2 &origin, const glm::ivec2 &size);
 
+        /// Placeholder until the context-loss step lands: does nothing yet.
+        void OnContextLost();
+
+        /// Placeholder until the context-loss step lands: does nothing yet.
+        bool OnContextRestored();
+
         /// @brief Whether @ref Render gives the host's GL fixed-function state
         ///        back (default true).
         ///
