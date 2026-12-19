@@ -8,18 +8,36 @@ lens flare and the spotlight never look at a neon rect. The debug layer is the
 one named exception - it annotates a rect (its colour strip, stops and hue) and
 so reads it - and is not checked here.
 
-A layer is checked by its file names: every source under lib/src/renderer and
-lib/internal/renderer whose name starts with droplets, lens-flare or spotlight.
-Comments are ignored. A source of one of them that mentions NeonRectConfig,
-NeonConfig, GetNeonRect*, GetPrimaryRect*, `.neon` or `rects` in code fails.
+Every C++ source under lib/src and lib/internal is checked EXCEPT the files that
+legitimately speak of the neon, listed in ALLOWED below with the reason for each.
+Scanning everything (not three name prefixes) means a new file - a renderer, a
+helper under util/ - is held to the rule by default, and a layer file renamed
+off its prefix cannot slip out. Comments and string literals are ignored. A
+source that mentions NeonRectConfig, NeonConfig, GetNeonRect*, GetPrimaryRect*,
+`.neon` or `rects` in code fails.
+
+`--self-test` runs the checker on a scratch file that reads `config.neon.rects`
+(it must fail), one whose only mention is in a comment or a string (it must
+pass), and one with a `//` inside a string literal followed by a violation (it
+must fail); it is registered as its own ctest.
 """
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DIRS = ["lib/src/renderer", "lib/internal/renderer"]
-PREFIXES = ("droplets", "lens-flare", "spotlight")
+DIRS = ["lib/src", "lib/internal"]
+# Path prefixes (relative to the root) and the reason each may read neon config.
+# Kept to files that actually need it: a prefix with no hit is removed, so a new
+# mention anywhere else fails. (The debug header names no neon config in code.)
+ALLOWED = [
+    ("lib/src/renderer/neon", "the neon layer itself (neon-*.cpp, neon/)"),
+    ("lib/internal/renderer/neon", "the neon layer itself (neon-*.h and its tuning header)"),
+    ("lib/src/renderer/debug-renderer.cpp", "the one named exception: annotates a rect (strip, stops, hue)"),
+    ("lib/src/core/config", "the config's own field table and equality: they describe every field"),
+    ("lib/src/core/edge-lighting.cpp", "the effect: stamps colour transitions per rect and counts drawn rects"),
+    ("lib/src/animation/", "animations write the neon rect their target names"),
+]
 # `config.neon`, `.neon.`, `neon.rects`: the neon group as a member access.
 FORBIDDEN = re.compile(
     r"\b(GetNeonRect\w*|GetPrimaryRect\w*|GetDrawnNeonRectCount|IsAnyNeonEnabled|NeonRectConfig|NeonConfig)\b"
@@ -27,25 +45,73 @@ FORBIDDEN = re.compile(
 )
 
 
+# A comment or a string/char literal, whichever comes first, so a `//` inside a
+# string does not start a comment and a quote inside a comment does not start a
+# string. Raw strings (the embedded shaders) are not in these directories.
+TOKEN = re.compile(
+    r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""",
+    re.S,
+)
+
+
 def strip_comments(text):
-    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
-    return re.sub(r"//[^\n]*", "", text)
+    """Blank comments and the CONTENT of string literals, keeping newlines."""
+
+    def blank(match):
+        token = match.group(0)
+        if token.startswith(("//", "/*")):
+            return "\n" * token.count("\n")
+        return token[0] + token[-1]
+
+    return TOKEN.sub(blank, text)
+
+
+def violations(code):
+    for number, line in enumerate(code.split("\n"), 1):
+        if FORBIDDEN.search(line):
+            yield number, line.strip()
+
+
+def is_allowed(rel):
+    return any(rel.startswith(prefix) for prefix, _ in ALLOWED)
+
+
+def self_test():
+    cases = [
+        ("reads config.neon.rects", "int f(Config& c) { return c.neon.rects.size(); }\n", True),
+        ("names NeonRectConfig", "void g(const NeonRectConfig& r);\n", True),
+        ("comment and string only", '// config.neon.rects\nconst char* s = "neon.rects";\n', False),
+        ("// inside a string then a violation", 'const char* u = "http://x"; auto n = c.neon.rects;\n', True),
+        ("block comment", "/* NeonConfig */ int x;\n", False),
+    ]
+    bad = 0
+    for name, text, expect_fail in cases:
+        failed = any(True for _ in violations(strip_comments(text)))
+        if failed != expect_fail:
+            print(f"self-test FAILED: {name}: expected {'a violation' if expect_fail else 'none'}")
+            bad += 1
+    print("neon-isolation self-test: " + ("ok" if not bad else f"{bad} failure(s)"))
+    return 1 if bad else 0
 
 
 def main():
+    if "--self-test" in sys.argv:
+        return self_test()
     problems = []
     checked = 0
     for d in DIRS:
-        for path in sorted((ROOT / d).iterdir()):
-            if path.suffix not in (".h", ".cpp") or not path.name.startswith(PREFIXES):
+        for path in sorted((ROOT / d).rglob("*")):
+            if path.suffix not in (".h", ".cpp"):
+                continue
+            rel = path.relative_to(ROOT).as_posix()
+            if is_allowed(rel):
                 continue
             checked += 1
             code = strip_comments(path.read_text(encoding="utf-8"))
-            for number, line in enumerate(code.split("\n"), 1):
-                if FORBIDDEN.search(line):
-                    problems.append(f"{path.relative_to(ROOT)}:{number}: reads neon config: {line.strip()}")
-    if checked < 6:
-        problems.append(f"only {checked} layer sources found: the check has lost its files")
+            for number, line in violations(code):
+                problems.append(f"{rel}:{number}: reads neon config: {line}")
+    if checked < 25:
+        problems.append(f"only {checked} sources found: the check has lost its files")
     for p in problems:
         print(p)
     if problems:

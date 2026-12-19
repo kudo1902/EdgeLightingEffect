@@ -86,6 +86,8 @@ endif()
 if(Python3_FOUND)
     add_test(NAME neon-isolation
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-neon-isolation.py")
+    add_test(NAME neon-isolation-self-test
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-neon-isolation.py" --self-test)
 else()
     message(STATUS "neon-isolation skipped: needs Python 3")
 endif()

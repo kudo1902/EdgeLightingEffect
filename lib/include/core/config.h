@@ -1240,10 +1240,6 @@ namespace EdgeLighting
         bool operator!=(const SpotlightConfig &o) const { return !(*this == o); }
     } SpotlightConfig;
 
-    /// Top-level configuration for the EdgeLightingEffect pipeline.
-    ///
-    /// Holds one sub-config per renderer. Renderers are independent - enable
-    /// any subset; their visual layers composite via additive blending.
     /// The shapes of a default @ref Config: ONE, of id 1 and every default.
     inline std::vector<Shape> DefaultShapes()
     {
@@ -1252,6 +1248,10 @@ namespace EdgeLighting
         return std::vector<Shape>(1, shape);
     }
 
+    /// Top-level configuration for the EdgeLightingEffect pipeline.
+    ///
+    /// Holds one sub-config per renderer. Renderers are independent - enable
+    /// any subset; their visual layers composite via additive blending.
     typedef struct Config
     {
         /// The outlines (E1): a vector so a scene can hold several, one default
