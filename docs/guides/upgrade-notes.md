@@ -873,3 +873,36 @@ host sees change:
   state around each `RenderOffscreen` / `Render` call on its own.
 - The C ABI is unchanged (89 exports); `el_effect_render` and
   `el_effect_render_to` restore the host's state like the C++ call.
+
+## 19. The effect survives a lost GL context (D6)
+
+Until D6 a lost context was unrecoverable: every wrapper held names from the
+dead context, and destroying the effect afterwards called `glDelete` on them
+- in whatever context was current, where the same numbers may name live
+objects. Now (C++ only):
+
+- **Report the loss, then the restore.** Call `effect.OnContextLost()` as soon
+  as the context is gone, make the new context current, then
+  `effect.OnContextRestored()`. The frames after it match a fresh effect with
+  the same config and clock time. It returns false and lists
+  `GetFailedLayers()` if a layer could not be rebuilt; that layer is removed
+  from the order.
+- **Order matters.** Call `OnContextLost()` before creating any GL object in
+  the new context: the loss is a process-wide generation, and an object made
+  before it is declared stale and leaked (forgotten, never deleted).
+- **While lost the effect is inert.** `Update` and `Render` return at once and
+  the clock does not run. `SetConfig`, `Attach`, `Detach` and `SetLayerOrder`
+  work and are applied at the restore; `Initialize` and `AddRenderer` are
+  refused (logged, nothing added). Destroying the effect makes no GL call.
+- **Several effects.** Tell every one. One that is not told rebuilds itself
+  at its next `Update`, `Render`, `SetConfig` or `AddRenderer` once a context
+  is current. The static library and `libedge-lighting-c.dylib` each keep
+  their own generation.
+- **A renderer of your own** gets `OnContextLost()` (default: nothing) and
+  `OnContextRestored()` (default: `Initialize()`). If your `Initialize` returns
+  early on an "already initialised" flag, clear that flag in `OnContextLost`.
+  GL names you hold yourself, outside the library's wrappers, are yours to
+  drop there without deleting them.
+- A `VertexArray` whose buffer holds no data now skips its draw (logged once)
+  instead of drawing.
+- The C ABI is unchanged (89 exports): a C host cannot report a loss yet.
