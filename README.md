@@ -132,12 +132,16 @@ Same actions are also on the debug UI sliders.
 
 ```
 lib/                        core library
-  include/core/config.h     top-level Config + per-renderer sub-configs
-  include/renderer/         BaseRenderer + concrete renderers
-  include/animation/        Modulator family + Animation presets
-  include/gl/               RAII wrappers (ShaderProgram, VAO, FBO, Texture)
-  include/util/             log, colour, geometry, GL state guards, frame capture,
-                            segment pools, stb-image
+  include/                  PUBLIC headers, no GL: core/ (effect, Config, field
+                            table, SharedBufferView, capacities), renderer/
+                            (BaseRenderer, FrameContext, ids, registry),
+                            animation/ (Modulator family, recipes), util/ (log,
+                            geometry, light ids)
+  gl-kit/include/           opt-in GL kit (edge-lighting-gl-kit): RAII wrappers
+                            (ShaderProgram, VAO, FBO, Texture, UBO), GLState,
+                            capture, stb-image - the host links its own glad
+  internal/                 concrete renderers, LUTs, shared buffers, tuning
+                            headers - tools and tests only (edge-lighting-internal)
   shaders/*.{vert,frag}     GLSL sources, embedded at configure time
   capi/                     extern "C" ABI for FFI
 
