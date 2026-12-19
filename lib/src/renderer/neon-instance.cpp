@@ -459,7 +459,18 @@ namespace EdgeLighting
         mGlowCover.dirtyArcPieces = GLOW_COVER_ALL_PIECES;
         mGlowCover.dirtySegmentPieces = GLOW_COVER_ALL_PIECES;
 
+        // What the old context refused or fitted says nothing about the new
+        // one: the format walks start from the top again, and the coverage
+        // table's width hysteresis from its defaults, so the restored renderer
+        // allocates what a fresh one does.
+        mGlowCover.format = 0;
+        mGlowCover.wantedWidth = GLOW_COVER_MAX_WIDTH;
+        mGlowCover.segWantedWidth = GLOW_COVER_SEG_MIN_WIDTH;
+        mGlowCover.segWantedDirect = true;
+        mGather.format = 0;
+
         mScaled.Invalidate();
+        mScaled->ForgetFormatTier();
         mScaled->MarkNotReady();
     }
 

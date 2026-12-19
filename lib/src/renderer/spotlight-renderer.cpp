@@ -695,6 +695,7 @@ namespace EdgeLighting
         mBufferReady = false;
         mBuilt = false;
         mScaled.Invalidate();
+        mScaled->ForgetFormatTier();
         mScaled->MarkNotReady();
         mFrame = ScaledFrame{};
     }

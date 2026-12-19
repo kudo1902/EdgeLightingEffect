@@ -190,6 +190,12 @@ namespace EdgeLighting
         /// Delete the GL buffer. Not ready, and the next write clears it whole.
         void Release();
 
+        /// Start the format walk from the best format again. For a new GL
+        /// context (the effect's OnContextLost): a refusal the old context
+        /// made says nothing about the new one, which may render half float.
+        /// The next write allocates in the best format the driver accepts.
+        void ForgetFormatTier() { mTier = 0; }
+
     private:
         Framebuffer mBuffer;          ///< The image: one attachment.
         std::vector<Format> mFormats; ///< Candidate formats, best first.

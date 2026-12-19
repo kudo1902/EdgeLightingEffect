@@ -63,6 +63,7 @@ namespace EdgeLighting
         // The combined buffer's framebuffer is stale (it reads not ready); what
         // it was drawn from and when is gone with it.
         mCombined->MarkNotReady();
+        mCombined->ForgetFormatTier();
         mCombineCache.Invalidate();
         mOffscreenDone = false;
         mInitialized = false;

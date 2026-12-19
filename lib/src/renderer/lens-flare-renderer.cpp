@@ -249,6 +249,7 @@ namespace EdgeLighting
         // the "baked" flag describe what they held. Initialize (the restore)
         // builds the programs and the quad and bakes the block again.
         mScaled.Invalidate();
+        mScaled->ForgetFormatTier();
         mScaled->MarkNotReady();
         mFrame = ScaledFrame{};
         mGhostsBaked = false;
