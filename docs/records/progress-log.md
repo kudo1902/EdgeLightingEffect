@@ -5,6 +5,39 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-19 - E2: public, GL kit and internal headers; the host owns glad
+
+The library's headers are split into three roots with unchanged include names:
+`lib/include/` (public, includes no GL), `lib/gl-kit/include/` (the GL
+wrappers, an opt-in `edge-lighting::gl-kit` target) and `lib/internal/`
+(concrete renderers, LUTs, shared buffers, tuning headers; tools and tests
+only) (578cd76..968ade1). Owner decisions: the library ships no glad - the
+host links and loads its own, and the C dylib binds it from the host process
+(`-undefined dynamic_lookup`) - the concrete renderer headers are internal,
+and there is no include prefix. The dylib now exports exactly the 89 `el_*`
+(4508 before: glad, `_GLVersion` and ~330 C++ internals - the 2026-11-08 leak
+is closed). What a host changes: [upgrade notes section 20](../guides/upgrade-notes.md#20-public-gl-kit-and-internal-headers-the-host-owns-glad-e2).
+Design and differences: the "Built (2026-12-19)" note under E2 in
+[`docs/design/architecture-redesign-plan.md`](../design/architecture-redesign-plan.md).
+
+**Review:** no HIGH. Fixed: the kit linked this tree's glad, a second glad
+beside the host's, and the glm staging had a fallback that would have handed
+hosts glad's and GLFW's headers with no gate noticing (968ade1).
+
+**Gates:** five new ctests (`public-headers-host`, `public-headers-closure`,
+`gl-kit-host`, `exports-dylib`, `exports-static`; the dylib and closure gates
+failed on the parent). Full set passes, every frame byte-identical: the three
+sequence digests, cover at max 0, presets 0 / 133, the flare and spotlight
+digests against the parent, the shader strings (one comment since). 507 CPU
+tests in Release and Debug, 89 C exports. Both demos launch and the C demo
+draws through the dylib with its own glad. `neon-scale-check` standalone
+builds against a pre-E2 checkout and this one. Gates one at a time, peak
+1.2 GB (`clock`).
+
+**Open:** `578cd76`, `6725fdd`, `32d77cb` do not build and `5baf425` does not
+build its tests and tools - bisect past them. ELF / Windows untested. Next:
+E1, shapes own geometry.
+
 ## 2026-12-19 - E3: shaders are embedded at build time
 
 Phase E started (owner, 2026-12-19: order E3, E2, E1; the GL wrappers to an

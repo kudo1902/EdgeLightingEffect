@@ -916,6 +916,33 @@ host test that includes the public headers alongside `<OpenGL/gl3.h>`
 compiles, and `nm` shows no glad symbols exported from either library (the
 open glad leak from the 2026-11-08 review).
 
+Built (2026-12-19), `578cd76`..`968ade1`, with three owner decisions the
+paragraph above did not have: the library ships NO glad at all (the host owns
+and loads it); the concrete renderer headers are internal; no
+`edge-lighting/` prefix (include names unchanged, only the roots moved). Roots:
+`lib/include/` public and GL-free (plus `core/capacities.h`,
+`core/shared-buffer-view.h`, `core/gl-context.h` moved from `gl/`),
+`lib/gl-kit/include/` the opt-in `edge-lighting-gl-kit` (INTERFACE, headers
+only, no glad of its own), `lib/internal/` reached through
+`edge-lighting-internal` (tools and tests). The C dylib links
+`-undefined dynamic_lookup` and an export list, so it exports exactly the 89
+`el_*` (4508 before) and binds glad from the host process at load; the static
+library defines no glad symbol. `config.h` stopped including `neon-tuning.h`
+(the capacities are `EdgeLighting::` constants held to the shader macros by
+static_asserts); `SharedBufferRegistry::Find` returns a GL-free
+`SharedBufferView`; `GLStateScope` left `base-renderer.h`. Five ctests guard
+it (`public-headers-host`, `public-headers-closure`, `gl-kit-host`,
+`exports-dylib`, `exports-static`); the first two failed on the parent.
+`neon-scale-check`'s standalone mode finds headers in all three roots and
+still builds against a pre-E2 checkout. Every frame byte-identical (full gate
+set, both reuse digests against the parent). Review fixes: the kit linked this
+tree's glad (a second glad beside the host's) and the glm staging could fall
+back to handing hosts `external/include` (968ade1). Not bisectable:
+`578cd76`, `6725fdd` and `32d77cb` do not build, and `5baf425` does not build
+its tests and tools. Limits: ELF and Windows are untested (the ELF export map
+and `-rdynamic` need are written, not run), and a host renderer can no longer
+produce a shared buffer.
+
 **E3. A shader preprocessor.** A build-time custom command (a small Python or
 CMake script) resolves `#include "x.glsl"` and the tuning headers in each
 `.vert` / `.frag`, emits one generated header, and tracks per-file
