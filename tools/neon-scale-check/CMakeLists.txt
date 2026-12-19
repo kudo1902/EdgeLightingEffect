@@ -216,6 +216,6 @@ target_compile_definitions(neon-scale-check PRIVATE
 )
 
 target_link_libraries(neon-scale-check PRIVATE
-    edge-lighting-internal # carries the kit and, in this tree, the glad target
+    edge-lighting-internal # carries the kit and, in this tree, the glad target the tool owns
     glfw
 )

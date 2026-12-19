@@ -23,6 +23,6 @@ target_compile_definitions(neon-guide-figures PRIVATE
 )
 
 target_link_libraries(neon-guide-figures PRIVATE
-    edge-lighting-internal # carries the kit and, in this tree, the glad target
+    edge-lighting-internal # carries the kit and, in this tree, the glad target the tool owns
     glfw
 )

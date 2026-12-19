@@ -116,15 +116,24 @@ add_library(edge-lighting STATIC
 # glm: the public headers use it, so a host needs it on its include path. The
 # only copy in the tree lives beside glad and GLFW's headers (external/include),
 # and a host of the PUBLIC headers must not get those: a symlinked directory
-# holding glm alone is what the target hands out (a copy of the path where the
-# platform cannot link).
+# holding glm alone is what the target hands out, a COPY of glm where the
+# platform cannot link. Never external/include itself: that would hand every
+# host glad's and GLFW's headers and undo the GL-free public set, and the
+# header gates, which use this same directory, could not tell.
 set(EDGE_LIGHTING_GLM_DIR "${CMAKE_BINARY_DIR}/glm-only")
 file(MAKE_DIRECTORY "${EDGE_LIGHTING_GLM_DIR}")
-if(NOT EXISTS "${EDGE_LIGHTING_GLM_DIR}/glm")
-    file(CREATE_LINK "${EXTERNAL_DIR}/include/glm" "${EDGE_LIGHTING_GLM_DIR}/glm" SYMBOLIC)
+if(NOT EXISTS "${EDGE_LIGHTING_GLM_DIR}/glm/glm.hpp")
+    # A dangling link (source tree moved, build dir copied) reads as missing:
+    # remove it before linking again.
+    file(REMOVE_RECURSE "${EDGE_LIGHTING_GLM_DIR}/glm")
+    file(CREATE_LINK "${EXTERNAL_DIR}/include/glm" "${EDGE_LIGHTING_GLM_DIR}/glm"
+         RESULT _glm_link_result SYMBOLIC)
+    if(NOT _glm_link_result EQUAL 0)
+        file(COPY "${EXTERNAL_DIR}/include/glm" DESTINATION "${EDGE_LIGHTING_GLM_DIR}")
+    endif()
 endif()
-if(NOT EXISTS "${EDGE_LIGHTING_GLM_DIR}/glm")
-    set(EDGE_LIGHTING_GLM_DIR "${EXTERNAL_DIR}/include")
+if(NOT EXISTS "${EDGE_LIGHTING_GLM_DIR}/glm/glm.hpp")
+    message(FATAL_ERROR "EdgeLightingEffect: could not stage glm in ${EDGE_LIGHTING_GLM_DIR}")
 endif()
 # The gates under tests/ compile with exactly this directory and lib/include.
 set(EDGE_LIGHTING_GLM_DIR "${EDGE_LIGHTING_GLM_DIR}" PARENT_SCOPE)
@@ -159,14 +168,14 @@ add_dependencies(edge-lighting edge-lighting-shaders)
 
 # The GL kit: headers only (their .cpp files are in edge-lighting). A host links
 # it TOGETHER WITH ITS OWN glad, which these headers need for <glad/glad.h> and
-# the glad_gl* pointers. In this tree the kit links the `glad` target, so
-# a consumer of edge-lighting-gl-kit gets the loader without naming it.
+# the glad_gl* pointers. The kit names no glad of its own - the host owns it -
+# so every consumer links its glad beside the kit (in this tree: `glad`).
 add_library(edge-lighting-gl-kit INTERFACE)
 add_library(edge-lighting::gl-kit ALIAS edge-lighting-gl-kit)
 target_include_directories(edge-lighting-gl-kit INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/gl-kit/include>
 )
-target_link_libraries(edge-lighting-gl-kit INTERFACE edge-lighting glad)
+target_link_libraries(edge-lighting-gl-kit INTERFACE edge-lighting)
 
 # Everything a tool or a test needs to reach the library's internals: the
 # concrete renderers, the generated shaders.h and lib/src. NOT FOR HOSTS.
@@ -176,7 +185,7 @@ target_include_directories(edge-lighting-internal INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
     $<BUILD_INTERFACE:${SHADER_GEN_DIR}>
 )
-target_link_libraries(edge-lighting-internal INTERFACE edge-lighting-gl-kit)
+target_link_libraries(edge-lighting-internal INTERFACE edge-lighting-gl-kit glad) # in-tree only: tools and tests are hosts that own this glad
 
 # ---------------------------------------------------------------------------
 # C ABI shared library for FFI / C# interop.

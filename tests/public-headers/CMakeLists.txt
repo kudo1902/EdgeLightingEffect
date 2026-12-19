@@ -46,7 +46,7 @@ add_test(NAME public-headers-host COMMAND public-headers-host)
 # --- gl-kit-host -----------------------------------------------------------
 add_executable(gl-kit-host gl-kit-host.cpp)
 target_include_directories(gl-kit-host PRIVATE "${_gen}")
-target_link_libraries(gl-kit-host PRIVATE edge-lighting-gl-kit)
+target_link_libraries(gl-kit-host PRIVATE edge-lighting-gl-kit glad) # a kit host brings its own glad
 add_test(NAME gl-kit-host COMMAND gl-kit-host)
 
 # --- public-headers-closure ------------------------------------------------
