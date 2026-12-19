@@ -308,7 +308,15 @@ namespace NeonScaleCheck
             }
             if (diff != 0)
             {
-                why = std::to_string(diff) + " channel(s) differ, worst " + std::to_string(worst) + " levels";
+                long litA = 0;
+                long litB = 0;
+                for (size_t i = 0; i < a.size(); ++i)
+                {
+                    litA += a[i] != 0 ? 1 : 0;
+                    litB += b[i] != 0 ? 1 : 0;
+                }
+                why = std::to_string(diff) + " channel(s) differ, worst " + std::to_string(worst) + " levels (non-zero channels: " +
+                      std::to_string(litA) + " restored, " + std::to_string(litB) + " fresh)";
                 return false;
             }
             return true;
