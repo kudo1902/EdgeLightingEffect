@@ -45,7 +45,7 @@ namespace EdgeLighting
 
         VertexArray(VertexArray &&other) noexcept
             : mVao(other.mVao), mVbo(other.mVbo), mName(std::move(other.mName)),
-              mAttribs(std::move(other.mAttribs))
+              mAttribs(std::move(other.mAttribs)), mDataBytes(other.mDataBytes)
         {
             other.mVao.Forget();
             other.mVbo.Forget();
@@ -63,6 +63,7 @@ namespace EdgeLighting
                 mVbo = other.mVbo;
                 mName = std::move(other.mName);
                 mAttribs = std::move(other.mAttribs);
+                mDataBytes = other.mDataBytes;
                 other.mVao.Forget();
                 other.mVbo.Forget();
             }
@@ -99,6 +100,7 @@ namespace EdgeLighting
             Bind();
             glBindBuffer(GL_ARRAY_BUFFER, mVbo.Get());
             glBufferData(GL_ARRAY_BUFFER, size, data, usage);
+            mDataBytes = size;
         }
 
         /// Configures a vertex attribute pointer (enables it automatically).
@@ -120,6 +122,19 @@ namespace EdgeLighting
         void DrawArrays(GLenum mode, GLint count, GLint first = 0) const
         {
             Bind();
+            // A buffer that holds no data - never uploaded, or regenerated
+            // empty after a context loss and not yet re-uploaded - must not be
+            // drawn: some drivers then read the attribs' offsets as client
+            // memory addresses and fault. Skipped, logged once.
+            if (mDataBytes == 0)
+            {
+                if (!mWarnedEmpty)
+                {
+                    mWarnedEmpty = true;
+                    LOG_W("VertexArray[%s] drawn with no vertex data - the draw is skipped.", mName.c_str());
+                }
+                return;
+            }
             glDrawArrays(mode, first, count);
         }
 
@@ -172,6 +187,7 @@ namespace EdgeLighting
             mVao.Take();
             mVbo.Take();
             generate();
+            mDataBytes = 0; // The new buffer is empty: its owner re-uploads.
             glBindVertexArray(mVao.Get());
             glBindBuffer(GL_ARRAY_BUFFER, mVbo.Get());
             for (const Attrib &a : mAttribs)
@@ -202,6 +218,8 @@ namespace EdgeLighting
         mutable GLName mVbo; ///< Vertex Buffer Object name.
         std::string mName = "unnamed";
         mutable std::vector<Attrib> mAttribs; ///< See @ref record.
+        mutable size_t mDataBytes = 0;        ///< Bytes last given to glBufferData; 0 = empty (see DrawArrays).
+        mutable bool mWarnedEmpty = false;
     };
 
 } // namespace EdgeLighting
