@@ -176,11 +176,9 @@ namespace EdgeLighting
         /// and is then handed the active config again with every rebuild gate
         /// open, so LUTs, light blocks, meshes and tables are uploaded afresh.
         /// The frames after it are what a FRESH effect with the same config and
-        /// clock time draws. A layer that cannot be rebuilt is removed, as in
-        /// @ref Initialize, and listed in @ref GetFailedLayers (which this call
-        /// clears first).
-        /// A layer that fails here is removed from the order and listed in
-        /// @ref GetFailedLayers, exactly as one failing in @ref Initialize.
+        /// clock time draws. A layer that cannot be rebuilt is removed from the
+        /// order, as in @ref Initialize, and listed in @ref GetFailedLayers
+        /// (which this call clears first).
         /// An effect that was never @ref Initialize d only clears the lost
         /// state and receives its config: no renderer is initialised early.
         /// @return false if any layer failed. A call with no loss before it
