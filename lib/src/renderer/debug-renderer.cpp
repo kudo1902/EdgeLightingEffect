@@ -55,6 +55,32 @@ namespace EdgeLighting
         /// drift: a gate that stopped matching would show a stale ring the
         /// moment the strip was switched on, which is exactly the sort of bug
         /// a debug overlay must not have.
+        /// The neon rect the strip, the stop dots and the hue annotate: the debug
+        /// layer's one named read of neon config (E1). @c DebugConfig::rect is an
+        /// index, clamped to the group; an empty group gives a default rect.
+        inline const NeonRectConfig &GetAnnotatedRect(const Config &config)
+        {
+            if (config.neon.rects.empty())
+            {
+                return config.GetNeonRectOrDefault(0);
+            }
+            const int last = static_cast<int>(config.neon.rects.size()) - 1;
+            return config.neon.rects[static_cast<size_t>(std::min(std::max(config.debug.rect, 0), last))];
+        }
+
+        /// The geometry the strip and the dots are drawn on: the annotated
+        /// rect's own shape, so they sit on the glow they describe.
+        inline const RectGeometry &GetAnnotatedGeometry(const Config &config)
+        {
+            return config.GetShapeOf(GetAnnotatedRect(config)).geometry;
+        }
+
+        /// The shape the bounding box is drawn around (@c DebugConfig::shape).
+        inline const Shape &GetBoxShape(const Config &config)
+        {
+            return config.ResolveShape(config.debug.shape);
+        }
+
         inline bool IsStripVisible(const Config &config)
         {
             return config.debug.enable && config.debug.showGradientLUT &&
@@ -88,7 +114,7 @@ namespace EdgeLighting
         // The strip's hue phase, every frame whether or not it is shown: the
         // neon advances its own the same way, so a rate that moves while the
         // strip is hidden still leaves the two agreeing when it comes back.
-        mHuePhase.AdvanceCyclePhase(ctx.clockTime, config.GetPrimaryRectOrDefault().hueRotationRate);
+        mHuePhase.AdvanceCyclePhase(ctx.clockTime, GetAnnotatedRect(config).hueRotationRate);
 
         // Shows this renderer's own copy of the ring at the clock's time. The
         // cross-fade is the config's overlay, the same one the neon reads, and
@@ -142,8 +168,9 @@ namespace EdgeLighting
         // callers have no such early return.)
         const bool wantStrip = IsStripVisible(config);
         const bool wantMarkers = config.debug.showColorStops && glowVisible &&
-                                 !config.GetPrimaryRectOrDefault().colorStops.empty();
-        const bool wantBox = config.debug.showWireframe;
+                                 !GetAnnotatedRect(config).colorStops.empty();
+        // A shape that is off hides its box, like every other follower.
+        const bool wantBox = config.debug.showWireframe && GetBoxShape(config).enable;
         // The shared buffer as the effect hands it to any reader: this frame's,
         // since the effect runs every layer's offscreen phase before any layer
         // composites. Not ready while the neon is off or in its fill-only mode,
@@ -168,13 +195,21 @@ namespace EdgeLighting
         // markers - so deriving it once here is what keeps the three overlays
         // aligned with each other and with the glow they annotate. Viewport y runs down in
         // Config but up in the projection, hence the mirror.
-        const float halfRectW = config.GetPrimaryGeometry().width * 0.5f;
-        const float halfRectH = config.GetPrimaryGeometry().height * 0.5f;
+        const RectGeometry &stripGeometry = GetAnnotatedGeometry(config);
+        const RectGeometry &boxGeometry = GetBoxShape(config).geometry;
+        const float halfRectW = stripGeometry.width * 0.5f;
+        const float halfRectH = stripGeometry.height * 0.5f;
         const glm::mat4 proj = glm::ortho(0.0f, static_cast<float>(viewportWidth),
                                           0.0f, static_cast<float>(viewportHeight), -1.0f, 1.0f);
-        const glm::vec2 center(config.GetPrimaryGeometry().position.x + halfRectW,
-                               static_cast<float>(viewportHeight) - config.GetPrimaryGeometry().position.y - halfRectH);
+        const glm::vec2 center(stripGeometry.position.x + halfRectW,
+                               static_cast<float>(viewportHeight) - stripGeometry.position.y - halfRectH);
         const glm::mat4 mvp = proj * glm::translate(glm::mat4(1.0f), glm::vec3(center, 0.0f));
+        // The box is centred on its own shape, which is the strip's unless
+        // debug.shape names another.
+        const glm::vec2 boxCenter(boxGeometry.position.x + boxGeometry.width * 0.5f,
+                                  static_cast<float>(viewportHeight) - boxGeometry.position.y -
+                                      boxGeometry.height * 0.5f);
+        const glm::mat4 boxMvp = proj * glm::translate(glm::mat4(1.0f), glm::vec3(boxCenter, 0.0f));
 
         // Every overlay applies the whole state it draws under, onto the
         // caller's framebuffer and so under the host's clip.
@@ -188,7 +223,7 @@ namespace EdgeLighting
             // Unblended, as the old WireframeRenderer drew it: a 1 px line
             // wants no coverage blending.
             gl.Apply(gl.OnCaller(PipelineState::Opaque()));
-            renderWireframe(mvp, config);
+            renderWireframe(boxMvp, config);
         }
         if (wantStrip)
         {
@@ -216,7 +251,8 @@ namespace EdgeLighting
         // Only the geometry sizes the strip; the markers read the config at
         // draw time and need no rebuild at all. Snapshot the dirtiness before
         // mCurrentConfig is overwritten.
-        const bool geometryDirty = config.GetPrimaryGeometry() != mCurrentConfig.GetPrimaryGeometry();
+        const bool geometryDirty = GetAnnotatedGeometry(config) != GetAnnotatedGeometry(mCurrentConfig) ||
+                                   GetBoxShape(config).geometry != GetBoxShape(mCurrentConfig).geometry;
 
         mCurrentConfig = config;
         if (!mLUTDebugShader.IsValid())
@@ -245,7 +281,7 @@ namespace EdgeLighting
 
     void DebugRenderer::showRing(const Config &config)
     {
-        const NeonRectConfig &rect = config.GetPrimaryRectOrDefault();
+        const NeonRectConfig &rect = GetAnnotatedRect(config);
         mGradientLUT.Show(rect.colorStops, rect.blendSpace, rect.gradientLutSize, rect.colorTransition, mClockTime);
     }
 
@@ -315,8 +351,8 @@ namespace EdgeLighting
         // Centred on the geometry origin so it sits inside the rounded box.
         // Full-res: the strip annotates the composited frame, so unlike the
         // neon quad it is never built in the scaled space.
-        float halfW = config.GetPrimaryGeometry().width * 0.5f;
-        float halfH = config.GetPrimaryGeometry().height * 0.5f;
+        float halfW = GetAnnotatedGeometry(config).width * 0.5f;
+        float halfH = GetAnnotatedGeometry(config).height * 0.5f;
         float stripHalfW = halfW * STRIP_HALF_WIDTH_FRAC;
         float stripHalfH = std::min(halfH / STRIP_HALF_HEIGHT_DIV, STRIP_HALF_HEIGHT_MAX);
         mLUTStripHalfSize = glm::vec2(stripHalfW, stripHalfH);
@@ -329,6 +365,8 @@ namespace EdgeLighting
         mLUTStripVertexArray.SetVertexData(stripVerts, sizeof(stripVerts));
         mLUTStripVertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
 
+        halfW = GetBoxShape(config).geometry.width * 0.5f;
+        halfH = GetBoxShape(config).geometry.height * 0.5f;
         // Bounding box: four corners, drawn as a GL_LINE_LOOP. Sharp on
         // purpose even when geometry.cornerRadius is set - it shows the extent
         // the config asked for rather than tracing the rounded outline the
@@ -353,7 +391,7 @@ namespace EdgeLighting
         mLUTDebug.stripHalfSize.Set(mLUTStripHalfSize);
         // The same phase the neon integrates the hue rate to (uHuePhase), so
         // the strip scrolls with the ring it previews.
-        mLUTDebug.huePhase.Set(mHuePhase.AdvanceCyclePhase(time, config.GetPrimaryRectOrDefault().hueRotationRate));
+        mLUTDebug.huePhase.Set(mHuePhase.AdvanceCyclePhase(time, GetAnnotatedRect(config).hueRotationRate));
         mGradientLUT.Bind(0);
         mLUTDebug.gradientLUT.Set(0);
         mLUTStripVertexArray.DrawArrays(GL_TRIANGLES, 6);
@@ -371,9 +409,9 @@ namespace EdgeLighting
         float markerRadius = std::min(std::min(halfWidth, halfHeight) * MARKER_RADIUS_FRAC,
                                       MARKER_RADIUS_MAX);
         mStopMarkerShader.Use();
-        for (const auto &stop : config.GetPrimaryRectOrDefault().colorStops)
+        for (const auto &stop : GetAnnotatedRect(config).colorStops)
         {
-            glm::vec2 localPt = GeometryUtils::GetPointOnRectangle(stop.position, config.GetPrimaryGeometry());
+            glm::vec2 localPt = GeometryUtils::GetPointOnRectangle(stop.position, GetAnnotatedGeometry(config));
             glm::mat4 markerModel =
                 glm::translate(glm::mat4(1.0f), glm::vec3(center + localPt, 0.0f)) *
                 glm::scale(glm::mat4(1.0f), glm::vec3(markerRadius, markerRadius, 1.0f));

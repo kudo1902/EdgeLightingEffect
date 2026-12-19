@@ -149,6 +149,81 @@ namespace NeonScaleCheck
                    "segment and arc bindings, target 2 write rect 2 only");
         }
 
+        /// Three rects, each on a shape of its own (rect i on shape id i + 1).
+        Config ThreeRectsOnThreeShapes()
+        {
+            Config c = ThreeRects();
+            c.shapes.assign(3, Shape());
+            for (size_t i = 0; i < 3; ++i)
+            {
+                c.shapes[i].id = static_cast<uint32_t>(i + 1);
+                c.shapes[i].geometry.width = 100.0f + static_cast<float>(i);
+                c.neon.rects[i].shapeId = static_cast<uint32_t>(i + 1);
+            }
+            return c;
+        }
+
+        /// How many shapes of @p after differ from @p before, and which one (bit i).
+        unsigned ShapesChanged(const Config &before, const Config &after)
+        {
+            unsigned mask = 0;
+            for (size_t i = 0; i < before.shapes.size() && i < after.shapes.size(); ++i)
+            {
+                if (!(before.shapes[i] == after.shapes[i]))
+                {
+                    mask |= 1u << i;
+                }
+            }
+            return mask;
+        }
+
+        void CheckShapeBindings()
+        {
+            std::printf("shape bindings\n");
+            const Config base = ThreeRectsOnThreeShapes();
+            for (int t = 0; t < 3; ++t)
+            {
+                auto a = std::make_shared<FieldBoundAnimation>();
+                a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 0, 0}, std::make_shared<Constant>(55.0f));
+                a->SetNeonTarget(t);
+                a->Play();
+                a->Update(0.1f);
+                Config c = base;
+                a->Apply(c);
+                char msg[112];
+                std::snprintf(msg, sizeof(msg), "item 0, target %d writes the shape of rect %d only", t, t);
+                Expect(ShapesChanged(base, c) == (1u << t) && c.shapes[t].geometry.width == 55.0f &&
+                           c.neon.rects == base.neon.rects,
+                       msg);
+            }
+            {
+                // An id names its shape whatever the target is.
+                auto a = std::make_shared<FieldBoundAnimation>();
+                a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 3, 0}, std::make_shared<Constant>(66.0f));
+                a->SetNeonTarget(0);
+                a->Play();
+                a->Update(0.1f);
+                Config c = base;
+                a->Apply(c);
+                Expect(ShapesChanged(base, c) == (1u << 2) && c.shapes[2].geometry.width == 66.0f,
+                       "item = shape id 3 writes shape 3 whatever the target");
+            }
+            {
+                // Item 0 with no rect at the target: the first shape, as every
+                // other 0 and dangling reference resolves.
+                auto a = std::make_shared<FieldBoundAnimation>();
+                a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 0, 0}, std::make_shared<Constant>(77.0f));
+                a->SetNeonTarget(5);
+                a->Play();
+                a->Update(0.1f);
+                Config c = base;
+                a->Apply(c);
+                Expect(ShapesChanged(base, c) == 1u && c.shapes[0].geometry.width == 77.0f &&
+                           c.neon.rects == base.neon.rects,
+                       "item 0, target past the count writes the first shape");
+            }
+        }
+
         void CheckRestoreAndBaseline()
         {
             std::printf("baseline and RESTORE\n");
@@ -221,6 +296,7 @@ namespace NeonScaleCheck
         CheckAccessor();
         CheckPresetTargets();
         CheckFieldBoundTargets();
+        CheckShapeBindings();
         CheckRestoreAndBaseline();
         CheckGroup();
         std::printf("animation-target: %s (%d failure%s)\n", gFailures == 0 ? "PASS" : "FAIL", gFailures,

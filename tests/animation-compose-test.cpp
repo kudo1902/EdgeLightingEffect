@@ -584,3 +584,56 @@ TEST(AnimationComposeTest, ATermWhoseElementVanishedBeforeTheResolveWritesNothin
     EXPECT_EQ(c.neon.rects[0].arcs[0], base.neon.rects[0].arcs[0]);
     EXPECT_EQ(c.neon.rects[0].arcs[1], base.neon.rects[0].arcs[1]);
 }
+
+TEST(AnimationComposeTest, AShapeBindingByTargetAndByIdShareOneChannel)
+{
+    // Arrange: rect 1 is drawn on shape id 2. A binding with item 0 means "the
+    // shape the target rect references"; another names id 2 outright. They are
+    // the same channel, so two ADD terms compose rather than one overwriting
+    // the other.
+    Config base;
+    base.shapes.resize(2);
+    base.shapes[0].id = 1;
+    base.shapes[1].id = 2;
+    base.shapes[1].geometry.width = 100.0f;
+    base.neon.rects.resize(2);
+    base.neon.rects[1].shapeId = 2;
+    auto a = std::make_shared<FieldBoundAnimation>();
+    ASSERT_TRUE(a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 0, 0}, K(10.0f), ComposeMode::ADD));
+    ASSERT_TRUE(a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 2, 0}, K(5.0f), ComposeMode::ADD));
+    a->SetNeonTarget(1);
+
+    // Act
+    AnimationManager manager;
+    manager.Attach(Started(a));
+    Config c = base;
+    manager.Apply(c);
+
+    // Assert
+    EXPECT_FLOAT_EQ(c.shapes[1].geometry.width, 115.0f);
+    EXPECT_EQ(c.shapes[0], base.shapes[0]);
+}
+
+TEST(AnimationComposeTest, AShapeBindingWithItemZeroFollowsTheTargetRectsShape)
+{
+    // Arrange
+    Config base;
+    base.shapes.resize(2);
+    base.shapes[0].id = 1;
+    base.shapes[1].id = 2;
+    base.neon.rects.resize(2);
+    base.neon.rects[1].shapeId = 2;
+    auto a = std::make_shared<FieldBoundAnimation>();
+    ASSERT_TRUE(a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 0, 0}, K(77.0f)));
+
+    // Act: target 0 is on the first shape, target 1 on the second
+    Config first = base;
+    a->SetNeonTarget(0);
+    AnimationManager managerFirst;
+    managerFirst.Attach(Started(a));
+    managerFirst.Apply(first);
+
+    // Assert
+    EXPECT_FLOAT_EQ(first.shapes[0].geometry.width, 77.0f);
+    EXPECT_EQ(first.shapes[1], base.shapes[1]);
+}

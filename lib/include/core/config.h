@@ -87,9 +87,9 @@ namespace EdgeLighting
     ///
     ///              On the glow the feather is coverage applied to the graded
     ///              output, not a multiply into the linear emission ahead of
-    ///              the tone map - the same as @c NeonRectConfig::glowSideSoftness.
+    ///              the tone map - the same as @c Shape::glowSideSoftness.
     ///
-    /// A cutoff on the side @c NeonRectConfig::glowSide ALREADY CULLS does nothing
+    /// A cutoff on the side @c Shape::glowSide ALREADY CULLS does nothing
     /// to the glow, and is ignored rather than merely redundant:
     /// @c GlowSide::OUTSIDE subsumes @c insideCutoff, @c INSIDE subsumes
     /// @c outsideCutoff. The one-sided cut is the tighter bound at every
@@ -155,12 +155,13 @@ namespace EdgeLighting
     /// an explicit area can take one. Today only
     /// @c SpotlightConfig::clipArea does.
     ///
-    /// **Its own rectangle, deliberately not @c Config::geometry.** Binding a
-    /// clip to the rect would put a geometry change on the rebuild path of
-    /// every layer that took one, for no other reason than that the two often
-    /// coincide. A host that wants them to line up copies the five numbers
-    /// across - the C ABI's clip setter takes them in the same order as its
-    /// geometry setter so that copy is a straight forward.
+    /// **Its own rectangle by default, deliberately not a shape's.** Binding a
+    /// clip to a shape would put a geometry change on the rebuild path of every
+    /// layer that took one, for no other reason than that the two often
+    /// coincide. A host that wants them to line up either copies the numbers
+    /// across or opts in with @c SpotlightConfig::clipFollowsShape, which takes
+    /// the followed shape's position, size and corner radius and keeps this
+    /// area's own feather and mode.
     ///
     /// The cut is expected to be COVERAGE applied to a layer's shaded result,
     /// not a term folded into how that layer shades. A clipped layer is then
@@ -345,6 +346,64 @@ namespace EdgeLighting
         bool operator!=(const RectGeometry &o) const { return !(*this == o); }
     } RectGeometry;
 
+    /// The most shapes one @ref Config holds: @c Config::shapes is capped at this
+    /// by the generic collection surface (a limit of the library, no GLSL reads
+    /// it). Eight is the four neon rects plus one for each other layer to follow.
+    constexpr int MAX_SHAPES = 8;
+
+    /// ONE outline the layers draw on or follow (E1): where it is, whether it is
+    /// there, and which side of it the glow and the droplets live on.
+    ///
+    /// A neon rect names the shape it draws on by @c NeonRectConfig::shapeId; the
+    /// droplets, the lens flare, the debug box and (optionally) the spotlight clip
+    /// name the shape they follow the same way. Two rects may share a shape, and a
+    /// shape no rect names is legal - other layers follow it and the neon draws
+    /// nothing for it. An id of 0 means "the first shape"; an id no shape carries
+    /// resolves to the first shape too (@ref Config::ResolveShape), and the layer
+    /// logs it once per change.
+    ///
+    /// @c id is identity, not configuration (B6): read-only through the generic
+    /// surface, handed out when the collection grows. @c enable false hides
+    /// every follower except a spotlight clip, which stays so a lamp is never
+    /// suddenly unclipped.
+    typedef struct Shape
+    {
+        uint32_t id = 0;       ///< Stable identity; 0 = anonymous (never matched)
+        RectGeometry geometry; ///< Place and shape of the outline
+        bool enable = true;    ///< Hides every follower while false (see above)
+
+        /// Restrict the glow (and the droplets' band) to one side of the line,
+        /// or let it spill both ways. Moved here from @c NeonRectConfig so the
+        /// layers that follow the shape read the same side.
+        GlowSide glowSide = GlowSide::BOTH;
+        /// TOTAL feather width in pixels of the one-sided cut, measured from
+        /// the rect edge INTO the lit side. 0 = a pixel-tight edge (floored to
+        /// the same 1 px analytic coverage the opaque fill uses at @c d = 0,
+        /// so the cut is antialiased rather than stair-stepped); 2 = a subtle
+        /// feather. Ignored when glowSide == BOTH.
+        ///
+        /// The feather reaches back across the line by half a pixel and no
+        /// further - exactly as far as the fill's own box filter does - which
+        /// is what keeps the glow registered with an @c OpaqueMode fill on the
+        /// same side: @c GlowSide::OUTSIDE plus @c OpaqueMode::OUTSIDE share
+        /// one edge at @c d = 0 at any softness.
+        ///
+        /// The cut is COVERAGE, applied to the graded output rather than to
+        /// the linear emission. Multiplied in ahead of the tone map it would
+        /// be largely undone by it - a half-covered pixel comes out at 94% of
+        /// a full one, so the cut stair-steps, and a feather is not even
+        /// monotonic (softness 4 reads 179, 215, 212, 186 over its first four
+        /// pixels: brightening for two of them before it fades).
+        ///
+        /// Does NOT affect the inside/outside cutoff boundaries - those use
+        /// @c Cutoff::softness so the two feathers can be tuned independently.
+        float glowSideSoftness = 0.0f;
+
+        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        bool operator==(const Shape &o) const;
+        bool operator!=(const Shape &o) const { return !(*this == o); }
+    } Shape;
+
     /// ONE neon rect: its geometry and everything that describes how its glow
     /// looks - the unit @c NeonRectConfig::rects holds, one or more of, back to front.
     ///
@@ -353,10 +412,11 @@ namespace EdgeLighting
     /// **bloom**. All three are summed in HDR and tone-mapped together.
     typedef struct NeonRectConfig
     {
-        /// This rect's place and shape. Moved here from @c Config::geometry: the
-        /// layers that follow "the rect" (droplets, lens flare, spotlight clip, debug)
-        /// follow the first rect's, @c Config::GetPrimaryGeometry().
-        RectGeometry geometry;
+        /// The id of the @ref Shape this rect is drawn on (its outline, its
+        /// side, its switch). 0 means the first shape; an id no shape carries
+        /// resolves to the first shape as well (@ref Config::ResolveShape). Two
+        /// rects may name one shape.
+        uint32_t shapeId = 0;
 
         /// Per-rect switch: a disabled rect is not drawn and holds no buffers,
         /// and does not count as "behind" for @c OpaqueMode::ALL. Default on.
@@ -454,31 +514,6 @@ namespace EdgeLighting
         /// Strength of the wide soft background spill layered on top of the halo.
         /// 0 = halo only, ~0.3 = subtle ambient bleed, 1.0+ = strong wash.
         float bloomStrength = 0.30f;
-        /// Restrict the glow to one side of the line, or let it spill both ways.
-        GlowSide glowSide = GlowSide::BOTH;
-        /// TOTAL feather width in pixels of the one-sided cut, measured from
-        /// the rect edge INTO the lit side. 0 = a pixel-tight edge (floored to
-        /// the same 1 px analytic coverage the opaque fill uses at @c d = 0,
-        /// so the cut is antialiased rather than stair-stepped); 2 = a subtle
-        /// feather. Ignored when glowSide == BOTH.
-        ///
-        /// The feather reaches back across the line by half a pixel and no
-        /// further - exactly as far as the fill's own box filter does - which
-        /// is what keeps the glow registered with an @c OpaqueMode fill on the
-        /// same side: @c GlowSide::OUTSIDE plus @c OpaqueMode::OUTSIDE share
-        /// one edge at @c d = 0 at any softness.
-        ///
-        /// The cut is COVERAGE, applied to the graded output rather than to
-        /// the linear emission. Multiplied in ahead of the tone map it would
-        /// be largely undone by it - a half-covered pixel comes out at 94% of
-        /// a full one, so the cut stair-steps, and a feather is not even
-        /// monotonic (softness 4 reads 179, 215, 212, 186 over its first four
-        /// pixels: brightening for two of them before it fades).
-        ///
-        /// Does NOT affect the inside/outside cutoff boundaries - those use
-        /// @c Cutoff::softness so the two feathers can be tuned independently.
-        float glowSideSoftness = 0.0f;
-
         /// Inside cutoff of the GLOW (rect interior side). See @ref Cutoff for
         /// the fields. The emission is untouched down to
         /// @c d = -insideCutoff.size, fades to zero over the next
@@ -604,8 +639,9 @@ namespace EdgeLighting
     /// that reads the group is safe on it - the renderers, the animations
     /// (they write nothing), the C ABI (a setter of a rect field returns
     /// @c EL_ERROR_INVALID_HANDLE, a getter reads a default rect), and the
-    /// layers that follow the rect (@c Config::GetPrimaryGeometry gives a
-    /// default-constructed geometry).
+    /// debug layer's colour strip (it annotates a default rect). The shapes
+    /// are separate (@c Config::shapes), so the layers that follow a shape are
+    /// unaffected.
     ///
     /// Layer-wide, and not per rect: @c enable and @c resolutionScale. A rect's
     /// own switch is @c NeonRectConfig::enable.
@@ -737,6 +773,17 @@ namespace EdgeLighting
         /// not part of the effect.
         glm::vec4 wireframeColor = glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
 
+        /// The shape the bounding box is drawn around: a @c Shape::id, 0 meaning
+        /// the first shape. A disabled shape hides the box.
+        uint32_t shape = 0;
+
+        /// Which neon rect the colour strip, the stop dots and the hue are drawn
+        /// for: an INDEX into @c NeonConfig::rects, clamped to the group (an
+        /// empty group annotates a default rect). The debug layer is the one
+        /// layer that reads a neon rect's colour stops, blend space and hue
+        /// rate, because annotating the glow needs exactly what the glow drew.
+        int rect = 0;
+
         /// Draw the neon's shared buffer (@c SharedBufferId::NEON - the
         /// reduced buffer the other renderers read) as an inset in the
         /// bottom-left corner: its texels as they are, one block per texel,
@@ -788,7 +835,7 @@ namespace EdgeLighting
     ///
     /// Droplets live in a band that follows the rounded-rect perimeter, whose
     /// thickness is @c bandWidth and whose side comes from
-    /// @c NeonRectConfig::glowSide. Rain falls with screen-space gravity, so it
+    /// @c Shape::glowSide of the shape it follows. Rain falls with screen-space gravity, so it
     /// streaks down the vertical runs of the band and beads along the
     /// horizontal ones. Droplet size scales with @c bandWidth, so the effect
     /// holds up however thin the band is.
@@ -817,7 +864,7 @@ namespace EdgeLighting
         /// Band thickness in pixels. This is the droplets' entire world: the
         /// field is parameterised across it, and droplet size scales with it.
         /// Which side of the rect edge the band occupies is taken from
-        /// @c NeonRectConfig::glowSide - OUTSIDE grows outward, INSIDE inward,
+        /// @c Shape::glowSide - OUTSIDE grows outward, INSIDE inward,
         /// BOTH straddles the edge centred on it.
         float bandWidth = 24.0f;
         /// Gap in pixels between the rect edge and the band's inner boundary.
@@ -829,6 +876,11 @@ namespace EdgeLighting
         /// cast; white = untinted. The rim and specular highlights stay white so
         /// drops read against any glow colour.
         glm::vec4 tint = glm::vec4(0.85f, 0.90f, 1.0f, 1.0f);
+
+        /// The shape the band follows: a @c Shape::id, 0 meaning the first
+        /// shape. The band's place, size, corner radius and side all come from
+        /// it, and a disabled shape hides the layer.
+        uint32_t followShape = 0;
 
         /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
         bool operator==(const DropletsConfig &o) const;
@@ -937,6 +989,11 @@ namespace EdgeLighting
         /// supersampled: the point of the knob is to shade FEWER fragments,
         /// and honouring 2.0 would quietly allocate four times the viewport.
         float resolutionScale = 1.0f;
+
+        /// The shape the sun rides: a @c Shape::id, 0 meaning the first shape.
+        /// A disabled shape hides the layer.
+        uint32_t followShape = 0;
+
         /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
         bool operator==(const LensFlareConfig &o) const;
         bool operator!=(const LensFlareConfig &o) const { return !(*this == o); }
@@ -948,7 +1005,7 @@ namespace EdgeLighting
 
     /// One spotlight: a cone of light with its own place and aim.
     ///
-    /// Nothing here is derived from @c Config::geometry. Unlike every other
+    /// Nothing here is derived from a @ref Shape (unless @c SpotlightConfig::clipFollowsShape is on, for the clip only). Unlike every other
     /// renderer in this library, the spotlight layer is not a perimeter effect
     /// - a lamp sits where the caller puts it and points where the caller aims
     /// it, and the rect is not involved in the light at all.
@@ -1158,6 +1215,20 @@ namespace EdgeLighting
         /// so the override is never silent.
         float resolutionScale = 1.0f;
 
+        /// Whether @c clipArea takes its place and size from a shape: while on,
+        /// the clip's position, width, height and corner radius are those of
+        /// the shape @c clipShape names, and its @c edgeSoftness and @c mode
+        /// stay its own. Off by default - the clip is then independent app
+        /// coordinates, as it has always been. Moving the followed shape moves
+        /// the clip (and, under @c ClipMode::KEEP_INSIDE, narrows the strips).
+        /// A disabled shape does NOT unclip: the clip keeps following it, so a
+        /// lamp is never suddenly lit everywhere.
+        bool clipFollowsShape = false;
+
+        /// The shape the clip follows while @c clipFollowsShape is on: a
+        /// @c Shape::id, 0 meaning the first shape.
+        uint32_t clipShape = 0;
+
         /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
         bool operator==(const SpotlightConfig &o) const;
         bool operator!=(const SpotlightConfig &o) const { return !(*this == o); }
@@ -1167,9 +1238,20 @@ namespace EdgeLighting
     ///
     /// Holds one sub-config per renderer. Renderers are independent - enable
     /// any subset; their visual layers composite via additive blending.
+    /// The shapes of a default @ref Config: ONE, of id 1 and every default.
+    inline std::vector<Shape> DefaultShapes()
+    {
+        Shape shape;
+        shape.id = 1;
+        return std::vector<Shape>(1, shape);
+    }
+
     typedef struct Config
     {
-        NeonConfig neon;           ///< The neon layer: its switch, its resolution scale and its rects (geometry included)
+        /// The outlines (E1): a vector so a scene can hold several, one default
+        /// shape of id 1. Never indexed by a host: name a shape by id (@ref GetShape).
+        std::vector<Shape> shapes = DefaultShapes();
+        NeonConfig neon;           ///< The neon layer: its switch, its resolution scale and its rects (each names a shape)
         DebugConfig debug;         ///< LUT strip / colour-stop marker overlays
         DropletsConfig droplets;   ///< Rain-on-glass droplets settings
         LensFlareConfig lensFlare; ///< Sun + lens flare (rays, chromatic ghosts)
@@ -1209,10 +1291,65 @@ namespace EdgeLighting
         /// The first neon rect, or a default-constructed one when there is none.
         const NeonRectConfig &GetPrimaryRectOrDefault() const { return GetNeonRectOrDefault(0); }
 
-        /// The first rect's geometry, or a default-constructed @ref RectGeometry
-        /// when there is none (D10): what droplets, the lens flare, the spotlight
-        /// clip and the debug overlays follow (D4).
-        const RectGeometry &GetPrimaryGeometry() const { return GetPrimaryRectOrDefault().geometry; }
+        /// The shape with id @p id, or nullptr when none carries it. 0 is never
+        /// found (an id of 0 is anonymous); for "0 means the first shape" use
+        /// @ref ResolveShape.
+        Shape *GetShape(uint32_t id)
+        {
+            if (id == 0)
+            {
+                return nullptr;
+            }
+            for (Shape &shape : shapes)
+            {
+                if (shape.id == id)
+                {
+                    return &shape;
+                }
+            }
+            return nullptr;
+        }
+        const Shape *GetShape(uint32_t id) const
+        {
+            if (id == 0)
+            {
+                return nullptr;
+            }
+            for (const Shape &shape : shapes)
+            {
+                if (shape.id == id)
+                {
+                    return &shape;
+                }
+            }
+            return nullptr;
+        }
+
+        /// The shape @p id names, with the fallbacks every layer shares: 0 or an
+        /// id no shape carries gives the FIRST shape, and an empty @c shapes a
+        /// static default @ref Shape. When @p dangling is given it is set true
+        /// for a non-zero id that matched nothing, so a layer can log it once
+        /// per change.
+        const Shape &ResolveShape(uint32_t id, bool *dangling = nullptr) const
+        {
+            static const Shape DEFAULT_SHAPE = DefaultShapes().front();
+            const Shape *found = GetShape(id);
+            if (dangling)
+            {
+                *dangling = id != 0 && !found;
+            }
+            if (found)
+            {
+                return *found;
+            }
+            return shapes.empty() ? DEFAULT_SHAPE : shapes.front();
+        }
+
+        /// The shape @p rect is drawn on (@ref ResolveShape of its @c shapeId).
+        const Shape &GetShapeOf(const NeonRectConfig &rect, bool *dangling = nullptr) const
+        {
+            return ResolveShape(rect.shapeId, dangling);
+        }
 
         /// How many neon rects are drawn: @c neon.rects capped at @c MAX_NEON_RECTS.
         int GetDrawnNeonRectCount() const
@@ -1222,7 +1359,7 @@ namespace EdgeLighting
         }
 
         /// Whether the neon glow is on at all: the layer's switch AND some drawn
-        /// rect's. What "the glow is visible" means for the debug overlays.
+        /// rect that is on itself and sits on a shape that is on. What "the glow is visible" means for the debug overlays.
         bool IsAnyNeonEnabled() const
         {
             if (!neon.enable)
@@ -1232,7 +1369,8 @@ namespace EdgeLighting
             const int drawn = GetDrawnNeonRectCount();
             for (int i = 0; i < drawn; ++i)
             {
-                if (neon.rects[static_cast<size_t>(i)].enable)
+                const NeonRectConfig &rect = neon.rects[static_cast<size_t>(i)];
+                if (rect.enable && GetShapeOf(rect).enable)
                 {
                     return true;
                 }

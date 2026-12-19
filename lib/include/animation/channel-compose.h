@@ -66,8 +66,9 @@ namespace EdgeLighting
     ///        for a vector leaf, the component.
     /// @details Indices a field's collection does not read are 0, so two keys of
     ///          one channel compare equal. For ARCS / SEGMENTS and their stop
-    ///          collections @c item is the
-    ///          element's stable id, not its slot (see FieldBoundAnimation::Bind).
+    ///          collections (and SHAPES) @c item is the
+    ///          element's stable id, not its slot (see FieldBoundAnimation::Bind);
+    ///          the same for SHAPES, where 0 (without a config) also keeps @c rect.
     typedef struct ChannelKey
     {
         FieldId field = FieldId::NEON_ENABLE;
@@ -82,8 +83,13 @@ namespace EdgeLighting
     /// @brief The key of the channel (@p descriptor, @p index, @p component),
     ///        with every index the field's collection does not read zeroed and
     ///        @c rect taken from @p neonTarget for a field under the neon rects.
+    ///        For a SHAPES field @c item is a shape id and 0 means the shape the
+    ///        rect @p neonTarget is drawn on; given @p cfg the key is
+    ///        CANONICAL - it holds that shape's real id and no rect - so two
+    ///        routes to one shape are one channel and a composed term is not
+    ///        applied twice. Without @p cfg the route is kept as given.
     ChannelKey MakeChannelKey(const FieldDescriptor &descriptor, const FieldIndex &index,
-                              int neonTarget, int component);
+                              int neonTarget, int component, const Config *cfg = nullptr);
 
     /// @brief The float @p key names inside @p cfg, or nullptr when the element
     ///        does not exist (a rect, an arc or segment id, a stop or a lamp

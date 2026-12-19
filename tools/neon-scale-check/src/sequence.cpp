@@ -3,6 +3,7 @@
 #include "harness.h"
 #include "scenes.h"
 #include "buffer-probe.h"
+#include "config-shapes.h"
 
 #include "pass-recorder.h"
 
@@ -122,6 +123,14 @@ namespace NeonScaleCheck
         class ExtraRects
         {
         public:
+            /// An extra rect and the shape it is drawn on (E1: the outline and the
+            /// one-sided cut are the shape's), moved together.
+            typedef struct Extra
+            {
+                NeonRectConfig rect;
+                Shape shape;
+            } Extra;
+
             ExtraRects(uint32_t seed, int maxExtras, int initial)
                 : mRng(seed * 2654435761u + 0x9e37u)
                 , mMax(maxExtras)
@@ -134,7 +143,7 @@ namespace NeonScaleCheck
 
             /// One frame's change, written to @p out. @p intensityMoved is set
             /// when any extra's intensity changed.
-            void Advance(const glm::ivec2 &viewport, std::vector<NeonRectConfig> &rects,
+            void Advance(const glm::ivec2 &viewport, Config &config,
                          std::string &events, bool &intensityMoved)
             {
                 if (mMax == 0)
@@ -154,8 +163,12 @@ namespace NeonScaleCheck
                     }
                 }
                 // The group is the first rect (kept) and then the extras.
-                rects.resize(1);
-                rects.insert(rects.end(), mExtras.begin(), mExtras.end());
+                config.neon.rects.resize(1);
+                config.shapes.resize(1);
+                for (const Extra &extra : mExtras)
+                {
+                    ToolShapes::AddRectOnShape(config, extra.rect, extra.shape);
+                }
             }
 
             size_t Count() const { return mExtras.size(); }
@@ -166,14 +179,14 @@ namespace NeonScaleCheck
                 events += (events.empty() ? "" : " ") + what;
             }
 
-            NeonRectConfig randomRect(const glm::ivec2 &viewport, float salt)
+            Extra randomRect(const glm::ivec2 &viewport, float salt)
             {
                 Config c = BaseConfig();
                 const int sceneCount = int(sizeof(SCENES) / sizeof(SCENES[0]));
                 SCENES[mRng.Pick(uint32_t(sceneCount))].apply(c);
                 c.neon.rects[0].bloomStrength = std::min(c.neon.rects[0].bloomStrength, 1.5f);
                 c.neon.rects[0].hueRotationRate = mRng.Chance(0.4f) ? 0.4f : 0.0f;
-                RectGeometry &g = c.neon.rects[0].geometry;
+                RectGeometry &g = c.shapes[0].geometry;
                 g.width = std::floor(mRng.Uniform(0.15f, 0.8f) * float(viewport.x));
                 g.height = std::floor(mRng.Uniform(0.15f, 0.8f) * float(viewport.y));
                 g.position.x = std::floor(mRng.Uniform(0.0f, float(viewport.x)) - g.width * 0.5f + salt);
@@ -194,7 +207,7 @@ namespace NeonScaleCheck
                     sb.boost = mRng.Uniform(0.5f, 2.0f);
                     c.neon.rects[0].segmentBoosts = {sb};
                 }
-                return c.neon.rects[0];
+                return Extra{c.neon.rects[0], c.shapes[0]};
             }
 
             void step(const glm::ivec2 &viewport, std::string &events, bool &intensityMoved)
@@ -222,14 +235,15 @@ namespace NeonScaleCheck
                 {
                     return;
                 }
-                NeonRectConfig &r = mExtras[mRng.Pick(uint32_t(mExtras.size()))];
+                Extra &extra = mExtras[mRng.Pick(uint32_t(mExtras.size()))];
+                NeonRectConfig &r = extra.rect;
                 const uint32_t what = mRng.Pick(12);
                 switch (what)
                 {
                     case 0:
                     case 1:
                     {
-                        r.geometry.position += glm::vec2(mRng.Uniform(-9.0f, 9.0f), mRng.Uniform(-9.0f, 9.0f));
+                        extra.shape.geometry.position += glm::vec2(mRng.Uniform(-9.0f, 9.0f), mRng.Uniform(-9.0f, 9.0f));
                         note(events, "x-move");
                         break;
                     }
@@ -238,13 +252,13 @@ namespace NeonScaleCheck
                         // A jump of hundreds of px: the rect's region on the viewport grid moves
                         // (and, past the viewport's edge, changes size), so the instance's own
                         // reduced buffer is re-laid out and possibly reallocated (step 4).
-                        r.geometry.position += glm::vec2(mRng.Uniform(-500.0f, 500.0f), mRng.Uniform(-300.0f, 300.0f));
+                        extra.shape.geometry.position += glm::vec2(mRng.Uniform(-500.0f, 500.0f), mRng.Uniform(-300.0f, 300.0f));
                         note(events, "x-jump");
                         break;
                     }
                     case 3:
                     {
-                        r.geometry.width = std::min(std::max(r.geometry.width + mRng.Uniform(-14.0f, 14.0f), 24.0f),
+                        extra.shape.geometry.width = std::min(std::max(extra.shape.geometry.width + mRng.Uniform(-14.0f, 14.0f), 24.0f),
                                                     float(viewport.x));
                         note(events, "x-size");
                         break;
@@ -291,7 +305,7 @@ namespace NeonScaleCheck
                     }
                     case 9:
                     {
-                        r.glowSide = GlowSide(mRng.Pick(3));
+                        extra.shape.glowSide = GlowSide(mRng.Pick(3));
                         r.outsideCutoff = Cutoff{mRng.Chance(0.5f), mRng.Uniform(2.0f, 40.0f), mRng.Uniform(0.0f, 8.0f)};
                         note(events, "x-side");
                         break;
@@ -329,7 +343,7 @@ namespace NeonScaleCheck
             Random mRng;
             int mMax;
             int mHold = 0;
-            std::vector<NeonRectConfig> mExtras;
+            std::vector<Extra> mExtras;
         };
 #else
         /// A library from before the per-rect group has one rect only.
@@ -395,7 +409,7 @@ namespace NeonScaleCheck
                 // The extras, from their own process: appended to the events so a
                 // failure names what moved.
 #ifdef NEON_SCALE_CHECK_INSTANCES
-                mExtras.Advance(mViewport, step.config.neon.rects, step.events, step.intensityMoved);
+                mExtras.Advance(mViewport, step.config, step.events, step.intensityMoved);
 #endif
                 return step;
             }
@@ -422,7 +436,7 @@ namespace NeonScaleCheck
             /// its centre in the frame - so its glow is often cut by the edge.
             void randomRect()
             {
-                RectGeometry &g = mConfig.neon.rects[0].geometry;
+                RectGeometry &g = mConfig.shapes[0].geometry;
                 g.width = std::floor(mRng.Uniform(0.1f, 0.85f) * float(mViewport.x));
                 g.height = std::floor(mRng.Uniform(0.1f, 0.85f) * float(mViewport.y));
                 g.position.x = std::floor(mRng.Uniform(0.0f, float(mViewport.x)) - g.width * 0.5f);
@@ -542,7 +556,7 @@ namespace NeonScaleCheck
             void stepAnims()
             {
                 NeonRectConfig &n = mConfig.neon.rects[0];
-                RectGeometry &g = mConfig.neon.rects[0].geometry;
+                RectGeometry &g = mConfig.shapes[0].geometry;
                 if (mArc.frames > 0 && mArc.index < int(n.arcs.size()))
                 {
                     Arc &a = n.arcs[size_t(mArc.index)];
@@ -595,7 +609,7 @@ namespace NeonScaleCheck
             void discrete(std::string &events)
             {
                 NeonRectConfig &n = mConfig.neon.rects[0];
-                RectGeometry &g = mConfig.neon.rects[0].geometry;
+                RectGeometry &g = mConfig.shapes[0].geometry;
                 if (mRng.Chance(0.05f))
                 {
                     n.hueRotationRate = n.hueRotationRate != 0.0f ? 0.0f : (mRng.Chance(0.5f) ? 0.5f : -0.3f);
@@ -628,7 +642,7 @@ namespace NeonScaleCheck
                 }
                 if (mRng.Chance(0.03f))
                 {
-                    n.glowSide = GlowSide(mRng.Pick(3));
+                    mConfig.shapes[0].glowSide = GlowSide(mRng.Pick(3));
                     note(events, "glow-side");
                 }
                 if (mRng.Chance(0.03f))
@@ -733,7 +747,7 @@ namespace NeonScaleCheck
                 }
                 if (mRng.Chance(0.015f))
                 {
-                    n.glowSideSoftness = mRng.Chance(0.3f) ? 0.0f : mRng.Uniform(0.5f, 8.0f);
+                    mConfig.shapes[0].glowSideSoftness = mRng.Chance(0.3f) ? 0.0f : mRng.Uniform(0.5f, 8.0f);
                     note(events, "side-softness");
                 }
                 if (mRng.Chance(0.015f))
@@ -1175,10 +1189,10 @@ namespace NeonScaleCheck
                         Config a = scene(sceneIndex, scale);
                         Push(c.steps, a, VP, 5, "one rect");
                         Config two = a;
-                        two.neon.rects.push_back(a.neon.rects[0]);
-                        two.neon.rects[1].geometry.position = glm::vec2(640.0f, 300.0f);
-                        two.neon.rects[1].geometry.width = 400.0f;
-                        two.neon.rects[1].geometry.height = 240.0f;
+                        ToolShapes::AddRectOnShape(two, a.neon.rects[0], a.shapes[0]);
+                        two.shapes[1].geometry.position = glm::vec2(640.0f, 300.0f);
+                        two.shapes[1].geometry.width = 400.0f;
+                        two.shapes[1].geometry.height = 240.0f;
                         Push(c.steps, two, VP, 5, "rect 1 added");
                         Push(c.steps, a, VP, 5, "rect 1 removed");
                         Push(c.steps, two, VP, 5, "rect 1 added back, same config");
@@ -1223,7 +1237,7 @@ namespace NeonScaleCheck
                         Config a = scene(sceneIndex, scale);
                         Push(c.steps, a, VP, 6, "still");
                         Config b = a;
-                        b.neon.rects[0].geometry.position += glm::vec2(97.0f, 61.0f);
+                        b.shapes[0].geometry.position += glm::vec2(97.0f, 61.0f);
                         Push(c.steps, b, VP, 6, "rect moved");
                         Push(c.steps, a, VP, 6, "rect moved back");
                         cases.push_back(std::move(c));
@@ -1232,10 +1246,10 @@ namespace NeonScaleCheck
                         ScriptedCase c;
                         c.name = "feather-only-" + tag;
                         Config a = scene(sceneIndex, scale);
-                        a.neon.rects[0].glowSide = GlowSide::OUTSIDE;
+                        a.shapes[0].glowSide = GlowSide::OUTSIDE;
                         Push(c.steps, a, VP, 6, "one-sided glow");
                         Config b = a;
-                        b.neon.rects[0].glowSideSoftness = 9.0f;
+                        b.shapes[0].glowSideSoftness = 9.0f;
                         Push(c.steps, b, VP, 6, "side softness");
                         Config d = b;
                         d.neon.rects[0].outsideCutoff.softness = 7.0f;
@@ -1382,8 +1396,8 @@ namespace NeonScaleCheck
                         ScriptedCase c;
                         c.name = "viewport-width-straddle-" + tag;
                         Config a = scene(sceneIndex, scale);
-                        a.neon.rects[0].geometry.position.x = 700.0f;
-                        a.neon.rects[0].geometry.width = 600.0f;
+                        a.shapes[0].geometry.position.x = 700.0f;
+                        a.shapes[0].geometry.width = 600.0f;
                         Push(c.steps, a, glm::ivec2(1000, 720), 8, "narrow viewport, rect past its right edge");
                         Push(c.steps, a, glm::ivec2(1280, 720), 8, "viewport widened, config held");
                         Push(c.steps, a, glm::ivec2(1000, 720), 6, "narrowed again");
@@ -1496,9 +1510,9 @@ namespace NeonScaleCheck
             {
                 Config c = BaseConfig();
                 SCENES[scene].apply(c);
-                c.neon.rects[0].geometry.position = glm::vec2(x, y);
-                c.neon.rects[0].geometry.width = w;
-                c.neon.rects[0].geometry.height = h;
+                c.shapes[0].geometry.position = glm::vec2(x, y);
+                c.shapes[0].geometry.width = w;
+                c.shapes[0].geometry.height = h;
                 c.neon.resolutionScale = 0.5f;
                 return c;
             };
@@ -1516,7 +1530,7 @@ namespace NeonScaleCheck
             const int CONTROL_FRAME = 16;
             for (int f = 0; f < FRAMES; ++f)
             {
-                mover.neon.rects[0].geometry.position += glm::vec2(3.7f, 1.3f);
+                mover.shapes[0].geometry.position += glm::vec2(3.7f, 1.3f);
                 SegmentBoost &seg = mover.neon.rects[0].segmentBoosts[0];
                 seg.position = seg.position + 0.013f - std::floor(seg.position + 0.013f);
                 Config first = still;
@@ -1525,7 +1539,7 @@ namespace NeonScaleCheck
                     first.neon.rects[0].arcs[0].length = 0.2f + 0.01f * float(f);
                 }
                 Config multi = first;
-                multi.neon.rects.push_back(mover.neon.rects[0]);
+                ToolShapes::AddRectOnShape(multi, mover.neon.rects[0], mover.shapes[0]);
                 both.SetConfig(multi);
                 both.Update(DT);
                 alone.SetConfig(mover);
@@ -1569,14 +1583,14 @@ namespace NeonScaleCheck
         std::string Describe(const Step &s)
         {
             const NeonRectConfig &n = s.config.neon.rects[0];
-            const RectGeometry &g = s.config.neon.rects[0].geometry;
+            const RectGeometry &g = s.config.shapes[0].geometry;
             char line[512];
             std::snprintf(line, sizeof(line),
                           "%dx%d rect %.1fx%.1f@(%.1f,%.1f) r%.1f scale %.3f hue %.2f int %.3f bloom %.3f glow %.2f "
                           "line %.2f side %d cut %d/%d opaque %d arcs %zu segs %zu%s%s extras %d",
                           s.viewport.x, s.viewport.y, g.width, g.height, g.position.x, g.position.y, g.cornerRadius,
                           s.config.neon.resolutionScale, n.hueRotationRate, n.intensity, n.bloomStrength, n.glowRadius,
-                          n.lineWidth, int(n.glowSide), int(n.insideCutoff.enable), int(n.outsideCutoff.enable),
+                          n.lineWidth, int(s.config.shapes[0].glowSide), int(n.insideCutoff.enable), int(n.outsideCutoff.enable),
                           int(n.opaqueMode), n.arcs.size(), n.segmentBoosts.size(),
                           n.enable ? "" : " DISABLED", s.config.debug.opaqueOnly ? " opaqueOnly" : "",
                           ExtraCount(s.config));

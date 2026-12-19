@@ -111,10 +111,11 @@ namespace EdgeLighting
     /// reduced-resolution buffer, which is why opting a lamp in costs the
     /// resolution scale - see the note on the two paths above.
     ///
-    /// Parameters come from @c Config::spotlight. Nothing else is read - not
-    /// @c Config::geometry, not @c Config::neon. The clip area is part of that
-    /// sub-config rather than a reuse of @c Config::geometry for exactly this
-    /// reason.
+    /// Parameters come from @c Config::spotlight and, only when
+    /// @c SpotlightConfig::clipFollowsShape is on, the one Shape @c clipShape names
+    /// (its outline stands in for the clip area's). The neon is never read. The
+    /// clip area is part of that sub-config rather than a reuse of a shape for
+    /// exactly this reason: following is opt-in.
     class SpotlightRenderer : public BaseRenderer
     {
     public:
@@ -271,8 +272,13 @@ namespace EdgeLighting
         /// @c SpotlightConfig rather than hand-picked fields: it carries its
         /// own @c operator== and so cannot fall out of step with itself.
         /// Deliberately NOT a whole @c Config - nothing outside
-        /// @c Config::spotlight reaches the strips.
+        /// @c Config::spotlight reaches the strips, but for the shape a
+        /// following clip resolves to (E1): its clip area is held ALREADY
+        /// resolved, so the rebuild gate compares what the strips are built
+        /// from.
         SpotlightConfig mCurrentSpotlight;
+        /// clipShape named no shape at the last change: logged once per change.
+        bool mLoggedDangling = false;
 
         /// Staging for @ref buildStrips, a member rather than a local for the
         /// reason @ref ensureBuffer gives about the VBO: under an animation

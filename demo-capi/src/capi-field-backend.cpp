@@ -8,10 +8,12 @@ namespace
     using namespace DemoCommon;
 
     // The panel's numbers are the table's: pin the ones the shared tools use.
-    static_assert(PanelFieldId::RECT_GEOMETRY_WIDTH == EL_CFG_NEON_RECT_GEOMETRY_WIDTH, "");
-    static_assert(PanelFieldId::RECT_GEOMETRY_HEIGHT == EL_CFG_NEON_RECT_GEOMETRY_HEIGHT, "");
-    static_assert(PanelFieldId::RECT_GEOMETRY_POSITION == EL_CFG_NEON_RECT_GEOMETRY_POSITION, "");
-    static_assert(PanelFieldId::RECT_GEOMETRY_CORNER_RADIUS == EL_CFG_NEON_RECT_GEOMETRY_CORNER_RADIUS, "");
+    static_assert(PanelFieldId::SHAPE_ID == EL_CFG_SHAPE_ID, "");
+    static_assert(PanelFieldId::SHAPE_GEOMETRY_WIDTH == EL_CFG_SHAPE_GEOMETRY_WIDTH, "");
+    static_assert(PanelFieldId::SHAPE_GEOMETRY_HEIGHT == EL_CFG_SHAPE_GEOMETRY_HEIGHT, "");
+    static_assert(PanelFieldId::SHAPE_GEOMETRY_POSITION == EL_CFG_SHAPE_GEOMETRY_POSITION, "");
+    static_assert(PanelFieldId::SHAPE_GEOMETRY_CORNER_RADIUS == EL_CFG_SHAPE_GEOMETRY_CORNER_RADIUS, "");
+    static_assert(PanelFieldId::RECT_SHAPE_ID == EL_CFG_NEON_RECT_SHAPE_ID, "");
     static_assert(PanelFieldId::DEBUG_OPAQUE_ONLY == EL_CFG_DEBUG_OPAQUE_ONLY, "");
     static_assert(PanelFieldId::SPOTLIGHT_RESOLUTION_SCALE == EL_CFG_SPOTLIGHT_RESOLUTION_SCALE, "");
     static_assert(PanelFieldId::CLIP_AREA_POSITION == EL_CFG_SPOTLIGHT_CLIP_AREA_POSITION, "");
@@ -35,7 +37,7 @@ namespace
     static_assert(PanelFieldId::DEBUG_SHARED_BUFFER_INSET_SIZE == EL_CFG_DEBUG_SHARED_BUFFER_INSET_SIZE, "");
     static_assert(PanelFieldId::LAMP_POSITION == EL_CFG_SPOTLIGHT_LAMP_POSITION, "");
     static_assert(PanelFieldId::LAMP_ANGLE == EL_CFG_SPOTLIGHT_LAMP_ANGLE, "");
-    static_assert(PanelFieldId::RECT_GLOW_SIDE == EL_CFG_NEON_RECT_GLOW_SIDE, "");
+    static_assert(PanelFieldId::SHAPE_GLOW_SIDE == EL_CFG_SHAPE_GLOW_SIDE, "");
     static_assert(PanelFieldId::RECT_INSIDE_CUTOFF_ENABLE == EL_CFG_NEON_RECT_INSIDE_CUTOFF_ENABLE, "");
     static_assert(PanelFieldId::RECT_OUTSIDE_CUTOFF_ENABLE == EL_CFG_NEON_RECT_OUTSIDE_CUTOFF_ENABLE, "");
     static_assert(PanelFieldId::LAMP_TINT == EL_CFG_SPOTLIGHT_LAMP_TINT, "");
@@ -44,6 +46,7 @@ namespace
     static_assert(static_cast<int>(PanelType::ENUM) == EL_FIELD_TYPE_ENUM, "");
     static_assert(static_cast<int>(PanelType::VEC4) == EL_FIELD_TYPE_VEC4, "");
     static_assert(static_cast<int>(PanelCollectionId::LAMPS) == EL_COLLECTION_LAMPS, "");
+    static_assert(static_cast<int>(PanelCollectionId::SHAPES) == EL_COLLECTION_SHAPES, "");
     static_assert(static_cast<int>(PanelHint::APP_POSITION) == EL_FIELD_HINT_APP_POSITION, "");
     static_assert(LayerBit::NEON == EL_RENDERER_NEON, "");
     static_assert(LayerBit::DROPLETS == EL_RENDERER_DROPLETS, "");

@@ -1,4 +1,5 @@
 #include "probe-id.h"
+#include "config-shapes.h"
 #if __has_include("gl/gl-state-scope.h")
 #include "gl/gl-state-scope.h" // before E2 GLStateScope was in base-renderer.h
 #endif
@@ -255,11 +256,12 @@ namespace NeonScaleCheck
                 c.neon.resolutionScale = 0.5f;
                 c.neon.rects[0].hueRotationRate = 0.5f;
                 NeonRectConfig second = c.neon.rects[0];
-                second.geometry.position = glm::vec2(520.0f, 280.0f);
-                second.geometry.width = 500.0f;
-                second.geometry.height = 300.0f;
+                Shape secondShape = c.shapes[0];
+                secondShape.geometry.position = glm::vec2(520.0f, 280.0f);
+                secondShape.geometry.width = 500.0f;
+                secondShape.geometry.height = 300.0f;
                 second.colorStops = {Stop(0.0f, 1.0f, 0.5f, 0.1f), Stop(0.5f, 0.2f, 1.0f, 0.4f)};
-                c.neon.rects.push_back(second);
+                ToolShapes::AddRectOnShape(c, second, secondShape);
                 scenes.push_back({"rects2-s0.5", {RendererLayer::NEON}, c});
             }
             return scenes;

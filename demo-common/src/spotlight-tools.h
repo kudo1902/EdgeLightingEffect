@@ -6,8 +6,9 @@
 namespace DemoCommon
 {
     /// The spotlight's hand-written compound tools, which are not a field each:
-    /// "Match rect" (copy the neon rect @p rect into the clip area once - the
-    /// clip is not bound to the geometry) and the two traps the layer has that a
+    /// "Copy shape to clip area" (copy the shape the neon rect @p rect is
+    /// drawn on into the clip area once; the clip follows a shape only with
+    /// SpotlightConfig::clipFollowsShape) and the two traps the layer has that a
     /// generic widget cannot say - a clipped lamp holds the resolution scale at
     /// 1.0, and a zero-size KEEP_INSIDE area keeps nothing.
     void DrawSpotlightTools(FieldBackend &backend, int rect);

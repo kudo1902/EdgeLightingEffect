@@ -73,6 +73,7 @@ namespace EdgeLighting
         public:
             Probe()
             {
+                mConfig.shapes.resize(1);
                 mConfig.neon.rects.resize(1);
                 NeonRectConfig &rect = mConfig.neon.rects[0];
                 rect.colorStops.resize(1);
@@ -96,7 +97,11 @@ namespace EdgeLighting
                 }
                 case FieldOwner::RECT_GEOMETRY:
                 {
-                    return &rect.geometry;
+                    return &mConfig.shapes[0].geometry;
+                }
+                case FieldOwner::SHAPE:
+                {
+                    return &mConfig.shapes[0];
                 }
                 case FieldOwner::CUTOFF:
                 {
@@ -327,6 +332,7 @@ namespace EdgeLighting
     FIELDS_EQUAL(SegmentBoost, SEGMENT_BOOST)
     FIELDS_EQUAL(Arc, ARC)
     FIELDS_EQUAL(RectGeometry, RECT_GEOMETRY)
+    FIELDS_EQUAL(Shape, SHAPE)
     FIELDS_EQUAL(NeonConfig, NEON)
     FIELDS_EQUAL(DebugConfig, DEBUG_CONFIG)
     FIELDS_EQUAL(DropletsConfig, DROPLETS)

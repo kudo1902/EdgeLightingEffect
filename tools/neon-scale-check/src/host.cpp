@@ -1,4 +1,5 @@
 #include "probe-id.h"
+#include "config-shapes.h"
 #include "host.h"
 
 #include "buffer-probe.h"
@@ -391,9 +392,9 @@ namespace NeonScaleCheck
             // to clip what the meshes overrun.
             {
                 Config c = neonScene(0.5f, 0.0f);
-                c.neon.rects[0].geometry.position = glm::vec2(900.0f, 420.0f);
-                c.neon.rects[0].geometry.width = 600.0f;
-                c.neon.rects[0].geometry.height = 500.0f;
+                c.shapes[0].geometry.position = glm::vec2(900.0f, 420.0f);
+                c.shapes[0].geometry.width = 600.0f;
+                c.shapes[0].geometry.height = 500.0f;
                 c.neon.rects[0].glowRadius = 120.0f;
                 cases.push_back({"neon-edge", neon, c, 2, true});
             }
@@ -401,7 +402,7 @@ namespace NeonScaleCheck
             // The blit's own cut and cutoffs (the one-sided glow).
             {
                 Config c = neonScene(0.5f, 0.0f);
-                c.neon.rects[0].glowSide = GlowSide::OUTSIDE;
+                c.shapes[0].glowSide = GlowSide::OUTSIDE;
                 c.neon.rects[0].insideCutoff = {true, 30.0f, 6.0f};
                 c.neon.rects[0].outsideCutoff = {true, 60.0f, 6.0f};
                 cases.push_back({"neon-cut", neon, c, 2, true, 1});
@@ -427,11 +428,12 @@ namespace NeonScaleCheck
             {
                 Config c = neonScene(0.5f, 0.5f);
                 NeonRectConfig second = c.neon.rects[0];
-                second.geometry.position = glm::vec2(520.0f, 280.0f);
-                second.geometry.width = 500.0f;
-                second.geometry.height = 300.0f;
+                Shape secondShape = c.shapes[0];
+                secondShape.geometry.position = glm::vec2(520.0f, 280.0f);
+                secondShape.geometry.width = 500.0f;
+                secondShape.geometry.height = 300.0f;
                 second.colorStops = {Stop(0.0f, 1.0f, 0.5f, 0.1f), Stop(0.5f, 0.2f, 1.0f, 0.4f)};
-                c.neon.rects.push_back(second);
+                ToolShapes::AddRectOnShape(c, second, secondShape);
                 cases.push_back({"rects2", neon, c, 3, true});
             }
 
@@ -452,9 +454,9 @@ namespace NeonScaleCheck
             // and the blit all overrun the region, and the viewport has to clip them.
             {
                 Config c = neonScene(0.5f, 0.0f);
-                c.neon.rects[0].geometry.position = glm::vec2(-120.0f, -90.0f);
-                c.neon.rects[0].geometry.width = FRAME_WIDTH + 240.0f;
-                c.neon.rects[0].geometry.height = FRAME_HEIGHT + 180.0f;
+                c.shapes[0].geometry.position = glm::vec2(-120.0f, -90.0f);
+                c.shapes[0].geometry.width = FRAME_WIDTH + 240.0f;
+                c.shapes[0].geometry.height = FRAME_HEIGHT + 180.0f;
                 c.neon.rects[0].glowRadius = 80.0f;
                 cases.push_back({"neon-overrun", neon, c, 2, true});
             }
@@ -462,9 +464,9 @@ namespace NeonScaleCheck
                 Config c = BaseConfig();
                 c.neon.enable = false;
                 c.droplets.enable = true;
-                c.neon.rects[0].geometry.position = glm::vec2(-100.0f, -80.0f);
-                c.neon.rects[0].geometry.width = FRAME_WIDTH + 200.0f;
-                c.neon.rects[0].geometry.height = FRAME_HEIGHT + 160.0f;
+                c.shapes[0].geometry.position = glm::vec2(-100.0f, -80.0f);
+                c.shapes[0].geometry.width = FRAME_WIDTH + 200.0f;
+                c.shapes[0].geometry.height = FRAME_HEIGHT + 160.0f;
                 cases.push_back({"droplets-overrun", {RendererLayer::DROPLETS}, c, 3, false});
             }
             // The debug wireframe exactly on the frame's boundary: its line
@@ -473,9 +475,9 @@ namespace NeonScaleCheck
             {
                 Config c = BaseConfig();
                 c.neon.enable = false;
-                c.neon.rects[0].geometry.position = glm::vec2(0.0f, 0.0f);
-                c.neon.rects[0].geometry.width = static_cast<float>(FRAME_WIDTH);
-                c.neon.rects[0].geometry.height = static_cast<float>(FRAME_HEIGHT);
+                c.shapes[0].geometry.position = glm::vec2(0.0f, 0.0f);
+                c.shapes[0].geometry.width = static_cast<float>(FRAME_WIDTH);
+                c.shapes[0].geometry.height = static_cast<float>(FRAME_HEIGHT);
                 c.debug.enable = true;
                 c.debug.showWireframe = true;
                 cases.push_back({"wireframe-boundary", {RendererLayer::NEON, RendererLayer::DEBUG}, c, 2, false});

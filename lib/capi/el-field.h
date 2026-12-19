@@ -31,11 +31,15 @@ extern "C"
     {
         EL_CFG_NEON_ENABLE = 0, /**< neon.enable */
         EL_CFG_NEON_RESOLUTION_SCALE = 1, /**< neon.resolutionScale */
-        EL_CFG_NEON_RECT_GEOMETRY_WIDTH = 100, /**< neon.rects[].geometry.width */
-        EL_CFG_NEON_RECT_GEOMETRY_HEIGHT = 101, /**< neon.rects[].geometry.height */
-        EL_CFG_NEON_RECT_GEOMETRY_POSITION = 102, /**< neon.rects[].geometry.position */
-        EL_CFG_NEON_RECT_GEOMETRY_CORNER_RADIUS = 103, /**< neon.rects[].geometry.cornerRadius */
-        EL_CFG_NEON_RECT_GEOMETRY_WINDING = 104, /**< neon.rects[].geometry.winding */
+        EL_CFG_SHAPE_ID = 50, /**< shapes[].id (read-only) */
+        EL_CFG_SHAPE_ENABLE = 51, /**< shapes[].enable */
+        EL_CFG_SHAPE_GEOMETRY_WIDTH = 52, /**< shapes[].geometry.width */
+        EL_CFG_SHAPE_GEOMETRY_HEIGHT = 53, /**< shapes[].geometry.height */
+        EL_CFG_SHAPE_GEOMETRY_POSITION = 54, /**< shapes[].geometry.position */
+        EL_CFG_SHAPE_GEOMETRY_CORNER_RADIUS = 55, /**< shapes[].geometry.cornerRadius */
+        EL_CFG_SHAPE_GEOMETRY_WINDING = 56, /**< shapes[].geometry.winding */
+        EL_CFG_SHAPE_GLOW_SIDE = 57, /**< shapes[].glowSide */
+        EL_CFG_SHAPE_GLOW_SIDE_SOFTNESS = 58, /**< shapes[].glowSideSoftness */
         EL_CFG_NEON_RECT_ENABLE = 105, /**< neon.rects[].enable */
         EL_CFG_NEON_RECT_NUM_SAMPLES = 106, /**< neon.rects[].numSamples */
         EL_CFG_NEON_RECT_GRADIENT_LUT_SIZE = 107, /**< neon.rects[].gradientLutSize */
@@ -52,8 +56,6 @@ extern "C"
         EL_CFG_NEON_RECT_INTENSITY = 118, /**< neon.rects[].intensity */
         EL_CFG_NEON_RECT_GLOW_RADIUS = 119, /**< neon.rects[].glowRadius */
         EL_CFG_NEON_RECT_BLOOM_STRENGTH = 120, /**< neon.rects[].bloomStrength */
-        EL_CFG_NEON_RECT_GLOW_SIDE = 121, /**< neon.rects[].glowSide */
-        EL_CFG_NEON_RECT_GLOW_SIDE_SOFTNESS = 122, /**< neon.rects[].glowSideSoftness */
         EL_CFG_NEON_RECT_INSIDE_CUTOFF_ENABLE = 123, /**< neon.rects[].insideCutoff.enable */
         EL_CFG_NEON_RECT_INSIDE_CUTOFF_SIZE = 124, /**< neon.rects[].insideCutoff.size */
         EL_CFG_NEON_RECT_INSIDE_CUTOFF_SOFTNESS = 125, /**< neon.rects[].insideCutoff.softness */
@@ -63,6 +65,7 @@ extern "C"
         EL_CFG_NEON_RECT_BLEND_SPACE = 129, /**< neon.rects[].blendSpace */
         EL_CFG_NEON_RECT_HUE_ROTATION_RATE = 130, /**< neon.rects[].hueRotationRate */
         EL_CFG_NEON_RECT_COLOR_TRANSITION_DURATION = 131, /**< neon.rects[].colorTransitionDuration */
+        EL_CFG_NEON_RECT_SHAPE_ID = 132, /**< neon.rects[].shapeId */
         EL_CFG_NEON_RECT_STOP_POSITION = 200, /**< neon.rects[].colorStops[].position */
         EL_CFG_NEON_RECT_STOP_COLOR = 201, /**< neon.rects[].colorStops[].color */
         EL_CFG_NEON_RECT_ARC_START = 300, /**< neon.rects[].arcs[].start */
@@ -87,6 +90,8 @@ extern "C"
         EL_CFG_DEBUG_SHOW_SHARED_BUFFER = 605, /**< debug.showSharedBuffer */
         EL_CFG_DEBUG_SHARED_BUFFER_INSET_SIZE = 606, /**< debug.sharedBufferInsetSize */
         EL_CFG_DEBUG_OPAQUE_ONLY = 607, /**< debug.opaqueOnly */
+        EL_CFG_DEBUG_SHAPE = 608, /**< debug.shape */
+        EL_CFG_DEBUG_RECT = 609, /**< debug.rect */
         EL_CFG_DROPLETS_ENABLE = 700, /**< droplets.enable */
         EL_CFG_DROPLETS_AMOUNT = 701, /**< droplets.amount */
         EL_CFG_DROPLETS_SPEED = 702, /**< droplets.speed */
@@ -94,6 +99,7 @@ extern "C"
         EL_CFG_DROPLETS_BAND_WIDTH = 704, /**< droplets.bandWidth */
         EL_CFG_DROPLETS_BAND_OFFSET = 705, /**< droplets.bandOffset */
         EL_CFG_DROPLETS_TINT = 706, /**< droplets.tint */
+        EL_CFG_DROPLETS_FOLLOW_SHAPE = 707, /**< droplets.followShape */
         EL_CFG_LENS_FLARE_ENABLE = 800, /**< lensFlare.enable */
         EL_CFG_LENS_FLARE_PERIMETER_POSITION = 801, /**< lensFlare.perimeterPosition */
         EL_CFG_LENS_FLARE_PERIMETER_OFFSET = 802, /**< lensFlare.perimeterOffset */
@@ -110,8 +116,11 @@ extern "C"
         EL_CFG_LENS_FLARE_RAY_DENSITY = 813, /**< lensFlare.rayDensity */
         EL_CFG_LENS_FLARE_ROTATION_RATE = 814, /**< lensFlare.rotationRate */
         EL_CFG_LENS_FLARE_RESOLUTION_SCALE = 815, /**< lensFlare.resolutionScale */
+        EL_CFG_LENS_FLARE_FOLLOW_SHAPE = 816, /**< lensFlare.followShape */
         EL_CFG_SPOTLIGHT_ENABLE = 900, /**< spotlight.enable */
         EL_CFG_SPOTLIGHT_RESOLUTION_SCALE = 901, /**< spotlight.resolutionScale */
+        EL_CFG_SPOTLIGHT_CLIP_FOLLOWS_SHAPE = 902, /**< spotlight.clipFollowsShape */
+        EL_CFG_SPOTLIGHT_CLIP_SHAPE = 903, /**< spotlight.clipShape */
         EL_CFG_SPOTLIGHT_CLIP_AREA_POSITION = 910, /**< spotlight.clipArea.position */
         EL_CFG_SPOTLIGHT_CLIP_AREA_WIDTH = 911, /**< spotlight.clipArea.width */
         EL_CFG_SPOTLIGHT_CLIP_AREA_HEIGHT = 912, /**< spotlight.clipArea.height */
@@ -163,7 +172,8 @@ extern "C"
         EL_COLLECTION_RECT_STOPS = 4,         /**< neon.rects[rect].colorStops[stop] */
         EL_COLLECTION_ARC_STOPS = 5,          /**< neon.rects[rect].arcs[item].colorStops[stop] */
         EL_COLLECTION_SEGMENT_STOPS = 6,      /**< neon.rects[rect].segmentBoosts[item].colorStops[stop] */
-        EL_COLLECTION_LAMPS = 7               /**< spotlight.lamps[item] */
+        EL_COLLECTION_LAMPS = 7,              /**< spotlight.lamps[item] */
+        EL_COLLECTION_SHAPES = 8              /**< shapes[item]: the outlines the neon rects and the other layers follow, by id (resizable, erasable; an erase repoints every reference to it at the first shape) */
     } el_collection_e;
 
     /** @brief The indices that address a field inside its collections.
@@ -235,7 +245,7 @@ extern "C"
         const char *path;    /**< "neon.rects[].arcs" ... Static storage. */
         int32_t usesRect;    /**< Non-zero when the PARENT index @c rect addresses it. */
         int32_t usesItem;    /**< Non-zero when the PARENT index @c item addresses it. */
-        int32_t cap;         /**< Largest size el_effect_resize accepts (MAX_NEON_RECTS, MAX_ARCS, MAX_SEGMENT_BOOSTS, SPOT_MAX_LAMPS; 128 for colour stops). */
+        int32_t cap;         /**< Largest size el_effect_resize accepts (MAX_NEON_RECTS, MAX_ARCS, MAX_SEGMENT_BOOSTS, SPOT_MAX_LAMPS, MAX_SHAPES; 128 for colour stops). */
         int32_t hasIds;      /**< Non-zero when its elements carry a read-only id (arcs, segments): el_effect_find_by_id serves it. */
     } el_collection_info_t;
 

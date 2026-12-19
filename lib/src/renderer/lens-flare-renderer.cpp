@@ -426,7 +426,7 @@ namespace EdgeLighting
     void LensFlareRenderer::OnConfigChanged(const Config &config)
     {
         // Almost nothing to derive here. Every value this renderer draws from
-        // is read out of mCurrentFlare and mPrimaryGeometry, set below - the
+        // is read out of mCurrentFlare and mShapeGeometry, set below - the
         // per-frame calls are handed no Config, and the effect notifies this
         // call on every change before the frame that reads it. The support bounds (uBloomRadiusSq, uRingRadiusSq, uRingFloor,
         // uHexRadiusSq, uHexPx) are genuinely cheap enough to rebuild in
@@ -445,9 +445,22 @@ namespace EdgeLighting
                                  config.lensFlare.ghostTint != mCurrentFlare.ghostTint;
 
         mCurrentFlare = config.lensFlare;
-        // The sun rides the perimeter of the primary rect: the only other thing
-        // the draw reads from the Config.
-        mPrimaryGeometry = config.GetPrimaryGeometry();
+        // The sun rides the perimeter of the shape it follows: the only other
+        // thing the draw reads from the Config. A shape that is off hides the
+        // layer, which the draw sees as the layer's own switch being off.
+        bool dangling = false;
+        const Shape &shape = config.ResolveShape(config.lensFlare.followShape, &dangling);
+        mShapeGeometry = shape.geometry;
+        mCurrentFlare.enable = config.lensFlare.enable && shape.enable;
+        if (dangling != mLoggedDangling)
+        {
+            if (dangling)
+            {
+                LOG_W("LensFlareRenderer: followShape %u names no shape - following the first shape.",
+                      config.lensFlare.followShape);
+            }
+            mLoggedDangling = dangling;
+        }
 
         // Gated on the three fields BakeGhostTable reads, not on the whole
         // sub-config: rotationRate, spread and the rest move constantly under
@@ -630,7 +643,7 @@ namespace EdgeLighting
 
     glm::vec2 LensFlareRenderer::getSunPosition(float scale, int viewportWidth, int viewportHeight) const
     {
-        return GeometryUtils::GetSunFragPosition(mCurrentFlare, mPrimaryGeometry, viewportWidth, viewportHeight) *
+        return GeometryUtils::GetSunFragPosition(mCurrentFlare, mShapeGeometry, viewportWidth, viewportHeight) *
                scale;
     }
 

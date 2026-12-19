@@ -33,6 +33,7 @@ namespace EdgeLighting
         key.Add(flare.rayDensity);
         key.Add(flare.rotationRate);
         key.Add(flare.resolutionScale);
+        key.Add(flare.followShape);
     }
 }
 

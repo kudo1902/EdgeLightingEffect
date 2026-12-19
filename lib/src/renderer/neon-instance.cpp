@@ -1043,15 +1043,17 @@ namespace EdgeLighting
         mGL->Apply(mGL->OnCaller(PipelineState::PremultipliedOver()));
     }
 
-    void NeonInstance::OnConfigChanged(const NeonRectConfig &rect, const NeonLayerInputs &layer)
+    void NeonInstance::OnConfigChanged(const NeonRectConfig &rect, const Shape &shape, const NeonLayerInputs &layer)
     {
         // The config the passes read, built from this rect's own inputs: the
         // rect, the layer's resolution scale (D2) and enable folded in, ALL
         // read as NONE where it may not run (D8), and the layer's opaqueOnly.
         // Every other field is the default and is never read.
-        mNextConfig.geometry = rect.geometry;
+        mNextConfig.geometry = shape.geometry;
         static_cast<NeonRectConfig &>(mNextConfig.neon) = rect;
-        mNextConfig.neon.enable = layer.enable && rect.enable;
+        mNextConfig.neon.glowSide = shape.glowSide;
+        mNextConfig.neon.glowSideSoftness = shape.glowSideSoftness;
+        mNextConfig.neon.enable = layer.enable && rect.enable && shape.enable;
         mNextConfig.neon.resolutionScale = layer.resolutionScale;
         mNextConfig.debug.opaqueOnly = layer.opaqueOnly;
         // Read by the offscreen phase, which lays the reduced buffer out from

@@ -32,19 +32,20 @@ using namespace EdgeLighting;
 static_assert(sizeof(NeonConfig) == 32, FIELDS_TRIPWIRE_MESSAGE);
 // 224 of table fields + the runtime colorTransition (40, outside the table; see
 // RUNTIME_MEMBERS in tools/check-config-fields.py).
-static_assert(sizeof(NeonRectConfig) == 264, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(NeonRectConfig) == 240, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(RectGeometry) == 24, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(Shape) == 40, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(Cutoff) == 12, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(ColorStop) == 20, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(SegmentBoost) == 48, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(Arc) == 48, FIELDS_TRIPWIRE_MESSAGE);
-static_assert(sizeof(DebugConfig) == 32, FIELDS_TRIPWIRE_MESSAGE);
-static_assert(sizeof(DropletsConfig) == 40, FIELDS_TRIPWIRE_MESSAGE);
-static_assert(sizeof(LensFlareConfig) == 88, FIELDS_TRIPWIRE_MESSAGE);
-static_assert(sizeof(SpotlightConfig) == 64, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(DebugConfig) == 40, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(DropletsConfig) == 44, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(LensFlareConfig) == 92, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(SpotlightConfig) == 72, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(SpotLight) == 64, FIELDS_TRIPWIRE_MESSAGE);
 static_assert(sizeof(ClipArea) == 28, FIELDS_TRIPWIRE_MESSAGE);
-static_assert(sizeof(Config) == 256, FIELDS_TRIPWIRE_MESSAGE);
+static_assert(sizeof(Config) == 304, FIELDS_TRIPWIRE_MESSAGE);
 
 namespace
 {
@@ -56,6 +57,7 @@ namespace
         const size_t COLLECTION_SIZE = static_cast<size_t>(size);
         Config config;
         config.neon.rects.resize(COLLECTION_SIZE);
+        config.shapes.resize(COLLECTION_SIZE);
         for (NeonRectConfig &rect : config.neon.rects)
         {
             rect.colorStops.resize(COLLECTION_SIZE);
@@ -237,9 +239,13 @@ namespace
         {
             return &rect;
         }
-        if (holder == "neon.rects[].geometry")
+        if (holder == "shapes[]")
         {
-            return &rect.geometry;
+            return &c.shapes[it];
+        }
+        if (holder == "shapes[].geometry")
+        {
+            return &c.shapes[it].geometry;
         }
         if (holder == "neon.rects[].opaqueInsideCutoff")
         {
@@ -293,6 +299,10 @@ namespace
         case FieldOwner::NEON_RECT:
         {
             return *static_cast<const NeonRectConfig *>(a) != *static_cast<const NeonRectConfig *>(b);
+        }
+        case FieldOwner::SHAPE:
+        {
+            return *static_cast<const Shape *>(a) != *static_cast<const Shape *>(b);
         }
         case FieldOwner::RECT_GEOMETRY:
         {
@@ -373,6 +383,10 @@ namespace
         {
             return FieldCollection::LAMPS;
         }
+        if (holder.compare(0, 8, "shapes[]") == 0)
+        {
+            return FieldCollection::SHAPES;
+        }
         if (endsWith("arcs[]"))
         {
             return FieldCollection::ARCS;
@@ -421,6 +435,14 @@ namespace
         {
             return FieldOwner::NEON_RECT;
         }
+        if (holder == "shapes[]")
+        {
+            return FieldOwner::SHAPE;
+        }
+        if (holder == "shapes[].geometry")
+        {
+            return FieldOwner::RECT_GEOMETRY;
+        }
         if (endsWith("lamps[]"))
         {
             return FieldOwner::SPOT_LIGHT;
@@ -467,6 +489,11 @@ namespace
         case FieldCollection::NEON_RECTS:
         {
             visit(&FieldIndex::rect, context);
+            break;
+        }
+        case FieldCollection::SHAPES:
+        {
+            visit(&FieldIndex::item, context);
             break;
         }
         case FieldCollection::ARCS:
@@ -678,11 +705,11 @@ TEST(ConfigFieldsTest, EnumNamesAreTiedToTheCppValues)
         EXPECT_EQ(name(id, static_cast<int>(BlendSpace::HSV)), "HSV");
         EXPECT_EQ(name(id, static_cast<int>(BlendSpace::HSL)), "HSL");
     }
-    EXPECT_EQ(name(FieldId::NEON_RECT_GEOMETRY_WINDING, static_cast<int>(Winding::CLOCKWISE)), "Clockwise");
-    EXPECT_EQ(name(FieldId::NEON_RECT_GEOMETRY_WINDING, static_cast<int>(Winding::COUNTER_CLOCKWISE)), "Counter-clockwise");
-    EXPECT_EQ(name(FieldId::NEON_RECT_GLOW_SIDE, static_cast<int>(GlowSide::BOTH)), "Both");
-    EXPECT_EQ(name(FieldId::NEON_RECT_GLOW_SIDE, static_cast<int>(GlowSide::INSIDE)), "Inside");
-    EXPECT_EQ(name(FieldId::NEON_RECT_GLOW_SIDE, static_cast<int>(GlowSide::OUTSIDE)), "Outside");
+    EXPECT_EQ(name(FieldId::SHAPE_GEOMETRY_WINDING, static_cast<int>(Winding::CLOCKWISE)), "Clockwise");
+    EXPECT_EQ(name(FieldId::SHAPE_GEOMETRY_WINDING, static_cast<int>(Winding::COUNTER_CLOCKWISE)), "Counter-clockwise");
+    EXPECT_EQ(name(FieldId::SHAPE_GLOW_SIDE, static_cast<int>(GlowSide::BOTH)), "Both");
+    EXPECT_EQ(name(FieldId::SHAPE_GLOW_SIDE, static_cast<int>(GlowSide::INSIDE)), "Inside");
+    EXPECT_EQ(name(FieldId::SHAPE_GLOW_SIDE, static_cast<int>(GlowSide::OUTSIDE)), "Outside");
     EXPECT_EQ(name(FieldId::NEON_RECT_OPAQUE_MODE, static_cast<int>(OpaqueMode::NONE)), "None");
     EXPECT_EQ(name(FieldId::NEON_RECT_OPAQUE_MODE, static_cast<int>(OpaqueMode::OUTSIDE)), "Outside");
     EXPECT_EQ(name(FieldId::NEON_RECT_OPAQUE_MODE, static_cast<int>(OpaqueMode::INSIDE)), "Inside");
@@ -695,7 +722,7 @@ TEST(ConfigFieldsTest, EnumNamesAreTiedToTheCppValues)
 TEST(ConfigFieldsTest, WhichFieldsCarryWhichHint)
 {
     const std::map<FieldId, FieldHint> expected = {
-        {FieldId::NEON_RECT_GEOMETRY_POSITION, FieldHint::APP_POSITION},
+        {FieldId::SHAPE_GEOMETRY_POSITION, FieldHint::APP_POSITION},
         {FieldId::SPOTLIGHT_CLIP_AREA_POSITION, FieldHint::APP_POSITION},
         {FieldId::SPOTLIGHT_LAMP_POSITION, FieldHint::APP_POSITION},
         {FieldId::NEON_RECT_OPAQUE_COLOR, FieldHint::COLOR},
@@ -741,7 +768,7 @@ TEST(ConfigFieldsTest, IntAndIdBoundsAreExact)
     // Doubles, so an int's and the uint32 id's bounds are exact (A4).
     // The ids are identity: 1 .. INT32_MAX, read-only, and the only such leaves
     // (an arc's and a segment's, since B6a).
-    for (const FieldId id : {FieldId::NEON_RECT_ARC_ID, FieldId::NEON_RECT_SEGMENT_ID})
+    for (const FieldId id : {FieldId::NEON_RECT_ARC_ID, FieldId::NEON_RECT_SEGMENT_ID, FieldId::SHAPE_ID})
     {
         EXPECT_EQ(FindField(id)->min, 1.0);
         EXPECT_EQ(FindField(id)->max, 2147483647.0);
@@ -749,13 +776,14 @@ TEST(ConfigFieldsTest, IntAndIdBoundsAreExact)
     }
     for (const FieldDescriptor &field : AllFields())
     {
-        const bool identity = field.id == FieldId::NEON_RECT_ARC_ID || field.id == FieldId::NEON_RECT_SEGMENT_ID;
+        const bool identity = field.id == FieldId::NEON_RECT_ARC_ID || field.id == FieldId::NEON_RECT_SEGMENT_ID ||
+                              field.id == FieldId::SHAPE_ID;
         EXPECT_EQ(field.readOnly, identity) << field.path;
     }
     // Unbounded is exactly +/- FLT_MAX: every finite float is inside.
     EXPECT_EQ(FIELD_UNBOUNDED, static_cast<double>(std::numeric_limits<float>::max()));
     EXPECT_EQ(FindField(FieldId::NEON_RECT_INTENSITY)->max, static_cast<double>(std::numeric_limits<float>::max()));
-    EXPECT_EQ(FindField(FieldId::NEON_RECT_GEOMETRY_POSITION)->min, -static_cast<double>(std::numeric_limits<float>::max()));
+    EXPECT_EQ(FindField(FieldId::SHAPE_GEOMETRY_POSITION)->min, -static_cast<double>(std::numeric_limits<float>::max()));
     EXPECT_EQ(FindField(FieldId::DROPLETS_LANES)->max, 2147483647.0);
     EXPECT_EQ(FindField(FieldId::NEON_RECT_NUM_SAMPLES)->max, static_cast<double>(NEON_MAX_LOOP_SAMPLES));
 }
@@ -777,12 +805,15 @@ TEST(ConfigFieldsTest, AFieldChangedThroughTheTableHasRoomToChange)
 TEST(ConfigFieldsTest, TheTableHoldsOneDescriptorPerLeafOfConfig)
 {
     // Counted by hand from config.h (see the B1 entry of the redesign plan):
-    // neon 2, rect geometry 5, rect 27, rect stops 2, arcs 4 + 1 id + 2,
+    // shapes 9 (id, enable, geometry 5, glow side + softness), neon 2, rect 21 (the
+    // geometry and the side moved to the shape, the shape id came), debug 10,
+    // droplets 8, lens flare 17, spotlight 4 + clip area 6 + lamp 14 - the old
+    // count: neon 2, rect geometry 5, rect 27, rect stops 2, arcs 4 + 1 id + 2,
     // segments 4 + 1 id + 2, debug 8, droplets 7, lens flare
     // 16, spotlight 2 + clip area 6 + lamp 14.
     size_t count = 0;
     GetFieldDescriptors(count);
-    EXPECT_EQ(count, 103u);
+    EXPECT_EQ(count, 112u);
 }
 
 // --- 2. Field coverage through operator== ----------------------------------
@@ -1006,8 +1037,10 @@ TEST(ConfigFieldsTest, AnEmptyNeonGroupLocatesNoRectField)
 
     for (const FieldDescriptor &field : AllFields())
     {
+        // The shapes are their own collection, not the group's: the config's one
+        // default shape stays whatever the group holds.
         if (field.collection == FieldCollection::NONE ||
-            field.collection == FieldCollection::LAMPS)
+            field.collection == FieldCollection::LAMPS || field.collection == FieldCollection::SHAPES)
         {
             continue;
         }
@@ -1161,7 +1194,7 @@ namespace
     const FieldCollection ALL_COLLECTIONS[] = {
         FieldCollection::NEON_RECTS, FieldCollection::ARCS, FieldCollection::SEGMENTS,
         FieldCollection::RECT_STOPS, FieldCollection::ARC_STOPS,
-        FieldCollection::SEGMENT_STOPS, FieldCollection::LAMPS};
+        FieldCollection::SEGMENT_STOPS, FieldCollection::LAMPS, FieldCollection::SHAPES};
 
     FieldIndex ParentIndex()
     {
@@ -1404,7 +1437,7 @@ TEST(ConfigFieldsCollectionsTest, CountMatchesTheVectorTheFieldsLocateInto)
         last.item = 2;
         last.stop = 2;
         if (table[i].collection == FieldCollection::LAMPS || table[i].collection == FieldCollection::ARCS ||
-            table[i].collection == FieldCollection::SEGMENTS)
+            table[i].collection == FieldCollection::SEGMENTS || table[i].collection == FieldCollection::SHAPES)
         {
             EXPECT_EQ(table[i].locate(config, last), nullptr) << table[i].path;
         }

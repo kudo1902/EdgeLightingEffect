@@ -98,6 +98,7 @@ add_executable(neon-scale-check
     src/partition.cpp
     src/shared-buffer.cpp
     src/clock-check.cpp
+    src/shapes-check.cpp
     ../common/pass-recorder.cpp
 )
 

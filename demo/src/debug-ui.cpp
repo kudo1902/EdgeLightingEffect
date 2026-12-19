@@ -163,7 +163,7 @@ bool DebugUI::Init(GLFWwindow *mainWindow, int mainW, int mainH)
     mMainWindow = mainWindow;
 
     // Seed the capture size from the main window's FRAMEBUFFER size, not its
-    // logical size: Config::geometry is in framebuffer pixels, so a capture
+    // logical size: a Shape's geometry is in framebuffer pixels, so a capture
     // that is half the framebuffer (as it would be on a 2x display) shows only
     // the top-left quadrant of the scene. This is a starting value the user can
     // edit, not a live binding - the capture itself never reads the drawable,
@@ -510,8 +510,8 @@ namespace
     {
     public:
         PickerHost(BorderColorPicker &picker, std::unique_ptr<EdgeLighting::Texture2D> &thumb,
-                   EdgeLighting::NeonRectConfig &rect)
-            : mPicker(picker), mThumb(thumb), mRect(rect)
+                   EdgeLighting::NeonRectConfig &rect, const EdgeLighting::RectGeometry &geometry)
+            : mPicker(picker), mThumb(thumb), mRect(rect), mGeometry(geometry)
         {
         }
 
@@ -555,9 +555,9 @@ namespace
 
         std::vector<DemoCommon::PickerStop> SampleBorder(int count) const override
         {
-            const auto sampled = mPicker.SampleBorder(count, mRect.geometry.winding,
-                                                      static_cast<int>(mRect.geometry.width),
-                                                      static_cast<int>(mRect.geometry.height));
+            const auto sampled = mPicker.SampleBorder(count, mGeometry.winding,
+                                                      static_cast<int>(mGeometry.width),
+                                                      static_cast<int>(mGeometry.height));
             std::vector<DemoCommon::PickerStop> out;
             out.reserve(sampled.size());
             for (const EdgeLighting::ColorStop &stop : sampled)
@@ -590,6 +590,7 @@ namespace
         BorderColorPicker &mPicker;
         std::unique_ptr<EdgeLighting::Texture2D> &mThumb;
         EdgeLighting::NeonRectConfig &mRect;
+        const EdgeLighting::RectGeometry &mGeometry; ///< The outline of the rect's shape.
     };
 } // namespace
 
@@ -600,6 +601,7 @@ void DebugUI::buildBackgroundSection()
 
 void DebugUI::buildColorPickerSection(EdgeLighting::Config &cfg)
 {
-    PickerHost host(mColorPicker, mColorPickerThumb, cfg.neon.rects[static_cast<size_t>(mNeonTarget)]);
+    EdgeLighting::NeonRectConfig &targetRect = cfg.neon.rects[static_cast<size_t>(mNeonTarget)];
+    PickerHost host(mColorPicker, mColorPickerThumb, targetRect, cfg.GetShapeOf(targetRect).geometry);
     mColorPickerPanel.Draw(host, RES_DIR);
 }

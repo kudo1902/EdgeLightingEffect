@@ -47,6 +47,9 @@
 //       (NeonRenderer::SetBypass) and by renderers with some or all of them
 //       active, compared frame by frame. See sequence.h and README.md.
 //
+//   neon-scale-check shapes [--verbose]
+//       E1's shapes through the renderers (dangling ids, disabled shape, shared shape,
+//       a spotlight clip that follows a shape). See shapes-check.h.
 //   neon-scale-check animation-target [--verbose]
 //       the animations' neon target (Animation::SetNeonTarget): CPU only, asserts which rect
 //       each animation writes. See animation-target.h.
@@ -113,6 +116,7 @@
 #ifdef NEON_SCALE_CHECK_INSTANCES
 #include "instances.h"
 #include "animation-target.h"
+#include "shapes-check.h"
 #endif
 #ifdef NEON_SCALE_CHECK_PRESETS
 #include "presets.h"
@@ -330,10 +334,10 @@ namespace
         for (int k = 0; k < SWEEP_STEPS; ++k)
         {
             Config c = SceneConfig(scene, scale);
-            c.neon.rects[0].geometry.position.y += float(k * SWEEP_STEP_PX);
+            c.shapes[0].geometry.position.y += float(k * SWEEP_STEP_PX);
             const RGB frame = Render(effect, c);
-            const int column = int(c.neon.rects[0].geometry.position.x + c.neon.rects[0].geometry.width * 0.5f);
-            steps.push_back(MeasureSweep(frame, column, c.neon.rects[0].geometry.position.y));
+            const int column = int(c.shapes[0].geometry.position.x + c.shapes[0].geometry.width * 0.5f);
+            steps.push_back(MeasureSweep(frame, column, c.shapes[0].geometry.position.y));
             if (sprite && k < SPRITE_FRAMES)
             {
                 for (int y = 0; y < SPRITE_H; ++y)
@@ -656,11 +660,11 @@ namespace
                     continue;
                 }
                 Config c = SceneConfig(scene, 1.0f);
-                c.neon.rects[0].geometry.position.x *= kx;
-                c.neon.rects[0].geometry.position.y *= ky;
-                c.neon.rects[0].geometry.width *= kx;
-                c.neon.rects[0].geometry.height *= ky;
-                c.neon.rects[0].geometry.cornerRadius *= std::min(kx, ky);
+                c.shapes[0].geometry.position.x *= kx;
+                c.shapes[0].geometry.position.y *= ky;
+                c.shapes[0].geometry.width *= kx;
+                c.shapes[0].geometry.height *= ky;
+                c.shapes[0].geometry.cornerRadius *= std::min(kx, ky);
                 timed.push_back({scene.id, c, width, height});
             }
         }
@@ -1084,6 +1088,10 @@ int main(int argc, char **argv)
         return InstancesCheck(argc, argv);
     }
 #endif
+    if (argc >= 2 && std::strcmp(argv[1], "shapes") == 0)
+    {
+        return ShapesCheck(argc, argv);
+    }
 #ifdef NEON_SCALE_CHECK_ANIMATION_TARGET
     if (argc >= 2 && std::strcmp(argv[1], "animation-target") == 0)
     {
@@ -1145,6 +1153,7 @@ int main(int argc, char **argv)
                  "  neon-scale-check flare-reuse [--no-time] [--digest] [--force-8bit] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check spotlight-reuse [--digest] [--force-8bit] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check animation-target [--verbose]\n"
+                 "  neon-scale-check shapes [--verbose]\n"
                  "  neon-scale-check presets generate DIR [--only SUBSTRING] | presets diff DIR_A DIR_B [--ignore SUBSTRING]...\n");
     return 2;
 }

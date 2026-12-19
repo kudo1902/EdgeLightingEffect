@@ -47,6 +47,7 @@ namespace EdgeLighting
         /// being loose about it costs coverage rather than just fill.
         inline BandExtent GetBandExtent(const Config &config)
         {
+            const Shape &shape = config.ResolveShape(config.droplets.followShape);
             // The shader floors the band at 1 px (`max(uBandWidth, 1.0)`) and
             // then divides by it, so the CPU has to floor it identically or
             // the two disagree about where `across` 1.0 sits.
@@ -56,12 +57,12 @@ namespace EdgeLighting
             const float lo = -guard;       ///< Lowest `across` the shader keeps.
             const float hi = 1.0f + guard; ///< Highest.
 
-            if (config.GetPrimaryRectOrDefault().glowSide == GlowSide::INSIDE)
+            if (shape.glowSide == GlowSide::INSIDE)
             {
                 // Negating flips the ends, so hi gives the inner bound here.
                 return {-(offset + hi * bw), -(offset + lo * bw)};
             }
-            if (config.GetPrimaryRectOrDefault().glowSide == GlowSide::OUTSIDE)
+            if (shape.glowSide == GlowSide::OUTSIDE)
             {
                 return {offset + lo * bw, offset + hi * bw};
             }
@@ -121,17 +122,20 @@ namespace EdgeLighting
         const Config &config = mCurrentConfig;
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
-        if (!config.droplets.enable || viewportWidth <= 0 || viewportHeight <= 0)
+        // The shape the band follows: its place, size, corner radius and side,
+        // and its switch - a shape that is off hides the layer (E1).
+        const Shape &shape = config.ResolveShape(config.droplets.followShape);
+        if (!config.droplets.enable || !shape.enable || viewportWidth <= 0 || viewportHeight <= 0)
         {
             return;
         }
 
-        float halfRectW = config.GetPrimaryGeometry().width * 0.5f;
-        float halfRectH = config.GetPrimaryGeometry().height * 0.5f;
+        float halfRectW = shape.geometry.width * 0.5f;
+        float halfRectH = shape.geometry.height * 0.5f;
         // Rect centre in framebuffer pixel space (origin at bottom-left, matching
-        // gl_FragCoord). Config::geometry uses a top-left origin, hence the flip.
-        glm::vec2 rectCenter(config.GetPrimaryGeometry().position.x + halfRectW,
-                             static_cast<float>(viewportHeight) - config.GetPrimaryGeometry().position.y - halfRectH);
+        // gl_FragCoord). A shape's geometry uses a top-left origin, hence the flip.
+        glm::vec2 rectCenter(shape.geometry.position.x + halfRectW,
+                             static_cast<float>(viewportHeight) - shape.geometry.position.y - halfRectH);
 
         // The quad is built in rect-local px around the origin (@ref
         // setupGeometry), so the transform is just "put the origin at the rect
@@ -155,10 +159,10 @@ namespace EdgeLighting
 
         mShaderProgram.Use();
         mUniforms.mvp.Set(mvp);
-        mUniforms.rectSize.Set(glm::vec2(config.GetPrimaryGeometry().width, config.GetPrimaryGeometry().height));
+        mUniforms.rectSize.Set(glm::vec2(shape.geometry.width, shape.geometry.height));
         mUniforms.rectCenter.Set(rectCenter);
         mUniforms.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
-        mUniforms.cornerRadius.Set(GeometryUtils::GetEffectiveCornerRadius(config.GetPrimaryGeometry()));
+        mUniforms.cornerRadius.Set(GeometryUtils::GetEffectiveCornerRadius(shape.geometry));
         // The field's own time, wrapped in double before it becomes a float:
         // see DROPLET_HASH_ROWS for why the wrap leaves no seam. The speed is
         // integrated rather than multiplied by the time (mDropTime): a changed
@@ -170,11 +174,11 @@ namespace EdgeLighting
         mUniforms.bandWidth.Set(config.droplets.bandWidth);
         mUniforms.bandOffset.Set(config.droplets.bandOffset);
         mUniforms.tint.Set(config.droplets.tint);
-        // The band's side-mask tracks the neon's live glow-side directly -
-        // there is no droplet-side duplicate. Change the neon's side (or
-        // softness) and the wet region re-masks automatically.
-        mUniforms.glowSide.Set(static_cast<int>(config.GetPrimaryRectOrDefault().glowSide));
-        mUniforms.glowSideSoftness.Set(config.GetPrimaryRectOrDefault().glowSideSoftness);
+        // The band's side-mask is the followed shape's own glow side - there
+        // is no droplet-side duplicate. Change the shape's side (or softness)
+        // and the wet region re-masks automatically.
+        mUniforms.glowSide.Set(static_cast<int>(shape.glowSide));
+        mUniforms.glowSideSoftness.Set(shape.glowSideSoftness);
 
         mVertexArray.DrawArrays(GL_TRIANGLES, mVertexCount);
 
@@ -190,7 +194,7 @@ namespace EdgeLighting
         //
         // The band is compared as the extent setupGeometry builds from
         // (GetBandExtent), not as a list of the fields behind it, so the gate
-        // cannot miss one. It did: the extent follows NeonRectConfig::glowSide as
+        // cannot miss one. It did: the extent follows Shape::glowSide as
         // well as the band's width and offset, and a gate on those two alone
         // kept the ring built for the old side - switching OUTSIDE to INSIDE
         // drew 8409 of a fresh renderer's 12891 lit px, the inner third of the
@@ -201,8 +205,20 @@ namespace EdgeLighting
         // position instead): one redundant rebuild on a move is cheaper than a
         // gate that silently stops matching if the ring ever grows a
         // dependency on it.
-        const bool geometryDirty = config.GetPrimaryGeometry() != mCurrentConfig.GetPrimaryGeometry() ||
+        bool dangling = false;
+        const Shape &shape = config.ResolveShape(config.droplets.followShape, &dangling);
+        const Shape &lastShape = mCurrentConfig.ResolveShape(mCurrentConfig.droplets.followShape);
+        const bool geometryDirty = shape.geometry != lastShape.geometry ||
                                    GetBandExtent(config) != GetBandExtent(mCurrentConfig);
+        if (dangling != mLoggedDangling)
+        {
+            if (dangling)
+            {
+                LOG_W("DropletsRenderer: followShape %u names no shape - following the first shape.",
+                      config.droplets.followShape);
+            }
+            mLoggedDangling = dangling;
+        }
 
         mCurrentConfig = config;
 
@@ -251,8 +267,9 @@ namespace EdgeLighting
         // everything removed was discarded by the shader anyway.
         const BandExtent band = GetBandExtent(config);
 
-        const float halfW = config.GetPrimaryGeometry().width * 0.5f;
-        const float halfH = config.GetPrimaryGeometry().height * 0.5f;
+        const RectGeometry &geometry = config.ResolveShape(config.droplets.followShape).geometry;
+        const float halfW = geometry.width * 0.5f;
+        const float halfH = geometry.height * 0.5f;
 
         // Outer bound. Offsetting the rounded rect outward by the furthest
         // distance written gives a shape contained in the axis-aligned box of
@@ -270,7 +287,7 @@ namespace EdgeLighting
         // agree on the shape being offset. It never exceeds min(halfW, halfH),
         // and the offset moves radius and half-extents together, so holeR
         // cannot outgrow the box it rounds.
-        const float radius = GeometryUtils::GetEffectiveCornerRadius(config.GetPrimaryGeometry());
+        const float radius = GeometryUtils::GetEffectiveCornerRadius(geometry);
         const float holeR = std::max(radius + band.inner, 0.0f);
         const float ix = halfW + band.inner - holeR * CORNER_INSET - SAFETY_PX;
         const float iy = halfH + band.inner - holeR * CORNER_INSET - SAFETY_PX;

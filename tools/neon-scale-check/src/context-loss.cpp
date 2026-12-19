@@ -1,4 +1,5 @@
 #include "context-loss.h"
+#include "config-shapes.h"
 
 #include "buffer-probe.h"
 #include "gl-tracker.h"
@@ -171,7 +172,7 @@ namespace NeonScaleCheck
         /// The config the edits-while-lost scenes set: the rect resizes and brightens, the flare and the lamps move.
         Config EditedConfig(Config c)
         {
-            c.neon.rects[0].geometry.width = 700.0f;
+            c.shapes[0].geometry.width = 700.0f;
             c.neon.rects[0].intensity = 1.5f;
             // Not a rate (hue, droplets speed, flare rotation): a rate integrates over time, so an
             // effect that held the old rate for four frames is not a fresh effect at the new one.
@@ -209,10 +210,11 @@ namespace NeonScaleCheck
             {
                 Config c = NeonScene(0.5f, 0.0f);
                 NeonRectConfig second = c.neon.rects[0];
-                second.geometry.position = glm::vec2(500.0f, 260.0f);
-                second.geometry.width = 400.0f;
-                second.geometry.height = 300.0f;
-                c.neon.rects.push_back(second);
+                Shape secondShape = c.shapes[0];
+                secondShape.geometry.position = glm::vec2(500.0f, 260.0f);
+                secondShape.geometry.width = 400.0f;
+                secondShape.geometry.height = 300.0f;
+                ToolShapes::AddRectOnShape(c, second, secondShape);
                 add("two-rects-s0.5", NEON_ONLY, c);
                 c.neon.resolutionScale = 1.0f;
                 add("two-rects-s1.0", NEON_ONLY, c);

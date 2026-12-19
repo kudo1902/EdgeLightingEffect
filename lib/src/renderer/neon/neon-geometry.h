@@ -608,7 +608,7 @@ namespace EdgeLighting
         /// bounds built on it (GetGlowInnerReach, GetCornerSkip) clip a tail.
         inline GlowBoundTerms GetGlowBoundTerms(const InstanceConfig &config, float scale, float emission)
         {
-            const NeonRectConfig &neon = config.neon;
+            const InstanceNeon &neon = config.neon;
             GlowBoundTerms t;
             t.reach = GetGlowReach(config, scale) / scale;
             t.kh = std::max(neon.glowRadius, static_cast<float>(EMISSION_MIN_WIDTH));
@@ -924,7 +924,7 @@ namespace EdgeLighting
         /// paying for.
         inline EdgeExtent GetLitExtent(const InstanceConfig &config)
         {
-            const NeonRectConfig &neon = config.neon;
+            const InstanceNeon &neon = config.neon;
             EdgeExtent lit{CUTOFF_DISABLED_SIZE, CUTOFF_DISABLED_SIZE};
             if (neon.glowSide == GlowSide::OUTSIDE)
             {

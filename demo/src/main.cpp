@@ -107,10 +107,10 @@ int main()
     }
 
     EdgeLighting::Config config;
-    config.neon.rects[0].geometry.width = displayW / 2;
-    config.neon.rects[0].geometry.height = displayH / 2;
-    config.neon.rects[0].geometry.position = glm::vec2(displayW / 4, displayH / 4);
-    config.neon.rects[0].geometry.cornerRadius = 0.0f;
+    config.shapes[0].geometry.width = displayW / 2;
+    config.shapes[0].geometry.height = displayH / 2;
+    config.shapes[0].geometry.position = glm::vec2(displayW / 4, displayH / 4);
+    config.shapes[0].geometry.cornerRadius = 0.0f;
     config.neon.enable = true;
     config.debug.showWireframe = true;
     config.debug.wireframeColor = glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
@@ -193,7 +193,7 @@ int main()
                 // composites on top so the glow appears to trace the image edge.
                 if (debugUI.IsImageBackdropEnabled())
                 {
-                    const auto &g = gEffect->GetConfig().neon.rects[0].geometry;
+                    const auto &g = gEffect->GetConfig().shapes[0].geometry;
                     imageQuad.Draw(w, h, g.position.x, g.position.y,
                                    g.width, g.height,
                                    debugUI.GetImageBackdropTextureId());
@@ -259,8 +259,8 @@ void OnResize(GLFWwindow *window, int width, int height)
     if (gEffect)
     {
         EdgeLighting::Config config = gEffect->GetConfig();
-        config.neon.rects[0].geometry.width = static_cast<float>(width) / 2;
-        config.neon.rects[0].geometry.height = static_cast<float>(height) / 2;
+        config.shapes[0].geometry.width = static_cast<float>(width) / 2;
+        config.shapes[0].geometry.height = static_cast<float>(height) / 2;
 
         gEffect->SetConfig(config);
         EdgeLightingDemo::PrintCurrentConfig(config, gEffect->GetClock().IsPlaying());
@@ -367,9 +367,9 @@ void OnKey(GLFWwindow *window, int key, int scancode, int action, int mods)
     }
     case GLFW_KEY_W:
     {
-        int w = static_cast<int>(config.neon.rects[0].geometry.winding);
+        int w = static_cast<int>(config.shapes[0].geometry.winding);
         w = (w + 1) % 2;
-        config.neon.rects[0].geometry.winding = static_cast<EdgeLighting::Winding>(w);
+        config.shapes[0].geometry.winding = static_cast<EdgeLighting::Winding>(w);
         break;
     }
     default:

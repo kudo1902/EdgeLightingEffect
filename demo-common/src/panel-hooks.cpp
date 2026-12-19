@@ -73,10 +73,13 @@ namespace DemoCommon
         {
             FieldValue side;
             FieldValue enabled;
-            if (Read(b, enableId, rect, enabled) && enabled.b && Read(b, PanelFieldId::RECT_GLOW_SIDE, rect, side) &&
+            // The side is the shape's now: read it from the shape this rect is on.
+            PanelIndex shape;
+            shape.item = ShapeSlotOfRect(b, rect.rect);
+            if (Read(b, enableId, rect, enabled) && enabled.b && Read(b, PanelFieldId::SHAPE_GLOW_SIDE, shape, side) &&
                 side.i == sideCulled)
             {
-                ImGui::TextDisabled("subsumed by Glow Side - no effect");
+                ImGui::TextDisabled("subsumed by the shape's Glow Side - no effect");
             }
         }
 
@@ -120,11 +123,11 @@ namespace DemoCommon
         panel.SetAddSeed(PanelCollectionId::LAMPS, [targetRect](FieldBackend &b, const PanelIndex &e, int)
                          {
             PanelIndex rect;
-            rect.rect = targetRect();
+            rect.item = ShapeSlotOfRect(b, targetRect());
             FieldValue position;
             FieldValue width;
-            if (Read(b, PanelFieldId::RECT_GEOMETRY_POSITION, rect, position) &&
-                Read(b, PanelFieldId::RECT_GEOMETRY_WIDTH, rect, width))
+            if (Read(b, PanelFieldId::SHAPE_GEOMETRY_POSITION, rect, position) &&
+                Read(b, PanelFieldId::SHAPE_GEOMETRY_WIDTH, rect, width))
             {
                 FieldValue lamp;
                 lamp.f[0] = position.f[0] + width.f[0] * 0.5f;

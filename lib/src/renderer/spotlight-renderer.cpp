@@ -840,7 +840,37 @@ namespace EdgeLighting
         // Here rather than in Render because Render must not be the thing that
         // deletes a framebuffer. Pre-Initialize (AddRenderer calls this)
         // Release no-ops on the buffer it finds unallocated.
-        if (!UsesScaledBuffer(config.spotlight))
+        // The spotlight as the renderer holds it: the clip area RESOLVED, taking
+        // the followed shape's place and size while clipFollowsShape is on. It is
+        // compared and stored in this form, so a followed shape that moves is a
+        // change here even though config.spotlight did not move - the rebuild
+        // gate below must see it, or the strips (narrowed to a KEEP_INSIDE area)
+        // would stay where the shape was.
+        SpotlightConfig resolved = config.spotlight;
+        if (resolved.clipFollowsShape)
+        {
+            bool dangling = false;
+            const Shape &shape = config.ResolveShape(resolved.clipShape, &dangling);
+            resolved.clipArea.position = shape.geometry.position;
+            resolved.clipArea.width = shape.geometry.width;
+            resolved.clipArea.height = shape.geometry.height;
+            resolved.clipArea.cornerRadius = shape.geometry.cornerRadius;
+            if (dangling != mLoggedDangling)
+            {
+                if (dangling)
+                {
+                    LOG_W("SpotlightRenderer: clipShape %u names no shape - the clip follows the first shape.",
+                          resolved.clipShape);
+                }
+                mLoggedDangling = dangling;
+            }
+        }
+        else
+        {
+            mLoggedDangling = false;
+        }
+
+        if (!UsesScaledBuffer(resolved))
         {
             mScaled.Release();
         }
@@ -854,14 +884,14 @@ namespace EdgeLighting
         WarnOnLampOverflow(mCurrentSpotlight.lamps.size(), config.spotlight.lamps.size());
         // Same placement, same reason: both halves of the transition are read
         // from mCurrentSpotlight, and it is about to be overwritten.
-        LogOnClipPinTransition(mCurrentSpotlight, config.spotlight);
+        LogOnClipPinTransition(mCurrentSpotlight, resolved);
 
-        if (mBuilt && config.spotlight == mCurrentSpotlight)
+        if (mBuilt && resolved == mCurrentSpotlight)
         {
             return;
         }
 
-        mCurrentSpotlight = config.spotlight;
+        mCurrentSpotlight = resolved;
         buildStrips(mCurrentSpotlight);
     }
 
@@ -1243,7 +1273,7 @@ namespace EdgeLighting
         // A y-FLIPPED ortho: note bottom and top are swapped relative to the
         // one the other renderers build. That is what lets the VBO hold app
         // coordinates verbatim - top-left origin, +y down, the same space as
-        // Config::geometry.position - instead of framebuffer coordinates, so
+        // Shape::geometry.position - instead of framebuffer coordinates, so
         // the buffer depends only on Config::spotlight and a resize costs this
         // uniform rather than a rebuild.
         //

@@ -61,18 +61,18 @@ TEST(ConfigTest, EmptyRectsGroupIsSafeToRead)
 
     // Act / Assert
     EXPECT_EQ(config.GetPrimaryRect(), nullptr);
-    EXPECT_EQ(config.GetPrimaryGeometry(), RectGeometry());
+    EXPECT_EQ(config.GetShapeOf(NeonRectConfig()).geometry, RectGeometry());
     EXPECT_EQ(config.GetDrawnNeonRectCount(), 0);
 }
 
-TEST(ConfigTest, PrimaryGeometryIsTheFirstRectsGeometry)
+TEST(ConfigTest, ShapeOfARectIsTheFirstShapeByDefault)
 {
     // Arrange
     Config config;
-    config.neon.rects[0].geometry.width = 123.0f;
+    config.shapes[0].geometry.width = 123.0f;
 
     // Act / Assert
-    EXPECT_FLOAT_EQ(config.GetPrimaryGeometry().width, 123.0f);
+    EXPECT_FLOAT_EQ(config.GetShapeOf(config.neon.rects[0]).geometry.width, 123.0f);
 }
 
 TEST(ConfigTest, DrawnNeonRectCountCapsAtMaxNeonRects)

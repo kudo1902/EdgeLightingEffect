@@ -74,19 +74,19 @@ namespace NeonScaleCheck
             c.neon.enable = true;
             c.neon.rects[0].hueRotationRate = 0.0f;
             c.neon.rects[0].colorTransitionDuration = 0.0f;
-            c.neon.rects[0].geometry.width = generator.Uniform(8.0f, w * 1.1f);
-            c.neon.rects[0].geometry.height = generator.Uniform(8.0f, h * 1.1f);
-            c.neon.rects[0].geometry.position = glm::vec2(generator.Uniform(-0.3f * w, 0.9f * w), generator.Uniform(-0.3f * h, 0.9f * h));
-            c.neon.rects[0].geometry.cornerRadius = generator.Uniform(0.0f, 0.6f * std::min(c.neon.rects[0].geometry.width, c.neon.rects[0].geometry.height));
-            c.neon.rects[0].geometry.winding = generator.Pick(2) ? Winding::CLOCKWISE : Winding::COUNTER_CLOCKWISE;
+            c.shapes[0].geometry.width = generator.Uniform(8.0f, w * 1.1f);
+            c.shapes[0].geometry.height = generator.Uniform(8.0f, h * 1.1f);
+            c.shapes[0].geometry.position = glm::vec2(generator.Uniform(-0.3f * w, 0.9f * w), generator.Uniform(-0.3f * h, 0.9f * h));
+            c.shapes[0].geometry.cornerRadius = generator.Uniform(0.0f, 0.6f * std::min(c.shapes[0].geometry.width, c.shapes[0].geometry.height));
+            c.shapes[0].geometry.winding = generator.Pick(2) ? Winding::CLOCKWISE : Winding::COUNTER_CLOCKWISE;
             const float falloffs[] = {0.3f, 0.5f, 1.0f, 2.0f, 4.0f};
             c.neon.rects[0].lineWidth = generator.Uniform(0.0f, 20.0f);
             c.neon.rects[0].filamentFalloff = falloffs[generator.Pick(5)];
             c.neon.rects[0].glowRadius = generator.Uniform(0.0f, 40.0f);
             c.neon.rects[0].bloomStrength = generator.Uniform(0.0f, 1.5f);
             c.neon.rects[0].intensity = generator.Uniform(0.2f, 2.0f);
-            c.neon.rects[0].glowSide = static_cast<GlowSide>(generator.Pick(3));
-            c.neon.rects[0].glowSideSoftness = generator.Uniform(0.0f, 12.0f);
+            c.shapes[0].glowSide = static_cast<GlowSide>(generator.Pick(3));
+            c.shapes[0].glowSideSoftness = generator.Uniform(0.0f, 12.0f);
             c.neon.rects[0].insideCutoff = Cutoff{generator.Pick(3) == 0, generator.Uniform(0.0f, 80.0f), generator.Uniform(0.0f, 30.0f)};
             c.neon.rects[0].outsideCutoff = Cutoff{generator.Pick(3) == 0, generator.Uniform(0.0f, 80.0f), generator.Uniform(0.0f, 30.0f)};
             c.neon.resolutionScale = generator.Uniform(0.05f, 0.99f);
@@ -184,16 +184,16 @@ namespace NeonScaleCheck
         {
             std::printf("  config %d: %d x %d frame, overlap %ld px, seam gap %ld px\n", index, width, height,
                         coverage.overlap, coverage.seamGap);
-            std::printf("    rect %.3f x %.3f at (%.3f, %.3f), cornerRadius %.3f, %s\n", c.neon.rects[0].geometry.width,
-                        c.neon.rects[0].geometry.height, c.neon.rects[0].geometry.position.x, c.neon.rects[0].geometry.position.y, c.neon.rects[0].geometry.cornerRadius,
-                        c.neon.rects[0].geometry.winding == Winding::CLOCKWISE ? "CLOCKWISE" : "COUNTER_CLOCKWISE");
+            std::printf("    rect %.3f x %.3f at (%.3f, %.3f), cornerRadius %.3f, %s\n", c.shapes[0].geometry.width,
+                        c.shapes[0].geometry.height, c.shapes[0].geometry.position.x, c.shapes[0].geometry.position.y, c.shapes[0].geometry.cornerRadius,
+                        c.shapes[0].geometry.winding == Winding::CLOCKWISE ? "CLOCKWISE" : "COUNTER_CLOCKWISE");
             std::printf("    resolutionScale %.4f, lineWidth %.3f, filamentFalloff %.2f, glowRadius %.3f, "
                         "bloomStrength %.3f, intensity %.3f\n",
                         c.neon.resolutionScale, c.neon.rects[0].lineWidth, c.neon.rects[0].filamentFalloff, c.neon.rects[0].glowRadius,
                         c.neon.rects[0].bloomStrength, c.neon.rects[0].intensity);
             std::printf("    glowSide %d, glowSideSoftness %.3f, insideCutoff {%d, %.3f, %.3f}, "
                         "outsideCutoff {%d, %.3f, %.3f}\n",
-                        static_cast<int>(c.neon.rects[0].glowSide), c.neon.rects[0].glowSideSoftness,
+                        static_cast<int>(c.shapes[0].glowSide), c.shapes[0].glowSideSoftness,
                         static_cast<int>(c.neon.rects[0].insideCutoff.enable), c.neon.rects[0].insideCutoff.size,
                         c.neon.rects[0].insideCutoff.softness, static_cast<int>(c.neon.rects[0].outsideCutoff.enable),
                         c.neon.rects[0].outsideCutoff.size, c.neon.rects[0].outsideCutoff.softness);

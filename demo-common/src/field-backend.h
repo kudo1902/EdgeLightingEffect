@@ -64,6 +64,35 @@ namespace DemoCommon
             return nullptr;
         }
     };
+
+    /// The slot in the shapes collection of the shape neon rect @p rect is drawn
+    /// on: its @c shapeId looked up among the shapes' ids (0, or an id no shape
+    /// carries, is the first shape, slot 0). What every per-rect tool reads the
+    /// rect's outline and glow side through.
+    inline int ShapeSlotOfRect(FieldBackend &backend, int rect)
+    {
+        const PanelField *refField = backend.FindField(PanelFieldId::RECT_SHAPE_ID);
+        const PanelField *idField = backend.FindField(PanelFieldId::SHAPE_ID);
+        PanelIndex rectIndex;
+        rectIndex.rect = rect;
+        FieldValue ref;
+        if (refField == nullptr || idField == nullptr || !backend.GetValue(*refField, rectIndex, ref) || ref.i <= 0)
+        {
+            return 0;
+        }
+        const int count = backend.GetCount(PanelCollectionId::SHAPES, PanelIndex());
+        for (int i = 0; i < count; ++i)
+        {
+            PanelIndex shape;
+            shape.item = i;
+            FieldValue id;
+            if (backend.GetValue(*idField, shape, id) && id.i == ref.i)
+            {
+                return i;
+            }
+        }
+        return 0;
+    }
 } // namespace DemoCommon
 
 #endif // _EDGE_LIGHTING_DEMO_COMMON_FIELD_BACKEND_H_

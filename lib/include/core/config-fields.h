@@ -40,12 +40,20 @@ namespace EdgeLighting
         NEON_ENABLE = 0,
         NEON_RESOLUTION_SCALE = 1,
 
+        // --- shapes (E1; one Shape, addressed by FieldIndex::item): 50.. ---
+        // The rect geometry ids 100..104 and the glow side ids 121, 122 were
+        // retired when these moved here; they are never reused.
+        SHAPE_ID = 50, ///< read-only identity (B6)
+        SHAPE_ENABLE = 51,
+        SHAPE_GEOMETRY_WIDTH = 52,
+        SHAPE_GEOMETRY_HEIGHT = 53,
+        SHAPE_GEOMETRY_POSITION = 54,
+        SHAPE_GEOMETRY_CORNER_RADIUS = 55,
+        SHAPE_GEOMETRY_WINDING = 56,
+        SHAPE_GLOW_SIDE = 57,
+        SHAPE_GLOW_SIDE_SOFTNESS = 58,
+
         // --- neon rect (one NeonRectConfig, addressed by FieldIndex::rect): 100.. ---
-        NEON_RECT_GEOMETRY_WIDTH = 100,
-        NEON_RECT_GEOMETRY_HEIGHT = 101,
-        NEON_RECT_GEOMETRY_POSITION = 102,
-        NEON_RECT_GEOMETRY_CORNER_RADIUS = 103,
-        NEON_RECT_GEOMETRY_WINDING = 104,
         NEON_RECT_ENABLE = 105,
         NEON_RECT_NUM_SAMPLES = 106,
         NEON_RECT_GRADIENT_LUT_SIZE = 107,
@@ -62,8 +70,6 @@ namespace EdgeLighting
         NEON_RECT_INTENSITY = 118,
         NEON_RECT_GLOW_RADIUS = 119,
         NEON_RECT_BLOOM_STRENGTH = 120,
-        NEON_RECT_GLOW_SIDE = 121,
-        NEON_RECT_GLOW_SIDE_SOFTNESS = 122,
         NEON_RECT_INSIDE_CUTOFF_ENABLE = 123,
         NEON_RECT_INSIDE_CUTOFF_SIZE = 124,
         NEON_RECT_INSIDE_CUTOFF_SOFTNESS = 125,
@@ -73,6 +79,7 @@ namespace EdgeLighting
         NEON_RECT_BLEND_SPACE = 129,
         NEON_RECT_HUE_ROTATION_RATE = 130,
         NEON_RECT_COLOR_TRANSITION_DURATION = 131,
+        NEON_RECT_SHAPE_ID = 132,
 
         // --- neon rect's own colour stops (FieldIndex::rect, ::stop): 200.. ---
         NEON_RECT_STOP_POSITION = 200,
@@ -105,6 +112,8 @@ namespace EdgeLighting
         DEBUG_SHOW_SHARED_BUFFER = 605,
         DEBUG_SHARED_BUFFER_INSET_SIZE = 606,
         DEBUG_OPAQUE_ONLY = 607,
+        DEBUG_SHAPE = 608,
+        DEBUG_RECT = 609,
 
         // --- droplets: 700.. ---
         DROPLETS_ENABLE = 700,
@@ -114,6 +123,7 @@ namespace EdgeLighting
         DROPLETS_BAND_WIDTH = 704,
         DROPLETS_BAND_OFFSET = 705,
         DROPLETS_TINT = 706,
+        DROPLETS_FOLLOW_SHAPE = 707,
 
         // --- lens flare: 800.. ---
         LENS_FLARE_ENABLE = 800,
@@ -132,10 +142,13 @@ namespace EdgeLighting
         LENS_FLARE_RAY_DENSITY = 813,
         LENS_FLARE_ROTATION_RATE = 814,
         LENS_FLARE_RESOLUTION_SCALE = 815,
+        LENS_FLARE_FOLLOW_SHAPE = 816,
 
         // --- spotlight layer, clip area and lamps: 900.. ---
         SPOTLIGHT_ENABLE = 900,
         SPOTLIGHT_RESOLUTION_SCALE = 901,
+        SPOTLIGHT_CLIP_FOLLOWS_SHAPE = 902,
+        SPOTLIGHT_CLIP_SHAPE = 903,
         SPOTLIGHT_CLIP_AREA_POSITION = 910,
         SPOTLIGHT_CLIP_AREA_WIDTH = 911,
         SPOTLIGHT_CLIP_AREA_HEIGHT = 912,
@@ -164,7 +177,7 @@ namespace EdgeLighting
     {
         BOOL,  ///< bool
         INT,   ///< int
-        UINT,  ///< uint32_t (Arc::id, SegmentBoost::id)
+        UINT,  ///< uint32_t (Arc::id, SegmentBoost::id, Shape::id and the shape references)
         FLOAT, ///< float
         VEC2,  ///< glm::vec2
         VEC3,  ///< glm::vec3
@@ -184,7 +197,8 @@ namespace EdgeLighting
         RECT_STOPS,         ///< neon.rects[rect].colorStops[stop].<leaf>
         ARC_STOPS,          ///< neon.rects[rect].arcs[item].colorStops[stop].<leaf>
         SEGMENT_STOPS,      ///< neon.rects[rect].segmentBoosts[item].colorStops[stop].<leaf>
-        LAMPS               ///< spotlight.lamps[item].<leaf>
+        LAMPS,              ///< spotlight.lamps[item].<leaf>
+        SHAPES              ///< shapes[item].<leaf> (E1; addressed by item, like a lamp)
     } FieldCollection;
 
     /// The indices a locator reads; the ones the field's collection does not use
@@ -215,7 +229,8 @@ namespace EdgeLighting
         SPOTLIGHT,        ///< SpotlightConfig
         CLIP_AREA,        ///< ClipArea
         SPOT_LIGHT,       ///< SpotLight
-        CONFIG            ///< Config itself: it has no leaves, only the five layer structs as children
+        SHAPE,            ///< Shape
+        CONFIG            ///< Config itself: it has no leaves, only the shape list and the five layer structs as children
     } FieldOwner;
 
     /// Number of FieldOwner values (CONFIG is the last).
@@ -386,11 +401,11 @@ namespace EdgeLighting
         const char *name; ///< "neon.rects", "neon.rects[].arcs", ...
         /// Which indices of the PARENT address this vector: a rect for everything
         /// below NEON_RECTS, an item for the arc / segment stops.
-        /// NEON_RECTS and LAMPS need neither.
+        /// NEON_RECTS, LAMPS and SHAPES need neither.
         bool usesRect;
         bool usesItem;
         /// Largest size @c resize accepts: MAX_NEON_RECTS, MAX_ARCS,
-        /// MAX_SEGMENT_BOOSTS, SPOT_MAX_LAMPS, and MAX_COLOR_STOPS for the three
+        /// MAX_SEGMENT_BOOSTS, SPOT_MAX_LAMPS, MAX_SHAPES and MAX_COLOR_STOPS for the three
         /// stop vectors.
         int cap;
         /// Elements of the vector @p parent addresses, or -1 when a parent index
@@ -405,7 +420,7 @@ namespace EdgeLighting
         /// per-field C ABI's count setters used, since a zero stop renders as
         /// "dark here" (the alpha is an emission scale). One rule for all three
         /// stop collections. Elements kept are untouched, a shrink drops the tail.
-        /// For ARCS and SEGMENTS each element added also gets a fresh id (one past
+        /// For ARCS, SEGMENTS and SHAPES each element added also gets a fresh id (one past
         /// the highest live id, util/light-ids.h), one at a time, so growing an
         /// empty list gives 1, 2, 3.. and a grow after an erase continues from the
         /// highest.
@@ -420,7 +435,7 @@ namespace EdgeLighting
         bool (*erase)(Config &config, const FieldIndex &parent, int index);
         /// Index of the element carrying @p id in the vector @p parent addresses, or
         /// -1 when absent, @p id is 0 or a parent index is out of range. nullptr for
-        /// a collection whose elements have no id (everything but ARCS and
+        /// a collection whose elements have no id (everything but ARCS, SHAPES and
         /// SEGMENTS).
         int (*findById)(const Config &config, const FieldIndex &parent, uint32_t id);
     } CollectionInfo;
@@ -428,8 +443,8 @@ namespace EdgeLighting
     /// The row of @p collection, or nullptr for NONE or a value that names none.
     const CollectionInfo *GetCollectionInfo(FieldCollection collection);
 
-    /// Number of FieldCollection values (LAMPS is the last).
-    constexpr int FIELD_COLLECTION_COUNT = static_cast<int>(FieldCollection::LAMPS) + 1;
+    /// Number of FieldCollection values (SHAPES is the last).
+    constexpr int FIELD_COLLECTION_COUNT = static_cast<int>(FieldCollection::SHAPES) + 1;
 
     /// The whole table, in FieldId order. @p count receives its length.
     const FieldDescriptor *GetFieldDescriptors(size_t &count);

@@ -125,6 +125,6 @@ TEST(CapiFieldParityTest, EnumNamesAreTheTablesAndRefusalsLeaveTheOutputAlone)
     const char *name = "untouched";
     EXPECT_EQ(el_field_enum_name(99999, 0, &name), EL_ERROR_INVALID_PARAMETER);
     EXPECT_EQ(el_field_enum_name(-1, 0, &name), EL_ERROR_INVALID_PARAMETER);
-    EXPECT_EQ(el_field_enum_name(EL_CFG_NEON_RECT_GEOMETRY_WINDING, 0, nullptr), EL_ERROR_INVALID_PARAMETER);
+    EXPECT_EQ(el_field_enum_name(EL_CFG_SHAPE_GEOMETRY_WINDING, 0, nullptr), EL_ERROR_INVALID_PARAMETER);
     EXPECT_STREQ(name, "untouched");
 }

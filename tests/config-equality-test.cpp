@@ -38,6 +38,7 @@ namespace
     bool LegacyEqual(const SegmentBoost &a, const SegmentBoost &b);
     bool LegacyEqual(const Arc &a, const Arc &b);
     bool LegacyEqual(const RectGeometry &a, const RectGeometry &b);
+    bool LegacyEqual(const Shape &a, const Shape &b);
     bool LegacyEqual(const NeonRectConfig &a, const NeonRectConfig &b);
     bool LegacyEqual(const NeonConfig &a, const NeonConfig &b);
     bool LegacyEqual(const DebugConfig &a, const DebugConfig &b);
@@ -113,9 +114,18 @@ namespace
                a.winding == b.winding;
     }
 
+    bool LegacyEqual(const Shape &a, const Shape &b)
+    {
+        return a.id == b.id &&
+               LegacyEqual(a.geometry, b.geometry) &&
+               a.enable == b.enable &&
+               a.glowSide == b.glowSide &&
+               a.glowSideSoftness == b.glowSideSoftness;
+    }
+
     bool LegacyEqual(const NeonRectConfig &a, const NeonRectConfig &b)
     {
-        return LegacyEqual(a.geometry, b.geometry) &&
+        return a.shapeId == b.shapeId &&
                a.enable == b.enable &&
                a.numSamples == b.numSamples &&
                a.gradientLutSize == b.gradientLutSize &&
@@ -128,8 +138,6 @@ namespace
                a.intensity == b.intensity &&
                a.glowRadius == b.glowRadius &&
                a.bloomStrength == b.bloomStrength &&
-               a.glowSide == b.glowSide &&
-               a.glowSideSoftness == b.glowSideSoftness &&
                LegacyEqual(a.insideCutoff, b.insideCutoff) &&
                LegacyEqual(a.outsideCutoff, b.outsideCutoff) &&
                a.blendSpace == b.blendSpace &&
@@ -156,7 +164,9 @@ namespace
                a.wireframeColor == b.wireframeColor &&
                a.showSharedBuffer == b.showSharedBuffer &&
                a.sharedBufferInsetSize == b.sharedBufferInsetSize &&
-               a.opaqueOnly == b.opaqueOnly;
+               a.opaqueOnly == b.opaqueOnly &&
+               a.shape == b.shape &&
+               a.rect == b.rect;
     }
 
     bool LegacyEqual(const DropletsConfig &a, const DropletsConfig &b)
@@ -167,7 +177,8 @@ namespace
                a.lanes == b.lanes &&
                a.bandWidth == b.bandWidth &&
                a.bandOffset == b.bandOffset &&
-               a.tint == b.tint;
+               a.tint == b.tint &&
+               a.followShape == b.followShape;
     }
 
     bool LegacyEqual(const LensFlareConfig &a, const LensFlareConfig &b)
@@ -187,7 +198,8 @@ namespace
                a.flareCenter == b.flareCenter &&
                a.rayDensity == b.rayDensity &&
                a.rotationRate == b.rotationRate &&
-               a.resolutionScale == b.resolutionScale;
+               a.resolutionScale == b.resolutionScale &&
+               a.followShape == b.followShape;
     }
 
     bool LegacyEqual(const SpotLight &a, const SpotLight &b)
@@ -212,12 +224,15 @@ namespace
     {
         return a.enable == b.enable && LegacyEqualVector(a.lamps, b.lamps) &&
                LegacyEqual(a.clipArea, b.clipArea) &&
-               a.resolutionScale == b.resolutionScale;
+               a.resolutionScale == b.resolutionScale &&
+               a.clipFollowsShape == b.clipFollowsShape &&
+               a.clipShape == b.clipShape;
     }
 
     bool LegacyEqual(const Config &a, const Config &b)
     {
-        return LegacyEqual(a.neon, b.neon) &&
+        return LegacyEqualVector(a.shapes, b.shapes) &&
+               LegacyEqual(a.neon, b.neon) &&
                LegacyEqual(a.debug, b.debug) &&
                LegacyEqual(a.droplets, b.droplets) &&
                LegacyEqual(a.lensFlare, b.lensFlare) &&
@@ -383,6 +398,7 @@ namespace
     {
         std::vector<std::function<void(Rng &)>> actions;
         actions.push_back([&config](Rng &r) { Restructure(r, config.neon.rects); });
+        actions.push_back([&config](Rng &r) { Restructure(r, config.shapes); });
         actions.push_back([&config](Rng &r) { Restructure(r, config.spotlight.lamps); });
         for (NeonRectConfig &rect : config.neon.rects)
         {
@@ -475,12 +491,16 @@ namespace
         {
             CheckPair(a.spotlight.lamps[i], b.spotlight.lamps[i], tally);
         }
+        for (size_t i = 0; i < std::min(a.shapes.size(), b.shapes.size()); ++i)
+        {
+            CheckPair(a.shapes[i], b.shapes[i], tally);
+            CheckPair(a.shapes[i].geometry, b.shapes[i].geometry, tally);
+        }
         for (size_t r = 0; r < std::min(a.neon.rects.size(), b.neon.rects.size()); ++r)
         {
             const NeonRectConfig &x = a.neon.rects[r];
             const NeonRectConfig &y = b.neon.rects[r];
             CheckPair(x, y, tally);
-            CheckPair(x.geometry, y.geometry, tally);
             CheckPair(x.opaqueInsideCutoff, y.opaqueInsideCutoff, tally);
             CheckPair(x.opaqueOutsideCutoff, y.opaqueOutsideCutoff, tally);
             CheckPair(x.insideCutoff, y.insideCutoff, tally);

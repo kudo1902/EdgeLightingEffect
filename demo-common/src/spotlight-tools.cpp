@@ -40,18 +40,20 @@ namespace DemoCommon
             return;
         }
 
+        // The rect's outline is its shape's: copy that shape once into the clip
+        // area (the clip itself can follow a shape for good - Clip Follows Shape).
         PanelIndex rectIndex;
-        rectIndex.rect = rect;
-        if (ImGui::Button("Match clip area to rect"))
+        rectIndex.item = ShapeSlotOfRect(backend, rect);
+        if (ImGui::Button("Copy shape to clip area"))
         {
-            Copy(backend, PanelFieldId::RECT_GEOMETRY_POSITION, rectIndex, PanelFieldId::CLIP_AREA_POSITION);
-            Copy(backend, PanelFieldId::RECT_GEOMETRY_WIDTH, rectIndex, PanelFieldId::CLIP_AREA_WIDTH);
-            Copy(backend, PanelFieldId::RECT_GEOMETRY_HEIGHT, rectIndex, PanelFieldId::CLIP_AREA_HEIGHT);
-            Copy(backend, PanelFieldId::RECT_GEOMETRY_CORNER_RADIUS, rectIndex,
+            Copy(backend, PanelFieldId::SHAPE_GEOMETRY_POSITION, rectIndex, PanelFieldId::CLIP_AREA_POSITION);
+            Copy(backend, PanelFieldId::SHAPE_GEOMETRY_WIDTH, rectIndex, PanelFieldId::CLIP_AREA_WIDTH);
+            Copy(backend, PanelFieldId::SHAPE_GEOMETRY_HEIGHT, rectIndex, PanelFieldId::CLIP_AREA_HEIGHT);
+            Copy(backend, PanelFieldId::SHAPE_GEOMETRY_CORNER_RADIUS, rectIndex,
                  PanelFieldId::CLIP_AREA_CORNER_RADIUS);
         }
         ImGui::SameLine();
-        ImGui::TextDisabled("copy once - it does not follow the rect");
+        ImGui::TextDisabled("copy once; tick Clip Follows Shape (Spotlight) to follow it");
 
         PanelCollection lamps;
         const int count = backend.GetCollection(PanelCollectionId::LAMPS, lamps)
@@ -96,6 +98,6 @@ namespace DemoCommon
         {
             ImGui::TextDisabled("Zero-size clip area: every clipped lamp draws nothing.");
         }
-        ImGui::TextDisabled("Positions are app coords (0,0 = top-left); lamps do not follow the rect.");
+        ImGui::TextDisabled("Positions are app coords (0,0 = top-left); lamps do not follow a shape.");
     }
 } // namespace DemoCommon

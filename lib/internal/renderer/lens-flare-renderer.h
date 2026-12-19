@@ -192,10 +192,13 @@ namespace EdgeLighting
         /// hand-picked members would. Deliberately NOT a whole @c Config -
         /// nothing outside @c Config::lensFlare reaches the ghost table.
         LensFlareConfig mCurrentFlare;
-        /// The primary rect, which the sun rides (@ref getSunPosition): the one
-        /// thing outside @c Config::lensFlare the draw reads, kept here so the
-        /// per-frame calls need no Config.
-        RectGeometry mPrimaryGeometry;
+        /// The geometry of the shape the sun rides (@ref getSunPosition, from
+        /// @c LensFlareConfig::followShape): the one thing outside
+        /// @c Config::lensFlare the draw reads, kept here so the per-frame calls
+        /// need no Config.
+        RectGeometry mShapeGeometry;
+        /// followShape named no shape at the last change: logged once per change.
+        bool mLoggedDangling = false;
         /// Whether @c mGhostBlock has been filled for @c mCurrentFlare. Starts
         /// false so the first bake is unconditional however the renderer is
         /// brought up - @ref Initialize and @ref OnConfigChanged both honour it.

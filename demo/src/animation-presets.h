@@ -53,9 +53,11 @@ namespace EdgeLightingDemo
             {
                 return; // no such rect: nothing to drive
             }
-            const float w = rect->geometry.width;
-            const float h = rect->geometry.height;
-            const float r = std::min(std::max(rect->geometry.cornerRadius, 0.0f), 0.5f * std::min(w, h));
+            // The outline is the shape the targeted rect is drawn on (E1).
+            const EdgeLighting::RectGeometry &geometry = cfg.GetShapeOf(*rect).geometry;
+            const float w = geometry.width;
+            const float h = geometry.height;
+            const float r = std::min(std::max(geometry.cornerRadius, 0.0f), 0.5f * std::min(w, h));
             const float arcPx = 1.5707963f * r;
             const float perimeter = std::max(2.0f * (w + h - 4.0f * r) + 4.0f * arcPx, 1e-3f);
             const float ws = std::max(w - 2.0f * r, 0.0f) / perimeter;
@@ -69,7 +71,7 @@ namespace EdgeLightingDemo
                 ws + hs + 2.0f * arcLen + 0.5f * ws,
                 2.0f * ws + hs + 3.0f * arcLen + 0.5f * hs};
             const float lengths[4] = {ws + arcLen, hs + arcLen, ws + arcLen, hs + arcLen};
-            const bool ccw = rect->geometry.winding == EdgeLighting::Winding::COUNTER_CLOCKWISE;
+            const bool ccw = geometry.winding == EdgeLighting::Winding::COUNTER_CLOCKWISE;
 
             if (rect->arcs.empty())
             {

@@ -43,7 +43,8 @@ namespace DemoCommon
         RECT_STOPS = 4,
         ARC_STOPS = 5,
         SEGMENT_STOPS = 6,
-        LAMPS = 7
+        LAMPS = 7,
+        SHAPES = 8
     } PanelCollectionId;
 
     /// The indices that address a field inside its collections; the ones its
@@ -120,10 +121,13 @@ namespace DemoCommon
     namespace PanelFieldId
     {
         constexpr int NEON_ENABLE = 0;
-        constexpr int RECT_GEOMETRY_WIDTH = 100;
-        constexpr int RECT_GEOMETRY_HEIGHT = 101;
-        constexpr int RECT_GEOMETRY_POSITION = 102;
-        constexpr int RECT_GEOMETRY_CORNER_RADIUS = 103;
+        constexpr int SHAPE_ID = 50;
+        constexpr int SHAPE_GEOMETRY_WIDTH = 52;
+        constexpr int SHAPE_GEOMETRY_HEIGHT = 53;
+        constexpr int SHAPE_GEOMETRY_POSITION = 54;
+        constexpr int SHAPE_GEOMETRY_CORNER_RADIUS = 55;
+        constexpr int SHAPE_GLOW_SIDE = 57;
+        constexpr int RECT_SHAPE_ID = 132;
         constexpr int RECT_OPAQUE_MODE = 108;
         constexpr int RECT_STOP_POSITION = 200;
         constexpr int ARC_LENGTH = 301;
@@ -132,7 +136,6 @@ namespace DemoCommon
         constexpr int SEGMENT_LENGTH = 401;
         constexpr int SEGMENT_BOOST = 402;
         constexpr int SEGMENT_STOP_POSITION = 404;
-        constexpr int RECT_GLOW_SIDE = 121;
         constexpr int RECT_INSIDE_CUTOFF_ENABLE = 123;
         constexpr int RECT_OUTSIDE_CUTOFF_ENABLE = 126;
         constexpr int DEBUG_SHARED_BUFFER_INSET_SIZE = 606;

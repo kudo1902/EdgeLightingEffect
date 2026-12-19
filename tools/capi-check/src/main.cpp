@@ -153,7 +153,8 @@ namespace
         case EL_COLLECTION_RECT_STOPS: { return {true, false, true}; }
         case EL_COLLECTION_ARC_STOPS:
         case EL_COLLECTION_SEGMENT_STOPS: { return {true, true, true}; }
-        case EL_COLLECTION_LAMPS: { return {false, true, false}; }
+        case EL_COLLECTION_LAMPS:
+        case EL_COLLECTION_SHAPES: { return {false, true, false}; }
         }
         return {false, false, false};
     }
@@ -178,6 +179,7 @@ namespace
         ok &= el_effect_resize(e, EL_COLLECTION_SEGMENTS, &rect0, GROWN) == EL_SUCCESS;
         ok &= el_effect_resize(e, EL_COLLECTION_RECT_STOPS, &rect0, GROWN) == EL_SUCCESS;
         ok &= el_effect_resize(e, EL_COLLECTION_LAMPS, &rect0, GROWN) == EL_SUCCESS;
+        ok &= el_effect_resize(e, EL_COLLECTION_SHAPES, &rect0, GROWN) == EL_SUCCESS;
         for (int item = 0; item < GROWN; ++item)
         {
             const el_field_index_t parent = Idx(0, item, 0);
@@ -556,7 +558,7 @@ namespace
         const el_field_index_t rect0 = Idx(0, 0, 0);
         int32_t n = -99;
 
-        for (int c = EL_COLLECTION_NEON_RECTS; c <= EL_COLLECTION_LAMPS; ++c)
+        for (int c = EL_COLLECTION_NEON_RECTS; c <= EL_COLLECTION_SHAPES; ++c)
         {
             const int32_t col = c;
             el_collection_info_t info;

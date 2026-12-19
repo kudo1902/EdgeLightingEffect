@@ -46,6 +46,16 @@ namespace EdgeLighting
     /// another light. The id is looked up at apply time; a missing id is a
     /// logged-once no-op.
     ///
+    /// ## Shapes are addressed by id
+    ///
+    /// For the SHAPES fields (a shape's outline, glow side, enable) @c index.item
+    /// is the shape's id (Shape::id), and 0 means the shape the animation's neon
+    /// target rect is drawn on (its @c shapeId, or the first shape when that is 0,
+    /// dangling, or there is no rect at the target). The id is resolved when the
+    /// channel is keyed, so a binding with item 0 and one naming that id are ONE
+    /// channel: their ADD / MULTIPLY terms compose instead of overwriting. A
+    /// missing id is a logged-once no-op.
+    ///
     /// ## Missing elements
     ///
     /// Nothing is created. A binding whose element does not exist at apply time
@@ -167,6 +177,7 @@ namespace EdgeLighting
         ///                  a missing id is a logged-once apply-time no-op), a
         ///                  lamp (its slot);
         ///                  the stops of an arc or segment take that light's id too;
+        ///                  a shape: its id, 0 = the shape of the neon target rect;
         ///                  @c stop for a colour stop. @c rect is ignored (the
         ///                  animation's neon target decides).
         /// @param component 0 for a FLOAT; 0..n-1 for a vector of n components.

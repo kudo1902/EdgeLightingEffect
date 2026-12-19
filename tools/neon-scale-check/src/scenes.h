@@ -41,9 +41,9 @@ namespace NeonScaleCheck
     inline Config BaseConfig()
     {
         Config c;
-        c.neon.rects[0].geometry.width = 640.0f;
-        c.neon.rects[0].geometry.height = 360.0f;
-        c.neon.rects[0].geometry.position = glm::vec2(320.0f, 180.0f);
+        c.shapes[0].geometry.width = 640.0f;
+        c.shapes[0].geometry.height = 360.0f;
+        c.shapes[0].geometry.position = glm::vec2(320.0f, 180.0f);
         c.neon.enable = true;
         c.neon.rects[0].hueRotationRate = 0.0f;
         c.neon.rects[0].colorTransitionDuration = 0.0f;
@@ -75,24 +75,24 @@ namespace NeonScaleCheck
              c.neon.rects[0].intensity = 1.5f;
          }},
         {"sharp_corners", {272, 132, 128, 96}, 640, 144, 180, [](Config &c) {
-             c.neon.rects[0].geometry.cornerRadius = 0.0f;
+             c.shapes[0].geometry.cornerRadius = 0.0f;
          }},
         {"small_rect", {536, 288, 208, 144}, 640, 276, 312, [](Config &c) {
-             c.neon.rects[0].geometry.width = 160.0f;
-             c.neon.rects[0].geometry.height = 96.0f;
-             c.neon.rects[0].geometry.position = glm::vec2(560.0f, 312.0f);
-             c.neon.rects[0].geometry.cornerRadius = 20.0f;
+             c.shapes[0].geometry.width = 160.0f;
+             c.shapes[0].geometry.height = 96.0f;
+             c.shapes[0].geometry.position = glm::vec2(560.0f, 312.0f);
+             c.shapes[0].geometry.cornerRadius = 20.0f;
              c.neon.rects[0].lineWidth = 3.0f;
          }},
         {"glow_inside", {272, 132, 128, 96}, 640, 144, 180, [](Config &c) {
              c.neon.rects[0].colorStops = {Stop(0.0f, 1.0f, 0.55f, 0.1f), Stop(0.5f, 1.0f, 0.1f, 0.35f)};
-             c.neon.rects[0].glowSide = GlowSide::INSIDE;
-             c.neon.rects[0].glowSideSoftness = 0.0f;
+             c.shapes[0].glowSide = GlowSide::INSIDE;
+             c.shapes[0].glowSideSoftness = 0.0f;
              c.neon.rects[0].glowRadius = 12.0f;
              c.neon.rects[0].bloomStrength = 0.6f;
          }},
         {"card_outside", {272, 132, 128, 96}, 640, 144, 180, [](Config &c) {
-             c.neon.rects[0].glowSide = GlowSide::OUTSIDE;
+             c.shapes[0].glowSide = GlowSide::OUTSIDE;
              c.neon.rects[0].opaqueMode = OpaqueMode::INSIDE;
              c.neon.rects[0].opaqueColor = glm::vec4(0.12f, 0.13f, 0.18f, 1.0f);
              c.neon.rects[0].colorStops = {Stop(0.0f, 0.3f, 1.0f, 0.6f), Stop(0.5f, 0.2f, 0.6f, 1.0f)};

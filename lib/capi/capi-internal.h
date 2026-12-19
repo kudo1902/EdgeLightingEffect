@@ -70,11 +70,15 @@ static_assert(EdgeLighting::COMPOSE_MODE_COUNT == 3, "a new ComposeMode needs an
 // ==========================================================================
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_ENABLE) == EL_CFG_NEON_ENABLE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RESOLUTION_SCALE) == EL_CFG_NEON_RESOLUTION_SCALE);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GEOMETRY_WIDTH) == EL_CFG_NEON_RECT_GEOMETRY_WIDTH);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GEOMETRY_HEIGHT) == EL_CFG_NEON_RECT_GEOMETRY_HEIGHT);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GEOMETRY_POSITION) == EL_CFG_NEON_RECT_GEOMETRY_POSITION);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GEOMETRY_CORNER_RADIUS) == EL_CFG_NEON_RECT_GEOMETRY_CORNER_RADIUS);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GEOMETRY_WINDING) == EL_CFG_NEON_RECT_GEOMETRY_WINDING);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SHAPE_ID) == EL_CFG_SHAPE_ID);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SHAPE_ENABLE) == EL_CFG_SHAPE_ENABLE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SHAPE_GEOMETRY_WIDTH) == EL_CFG_SHAPE_GEOMETRY_WIDTH);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SHAPE_GEOMETRY_HEIGHT) == EL_CFG_SHAPE_GEOMETRY_HEIGHT);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SHAPE_GEOMETRY_POSITION) == EL_CFG_SHAPE_GEOMETRY_POSITION);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SHAPE_GEOMETRY_CORNER_RADIUS) == EL_CFG_SHAPE_GEOMETRY_CORNER_RADIUS);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SHAPE_GEOMETRY_WINDING) == EL_CFG_SHAPE_GEOMETRY_WINDING);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SHAPE_GLOW_SIDE) == EL_CFG_SHAPE_GLOW_SIDE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SHAPE_GLOW_SIDE_SOFTNESS) == EL_CFG_SHAPE_GLOW_SIDE_SOFTNESS);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ENABLE) == EL_CFG_NEON_RECT_ENABLE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_NUM_SAMPLES) == EL_CFG_NEON_RECT_NUM_SAMPLES);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GRADIENT_LUT_SIZE) == EL_CFG_NEON_RECT_GRADIENT_LUT_SIZE);
@@ -91,8 +95,6 @@ static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_FILAMENT_FALLOFF
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_INTENSITY) == EL_CFG_NEON_RECT_INTENSITY);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GLOW_RADIUS) == EL_CFG_NEON_RECT_GLOW_RADIUS);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_BLOOM_STRENGTH) == EL_CFG_NEON_RECT_BLOOM_STRENGTH);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GLOW_SIDE) == EL_CFG_NEON_RECT_GLOW_SIDE);
-static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_GLOW_SIDE_SOFTNESS) == EL_CFG_NEON_RECT_GLOW_SIDE_SOFTNESS);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_INSIDE_CUTOFF_ENABLE) == EL_CFG_NEON_RECT_INSIDE_CUTOFF_ENABLE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_INSIDE_CUTOFF_SIZE) == EL_CFG_NEON_RECT_INSIDE_CUTOFF_SIZE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_INSIDE_CUTOFF_SOFTNESS) == EL_CFG_NEON_RECT_INSIDE_CUTOFF_SOFTNESS);
@@ -102,6 +104,7 @@ static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_OUTSIDE_CUTOFF_S
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_BLEND_SPACE) == EL_CFG_NEON_RECT_BLEND_SPACE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_HUE_ROTATION_RATE) == EL_CFG_NEON_RECT_HUE_ROTATION_RATE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_COLOR_TRANSITION_DURATION) == EL_CFG_NEON_RECT_COLOR_TRANSITION_DURATION);
+static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_SHAPE_ID) == EL_CFG_NEON_RECT_SHAPE_ID);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_STOP_POSITION) == EL_CFG_NEON_RECT_STOP_POSITION);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_STOP_COLOR) == EL_CFG_NEON_RECT_STOP_COLOR);
 static_assert(static_cast<int>(EdgeLighting::FieldId::NEON_RECT_ARC_START) == EL_CFG_NEON_RECT_ARC_START);
@@ -126,6 +129,8 @@ static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_WIREFRAME_COLOR) == 
 static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_SHOW_SHARED_BUFFER) == EL_CFG_DEBUG_SHOW_SHARED_BUFFER);
 static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_SHARED_BUFFER_INSET_SIZE) == EL_CFG_DEBUG_SHARED_BUFFER_INSET_SIZE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_OPAQUE_ONLY) == EL_CFG_DEBUG_OPAQUE_ONLY);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_SHAPE) == EL_CFG_DEBUG_SHAPE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DEBUG_RECT) == EL_CFG_DEBUG_RECT);
 static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_ENABLE) == EL_CFG_DROPLETS_ENABLE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_AMOUNT) == EL_CFG_DROPLETS_AMOUNT);
 static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_SPEED) == EL_CFG_DROPLETS_SPEED);
@@ -133,6 +138,7 @@ static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_LANES) == EL_CFG_
 static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_BAND_WIDTH) == EL_CFG_DROPLETS_BAND_WIDTH);
 static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_BAND_OFFSET) == EL_CFG_DROPLETS_BAND_OFFSET);
 static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_TINT) == EL_CFG_DROPLETS_TINT);
+static_assert(static_cast<int>(EdgeLighting::FieldId::DROPLETS_FOLLOW_SHAPE) == EL_CFG_DROPLETS_FOLLOW_SHAPE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_ENABLE) == EL_CFG_LENS_FLARE_ENABLE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_PERIMETER_POSITION) == EL_CFG_LENS_FLARE_PERIMETER_POSITION);
 static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_PERIMETER_OFFSET) == EL_CFG_LENS_FLARE_PERIMETER_OFFSET);
@@ -149,8 +155,11 @@ static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_FLARE_CENTER) =
 static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_RAY_DENSITY) == EL_CFG_LENS_FLARE_RAY_DENSITY);
 static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_ROTATION_RATE) == EL_CFG_LENS_FLARE_ROTATION_RATE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_RESOLUTION_SCALE) == EL_CFG_LENS_FLARE_RESOLUTION_SCALE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::LENS_FLARE_FOLLOW_SHAPE) == EL_CFG_LENS_FLARE_FOLLOW_SHAPE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_ENABLE) == EL_CFG_SPOTLIGHT_ENABLE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_RESOLUTION_SCALE) == EL_CFG_SPOTLIGHT_RESOLUTION_SCALE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_CLIP_FOLLOWS_SHAPE) == EL_CFG_SPOTLIGHT_CLIP_FOLLOWS_SHAPE);
+static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_CLIP_SHAPE) == EL_CFG_SPOTLIGHT_CLIP_SHAPE);
 static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_CLIP_AREA_POSITION) == EL_CFG_SPOTLIGHT_CLIP_AREA_POSITION);
 static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_CLIP_AREA_WIDTH) == EL_CFG_SPOTLIGHT_CLIP_AREA_WIDTH);
 static_assert(static_cast<int>(EdgeLighting::FieldId::SPOTLIGHT_CLIP_AREA_HEIGHT) == EL_CFG_SPOTLIGHT_CLIP_AREA_HEIGHT);
@@ -189,7 +198,8 @@ static_assert(static_cast<int>(EdgeLighting::FieldCollection::RECT_STOPS) == EL_
 static_assert(static_cast<int>(EdgeLighting::FieldCollection::ARC_STOPS) == EL_COLLECTION_ARC_STOPS);
 static_assert(static_cast<int>(EdgeLighting::FieldCollection::SEGMENT_STOPS) == EL_COLLECTION_SEGMENT_STOPS);
 static_assert(static_cast<int>(EdgeLighting::FieldCollection::LAMPS) == EL_COLLECTION_LAMPS);
-static_assert(EdgeLighting::FIELD_COLLECTION_COUNT == EL_COLLECTION_LAMPS + 1);
+static_assert(static_cast<int>(EdgeLighting::FieldCollection::SHAPES) == EL_COLLECTION_SHAPES);
+static_assert(EdgeLighting::FIELD_COLLECTION_COUNT == EL_COLLECTION_SHAPES + 1);
 
 // The two introspection structs are read by P-Invoke hosts (layout documented in
 // el-field.h): sizes on a 64-bit target, where the pointer is 8 bytes.

@@ -4,6 +4,7 @@
 #include "util/gl-utils.h"
 #include "util/log-util.h"
 #include <algorithm>
+#include <vector>
 
 namespace EdgeLighting
 {
@@ -316,6 +317,30 @@ namespace EdgeLighting
         layer.enable = config.neon.enable;
         layer.resolutionScale = config.neon.resolutionScale;
         layer.opaqueOnly = config.debug.opaqueOnly;
+        // The shape each rect is drawn on: a dangling id falls back to the
+        // first shape (logged once per change), and a shape that is off hides
+        // its rects, so the EFFECTIVE switch below is the layer's AND the
+        // rect's AND the shape's - the one that counts the drawing rects, the
+        // "behind" rects for OpaqueMode::ALL and Config::IsAnyNeonEnabled.
+        std::vector<const Shape *> shapes(static_cast<size_t>(wanted), nullptr);
+        std::vector<bool> effective(static_cast<size_t>(wanted), false);
+        bool anyDangling = false;
+        for (int i = 0; i < count; ++i)
+        {
+            bool dangling = false;
+            const NeonRectConfig &rect = config.neon.rects[static_cast<size_t>(i)];
+            shapes[static_cast<size_t>(i)] = &config.GetShapeOf(rect, &dangling);
+            anyDangling = anyDangling || dangling;
+            effective[static_cast<size_t>(i)] = rect.enable && shapes[static_cast<size_t>(i)]->enable;
+        }
+        if (anyDangling != mLoggedDanglingShape)
+        {
+            if (anyDangling)
+            {
+                LOG_W("NeonRenderer: a neon rect names a shape id no shape carries - it is drawn on the first shape.");
+            }
+            mLoggedDanglingShape = anyDangling;
+        }
         // Known before any instance draws: with two or more rects drawing,
         // each one's reduced buffer is sized to its own glow window instead
         // of the viewport (plan section 5). One rect keeps the viewport-wide
@@ -324,18 +349,22 @@ namespace EdgeLighting
         int drawing = 0;
         for (int i = 0; layer.enable && !layer.opaqueOnly && i < count; ++i)
         {
-            drawing += config.neon.rects[static_cast<size_t>(i)].enable ? 1 : 0;
+            drawing += effective[static_cast<size_t>(i)] ? 1 : 0;
         }
         layer.regionBuffers = drawing >= 2;
         NeonRectConfig absent;
         absent.enable = false;
+        const Shape &absentShape = config.ResolveShape(0);
         bool enabledBehind = false;
         for (int i = 0; i < wanted; ++i)
         {
-            const NeonRectConfig &rect = i < count ? config.neon.rects[static_cast<size_t>(i)] : absent;
-            layer.fillAllAllowed = !rect.enable || !enabledBehind;
-            mInstances[static_cast<size_t>(i)]->OnConfigChanged(rect, layer);
-            enabledBehind = enabledBehind || rect.enable;
+            const bool present = i < count;
+            const NeonRectConfig &rect = present ? config.neon.rects[static_cast<size_t>(i)] : absent;
+            const Shape &shape = present ? *shapes[static_cast<size_t>(i)] : absentShape;
+            const bool on = present && effective[static_cast<size_t>(i)];
+            layer.fillAllAllowed = !on || !enabledBehind;
+            mInstances[static_cast<size_t>(i)]->OnConfigChanged(rect, shape, layer);
+            enabledBehind = enabledBehind || on;
         }
 
         // An instance created after Initialize builds its GL state from the

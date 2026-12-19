@@ -60,6 +60,9 @@ namespace EdgeLighting
         // --- Bounds ------------------------------------------------------------
         constexpr double UNBOUNDED = FIELD_UNBOUNDED;                      // float: +/- FLT_MAX
         constexpr double INT_UNBOUNDED = static_cast<double>(INT_MAX);     // int: up to INT_MAX
+        /// The slider span of a shape reference (an id): ids are one past the highest live one, so a
+        /// handful of shapes keeps them small; a typed value may go as far as the hard range.
+        constexpr double SHAPE_REF_SOFT_MAX = 64.0;
 
         // --- Type by construction ---------------------------------------------
         // The row macro reads the member's declared type, so a row cannot name a
@@ -121,6 +124,8 @@ namespace EdgeLighting
         template <typename C> auto SpotlightOf(C &c, const FieldIndex &) { return &c.spotlight; }
         template <typename C> auto ClipAreaOf(C &c, const FieldIndex &) { return &c.spotlight.clipArea; }
         template <typename C> auto LampOf(C &c, const FieldIndex &i) { return ElementAt(c.spotlight.lamps, i.item); }
+        template <typename C> auto ShapeOf(C &c, const FieldIndex &i) { return ElementAt(c.shapes, i.item); }
+        template <typename C> auto GeometryOf(C &c, const FieldIndex &i) { auto *shape = ShapeOf(c, i); return shape ? &shape->geometry : nullptr; }
 
         template <typename C> auto RectOf(C &c, const FieldIndex &i) { return c.GetNeonRect(i.rect); }
 
@@ -132,7 +137,6 @@ namespace EdgeLighting
         auto *r = RectOf(c, i);                                              \
         return r ? &r->member : nullptr;                                     \
     }
-        OWNER_IN_RECT(GeometryOf, geometry)
         OWNER_IN_RECT(OpaqueInsideOf, opaqueInsideCutoff)
         OWNER_IN_RECT(OpaqueOutsideOf, opaqueOutsideCutoff)
         OWNER_IN_RECT(InsideOf, insideCutoff)
@@ -241,11 +245,15 @@ namespace EdgeLighting
         const FieldDescriptor FIELD_TABLE[] = {
             FIELD_BOOL(NEON_ENABLE, "neon.enable", NEON, NeonConfig, NeonOf, enable, NONE, "Switch for the whole neon layer; the glow draws while this and at least one rect are on."),
             FIELD(NEON_RESOLUTION_SCALE, "neon.resolutionScale", NEON, NeonConfig, NeonOf, resolutionScale, NONE, 0.001, 1.0, 0.125, 1.0, NONE, "Fraction of the viewport the glow is shaded at before it is blitted back, shared by every rect (1 = full size, 0.5 = default). The line stays sharp, a thin ring at the edge is re-shaded at full size; it pays mostly on frames whose config animates."),
-            FIELD(NEON_RECT_GEOMETRY_WIDTH, "neon.rects[].geometry.width", RECT_GEOMETRY, RectGeometry, GeometryOf, width, NEON_RECTS, 1.0, UNBOUNDED, 100.0, 3840.0, NONE, "Rectangle width in pixels."),
-            FIELD(NEON_RECT_GEOMETRY_HEIGHT, "neon.rects[].geometry.height", RECT_GEOMETRY, RectGeometry, GeometryOf, height, NEON_RECTS, 1.0, UNBOUNDED, 100.0, 2160.0, NONE, "Rectangle height in pixels."),
-            FIELD(NEON_RECT_GEOMETRY_POSITION, "neon.rects[].geometry.position", RECT_GEOMETRY, RectGeometry, GeometryOf, position, NEON_RECTS, -UNBOUNDED, UNBOUNDED, -200.0, 2400.0, APP_POSITION, "Top-left corner of the rectangle in app pixels (origin top-left, +y down)."),
-            FIELD(NEON_RECT_GEOMETRY_CORNER_RADIUS, "neon.rects[].geometry.cornerRadius", RECT_GEOMETRY, RectGeometry, GeometryOf, cornerRadius, NEON_RECTS, 0.0, UNBOUNDED, 0.0, 1080.0, NONE, "Corner radius in pixels; 0 gives sharp corners."),
-            FIELD_ENUM(NEON_RECT_GEOMETRY_WINDING, "neon.rects[].geometry.winding", RECT_GEOMETRY, RectGeometry, GeometryOf, winding, NEON_RECTS, WINDING_COUNT, WINDING_NAMES, "Direction the perimeter position runs around the rectangle, starting at the top-left corner."),
+            FIELD_IDENTITY(SHAPE_ID, "shapes[].id", SHAPE, Shape, ShapeOf, id, SHAPES, 1.0, INT_UNBOUNDED, 1.0, INT_UNBOUNDED, "Stable identity of this shape, handed out by a resize; rects and layers name the shape they follow by it; read-only."),
+            FIELD_BOOL(SHAPE_ENABLE, "shapes[].enable", SHAPE, Shape, ShapeOf, enable, SHAPES, "Switch for this shape; while off, every neon rect, the droplets, the flare and the debug box that follow it are hidden (a spotlight clip following it stays)."),
+            FIELD(SHAPE_GEOMETRY_WIDTH, "shapes[].geometry.width", RECT_GEOMETRY, RectGeometry, GeometryOf, width, SHAPES, 1.0, UNBOUNDED, 100.0, 3840.0, NONE, "Rectangle width in pixels."),
+            FIELD(SHAPE_GEOMETRY_HEIGHT, "shapes[].geometry.height", RECT_GEOMETRY, RectGeometry, GeometryOf, height, SHAPES, 1.0, UNBOUNDED, 100.0, 2160.0, NONE, "Rectangle height in pixels."),
+            FIELD(SHAPE_GEOMETRY_POSITION, "shapes[].geometry.position", RECT_GEOMETRY, RectGeometry, GeometryOf, position, SHAPES, -UNBOUNDED, UNBOUNDED, -200.0, 2400.0, APP_POSITION, "Top-left corner of the rectangle in app pixels (origin top-left, +y down)."),
+            FIELD(SHAPE_GEOMETRY_CORNER_RADIUS, "shapes[].geometry.cornerRadius", RECT_GEOMETRY, RectGeometry, GeometryOf, cornerRadius, SHAPES, 0.0, UNBOUNDED, 0.0, 1080.0, NONE, "Corner radius in pixels; 0 gives sharp corners."),
+            FIELD_ENUM(SHAPE_GEOMETRY_WINDING, "shapes[].geometry.winding", RECT_GEOMETRY, RectGeometry, GeometryOf, winding, SHAPES, WINDING_COUNT, WINDING_NAMES, "Direction the perimeter position runs around the rectangle, starting at the top-left corner."),
+            FIELD_ENUM(SHAPE_GLOW_SIDE, "shapes[].glowSide", SHAPE, Shape, ShapeOf, glowSide, SHAPES, GLOW_SIDE_COUNT, GLOW_SIDE_NAMES, "Which side of the line the glow and the droplets live on: both, only inside the rect or only outside it."),
+            FIELD(SHAPE_GLOW_SIDE_SOFTNESS, "shapes[].glowSideSoftness", SHAPE, Shape, ShapeOf, glowSideSoftness, SHAPES, 0.0, UNBOUNDED, 0.0, 20.0, NONE, "Feather width in pixels of the one-sided cut, measured from the edge into the lit side; ignored when the glow is on both sides."),
             FIELD_BOOL(NEON_RECT_ENABLE, "neon.rects[].enable", NEON_RECT, NeonRectConfig, RectOf, enable, NEON_RECTS, "Switch for this rect; a disabled rect is not drawn and holds no buffers."),
             FIELD(NEON_RECT_NUM_SAMPLES, "neon.rects[].numSamples", NEON_RECT, NeonRectConfig, RectOf, numSamples, NEON_RECTS, 1.0, NEON_MAX_LOOP_SAMPLES, 8.0, NEON_MAX_LOOP_SAMPLES, NONE, "Perimeter samples gathered per fragment; fewer is faster but makes the halo grainier."),
             FIELD(NEON_RECT_GRADIENT_LUT_SIZE, "neon.rects[].gradientLutSize", NEON_RECT, NeonRectConfig, RectOf, gradientLutSize, NEON_RECTS, 4.0, INT_UNBOUNDED, 32.0, 256.0, NONE, "Width in texels of the baked colour ring: floored at 4 with no upper limit, 256 resolves any gradient and a smaller ring bakes faster; a change snaps instead of cross-fading."),
@@ -262,8 +270,6 @@ namespace EdgeLighting
             FIELD(NEON_RECT_INTENSITY, "neon.rects[].intensity", NEON_RECT, NeonRectConfig, RectOf, intensity, NEON_RECTS, 0.0, UNBOUNDED, 0.0, 3.0, NONE, "Master brightness multiplier of the arc emission (filament, halo and bloom); segments bypass it."),
             FIELD(NEON_RECT_GLOW_RADIUS, "neon.rects[].glowRadius", NEON_RECT, NeonRectConfig, RectOf, glowRadius, NEON_RECTS, 0.0, UNBOUNDED, 0.0, 80.0, NONE, "Halo reach in pixels; the wide bloom reaches 6 times as far and the whole glow's extent follows."),
             FIELD(NEON_RECT_BLOOM_STRENGTH, "neon.rects[].bloomStrength", NEON_RECT, NeonRectConfig, RectOf, bloomStrength, NEON_RECTS, 0.0, UNBOUNDED, 0.0, 2.0, NONE, "Strength of the wide soft bloom over the halo: 0 is halo only, about 0.3 a subtle bleed, 1 and above a strong wash."),
-            FIELD_ENUM(NEON_RECT_GLOW_SIDE, "neon.rects[].glowSide", NEON_RECT, NeonRectConfig, RectOf, glowSide, NEON_RECTS, GLOW_SIDE_COUNT, GLOW_SIDE_NAMES, "Which side of the line the glow is emitted on: both, only inside the rect or only outside it."),
-            FIELD(NEON_RECT_GLOW_SIDE_SOFTNESS, "neon.rects[].glowSideSoftness", NEON_RECT, NeonRectConfig, RectOf, glowSideSoftness, NEON_RECTS, 0.0, UNBOUNDED, 0.0, 20.0, NONE, "Feather width in pixels of the one-sided cut, measured from the edge into the lit side; ignored when the glow is on both sides."),
             FIELD_BOOL(NEON_RECT_INSIDE_CUTOFF_ENABLE, "neon.rects[].insideCutoff.enable", CUTOFF, Cutoff, InsideOf, enable, NEON_RECTS, "Cap the glow on the interior side; off lets the natural halo decay bound it."),
             FIELD(NEON_RECT_INSIDE_CUTOFF_SIZE, "neon.rects[].insideCutoff.size", CUTOFF, Cutoff, InsideOf, size, NEON_RECTS, 0.0, UNBOUNDED, 0.0, 200.0, NONE, "Pixels from the rect edge inward where the glow starts to fade out."),
             FIELD(NEON_RECT_INSIDE_CUTOFF_SOFTNESS, "neon.rects[].insideCutoff.softness", CUTOFF, Cutoff, InsideOf, softness, NEON_RECTS, 0.0, UNBOUNDED, 0.0, 20.0, NONE, "Width in pixels of the fade running inward from the glow's inside cutoff size, floored to 1 px (0 is a one-pixel edge)."),
@@ -273,6 +279,7 @@ namespace EdgeLighting
             FIELD_ENUM(NEON_RECT_BLEND_SPACE, "neon.rects[].blendSpace", NEON_RECT, NeonRectConfig, RectOf, blendSpace, NEON_RECTS, BLEND_SPACE_COUNT, BLEND_SPACE_NAMES, "Colour space the base gradient's stops are interpolated in."),
             FIELD(NEON_RECT_HUE_ROTATION_RATE, "neon.rects[].hueRotationRate", NEON_RECT, NeonRectConfig, RectOf, hueRotationRate, NEON_RECTS, -UNBOUNDED, UNBOUNDED, -2.0, 2.0, NONE, "Rotation of the colour ring around the perimeter in turns per second; 0 is static and a negative value reverses it."),
             FIELD(NEON_RECT_COLOR_TRANSITION_DURATION, "neon.rects[].colorTransitionDuration", NEON_RECT, NeonRectConfig, RectOf, colorTransitionDuration, NEON_RECTS, 0.0, UNBOUNDED, 0.0, 10.0, NONE, "Seconds of clock time to cross-fade the gradient when the stops or blend space change (pauses with the clock; an edit while paused snaps); 0 snaps."),
+            FIELD(NEON_RECT_SHAPE_ID, "neon.rects[].shapeId", NEON_RECT, NeonRectConfig, RectOf, shapeId, NEON_RECTS, 0.0, INT_UNBOUNDED, 0.0, SHAPE_REF_SOFT_MAX, NONE, "Id of the shape this rect is drawn on; 0 means the first shape, and an id no shape carries falls back to it."),
             FIELD(NEON_RECT_STOP_POSITION, "neon.rects[].colorStops[].position", COLOR_STOP, ColorStop, RectStopOf, position, RECT_STOPS, -UNBOUNDED, UNBOUNDED, 0.0, 1.0, NONE, "Position of this colour stop of the base gradient (0 to 1) along the perimeter."),
             FIELD(NEON_RECT_STOP_COLOR, "neon.rects[].colorStops[].color", COLOR_STOP, ColorStop, RectStopOf, color, RECT_STOPS, 0.0, 1.0, 0.0, 1.0, COLOR, "Colour stop of the base gradient: RGB colour plus an alpha emission scale (1 is full, 0 no line) that affects the filament only, not the halo or bloom; each component 0 to 1."),
             FIELD(NEON_RECT_ARC_START, "neon.rects[].arcs[].start", ARC, Arc, ArcOf, start, ARCS, -UNBOUNDED, UNBOUNDED, 0.0, 1.0, NONE, "Where the lit arc starts on the perimeter (0 to 1, wraps past 1)."),
@@ -297,6 +304,8 @@ namespace EdgeLighting
             FIELD_BOOL(DEBUG_SHOW_SHARED_BUFFER, "debug.showSharedBuffer", DEBUG_CONFIG, DebugConfig, DebugOf, showSharedBuffer, NONE, "Draw the neon's shared buffer as an inset in the bottom-left corner, one block per texel: the glow at the resolution scale, with no fill, cut or cutoffs."),
             FIELD(DEBUG_SHARED_BUFFER_INSET_SIZE, "debug.sharedBufferInsetSize", DEBUG_CONFIG, DebugConfig, DebugOf, sharedBufferInsetSize, NONE, 0.1, 1.0, 0.1, 1.0, NONE, "Width of the shared-buffer inset as a share of the viewport width (0.1 to 1), shrunk to fit if its height would not."),
             FIELD_BOOL(DEBUG_OPAQUE_ONLY, "debug.opaqueOnly", DEBUG_CONFIG, DebugConfig, DebugOf, opaqueOnly, NONE, "Draw only the opaque fill, with no filament, halo or bloom, to compare its silhouette against how far the light reaches; needs an opaque mode other than None."),
+            FIELD(DEBUG_SHAPE, "debug.shape", DEBUG_CONFIG, DebugConfig, DebugOf, shape, NONE, 0.0, INT_UNBOUNDED, 0.0, SHAPE_REF_SOFT_MAX, NONE, "Id of the shape the bounding box is drawn around; 0 means the first shape."),
+            FIELD(DEBUG_RECT, "debug.rect", DEBUG_CONFIG, DebugConfig, DebugOf, rect, NONE, 0.0, MAX_NEON_RECTS - 1, 0.0, MAX_NEON_RECTS - 1, NONE, "Index of the neon rect the colour strip, stop dots and hue annotate."),
             FIELD_BOOL(DROPLETS_ENABLE, "droplets.enable", DROPLETS, DropletsConfig, DropletsOf, enable, NONE, "Turns on rain-on-glass droplets in a band hugging the rect's perimeter."),
             FIELD(DROPLETS_AMOUNT, "droplets.amount", DROPLETS, DropletsConfig, DropletsOf, amount, NONE, 0.0, 1.0, 0.0, 1.0, NONE, "Rain amount (0 to 1): low leaves only condensation, high adds two trickling layers with trails."),
             FIELD(DROPLETS_SPEED, "droplets.speed", DROPLETS, DropletsConfig, DropletsOf, speed, NONE, -UNBOUNDED, UNBOUNDED, -4.0, 4.0, NONE, "Trickle speed multiplier: 1 is the reference pace, 0 freezes the rain and a negative value runs it backwards."),
@@ -304,6 +313,7 @@ namespace EdgeLighting
             FIELD(DROPLETS_BAND_WIDTH, "droplets.bandWidth", DROPLETS, DropletsConfig, DropletsOf, bandWidth, NONE, 1.0, UNBOUNDED, 4.0, 200.0, NONE, "Thickness of the droplet band in pixels; droplet size scales with it."),
             FIELD(DROPLETS_BAND_OFFSET, "droplets.bandOffset", DROPLETS, DropletsConfig, DropletsOf, bandOffset, NONE, -UNBOUNDED, UNBOUNDED, -50.0, 50.0, NONE, "Gap in pixels between the rect edge and the band's inner boundary; 0 is flush against the edge."),
             FIELD(DROPLETS_TINT, "droplets.tint", DROPLETS, DropletsConfig, DropletsOf, tint, NONE, 0.0, UNBOUNDED, 0.0, 1.0, COLOR, "Tint of the drop bodies (RGB) and overall drop visibility (alpha: 1 is full, 0 hides the layer); white is untinted, and the rim and highlights stay white."),
+            FIELD(DROPLETS_FOLLOW_SHAPE, "droplets.followShape", DROPLETS, DropletsConfig, DropletsOf, followShape, NONE, 0.0, INT_UNBOUNDED, 0.0, SHAPE_REF_SOFT_MAX, NONE, "Id of the shape the droplet band follows (place, size, corner radius and side); 0 means the first shape."),
             FIELD_BOOL(LENS_FLARE_ENABLE, "lensFlare.enable", LENS_FLARE, LensFlareConfig, LensFlareOf, enable, NONE, "Turns on the lens flare: a sun riding the rect's perimeter, with rays and chromatic ghosts."),
             FIELD(LENS_FLARE_PERIMETER_POSITION, "lensFlare.perimeterPosition", LENS_FLARE, LensFlareConfig, LensFlareOf, perimeterPosition, NONE, -UNBOUNDED, UNBOUNDED, 0.0, 1.0, NONE, "Where the sun sits on the rect's perimeter (0 to 1, wraps; 0 is the top-left corner)."),
             FIELD(LENS_FLARE_PERIMETER_OFFSET, "lensFlare.perimeterOffset", LENS_FLARE, LensFlareConfig, LensFlareOf, perimeterOffset, NONE, -UNBOUNDED, UNBOUNDED, -500.0, 500.0, NONE, "Signed distance in pixels from the rect edge; positive pushes the sun outward, negative pulls it inward."),
@@ -320,8 +330,11 @@ namespace EdgeLighting
             FIELD(LENS_FLARE_RAY_DENSITY, "lensFlare.rayDensity", LENS_FLARE, LensFlareConfig, LensFlareOf, rayDensity, NONE, 0.0, 1.0, 0.0, 1.0, NONE, "Angular density of the rays (0 to 1): 0 is one broad ray, 1 the densest sunburst."),
             FIELD(LENS_FLARE_ROTATION_RATE, "lensFlare.rotationRate", LENS_FLARE, LensFlareConfig, LensFlareOf, rotationRate, NONE, -UNBOUNDED, UNBOUNDED, -2.0, 2.0, NONE, "Sun and ray rotation in turns per second; 0 is static, positive turns counter-clockwise."),
             FIELD(LENS_FLARE_RESOLUTION_SCALE, "lensFlare.resolutionScale", LENS_FLARE, LensFlareConfig, LensFlareOf, resolutionScale, NONE, 0.001, 1.0, 0.125, 1.0, NONE, "Fraction of the viewport the flare is rendered at before it is blitted back; 1 draws straight onto the target and below it costs about the scale squared in fragments."),
+            FIELD(LENS_FLARE_FOLLOW_SHAPE, "lensFlare.followShape", LENS_FLARE, LensFlareConfig, LensFlareOf, followShape, NONE, 0.0, INT_UNBOUNDED, 0.0, SHAPE_REF_SOFT_MAX, NONE, "Id of the shape the sun rides; 0 means the first shape."),
             FIELD_BOOL(SPOTLIGHT_ENABLE, "spotlight.enable", SPOTLIGHT, SpotlightConfig, SpotlightOf, enable, NONE, "Turns on the spotlight layer: freely placed cones of light screened over what is behind; the lamps are listed separately."),
             FIELD(SPOTLIGHT_RESOLUTION_SCALE, "spotlight.resolutionScale", SPOTLIGHT, SpotlightConfig, SpotlightOf, resolutionScale, NONE, 0.125, 1.0, 0.125, 1.0, NONE, "Fraction of the viewport the lamps are rendered at before a blit; it only pays for a large rig, and a lamp using the clip area pins it to 1."),
+            FIELD_BOOL(SPOTLIGHT_CLIP_FOLLOWS_SHAPE, "spotlight.clipFollowsShape", SPOTLIGHT, SpotlightConfig, SpotlightOf, clipFollowsShape, NONE, "Take the clip area's position, size and corner radius from the shape clipShape names; its edge softness and mode stay its own."),
+            FIELD(SPOTLIGHT_CLIP_SHAPE, "spotlight.clipShape", SPOTLIGHT, SpotlightConfig, SpotlightOf, clipShape, NONE, 0.0, INT_UNBOUNDED, 0.0, SHAPE_REF_SOFT_MAX, NONE, "Id of the shape the clip area follows while clipFollowsShape is on; 0 means the first shape."),
             FIELD(SPOTLIGHT_CLIP_AREA_POSITION, "spotlight.clipArea.position", CLIP_AREA, ClipArea, ClipAreaOf, position, NONE, -UNBOUNDED, UNBOUNDED, -200.0, 2400.0, APP_POSITION, "Top-left corner of the clip area in app pixels (origin top-left, +y down)."),
             FIELD(SPOTLIGHT_CLIP_AREA_WIDTH, "spotlight.clipArea.width", CLIP_AREA, ClipArea, ClipAreaOf, width, NONE, 0.0, UNBOUNDED, 0.0, 2400.0, NONE, "Clip area width in pixels; 0 is meaningful: a zero-size keep-inside area keeps nothing."),
             FIELD(SPOTLIGHT_CLIP_AREA_HEIGHT, "spotlight.clipArea.height", CLIP_AREA, ClipArea, ClipAreaOf, height, NONE, 0.0, UNBOUNDED, 0.0, 1600.0, NONE, "Clip area height in pixels; see the width."),
@@ -367,13 +380,14 @@ namespace EdgeLighting
         // a vector). The completeness ctest fails on a member that is neither a
         // leaf descriptor nor a row here.
         const FieldChild CHILD_TABLE[] = {
+            CHILD(CONFIG, Config, shapes),
             CHILD(CONFIG, Config, neon),
             CHILD(CONFIG, Config, debug),
             CHILD(CONFIG, Config, droplets),
             CHILD(CONFIG, Config, lensFlare),
             CHILD(CONFIG, Config, spotlight),
+            CHILD(SHAPE, Shape, geometry),
             CHILD(NEON, NeonConfig, rects),
-            CHILD(NEON_RECT, NeonRectConfig, geometry),
             CHILD(NEON_RECT, NeonRectConfig, opaqueInsideCutoff),
             CHILD(NEON_RECT, NeonRectConfig, opaqueOutsideCutoff),
             CHILD(NEON_RECT, NeonRectConfig, insideCutoff),
@@ -393,8 +407,8 @@ namespace EdgeLighting
         const char *const OWNER_NAMES[FIELD_OWNER_COUNT] = {
             "NeonConfig", "NeonRectConfig", "RectGeometry", "Cutoff", "ColorStop", "Arc",
             "SegmentBoost", "DebugConfig", "DropletsConfig",
-            "LensFlareConfig", "SpotlightConfig", "ClipArea", "SpotLight", "Config"};
-        static_assert(static_cast<int>(FieldOwner::CONFIG) == 13, "FieldOwner changed: update OWNER_NAMES");
+            "LensFlareConfig", "SpotlightConfig", "ClipArea", "SpotLight", "Shape", "Config"};
+        static_assert(static_cast<int>(FieldOwner::CONFIG) == 14, "FieldOwner changed: update OWNER_NAMES");
     } // namespace
 
     const FieldChild *GetFieldChildren(size_t &count)
@@ -418,6 +432,8 @@ namespace EdgeLighting
         auto RectsOf(C &c, const FieldIndex &) { return &c.neon.rects; }
         template <typename C>
         auto LampsOf(C &c, const FieldIndex &) { return &c.spotlight.lamps; }
+        template <typename C>
+        auto ShapesOf(C &c, const FieldIndex &) { return &c.shapes; }
         template <typename C>
         auto RectArcsOf(C &c, const FieldIndex &i) { auto *r = RectOf(c, i); return r ? &r->arcs : nullptr; }
         template <typename C>
@@ -457,6 +473,40 @@ namespace EdgeLighting
         }
         void AfterGrow(std::vector<Arc> &v, size_t oldSize) { AssignNewIds(v, oldSize, MAX_ARCS); }
         void AfterGrow(std::vector<SegmentBoost> &v, size_t oldSize) { AssignNewIds(v, oldSize, MAX_SEGMENT_BOOSTS); }
+        void AfterGrow(std::vector<Shape> &v, size_t oldSize) { AssignNewIds(v, oldSize, MAX_SHAPES); }
+
+        /// Erases shape @p index and repoints every reference to its id to 0 (the
+        /// first shape): a rect's shapeId, both followShape fields, debug.shape
+        /// and clipShape. The ids of the later shapes are untouched.
+        bool EraseShape(Config &c, const FieldIndex &, int index)
+        {
+            if (index < 0 || static_cast<size_t>(index) >= c.shapes.size())
+            {
+                return false;
+            }
+            const uint32_t id = c.shapes[static_cast<size_t>(index)].id;
+            c.shapes.erase(c.shapes.begin() + index);
+            if (id == 0)
+            {
+                return true;
+            }
+            const auto repoint = [id](uint32_t &ref)
+            {
+                if (ref == id)
+                {
+                    ref = 0;
+                }
+            };
+            for (NeonRectConfig &rect : c.neon.rects)
+            {
+                repoint(rect.shapeId);
+            }
+            repoint(c.droplets.followShape);
+            repoint(c.lensFlare.followShape);
+            repoint(c.debug.shape);
+            repoint(c.spotlight.clipShape);
+            return true;
+        }
 
 #define ERASE_ROW(accessor)                                                              \
     [](Config &c, const FieldIndex &i, int index) -> bool                                \
@@ -506,7 +556,8 @@ namespace EdgeLighting
             COLLECTION_ROW(RECT_STOPS, "neon.rects[].colorStops", true, false, MAX_COLOR_STOPS, RectStopsOf, ERASE_ROW(RectStopsOf), nullptr),
             COLLECTION_ROW(ARC_STOPS, "neon.rects[].arcs[].colorStops", true, true, MAX_COLOR_STOPS, ArcStopsOf, ERASE_ROW(ArcStopsOf), nullptr),
             COLLECTION_ROW(SEGMENT_STOPS, "neon.rects[].segmentBoosts[].colorStops", true, true, MAX_COLOR_STOPS, SegmentStopsOf, ERASE_ROW(SegmentStopsOf), nullptr),
-            COLLECTION_ROW(LAMPS, "spotlight.lamps", false, false, SPOT_MAX_LAMPS, LampsOf, ERASE_ROW(LampsOf), nullptr)};
+            COLLECTION_ROW(LAMPS, "spotlight.lamps", false, false, SPOT_MAX_LAMPS, LampsOf, ERASE_ROW(LampsOf), nullptr),
+            COLLECTION_ROW(SHAPES, "shapes", false, false, MAX_SHAPES, ShapesOf, EraseShape, FIND_ROW(ShapesOf))};
 #undef COLLECTION_ROW
 #undef FIND_ROW
 #undef ERASE_ROW

@@ -14,6 +14,7 @@ add_executable(edge-lighting-tests
     color-transition-effect-test.cpp
     geometry-utils-test.cpp
     config-test.cpp
+    shapes-test.cpp
     neon-geometry-test.cpp
     neon-glow-cover-layout-test.cpp
     neon-ring-field-layout-test.cpp
@@ -78,6 +79,15 @@ if(Python3_FOUND)
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-core-renderer-free.py")
 else()
     message(STATUS "core-renderer-free skipped: needs Python 3")
+endif()
+
+# Only the neon and the debug annotations read neon config (E1): the droplets,
+# the lens flare and the spotlight follow a Shape by id.
+if(Python3_FOUND)
+    add_test(NAME neon-isolation
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-neon-isolation.py")
+else()
+    message(STATUS "neon-isolation skipped: needs Python 3")
 endif()
 
 # The shader preprocessor's failure modes (E3): plain CMake, no Python.

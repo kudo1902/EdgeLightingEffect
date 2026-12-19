@@ -16,6 +16,19 @@ namespace EdgeLighting
                    collection == FieldCollection::ARC_STOPS || collection == FieldCollection::SEGMENT_STOPS;
         }
 
+        /// The id of the shape @p item names for a SHAPES channel: itself when
+        /// non-zero, else (0) the shape the neon rect @p rect is drawn on,
+        /// falling back to the first shape. 0 when there is none to name.
+        uint32_t canonicalShapeId(const Config &cfg, int rect, int item)
+        {
+            if (item > 0)
+            {
+                return static_cast<uint32_t>(item);
+            }
+            const NeonRectConfig *target = cfg.GetNeonRect(rect);
+            return cfg.ResolveShape(target ? target->shapeId : 0).id;
+        }
+
         // The FieldIndex that locates @p key. The lights (and their stops) are
         // addressed by stable id: it is turned into the element's slot
         // here, at apply time, so the binding survives a reindexing (an erase or a
@@ -27,6 +40,19 @@ namespace EdgeLighting
             out.rect = key.rect;
             out.item = key.item;
             out.stop = key.stop;
+            if (d.collection == FieldCollection::SHAPES)
+            {
+                // The shape is addressed by id (0: the targeted rect's shape),
+                // turned into its slot here like a light's id.
+                const uint32_t id = canonicalShapeId(cfg, key.rect, key.item);
+                const int slot = id == 0 ? -1 : LightIds::FindIndex(cfg.shapes, id);
+                if (slot < 0)
+                {
+                    return false;
+                }
+                out.item = slot;
+                return true;
+            }
             if (!isLightKeyed(d.collection))
             {
                 return true;
@@ -97,7 +123,8 @@ namespace EdgeLighting
                a.stop == b.stop && a.component == b.component;
     }
 
-    ChannelKey MakeChannelKey(const FieldDescriptor &d, const FieldIndex &index, int neonTarget, int comp)
+    ChannelKey MakeChannelKey(const FieldDescriptor &d, const FieldIndex &index, int neonTarget, int comp,
+                              const Config *cfg)
     {
         ChannelKey key;
         key.field = d.id;
@@ -137,6 +164,24 @@ namespace EdgeLighting
         case FieldCollection::LAMPS:
         {
             key.item = index.item;
+            break;
+        }
+        case FieldCollection::SHAPES:
+        {
+            // Two routes to one shape (its id, or 0 through the targeted rect)
+            // must be ONE channel, or an ADD / MULTIPLY term would apply once
+            // per route: with the config at hand the key holds the real id and
+            // no rect. Without one the key keeps the route as given (0 + the
+            // target), which still locates, and still compares equal to itself.
+            if (cfg)
+            {
+                key.item = static_cast<int>(canonicalShapeId(*cfg, neonTarget, index.item));
+            }
+            else
+            {
+                key.item = index.item;
+                key.rect = index.item == 0 ? neonTarget : 0;
+            }
             break;
         }
         }

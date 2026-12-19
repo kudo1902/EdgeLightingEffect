@@ -211,6 +211,10 @@ namespace EdgeLighting
         /// @ref MAX_NEON_RECTS logs once per change rather than per call.
         int mLoggedRectCount = 0;
 
+        /// Whether a rect named a shape id no shape carries at the last change, so
+        /// the fallback to the first shape logs once per change.
+        bool mLoggedDanglingShape = false;
+
         /// Bring @c mInstances to @p count, creating or releasing at the end.
         /// A created instance is handed its config first (so its first
         /// @c Initialize builds from it) and initialised if the renderer is.

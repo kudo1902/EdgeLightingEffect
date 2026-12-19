@@ -112,9 +112,10 @@ namespace NeonScaleCheck
                 {
                     return;
                 }
-                const float w = rect->geometry.width;
-                const float h = rect->geometry.height;
-                const float r = std::min(std::max(rect->geometry.cornerRadius, 0.0f), 0.5f * std::min(w, h));
+                const RectGeometry &geometry = cfg.GetShapeOf(*rect).geometry;
+                const float w = geometry.width;
+                const float h = geometry.height;
+                const float r = std::min(std::max(geometry.cornerRadius, 0.0f), 0.5f * std::min(w, h));
                 const float arcPx = 1.5707963f * r;
                 const float perimeter = std::max(2.0f * (w + h - 4.0f * r) + 4.0f * arcPx, 1e-3f);
                 const float ws = std::max(w - 2.0f * r, 0.0f) / perimeter;
@@ -123,7 +124,7 @@ namespace NeonScaleCheck
                 const float centres[4] = {0.5f * ws, ws + arcLen + 0.5f * hs, ws + hs + 2.0f * arcLen + 0.5f * ws,
                                           2.0f * ws + hs + 3.0f * arcLen + 0.5f * hs};
                 const float lengths[4] = {ws + arcLen, hs + arcLen, ws + arcLen, hs + arcLen};
-                const bool ccw = rect->geometry.winding == Winding::COUNTER_CLOCKWISE;
+                const bool ccw = geometry.winding == Winding::COUNTER_CLOCKWISE;
                 if (rect->arcs.empty())
                 {
                     LightIds::Add(rect->arcs, Arc{}, MAX_ARCS);
@@ -320,10 +321,14 @@ namespace NeonScaleCheck
             Config c = StartBase();
             const NeonRectConfig first = c.neon.rects[0]; // not a reference into the vector assign refills
             c.neon.rects.assign(2, first);
+            Shape shape1 = c.shapes[0];
+            shape1.geometry.width = 200.0f;
+            shape1.geometry.height = 110.0f;
+            shape1.geometry.position = glm::vec2(200.0f, 120.0f);
+            shape1.id = 2;
+            c.shapes.push_back(shape1);
+            c.neon.rects[1].shapeId = 2;
             NeonRectConfig &r1 = c.neon.rects[1];
-            r1.geometry.width = 200.0f;
-            r1.geometry.height = 110.0f;
-            r1.geometry.position = glm::vec2(200.0f, 120.0f);
             r1.intensity = 1.2f;
             r1.glowRadius = 18.0f;
             LightIds::Add(r1.segmentBoosts, MakeSegment(0.4f, 0.1f, false), MAX_SEGMENT_BOOSTS);
@@ -565,7 +570,7 @@ namespace NeonScaleCheck
             t.push_back({"demo.EdgeExpand.6arc", []() { return One<MakeEdgeExpand>(StartArcs(6)); }});
             t.push_back({"demo.EdgeExpand.ccw", []() {
                              Config c = StartArcs(1);
-                             c.neon.rects[0].geometry.winding = Winding::COUNTER_CLOCKWISE;
+                             c.shapes[0].geometry.winding = Winding::COUNTER_CLOCKWISE;
                              return One<MakeEdgeExpand>(c);
                          }});
             t.push_back({"demo.Heartbeat", []() { return One<MakeDemoHeartbeat>(StartBase()); }});

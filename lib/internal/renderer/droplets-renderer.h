@@ -25,7 +25,7 @@ namespace EdgeLighting
     ///
     /// The droplet field is hashed in screen space under a single global
     /// gravity, so rain falls straight down rather than circulating around the
-    /// perimeter. What the rect geometry contributes is the band mask and the
+    /// perimeter. What the followed shape's geometry contributes is the band mask and the
     /// droplet size, which is derived from @c DropletsConfig::bandWidth - that
     /// is what lets the effect hold up in a band only a handful of pixels
     /// thick. Layer amplitudes are weighted by how vertical the local edge is,
@@ -35,8 +35,9 @@ namespace EdgeLighting
     /// specular dot. No framebuffer capture, no refraction - the smooth neon
     /// gradient this band lives on has nothing worth refracting anyway.
     ///
-    /// Parameters come from @c Config::droplets; the band's side comes from
-    /// @c Config::neon::glowSide and its geometry from @c Config::geometry.
+    /// Parameters come from @c Config::droplets; the band's side and outline come from
+    /// the shape @c DropletsConfig::followShape names: its geometry and its glow side.
+    /// A disabled shape hides the band.
     class DropletsRenderer : public BaseRenderer
     {
     public:
@@ -56,6 +57,7 @@ namespace EdgeLighting
         double advanceDropTime(double time, const Config &config);
 
     private:
+        bool mLoggedDangling = false; ///< followShape named no shape at the last change: logged once per change.
         Config mCurrentConfig; ///< Last config seen; @ref setupGeometry sizes the quad from it.
         /// The program's uniforms, resolved once after link in setupShaders.
         typedef struct Uniforms

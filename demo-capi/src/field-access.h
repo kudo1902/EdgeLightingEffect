@@ -85,24 +85,24 @@ namespace EdgeLightingCapiDemo
         {
             Geometry g;
             float pos[2] = {0.0f, 0.0f};
-            g.width = GetFloat(e, EL_CFG_NEON_RECT_GEOMETRY_WIDTH);
-            g.height = GetFloat(e, EL_CFG_NEON_RECT_GEOMETRY_HEIGHT);
+            g.width = GetFloat(e, EL_CFG_SHAPE_GEOMETRY_WIDTH);
+            g.height = GetFloat(e, EL_CFG_SHAPE_GEOMETRY_HEIGHT);
             const el_field_index_t idx = At();
-            el_effect_get_vec2(e, EL_CFG_NEON_RECT_GEOMETRY_POSITION, &idx, pos);
+            el_effect_get_vec2(e, EL_CFG_SHAPE_GEOMETRY_POSITION, &idx, pos);
             g.x = pos[0];
             g.y = pos[1];
-            g.cornerRadius = GetFloat(e, EL_CFG_NEON_RECT_GEOMETRY_CORNER_RADIUS);
+            g.cornerRadius = GetFloat(e, EL_CFG_SHAPE_GEOMETRY_CORNER_RADIUS);
             return g;
         }
 
         inline void SetGeometry(el_effect_handle_t e, const Geometry &g)
         {
             const float pos[2] = {g.x, g.y};
-            SetFloat(e, EL_CFG_NEON_RECT_GEOMETRY_WIDTH, g.width);
-            SetFloat(e, EL_CFG_NEON_RECT_GEOMETRY_HEIGHT, g.height);
+            SetFloat(e, EL_CFG_SHAPE_GEOMETRY_WIDTH, g.width);
+            SetFloat(e, EL_CFG_SHAPE_GEOMETRY_HEIGHT, g.height);
             const el_field_index_t idx = At();
-            el_effect_set_vec2(e, EL_CFG_NEON_RECT_GEOMETRY_POSITION, &idx, pos);
-            SetFloat(e, EL_CFG_NEON_RECT_GEOMETRY_CORNER_RADIUS, g.cornerRadius);
+            el_effect_set_vec2(e, EL_CFG_SHAPE_GEOMETRY_POSITION, &idx, pos);
+            SetFloat(e, EL_CFG_SHAPE_GEOMETRY_CORNER_RADIUS, g.cornerRadius);
         }
 
         // --- The rect's own colour stops (what the colour picker applies) ----

@@ -1,4 +1,5 @@
 #include "uniforms-check.h"
+#include "config-shapes.h"
 
 #include "harness.h"
 #include "scenes.h"
@@ -368,8 +369,9 @@ void main()
             segment.id = 1;
             rect.segmentBoosts = {segment};
             NeonRectConfig second = rect;
-            second.geometry.position = glm::vec2(500.0f, 260.0f);
-            c.neon.rects.push_back(second);
+            Shape secondShape = c.shapes[0];
+            secondShape.geometry.position = glm::vec2(500.0f, 260.0f);
+            ToolShapes::AddRectOnShape(c, second, secondShape);
             c.droplets.enable = true;
             c.lensFlare.enable = true;
             c.lensFlare.resolutionScale = 0.5f;

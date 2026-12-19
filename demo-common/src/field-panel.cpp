@@ -17,7 +17,10 @@ namespace DemoCommon
         /// a base gradient needs a stop to be a gradient.
         int MinCount(PanelCollectionId id)
         {
-            return (id == PanelCollectionId::NEON_RECTS || id == PanelCollectionId::RECT_STOPS) ? 1 : 0;
+            return (id == PanelCollectionId::NEON_RECTS || id == PanelCollectionId::RECT_STOPS ||
+                    id == PanelCollectionId::SHAPES)
+                       ? 1
+                       : 0;
         }
 
         /// Collections whose elements get a per-element Remove button: not the
@@ -25,7 +28,8 @@ namespace DemoCommon
         bool HasElementRemove(PanelCollectionId id)
         {
             return id == PanelCollectionId::ARCS || id == PanelCollectionId::SEGMENTS ||
-                   id == PanelCollectionId::LAMPS || id == PanelCollectionId::RECT_STOPS ||
+                   id == PanelCollectionId::LAMPS || id == PanelCollectionId::SHAPES ||
+                   id == PanelCollectionId::RECT_STOPS ||
                    id == PanelCollectionId::ARC_STOPS || id == PanelCollectionId::SEGMENT_STOPS;
         }
 
@@ -50,6 +54,7 @@ namespace DemoCommon
             case PanelCollectionId::ARCS:
             case PanelCollectionId::SEGMENTS:
             case PanelCollectionId::LAMPS:
+            case PanelCollectionId::SHAPES:
             {
                 index.item = element;
                 break;
@@ -179,7 +184,7 @@ namespace DemoCommon
         for (Node &node : mNodes)
         {
             // A layer's enable, and a rect's, gate the rest of their group.
-            node.isGate = node.depth == 1 || (node.isCollection && node.collection == PanelCollectionId::NEON_RECTS);
+            node.isGate = (node.depth == 1 && !node.isCollection) || (node.isCollection && node.collection == PanelCollectionId::NEON_RECTS);
 
             if (node.isCollection && node.collection == PanelCollectionId::NONE)
             {
@@ -319,7 +324,16 @@ namespace DemoCommon
         openNext();
         if (ImGui::CollapsingHeader(node.label.c_str(), flags))
         {
-            drawItems(backend, node, index);
+            // A collection at the top level (the shapes) is a list under its own
+            // header, not a struct: its leaves belong to its elements.
+            if (node.isCollection)
+            {
+                drawCollection(backend, nodeIndex, index);
+            }
+            else
+            {
+                drawItems(backend, node, index);
+            }
         }
         ImGui::PopID();
     }
@@ -453,7 +467,9 @@ namespace DemoCommon
 
         ImGui::PushID(nodeIndex);
         const ImGuiTreeNodeFlags flags =
-            node.collection == PanelCollectionId::NEON_RECTS ? ImGuiTreeNodeFlags_DefaultOpen : 0;
+            (node.collection == PanelCollectionId::NEON_RECTS || node.collection == PanelCollectionId::SHAPES)
+            ? ImGuiTreeNodeFlags_DefaultOpen
+            : 0;
         openNext();
         if (ImGui::TreeNodeEx(title, flags))
         {

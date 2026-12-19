@@ -156,8 +156,8 @@ namespace
         case GLFW_KEY_W:
         {
             using namespace EdgeLightingCapiDemo::Field;
-            const int32_t w = GetInt(gEffect, EL_CFG_NEON_RECT_GEOMETRY_WINDING);
-            SetInt(gEffect, EL_CFG_NEON_RECT_GEOMETRY_WINDING,
+            const int32_t w = GetInt(gEffect, EL_CFG_SHAPE_GEOMETRY_WINDING);
+            SetInt(gEffect, EL_CFG_SHAPE_GEOMETRY_WINDING,
                    w == EL_WINDING_CLOCKWISE ? EL_WINDING_COUNTER_CLOCKWISE : EL_WINDING_CLOCKWISE);
             break;
         }

@@ -57,6 +57,7 @@ namespace EdgeLighting
             case FieldCollection::ARC_STOPS:
             case FieldCollection::SEGMENT_STOPS:
             case FieldCollection::LAMPS:
+            case FieldCollection::SHAPES:
             {
                 return true;
             }
@@ -64,16 +65,17 @@ namespace EdgeLighting
             return false;
         }
 
-        ChannelKey keyOf(const FieldBoundAnimation::FieldBinding &b, int neonTarget)
+        ChannelKey keyOf(const FieldBoundAnimation::FieldBinding &b, int neonTarget, const Config &cfg)
         {
-            return MakeChannelKey(*b.descriptor, b.index, neonTarget, b.component);
+            return MakeChannelKey(*b.descriptor, b.index, neonTarget, b.component, &cfg);
         }
 
         // Whether a field lives under a neon rect (so a missing rect is why it
         // cannot be found, and that is a no-op, not a mistake worth a log line).
         bool underNeonRect(FieldCollection collection)
         {
-            return collection != FieldCollection::NONE && collection != FieldCollection::LAMPS;
+            return collection != FieldCollection::NONE && collection != FieldCollection::LAMPS &&
+                   collection != FieldCollection::SHAPES;
         }
 
         // The collections an animation may grow BY COUNT. The rect group is the
@@ -93,6 +95,7 @@ namespace EdgeLighting
             }
             case FieldCollection::ARCS:
             case FieldCollection::SEGMENTS:
+            case FieldCollection::SHAPES:
             case FieldCollection::NONE:
             case FieldCollection::NEON_RECTS:
             {
@@ -193,6 +196,7 @@ namespace EdgeLighting
             }
             case FieldCollection::NONE:
             case FieldCollection::NEON_RECTS:
+            case FieldCollection::SHAPES:
             {
                 return nullptr;
             }
@@ -446,7 +450,7 @@ namespace EdgeLighting
             for (const SeedValue &v : r.seed)
             {
                 const FieldDescriptor *d = FindField(v.field);
-                float *leaf = LocateChannel(cfg, *d, MakeChannelKey(*d, element, GetNeonTarget(), v.component));
+                float *leaf = LocateChannel(cfg, *d, MakeChannelKey(*d, element, GetNeonTarget(), v.component, &cfg));
                 if (leaf)
                 {
                     *leaf = v.value;
@@ -474,7 +478,7 @@ namespace EdgeLighting
         }
         for (const FieldBoundAnimation::FieldBinding &b : mBindings)
         {
-            const ChannelKey key = keyOf(b, GetNeonTarget());
+            const ChannelKey key = keyOf(b, GetNeonTarget(), cfg);
             float *leaf = LocateChannel(cfg, *b.descriptor, key);
             if (!leaf)
             {
@@ -549,7 +553,7 @@ namespace EdgeLighting
             {
                 continue;
             }
-            const float *leaf = LocateChannel(cfg, *b.descriptor, keyOf(b, GetNeonTarget()));
+            const float *leaf = LocateChannel(cfg, *b.descriptor, keyOf(b, GetNeonTarget(), cfg));
             if (leaf)
             {
                 mSaved[i].captured = true;
@@ -577,7 +581,7 @@ namespace EdgeLighting
             {
                 continue;
             }
-            float *leaf = LocateChannel(cfg, *b.descriptor, keyOf(b, GetNeonTarget()));
+            float *leaf = LocateChannel(cfg, *b.descriptor, keyOf(b, GetNeonTarget(), cfg));
             if (leaf)
             {
                 *leaf = mSaved[i].value;

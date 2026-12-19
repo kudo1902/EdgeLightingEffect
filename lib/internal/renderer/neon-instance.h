@@ -352,10 +352,16 @@ namespace EdgeLighting
     typedef struct InstanceNeon : NeonRectConfig
     {
         float resolutionScale = 0.5f; ///< The layer's.
+        /// The shape's one-sided cut (@c Shape::glowSide / @c glowSideSoftness),
+        /// copied here so the ~25 reads of @c config.neon.glowSide in the passes
+        /// stay as they were when the side lived on the rect.
+        GlowSide glowSide = GlowSide::BOTH;
+        float glowSideSoftness = 0.0f;
 
         bool operator==(const InstanceNeon &o) const
         {
-            return NeonRectConfig::operator==(o) && resolutionScale == o.resolutionScale;
+            return NeonRectConfig::operator==(o) && resolutionScale == o.resolutionScale && glowSide == o.glowSide &&
+                   glowSideSoftness == o.glowSideSoftness;
         }
         bool operator!=(const InstanceNeon &o) const { return !(*this == o); }
     } InstanceNeon;
@@ -672,7 +678,8 @@ namespace EdgeLighting
         /// for @c mInitialized.
         ///
         /// @par What it reads
-        /// Only this rect's own @p rect plus @p layer. It
+        /// Only this rect's own @p rect, the @p shape it is drawn on (its
+        /// geometry, side, softness and switch) plus @p layer. It
         /// builds the config the passes read (@c mCurrentConfig: the rect,
         /// @c layer.resolutionScale, the effective enable, and
         /// @c OpaqueMode::ALL read as NONE where @c layer.fillAllAllowed is
@@ -685,7 +692,7 @@ namespace EdgeLighting
         /// same thing.
         /// @param rect      The rect's config, geometry included.
         /// @param layer     The layer-wide inputs.
-        void OnConfigChanged(const NeonRectConfig &rect, const NeonLayerInputs &layer);
+        void OnConfigChanged(const NeonRectConfig &rect, const Shape &shape, const NeonLayerInputs &layer);
 
         /// The reduced buffer, which is the neon's shared buffer
         /// (@ref SharedBufferId::NEON). @ref NeonInstance claims it in the

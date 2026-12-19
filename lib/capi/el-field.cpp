@@ -76,6 +76,7 @@ namespace
             return {true, true, true};
         }
         case FieldCollection::LAMPS:
+        case FieldCollection::SHAPES:
         {
             return {false, true, false};
         }
@@ -102,6 +103,7 @@ namespace
         case FieldCollection::ARCS:
         case FieldCollection::SEGMENTS:
         case FieldCollection::LAMPS:
+        case FieldCollection::SHAPES:
         {
             return index.item;
         }
@@ -156,7 +158,7 @@ namespace
 
     bool ValidCollection(int32_t collection)
     {
-        return collection > EL_COLLECTION_NONE && collection <= EL_COLLECTION_LAMPS;
+        return collection > EL_COLLECTION_NONE && collection <= EL_COLLECTION_SHAPES;
     }
 
     /// Where a field lives once every check has passed.

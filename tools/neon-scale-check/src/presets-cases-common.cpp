@@ -12,9 +12,9 @@ namespace NeonScaleCheck
     {
         Config c = BaseConfig();
         NeonRectConfig &r = c.neon.rects[0];
-        r.geometry.width = 300.0f;
-        r.geometry.height = 160.0f;
-        r.geometry.position = glm::vec2(90.0f, 55.0f);
+        c.shapes[0].geometry.width = 300.0f;
+        c.shapes[0].geometry.height = 160.0f;
+        c.shapes[0].geometry.position = glm::vec2(90.0f, 55.0f);
         r.hueRotationRate = 0.2f;
         r.intensity = 0.8f;
         return c;

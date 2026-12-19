@@ -18,7 +18,7 @@ precision highp float;
 //     never touches a sin or a cos, and never reads gl_FragCoord.
 //
 // aPos is in APP coordinates - origin top-left, +y DOWN, the same space as
-// Config::geometry.position. uMVP carries a y-flipped ortho that maps it
+// Shape::geometry.position. uMVP carries a y-flipped ortho that maps it
 // straight to clip space (see SpotlightRenderer::Render).
 //
 // vApp forwards that app-space position to the fragment stage, where the clip

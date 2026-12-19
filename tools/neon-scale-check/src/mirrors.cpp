@@ -265,11 +265,11 @@ namespace NeonScaleCheck
         Config Rect(float w, float h, float radius, float scale)
         {
             Config c = BaseConfig();
-            NeonRectConfig &n = c.neon.rects[0];
-            n.geometry.width = w;
-            n.geometry.height = h;
-            n.geometry.position = glm::vec2((FRAME_WIDTH - w) * 0.5f, (FRAME_HEIGHT - h) * 0.5f);
-            n.geometry.cornerRadius = radius;
+            RectGeometry &g = c.shapes[0].geometry;
+            g.width = w;
+            g.height = h;
+            g.position = glm::vec2((FRAME_WIDTH - w) * 0.5f, (FRAME_HEIGHT - h) * 0.5f);
+            g.cornerRadius = radius;
             c.neon.resolutionScale = scale;
             return c;
         }
@@ -342,7 +342,7 @@ namespace NeonScaleCheck
                                         }
                                         case 3:
                                         {
-                                            n.glowSide = GlowSide::INSIDE;
+                                            c.shapes[0].glowSide = GlowSide::INSIDE;
                                             break;
                                         }
                                         case 4:
@@ -416,7 +416,7 @@ namespace NeonScaleCheck
                                     }
                                     case 3:
                                     {
-                                        n.glowSide = GlowSide::OUTSIDE;
+                                        c.shapes[0].glowSide = GlowSide::OUTSIDE;
                                         n.lineWidth = 8.0f;
                                         break;
                                     }
@@ -474,7 +474,7 @@ namespace NeonScaleCheck
                                     }
                                     case 2:
                                     {
-                                        n.glowSide = GlowSide::OUTSIDE;
+                                        c.shapes[0].glowSide = GlowSide::OUTSIDE;
                                         break;
                                     }
                                     case 3:
@@ -534,8 +534,11 @@ namespace NeonScaleCheck
         {
             InstanceConfig ic;
             const NeonRectConfig &rect = c.neon.rects[0];
-            ic.geometry = rect.geometry;
+            const Shape &shape = c.GetShapeOf(rect);
+            ic.geometry = shape.geometry;
             static_cast<NeonRectConfig &>(ic.neon) = rect;
+            ic.neon.glowSide = shape.glowSide;
+            ic.neon.glowSideSoftness = shape.glowSideSoftness;
             ic.neon.resolutionScale = c.neon.resolutionScale;
             ic.debug = c.debug;
             return ic;

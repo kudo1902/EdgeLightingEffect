@@ -12,11 +12,13 @@ namespace
     using EdgeLighting::FieldType;
 
     // The panel's numbers are the table's: pin the ones the shared tools use.
-    static_assert(PanelFieldId::RECT_GEOMETRY_WIDTH == static_cast<int>(FieldId::NEON_RECT_GEOMETRY_WIDTH), "");
-    static_assert(PanelFieldId::RECT_GEOMETRY_HEIGHT == static_cast<int>(FieldId::NEON_RECT_GEOMETRY_HEIGHT), "");
-    static_assert(PanelFieldId::RECT_GEOMETRY_POSITION == static_cast<int>(FieldId::NEON_RECT_GEOMETRY_POSITION), "");
-    static_assert(PanelFieldId::RECT_GEOMETRY_CORNER_RADIUS ==
-                      static_cast<int>(FieldId::NEON_RECT_GEOMETRY_CORNER_RADIUS), "");
+    static_assert(PanelFieldId::SHAPE_ID == static_cast<int>(FieldId::SHAPE_ID), "");
+    static_assert(PanelFieldId::SHAPE_GEOMETRY_WIDTH == static_cast<int>(FieldId::SHAPE_GEOMETRY_WIDTH), "");
+    static_assert(PanelFieldId::SHAPE_GEOMETRY_HEIGHT == static_cast<int>(FieldId::SHAPE_GEOMETRY_HEIGHT), "");
+    static_assert(PanelFieldId::SHAPE_GEOMETRY_POSITION == static_cast<int>(FieldId::SHAPE_GEOMETRY_POSITION), "");
+    static_assert(PanelFieldId::SHAPE_GEOMETRY_CORNER_RADIUS ==
+                      static_cast<int>(FieldId::SHAPE_GEOMETRY_CORNER_RADIUS), "");
+    static_assert(PanelFieldId::RECT_SHAPE_ID == static_cast<int>(FieldId::NEON_RECT_SHAPE_ID), "");
     static_assert(PanelFieldId::DEBUG_OPAQUE_ONLY == static_cast<int>(FieldId::DEBUG_OPAQUE_ONLY), "");
     static_assert(PanelFieldId::SPOTLIGHT_RESOLUTION_SCALE == static_cast<int>(FieldId::SPOTLIGHT_RESOLUTION_SCALE), "");
     static_assert(PanelFieldId::CLIP_AREA_POSITION == static_cast<int>(FieldId::SPOTLIGHT_CLIP_AREA_POSITION), "");
@@ -41,7 +43,7 @@ namespace
     static_assert(PanelFieldId::DEBUG_SHARED_BUFFER_INSET_SIZE == static_cast<int>(FieldId::DEBUG_SHARED_BUFFER_INSET_SIZE), "");
     static_assert(PanelFieldId::LAMP_POSITION == static_cast<int>(FieldId::SPOTLIGHT_LAMP_POSITION), "");
     static_assert(PanelFieldId::LAMP_ANGLE == static_cast<int>(FieldId::SPOTLIGHT_LAMP_ANGLE), "");
-    static_assert(PanelFieldId::RECT_GLOW_SIDE == static_cast<int>(FieldId::NEON_RECT_GLOW_SIDE), "");
+    static_assert(PanelFieldId::SHAPE_GLOW_SIDE == static_cast<int>(FieldId::SHAPE_GLOW_SIDE), "");
     static_assert(PanelFieldId::RECT_INSIDE_CUTOFF_ENABLE == static_cast<int>(FieldId::NEON_RECT_INSIDE_CUTOFF_ENABLE), "");
     static_assert(PanelFieldId::RECT_OUTSIDE_CUTOFF_ENABLE == static_cast<int>(FieldId::NEON_RECT_OUTSIDE_CUTOFF_ENABLE), "");
     static_assert(PanelFieldId::LAMP_TINT == static_cast<int>(FieldId::SPOTLIGHT_LAMP_TINT), "");
@@ -50,6 +52,7 @@ namespace
     static_assert(static_cast<int>(PanelType::ENUM) == static_cast<int>(FieldType::ENUM), "");
     static_assert(static_cast<int>(PanelType::VEC4) == static_cast<int>(FieldType::VEC4), "");
     static_assert(static_cast<int>(PanelCollectionId::LAMPS) == static_cast<int>(FieldCollection::LAMPS), "");
+    static_assert(static_cast<int>(PanelCollectionId::SHAPES) == static_cast<int>(FieldCollection::SHAPES), "");
     static_assert(static_cast<int>(PanelHint::APP_POSITION) ==
                       static_cast<int>(EdgeLighting::FieldHint::APP_POSITION), "");
 

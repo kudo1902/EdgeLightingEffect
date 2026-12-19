@@ -1,6 +1,7 @@
 #include "probe-id.h"
 #include "shared-buffer.h"
 
+#include "config-shapes.h"
 #include "harness.h"
 #include "scenes.h"
 
@@ -93,7 +94,7 @@ namespace NeonScaleCheck
         /// those, so its light is compared only where none is set.
         bool IsUnmasked(const Config &c)
         {
-            return c.neon.rects[0].glowSide == GlowSide::BOTH && !c.neon.rects[0].insideCutoff.enable &&
+            return c.shapes[0].glowSide == GlowSide::BOTH && !c.neon.rects[0].insideCutoff.enable &&
                    !c.neon.rects[0].outsideCutoff.enable && c.neon.rects[0].opaqueMode == OpaqueMode::NONE;
         }
 
@@ -194,15 +195,21 @@ namespace NeonScaleCheck
             return out;
         }
 
+        /// A rect with the shape it is drawn on (E1: the outline is the shape's).
+        typedef struct ShapedRect : public NeonRectConfig
+        {
+            Shape shape;
+        } ShapedRect;
+
         /// The light of @p image on the line of @p config's rect - Rec. 709
         /// luma above the clear, summed over the pixels whose centre lies
         /// within the filament's half-width (at least 1.5 px) of the edge -
         /// against @p reference's over the same pixels.
-        double LineEnergyRatioRect(const RGB &image, const RGB &reference, const NeonRectConfig &rect)
+        double LineEnergyRatioRect(const RGB &image, const RGB &reference, const ShapedRect &rect)
         {
-            const glm::vec2 half(rect.geometry.width * 0.5f, rect.geometry.height * 0.5f);
-            const glm::vec2 centre = rect.geometry.position + half;
-            const float radius = GeometryUtils::GetEffectiveCornerRadius(rect.geometry);
+            const glm::vec2 half(rect.shape.geometry.width * 0.5f, rect.shape.geometry.height * 0.5f);
+            const glm::vec2 centre = rect.shape.geometry.position + half;
+            const float radius = GeometryUtils::GetEffectiveCornerRadius(rect.shape.geometry);
             const float band = std::max(rect.lineWidth * 0.5f, 1.5f);
             const double clear = 0.2126 * 5.0 + 0.7152 * 5.0 + 0.0722 * 8.0;
             double sumImage = 0.0;
@@ -230,7 +237,10 @@ namespace NeonScaleCheck
         /// The same for rect 0 of @p config.
         double LineEnergyRatio(const RGB &image, const RGB &reference, const Config &config)
         {
-            return LineEnergyRatioRect(image, reference, config.neon.rects[0]);
+            ShapedRect rect;
+            static_cast<NeonRectConfig &>(rect) = config.neon.rects[0];
+            rect.shape = config.GetShapeOf(config.neon.rects[0]);
+            return LineEnergyRatioRect(image, reference, rect);
         }
 
         /// Whether @p seen describes a frame drawn at FRAME_WIDTH x
@@ -250,10 +260,10 @@ namespace NeonScaleCheck
         Config MovedRect(const Config &from)
         {
             Config to = from;
-            to.neon.rects[0].geometry.width *= 0.5f;
-            to.neon.rects[0].geometry.height *= 0.5f;
-            to.neon.rects[0].geometry.position.x += from.neon.rects[0].geometry.width * 0.4f;
-            to.neon.rects[0].geometry.position.y += from.neon.rects[0].geometry.height * 0.3f;
+            to.shapes[0].geometry.width *= 0.5f;
+            to.shapes[0].geometry.height *= 0.5f;
+            to.shapes[0].geometry.position.x += from.shapes[0].geometry.width * 0.4f;
+            to.shapes[0].geometry.position.y += from.shapes[0].geometry.height * 0.3f;
             return to;
         }
 
@@ -281,15 +291,17 @@ namespace NeonScaleCheck
         /// nothing that masks the glow: the shared buffer holds none of the
         /// cut, the cutoffs or the fill, so its light on the line is compared
         /// only where none is set.
-        NeonRectConfig SceneRect(int scene, glm::vec2 position, float width, float height)
+        ShapedRect SceneRect(int scene, glm::vec2 position, float width, float height)
         {
             Config c = BaseConfig();
             SCENES[scene].apply(c);
-            NeonRectConfig r = c.neon.rects[0];
-            r.geometry.position = position;
-            r.geometry.width = width;
-            r.geometry.height = height;
-            r.glowSide = GlowSide::BOTH;
+            ShapedRect r;
+            static_cast<NeonRectConfig &>(r) = c.neon.rects[0];
+            r.shape = c.shapes[0];
+            r.shape.geometry.position = position;
+            r.shape.geometry.width = width;
+            r.shape.geometry.height = height;
+            r.shape.glowSide = GlowSide::BOTH;
             r.insideCutoff.enable = false;
             r.outsideCutoff.enable = false;
             r.opaqueMode = OpaqueMode::NONE;
@@ -297,11 +309,15 @@ namespace NeonScaleCheck
         }
 
         /// @p rects as one group at @p scale.
-        Config GroupConfig(const std::vector<NeonRectConfig> &rects, float scale)
+        Config GroupConfig(const std::vector<ShapedRect> &rects, float scale)
         {
             Config c = BaseConfig();
             c.neon.resolutionScale = scale;
-            c.neon.rects = rects;
+            ToolShapes::ClearRects(c);
+            for (const ShapedRect &r : rects)
+            {
+                ToolShapes::AddRectOnShape(c, r, r.shape);
+            }
             return c;
         }
 
@@ -373,7 +389,7 @@ namespace NeonScaleCheck
                     std::printf("%-12s %-6s", label, variant.id);
                     for (int s : MULTI_SCALES)
                     {
-                        std::vector<NeonRectConfig> rects;
+                        std::vector<ShapedRect> rects;
                         rects.push_back(SceneRect(pair.a, glm::vec2(60.0f, 60.0f), 560.0f, 320.0f));
                         rects.push_back(SceneRect(pair.b, glm::vec2(380.0f, 200.0f), 600.0f, 360.0f));
                         if (pair.c >= 0)
@@ -412,7 +428,7 @@ namespace NeonScaleCheck
 
                         const RGB blitted = BlitBack(seen, texels);
                         double lowest = 1e9;
-                        for (const NeonRectConfig &r : rects)
+                        for (const ShapedRect &r : rects)
                         {
                             lowest = std::min(lowest, LineEnergyRatioRect(blitted, frame, r));
                         }
@@ -452,16 +468,16 @@ namespace NeonScaleCheck
             // for texel with a fresh effect given the same config: a stale
             // texel from the state before is the failure it looks for (the
             // windowed clear across a switch, the re-registration).
-            const NeonRectConfig A = SceneRect(0, glm::vec2(80.0f, 70.0f), 520.0f, 300.0f);
-            const NeonRectConfig B = SceneRect(9, glm::vec2(400.0f, 210.0f), 560.0f, 340.0f);
-            NeonRectConfig offA = A;
+            const ShapedRect A = SceneRect(0, glm::vec2(80.0f, 70.0f), 520.0f, 300.0f);
+            const ShapedRect B = SceneRect(9, glm::vec2(400.0f, 210.0f), 560.0f, 340.0f);
+            ShapedRect offA = A;
             offA.enable = false;
-            NeonRectConfig offB = B;
+            ShapedRect offB = B;
             offB.enable = false;
             struct Step
             {
                 const char *name;
-                std::vector<NeonRectConfig> rects;
+                std::vector<ShapedRect> rects;
                 bool ready;
                 bool combines; ///< Two or more rects draw: the first frame draws combine passes.
             };
@@ -523,8 +539,8 @@ namespace NeonScaleCheck
                     // With exactly one rect drawing, the reference is that rect
                     // ALONE at index 0 in a fresh effect: the shared buffer
                     // must be what a single-rect layer has always had.
-                    std::vector<NeonRectConfig> drawing;
-                    for (const NeonRectConfig &r : step.rects)
+                    std::vector<ShapedRect> drawing;
+                    for (const ShapedRect &r : step.rects)
                     {
                         if (r.enable)
                         {
@@ -560,11 +576,11 @@ namespace NeonScaleCheck
             {
                 // Large enough that its glow quad has an interior hole: a stale texel of the
                 // window's old place lands in it and nothing redraws it.
-                NeonRectConfig moving = B;
-                moving.geometry.width = 900.0f;
-                moving.geometry.height = 480.0f;
+                ShapedRect moving = B;
+                moving.shape.geometry.width = 900.0f;
+                moving.shape.geometry.height = 480.0f;
                 moving.glowRadius = 4.0f; // a thin ring round a big hole
-                moving.geometry.position = glm::vec2(-420.0f + 100.0f * float(step), 60.0f + 15.0f * float(step));
+                moving.shape.geometry.position = glm::vec2(-420.0f + 100.0f * float(step), 60.0f + 15.0f * float(step));
                 const Config config = GroupConfig({A, moving}, 0.5f);
                 int first = 0;
                 int second = 0;
@@ -580,7 +596,7 @@ namespace NeonScaleCheck
                 const long differ = seen.ready ? CountDifferingTexels(seen, freshReader->Last()) : -1;
                 const bool bad = !seen.ready || differ != 0 || second != 0 || first < 2;
                 std::printf("  x %5.0f   ready %-3s combine draws %d then %d, differing texels %ld%s\n",
-                            moving.geometry.position.x, seen.ready ? "yes" : "no", first, second, differ,
+                            moving.shape.geometry.position.x, seen.ready ? "yes" : "no", first, second, differ,
                             bad ? "  FAIL" : "");
                 moveFailures += bad;
                 ++moveSteps;
@@ -596,17 +612,17 @@ namespace NeonScaleCheck
             // skipped, so the shared buffer kept the old rect's place for as
             // long as nothing moved. Each case is held a frame at the first
             // config (nothing pending), then compared with a fresh effect.
-            const NeonRectConfig C = SceneRect(0, glm::vec2(60.0f, 470.0f), 360.0f, 180.0f);
-            NeonRectConfig movedC = C;
-            movedC.geometry.position = glm::vec2(840.0f, 470.0f);
-            NeonRectConfig movedB = B;
-            movedB.geometry.position = glm::vec2(80.0f, 400.0f);
+            const ShapedRect C = SceneRect(0, glm::vec2(60.0f, 470.0f), 360.0f, 180.0f);
+            ShapedRect movedC = C;
+            movedC.shape.geometry.position = glm::vec2(840.0f, 470.0f);
+            ShapedRect movedB = B;
+            movedB.shape.geometry.position = glm::vec2(80.0f, 400.0f);
             struct Readd
             {
                 const char *name;
-                std::vector<NeonRectConfig> before;
-                std::vector<NeonRectConfig> between;
-                std::vector<NeonRectConfig> after;
+                std::vector<ShapedRect> before;
+                std::vector<ShapedRect> between;
+                std::vector<ShapedRect> after;
             };
             const Readd READDS[] = {
                 {"3 -> 2 -> 3, rect 2 moved", {A, B, C}, {A, B}, {A, B, movedC}},
