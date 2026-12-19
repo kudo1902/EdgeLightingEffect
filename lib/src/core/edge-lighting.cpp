@@ -15,7 +15,8 @@ namespace EdgeLighting
     EdgeLightingEffect::EdgeLightingEffect()
         : mAnimationManager(std::make_unique<AnimationManager>()),
           mGLState(std::make_unique<GLState>()),
-          mSharedBufferRegistry(std::make_shared<SharedBufferRegistry>())
+          mSharedBufferRegistry(std::make_shared<SharedBufferRegistry>()),
+          mSeenGeneration(GLContext::Generation())
     {
     }
 
@@ -23,6 +24,11 @@ namespace EdgeLighting
 
     bool EdgeLightingEffect::Initialize()
     {
+        if (mContextLost)
+        {
+            LOG_E("EdgeLightingEffect: Initialize refused - the GL context is lost; call OnContextRestored first.");
+            return false;
+        }
         // A CPU test calls Initialize with fake renderers and no context; the
         // loader's pointers are null until it has run. The Linux/GLES build
         // links GL directly, so there is no guard and it needs a current
@@ -54,6 +60,7 @@ namespace EdgeLighting
         // From here on AddRenderer has to initialise what it is handed - this
         // loop is not coming round again for it.
         mInitialized = true;
+        mSeenGeneration = GLContext::Generation();
         return allOk;
     }
 
@@ -68,6 +75,7 @@ namespace EdgeLighting
         {
             return;
         }
+        healIfStale();
         mAnimationManager->Update(mClock.Update(deltaTime));
         refreshActiveConfig();
         mLastUpdateClock = mClock.GetTime();
@@ -105,6 +113,7 @@ namespace EdgeLighting
         {
             return;
         }
+        healIfStale();
         // The one query of the bound framebuffer per frame, for a host that
         // draws into whatever is bound with the effect at the target's origin.
         // A host that knows its target says so with the overload below and no
@@ -197,6 +206,7 @@ namespace EdgeLighting
 
     void EdgeLightingEffect::SetConfig(const Config &config)
     {
+        healIfStale();
         // The base never holds a cross-fade overlay: it is derived and
         // stamped into the active config, and a host that hands back
         // GetActiveConfig() would otherwise store a stale one that the
@@ -243,6 +253,12 @@ namespace EdgeLighting
         {
             return;
         }
+        if (mContextLost)
+        {
+            LOG_E("EdgeLightingEffect: AddRenderer refused - the GL context is lost; call OnContextRestored first.");
+            return;
+        }
+        healIfStale();
 
         // The layer-order calls address a renderer by its id and treat the
         // stack as a PERMUTATION of the ids, which only holds if every id is
@@ -356,6 +372,13 @@ namespace EdgeLighting
 
     bool EdgeLightingEffect::AddRenderer(RendererId id)
     {
+        // Before the renderer is constructed: a built-in's constructor makes GL objects.
+        if (mContextLost)
+        {
+            LOG_E("EdgeLightingEffect: AddRenderer refused - the GL context is lost; call OnContextRestored first.");
+            return false;
+        }
+        healIfStale();
         std::shared_ptr<BaseRenderer> renderer = RendererRegistry::Instance().Create(id);
         if (!renderer)
         {
@@ -420,6 +443,12 @@ namespace EdgeLighting
         // First, so everything below - and every destructor from here on - sees
         // every library name as stale and can make no GL call with one.
         GLContext::Lost();
+        mSeenGeneration = GLContext::Generation();
+        loseRenderers();
+    }
+
+    void EdgeLightingEffect::loseRenderers()
+    {
         mContextLost = true;
         mLostRefusalLogged = false;
         for (auto &renderer : mRenderers)
@@ -438,11 +467,17 @@ namespace EdgeLighting
             LOG_W("EdgeLightingEffect: OnContextRestored without OnContextLost - nothing to restore.");
             return true;
         }
-        mContextLost = false;
+        return restoreRenderers();
+    }
 
+    bool EdgeLightingEffect::restoreRenderers()
+    {
+        mContextLost = false;
         mFailedLayers.clear();
         bool allOk = true;
-        for (auto it = mRenderers.begin(); it != mRenderers.end();)
+        // An effect that was never initialised has made no GL object and owes
+        // none: its renderers are initialised by Initialize, not here.
+        for (auto it = mRenderers.begin(); mInitialized && it != mRenderers.end();)
         {
             if (!(*it)->OnContextRestored())
             {
@@ -456,13 +491,35 @@ namespace EdgeLighting
                 ++it;
             }
         }
-        // The config again, so every renderer's rebuild gates run on state the
-        // new context has none of: uploads of LUTs, blocks and meshes.
+        // The latest config, including whatever was set while lost (the
+        // renderers were not told then), so every renderer's rebuild gates run
+        // on state the new context has none of: uploads of LUTs, blocks and
+        // meshes.
         for (auto &renderer : mRenderers)
         {
             renderer->OnConfigChanged(mActiveConfig);
         }
+        mSeenGeneration = GLContext::Generation();
         return allOk;
+    }
+
+    void EdgeLightingEffect::healIfStale()
+    {
+        if (mContextLost || mSeenGeneration == GLContext::Generation())
+        {
+            return;
+        }
+        if (!mInitialized)
+        {
+            // Nothing built, nothing to rebuild; the renderers' wrappers
+            // regenerate on first use.
+            mSeenGeneration = GLContext::Generation();
+            return;
+        }
+        LOG_W("EdgeLightingEffect: the GL context generation moved without OnContextLost - rebuilding "
+              "(another effect was told of a loss; tell every effect).");
+        loseRenderers();
+        restoreRenderers();
     }
 
     Clock &EdgeLightingEffect::GetClock() { return mClock; }
@@ -494,6 +551,11 @@ namespace EdgeLighting
         // right size for the config it is about to be handed again.
         std::swap(mActiveConfig, mScratchConfig);
 
+        // Lost: the config is kept, the renderers are told at the restore.
+        if (mContextLost)
+        {
+            return;
+        }
         for (auto &renderer : mRenderers)
         {
             renderer->OnConfigChanged(mActiveConfig);

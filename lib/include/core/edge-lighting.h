@@ -138,13 +138,33 @@ namespace EdgeLighting
         /// the effect's time passes). A host that keeps its frame loop running
         /// therefore needs no guard of its own. The refusal is logged once.
         ///
+        /// While lost, @ref SetConfig, @ref Attach, @ref Detach and
+        /// @ref SetLayerOrder still work and make no GL call; the config is
+        /// kept and handed to every renderer, rebuild gates open, by
+        /// @ref OnContextRestored. @ref Initialize, @ref AddRenderer (both
+        /// overloads) and a late renderer's Initialize are REFUSED (logged,
+        /// last error set, nothing added) because they create GL objects.
+        ///
         /// Calling it again before the restore is harmless.
+        ///
+        /// @par Ordering
+        /// Call it BEFORE any GL object is created in the new context, and
+        /// before the GL thread's next library call (it must happen-before
+        /// it). The generation it bumps is what tells a name from the old
+        /// context from one of the new: an object the library makes first and
+        /// is told about after is declared stale and leaked (forgotten, never
+        /// deleted), and the effect is rebuilt over it.
         ///
         /// @par Limit: process-global
         /// The library keeps ONE context generation for the whole process, so
-        /// a host with several effects on several contexts that loses one must
-        /// call this on EVERY effect (and restore every one), and the contexts
-        /// are lost together as far as the library is concerned.
+        /// a host with several effects on several contexts that loses one
+        /// should call this on EVERY effect (and restore every one). An effect
+        /// that is not told is not left broken: it notices at its next
+        /// @ref Update or @ref Render that the generation moved and rebuilds
+        /// itself (what OnContextLost followed by OnContextRestored does,
+        /// without bumping the generation again). The static library and
+        /// @c libedge-lighting-c.dylib each hold their OWN generation; an
+        /// effect is told through the one it was made in.
         ///
         /// C++ only: the C ABI has no mirror of it.
         void OnContextLost();
@@ -159,6 +179,10 @@ namespace EdgeLighting
         /// clock time draws. A layer that cannot be rebuilt is removed, as in
         /// @ref Initialize, and listed in @ref GetFailedLayers (which this call
         /// clears first).
+        /// A layer that fails here is removed from the order and listed in
+        /// @ref GetFailedLayers, exactly as one failing in @ref Initialize.
+        /// An effect that was never @ref Initialize d only clears the lost
+        /// state and receives its config: no renderer is initialised early.
         /// @return false if any layer failed. A call with no loss before it
         ///         does nothing and returns true.
         ///
@@ -323,6 +347,20 @@ namespace EdgeLighting
 
         void refreshActiveConfig();
 
+        /// The loss itself, without the generation bump: every renderer
+        /// forgets, the GL state cache forgets, the effect goes inert.
+        void loseRenderers();
+
+        /// The restore itself: each renderer remakes its GL objects (an
+        /// uninitialised effect has none to make), then every renderer is
+        /// handed the latest active config with its rebuild gates open.
+        bool restoreRenderers();
+
+        /// A context is current (called from Update, Render, SetConfig and
+        /// AddRenderer): if the process-global generation moved and this
+        /// effect was not told, rebuild as OnContextLost + OnContextRestored.
+        void healIfStale();
+
         /// SetConfig's tail, once the overlay is stripped from the host's copy.
         void setBaseConfig(const Config &config);
 
@@ -396,6 +434,7 @@ namespace EdgeLighting
         bool mInitialized = false;
         bool mContextLost = false;       ///< Between OnContextLost and OnContextRestored: Update and Render do nothing.
         bool mLostRefusalLogged = false; ///< The refusal is logged once per loss.
+        uint64_t mSeenGeneration = 0;    ///< GLContext::Generation() this effect last knew of: told, healed or initialised.
         std::vector<RendererId> mFailedLayers; ///< See @ref GetFailedLayers.
     };
 
