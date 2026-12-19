@@ -80,6 +80,13 @@ else()
     message(STATUS "core-renderer-free skipped: needs Python 3")
 endif()
 
+# The shader preprocessor's failure modes (E3): plain CMake, no Python.
+add_test(NAME shader-preprocessor
+    COMMAND ${CMAKE_COMMAND}
+        -DGENERATOR=${PROJECT_SOURCE_DIR}/lib/shaders/generate-shaders.cmake
+        -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/shader-preprocessor
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/shader-preprocessor-test.cmake)
+
 # The demo's table-driven field panel, run headless (no GL context): ImGui's core
 # sources are compiled in, the panel and the C++ backend come from the demo.
 add_executable(field-panel-test
