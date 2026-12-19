@@ -64,6 +64,10 @@ namespace EdgeLighting
 
     void EdgeLightingEffect::Update(float deltaTime)
     {
+        if (refuseWhileLost("Update"))
+        {
+            return;
+        }
         mAnimationManager->Update(mClock.Update(deltaTime));
         refreshActiveConfig();
         mLastUpdateClock = mClock.GetTime();
@@ -80,8 +84,27 @@ namespace EdgeLighting
         }
     }
 
+    bool EdgeLightingEffect::refuseWhileLost(const char *call)
+    {
+        if (!mContextLost)
+        {
+            return false;
+        }
+        if (!mLostRefusalLogged)
+        {
+            LOG_W("EdgeLightingEffect: %s ignored - the GL context is lost; call OnContextRestored first.", call);
+            mLostRefusalLogged = true;
+        }
+        return true;
+    }
+
     void EdgeLightingEffect::Render(int viewportWidth, int viewportHeight)
     {
+        // Before the one GL query below: a lost context answers none.
+        if (refuseWhileLost("Render"))
+        {
+            return;
+        }
         // The one query of the bound framebuffer per frame, for a host that
         // draws into whatever is bound with the effect at the target's origin.
         // A host that knows its target says so with the overload below and no
@@ -91,6 +114,10 @@ namespace EdgeLighting
 
     void EdgeLightingEffect::Render(uint32_t targetFbo, const glm::ivec2 &origin, const glm::ivec2 &size)
     {
+        if (refuseWhileLost("Render"))
+        {
+            return;
+        }
         FrameContext ctx;
         ctx.targetFbo = targetFbo;
         ctx.viewportOrigin = origin;
@@ -388,9 +415,55 @@ namespace EdgeLighting
         return SetRendererOrder(renderers);
     }
 
-    void EdgeLightingEffect::OnContextLost() {}
+    void EdgeLightingEffect::OnContextLost()
+    {
+        // First, so everything below - and every destructor from here on - sees
+        // every library name as stale and can make no GL call with one.
+        GLContext::Lost();
+        mContextLost = true;
+        mLostRefusalLogged = false;
+        for (auto &renderer : mRenderers)
+        {
+            renderer->OnContextLost();
+        }
+        // The cache describes the lost context's state; the new one starts
+        // from its own defaults and the next Render reads or sets it all.
+        mGLState->Forget();
+    }
 
-    bool EdgeLightingEffect::OnContextRestored() { return true; }
+    bool EdgeLightingEffect::OnContextRestored()
+    {
+        if (!mContextLost)
+        {
+            LOG_W("EdgeLightingEffect: OnContextRestored without OnContextLost - nothing to restore.");
+            return true;
+        }
+        mContextLost = false;
+
+        mFailedLayers.clear();
+        bool allOk = true;
+        for (auto it = mRenderers.begin(); it != mRenderers.end();)
+        {
+            if (!(*it)->OnContextRestored())
+            {
+                mFailedLayers.push_back((*it)->GetRendererId());
+                LOG_E("EdgeLightingEffect: a renderer failed to restore its GL objects - removing it.");
+                it = mRenderers.erase(it);
+                allOk = false;
+            }
+            else
+            {
+                ++it;
+            }
+        }
+        // The config again, so every renderer's rebuild gates run on state the
+        // new context has none of: uploads of LUTs, blocks and meshes.
+        for (auto &renderer : mRenderers)
+        {
+            renderer->OnConfigChanged(mActiveConfig);
+        }
+        return allOk;
+    }
 
     Clock &EdgeLightingEffect::GetClock() { return mClock; }
     const Clock &EdgeLightingEffect::GetClock() const { return mClock; }

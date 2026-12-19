@@ -6,6 +6,7 @@
 #include "animation/animation.h"
 #include "renderer/base-renderer.h"
 #include "core/shared-buffer-registry.h"
+#include "gl/gl-context.h"
 #include <vector>
 #include <memory>
 
@@ -118,10 +119,50 @@ namespace EdgeLighting
         /// @param size      The effect's frame size, px.
         void Render(uint32_t targetFbo, const glm::ivec2 &origin, const glm::ivec2 &size);
 
-        /// Placeholder until the context-loss step lands: does nothing yet.
+        /// @brief The host's GL context was lost, or destroyed and replaced.
+        ///        Call it with NO context current, or a dead one.
+        ///
+        /// Makes no GL call whatever: every GL object the effect owns died with
+        /// the context, and a delete of one of its names would land on a live
+        /// object of the next context that reuses the number. It declares every
+        /// name of the library stale (@ref GLContext::Lost - so every wrapper
+        /// forgets, never deletes, even from a destructor, and an effect
+        /// destroyed after this call and never restored makes no GL call
+        /// either), tells every renderer (@ref BaseRenderer::OnContextLost) to
+        /// forget what it remembers having built, and forgets the GL state
+        /// cache. The neon's shared buffer reads not ready.
+        ///
+        /// Until @ref OnContextRestored the effect is inert: @ref Update and
+        /// both @ref Render overloads return at once, touching neither GL nor
+        /// the clock (no frame happens while the context is gone, so none of
+        /// the effect's time passes). A host that keeps its frame loop running
+        /// therefore needs no guard of its own. The refusal is logged once.
+        ///
+        /// Calling it again before the restore is harmless.
+        ///
+        /// @par Limit: process-global
+        /// The library keeps ONE context generation for the whole process, so
+        /// a host with several effects on several contexts that loses one must
+        /// call this on EVERY effect (and restore every one), and the contexts
+        /// are lost together as far as the library is concerned.
+        ///
+        /// C++ only: the C ABI has no mirror of it.
         void OnContextLost();
 
-        /// Placeholder until the context-loss step lands: does nothing yet.
+        /// @brief A new context is current: rebuild what @ref OnContextLost
+        ///        forgot. Call it once the host's new context is made current.
+        ///
+        /// Every renderer remakes its GL objects (@ref BaseRenderer::OnContextRestored)
+        /// and is then handed the active config again with every rebuild gate
+        /// open, so LUTs, light blocks, meshes and tables are uploaded afresh.
+        /// The frames after it are what a FRESH effect with the same config and
+        /// clock time draws. A layer that cannot be rebuilt is removed, as in
+        /// @ref Initialize, and listed in @ref GetFailedLayers (which this call
+        /// clears first).
+        /// @return false if any layer failed. A call with no loss before it
+        ///         does nothing and returns true.
+        ///
+        /// C++ only: the C ABI has no mirror of it.
         bool OnContextRestored();
 
         /// @brief Whether @ref Render gives the host's GL fixed-function state
@@ -277,6 +318,9 @@ namespace EdgeLighting
         const Clock &GetClock() const;
 
     private:
+        /// True (and logs once per loss) while the context is lost.
+        bool refuseWhileLost(const char *call);
+
         void refreshActiveConfig();
 
         /// SetConfig's tail, once the overlay is stripped from the host's copy.
@@ -350,6 +394,8 @@ namespace EdgeLighting
         /// a newly registered renderer still has an Initialize coming or has
         /// missed it and must be initialised immediately.
         bool mInitialized = false;
+        bool mContextLost = false;       ///< Between OnContextLost and OnContextRestored: Update and Render do nothing.
+        bool mLostRefusalLogged = false; ///< The refusal is logged once per loss.
         std::vector<RendererId> mFailedLayers; ///< See @ref GetFailedLayers.
     };
 
