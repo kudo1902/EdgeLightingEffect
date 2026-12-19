@@ -124,6 +124,31 @@ namespace EdgeLighting
         /// The effect refuses a renderer whose id is NONE or unregistered.
         virtual RendererId GetRendererId() const = 0;
 
+        /// The host's GL context was lost (or destroyed): every GL object this
+        /// renderer made is gone, and no GL call may be made - there may be no
+        /// context current, or a dead one, and a delete of a name from it would
+        /// land on a live object of the next context that reuses the number.
+        /// The effect calls it from @ref EdgeLightingEffect::OnContextLost,
+        /// after @ref GLContext::Lost has made every library wrapper (Texture,
+        /// Framebuffer, ShaderProgram, VertexArray, UniformBuffer) forget its
+        /// names, so a renderer built on them has nothing to release. What it
+        /// does have to do is forget what it REMEMBERS having done: every
+        /// "already built", "already uploaded" and "last drawn under this key"
+        /// flag, each of which would otherwise skip the work that remakes the
+        /// object. Does nothing by default: a host's own renderer that holds
+        /// raw GL names (not library wrappers) must drop them itself here,
+        /// without a GL call. @pre No GL call.
+        virtual void OnContextLost() {}
+
+        /// A new context is current: remake what @ref OnContextLost forgot. The
+        /// effect calls it from @ref EdgeLightingEffect::OnContextRestored,
+        /// then hands every renderer its config again so its rebuild gates all
+        /// run. By default it runs @ref Initialize, which is what makes a
+        /// renderer's GL state in the first place; a built-in's Initialize is
+        /// safe to run again on stale wrappers. @return false on failure,
+        /// like Initialize.
+        virtual bool OnContextRestored() { return Initialize(); }
+
     protected:
         /// The GL state a top-level call of this renderer draws under: begins a
         /// @ref GLStateScope. Use at the top of @ref RenderOffscreen and

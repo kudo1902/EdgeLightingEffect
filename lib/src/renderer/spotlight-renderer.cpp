@@ -687,6 +687,18 @@ namespace EdgeLighting
         return true;
     }
 
+    void SpotlightRenderer::OnContextLost()
+    {
+        // The strip VBO and the scaled buffer are gone; "allocated" and
+        // "filled" and the reuse key say otherwise until reset. Initialize (the
+        // restore) builds the programs and the blit quad and fills the strips.
+        mBufferReady = false;
+        mBuilt = false;
+        mScaled.Invalidate();
+        mScaled->MarkNotReady();
+        mFrame = ScaledFrame{};
+    }
+
     void SpotlightRenderer::Update(const FrameContext &)
     {
     }

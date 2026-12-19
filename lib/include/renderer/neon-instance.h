@@ -582,6 +582,12 @@ namespace EdgeLighting
         /// @return false if no format for the emission table allocates.
         bool Initialize();
 
+        /// The context was lost: forget everything this rect remembers having
+        /// built, drawn or uploaded, so the frames after the restore take the
+        /// paths a fresh rect takes. Makes no GL call; the wrappers have
+        /// already forgotten their names. See @ref BaseRenderer::OnContextLost.
+        void OnContextLost();
+
         /// Per-frame bookkeeping, before @ref Render; draws nothing. Advances
         /// the hue's phase to @p time (@c mHuePhase, every frame, so a rate
         /// that moves while the layer is off is integrated as it moved),
@@ -701,6 +707,10 @@ namespace EdgeLighting
     private:
         /// Whether @ref SetBypass named @p bit.
         bool bypasses(NeonBypass bit) const { return (mBypass & static_cast<uint32_t>(bit)) != 0; }
+
+        /// Every rebuild gate of @ref OnConfigChanged open: the bypass, or the
+        /// one config call after a context loss (@ref mRebuildOnce).
+        bool rebuilding() const { return mRebuildOnce || bypasses(NeonBypass::REBUILD); }
 
         /// IsGlowCoverUnread, unless NeonBypass::GLOW_COVER_UNREAD makes every
         /// ring a table-reading one. The one place the renderer asks.
@@ -1803,6 +1813,9 @@ namespace EdgeLighting
         /// @ref OnConfigChanged has run at least once: until then there is
         /// nothing to compare against, and the body runs whatever it is given.
         bool mConfigured = false;
+        /// Set by @ref OnContextLost: the next @ref OnConfigChanged runs every
+        /// rebuild, as under NeonBypass::REBUILD, then clears it.
+        bool mRebuildOnce = false;
 
         /// The rect's @c OpaqueMode::ALL is being read as NONE (D8) - what the
         /// one log line per demotion is keyed on.

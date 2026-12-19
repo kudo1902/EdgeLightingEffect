@@ -53,6 +53,29 @@ namespace EdgeLighting
         return true;
     }
 
+    void NeonRenderer::OnContextLost()
+    {
+        mPrograms.OnContextLost();
+        for (const std::unique_ptr<NeonInstance> &instance : mInstances)
+        {
+            instance->OnContextLost();
+        }
+        // The combined buffer's framebuffer is stale (it reads not ready); what
+        // it was drawn from and when is gone with it.
+        mCombined->MarkNotReady();
+        mCombineCache.Invalidate();
+        mOffscreenDone = false;
+        mInitialized = false;
+    }
+
+    bool NeonRenderer::OnContextRestored()
+    {
+        // Rebuilds the emission program and each instance's fixed buffers and
+        // meshes; every other program is built lazily by the first frame that
+        // needs it, as on a fresh renderer. The registry slot stays claimed.
+        return Initialize();
+    }
+
     void NeonRenderer::Update(const FrameContext &ctx)
     {
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)

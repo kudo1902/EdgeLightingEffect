@@ -424,6 +424,45 @@ namespace EdgeLighting
         return true;
     }
 
+    void NeonInstance::OnContextLost()
+    {
+        // Every record of a pass drawn, a program built or a table uploaded
+        // describes objects that no longer exist. The Framebuffers, LUT
+        // textures, UBOs and meshes forgot their names on their own and read as
+        // never allocated; this is what only the instance knows.
+        mInitialized = false;
+        mRebuildOnce = true;
+        mFieldProgramsEnsured = false;
+        mRingFieldProgramsEnsured = false;
+        mIntensityMoving = false;
+
+        mEmission.cache.Invalidate();
+        mOffscreen.cache.Invalidate();
+        mGather.cache = GatherCache();
+        mGlowField.schedule = LazyBake();
+        mGlowField.keys.Invalidate();
+        mRingField.schedule = LazyBake();
+        mRingField.keys.Invalidate();
+        mRingField.layout = RingFieldLayout{};
+        mFrame = FrameState();
+
+        // The coverage tables: unallocated, so ensureGlowCoverBuffer allocates
+        // them (every piece dirty) with the layout it then stores, and the
+        // segment table's mode is decided afresh.
+        mGlowCover.layout = GlowCoverLayout();
+        mGlowCover.split = glm::vec2(0.0f);
+        mGlowCover.segLayout = GlowCoverLayout();
+        mGlowCover.segSplit = glm::vec2(0.0f);
+        mGlowCover.segDirect = true;
+        mGlowCover.fillUnavailable = false;
+        mGlowCover.unreadSeconds = 0.0f;
+        mGlowCover.dirtyArcPieces = GLOW_COVER_ALL_PIECES;
+        mGlowCover.dirtySegmentPieces = GLOW_COVER_ALL_PIECES;
+
+        mScaled.Invalidate();
+        mScaled->MarkNotReady();
+    }
+
     void NeonInstance::Update(const FrameContext &ctx)
     {
         const float wallDelta = ctx.wallDeltaTime;
@@ -1026,13 +1065,14 @@ namespace EdgeLighting
         // do nothing but recompute what is idempotent, so do not run it - but
         // the first call always runs, and so does every call under
         // NeonBypass::REBUILD, which exists to run the rebuilds regardless.
-        if (mConfigured && !bypasses(NeonBypass::REBUILD) && mNextConfig.geometry == mCurrentConfig.geometry &&
+        if (mConfigured && !rebuilding() && mNextConfig.geometry == mCurrentConfig.geometry &&
             mNextConfig.neon == mCurrentConfig.neon && mNextConfig.debug.opaqueOnly == mCurrentConfig.debug.opaqueOnly)
         {
             return;
         }
         mConfigured = true;
         applyConfig(mNextConfig);
+        mRebuildOnce = false;
     }
 
     void NeonInstance::applyConfig(const InstanceConfig &config)
@@ -1058,7 +1098,7 @@ namespace EdgeLighting
         // samplesDirty.
         //
         // NeonBypass::REBUILD sets every one of these gates, below too.
-        const bool rebuildAll = bypasses(NeonBypass::REBUILD);
+        const bool rebuildAll = rebuilding();
         const bool samplesDirty = rebuildAll || config.geometry != mCurrentConfig.geometry ||
                                   config.neon.resolutionScale != mCurrentConfig.neon.resolutionScale ||
                                   config.neon.numSamples != mCurrentConfig.neon.numSamples;

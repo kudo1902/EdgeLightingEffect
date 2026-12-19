@@ -59,6 +59,7 @@ namespace EdgeLighting
         /// host that calls it without RenderOffscreen for the same frame
         /// (EdgeLightingEffect never does) gets that phase run first, here.
         virtual void Render(const FrameContext &ctx) override;
+        virtual void OnContextLost() override;
         virtual void OnConfigChanged(const Config &config) override;
         virtual RendererId GetRendererId() const override { return ToId(RendererLayer::LENS_FLARE); }
 

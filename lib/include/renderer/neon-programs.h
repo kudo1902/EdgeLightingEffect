@@ -61,6 +61,11 @@ namespace EdgeLighting
 
         /// Build the emission pre-pass's program, the one every frame uses.
         /// Called from @ref NeonRenderer::Initialize, whose failure it fails.
+        /// The context was lost: every program is stale (the wrappers forgot
+        /// them) and none of them failed - a failure recorded against the old
+        /// context says nothing about the new one - so every build is retried.
+        void OnContextLost() { mFailedPrograms = 0; }
+
         bool EnsureEmissionProgram();
 
         /// Make sure every program the glow draws with is built, building any

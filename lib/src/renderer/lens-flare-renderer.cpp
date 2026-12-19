@@ -243,6 +243,17 @@ namespace EdgeLighting
         return true;
     }
 
+    void LensFlareRenderer::OnContextLost()
+    {
+        // The buffer and the ghost block forgot their names; the reuse key and
+        // the "baked" flag describe what they held. Initialize (the restore)
+        // builds the programs and the quad and bakes the block again.
+        mScaled.Invalidate();
+        mScaled->MarkNotReady();
+        mFrame = ScaledFrame{};
+        mGhostsBaked = false;
+    }
+
     void LensFlareRenderer::Update(const FrameContext &ctx)
     {
         const double time = ctx.clockTime;

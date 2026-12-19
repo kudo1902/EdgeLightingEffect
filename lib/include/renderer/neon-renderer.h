@@ -127,6 +127,8 @@ namespace EdgeLighting
         /// what that feeds - see @ref NeonInstance::OnConfigChanged. Can run
         /// before @ref Initialize.
         virtual void OnConfigChanged(const Config &config) override;
+        virtual void OnContextLost() override;
+        virtual bool OnContextRestored() override;
 
         /// @return the id of @ref RendererLayer::NEON.
         virtual RendererId GetRendererId() const override { return ToId(RendererLayer::NEON); }
