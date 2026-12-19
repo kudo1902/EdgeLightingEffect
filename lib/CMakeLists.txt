@@ -57,7 +57,7 @@ set(SHADER_LIST_FILE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shader-list.cmake")
 set(SHADER_GEN_ARGS
     -DGLSL_VERSION=${GLSL_VERSION}
     -DSHADER_DIR=${CMAKE_CURRENT_SOURCE_DIR}/shaders
-    -DINCLUDE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/include
+    -DINCLUDE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/internal
     -DSHADER_LIST=${SHADER_LIST_FILE}
     -DOUTPUT=${SHADER_HEADER}
 )
@@ -71,7 +71,7 @@ else()
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.vert"
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.frag"
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.glsl"
-        "${CMAKE_CURRENT_SOURCE_DIR}/include/renderer/*-tuning.h")
+        "${CMAKE_CURRENT_SOURCE_DIR}/internal/renderer/*-tuning.h")
     list(APPEND SHADER_GEN_DEPENDS ${_shader_inputs})
 endif()
 
@@ -113,18 +113,69 @@ add_library(edge-lighting STATIC
     src/util/stb-image.cpp
 )
 
-target_include_directories(edge-lighting PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<BUILD_INTERFACE:${SHADER_GEN_DIR}>
-    $<INSTALL_INTERFACE:include>
-)
-target_include_directories(edge-lighting PRIVATE
-    ${EXTERNAL_DIR}/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
+# glm: the public headers use it, so a host needs it on its include path. The
+# only copy in the tree lives beside glad and GLFW's headers (external/include),
+# and a host of the PUBLIC headers must not get those: a symlinked directory
+# holding glm alone is what the target hands out (a copy of the path where the
+# platform cannot link).
+set(EDGE_LIGHTING_GLM_DIR "${CMAKE_BINARY_DIR}/glm-only")
+file(MAKE_DIRECTORY "${EDGE_LIGHTING_GLM_DIR}")
+if(NOT EXISTS "${EDGE_LIGHTING_GLM_DIR}/glm")
+    file(CREATE_LINK "${EXTERNAL_DIR}/include/glm" "${EDGE_LIGHTING_GLM_DIR}/glm" SYMBOLIC)
+endif()
+if(NOT EXISTS "${EDGE_LIGHTING_GLM_DIR}/glm")
+    set(EDGE_LIGHTING_GLM_DIR "${EXTERNAL_DIR}/include")
+endif()
+
+# The three header roots (E2):
+#   include/         PUBLIC. Core headers a host includes. They include no GL
+#                    header: a host with its own GL headers (or glad) can include
+#                    all of them in any order.
+#   gl-kit/include/  The GL kit: the GL wrappers (ShaderProgram, Framebuffer,
+#                    ...), gl-header.h and the capture helpers. Opt-in, through
+#                    edge-lighting-gl-kit.
+#   internal/        Concrete renderers, LUTs, shared buffers, tuning headers.
+#                    Not for hosts; tools and tests reach it through
+#                    edge-lighting-internal.
+# The library ships NO glad. It compiles against glad's header (a private
+# include) and calls its glad_gl* pointers, which resolve to the HOST's glad
+# copy: the host links glad and calls gladLoadGLLoader itself.
+target_include_directories(edge-lighting
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<BUILD_INTERFACE:${EDGE_LIGHTING_GLM_DIR}>
+        $<INSTALL_INTERFACE:include>
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/internal
+        ${CMAKE_CURRENT_SOURCE_DIR}/gl-kit/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${SHADER_GEN_DIR}
+        ${EXTERNAL_INC_DIR}
 )
 
 add_dependencies(edge-lighting edge-lighting-shaders)
-target_link_libraries(edge-lighting PUBLIC glad)
+target_link_libraries(edge-lighting PUBLIC glad) # removed again by the glad step
+
+# The GL kit: headers only (their .cpp files are in edge-lighting). A host links
+# it TOGETHER WITH ITS OWN glad, which these headers need for <glad/glad.h> and
+# the glad_gl* pointers. In this tree the kit links the `glad` target, so
+# a consumer of edge-lighting-gl-kit gets the loader without naming it.
+add_library(edge-lighting-gl-kit INTERFACE)
+add_library(edge-lighting::gl-kit ALIAS edge-lighting-gl-kit)
+target_include_directories(edge-lighting-gl-kit INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/gl-kit/include>
+)
+target_link_libraries(edge-lighting-gl-kit INTERFACE edge-lighting glad)
+
+# Everything a tool or a test needs to reach the library's internals: the
+# concrete renderers, the generated shaders.h and lib/src. NOT FOR HOSTS.
+add_library(edge-lighting-internal INTERFACE)
+target_include_directories(edge-lighting-internal INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
+    $<BUILD_INTERFACE:${SHADER_GEN_DIR}>
+)
+target_link_libraries(edge-lighting-internal INTERFACE edge-lighting-gl-kit)
 
 # ---------------------------------------------------------------------------
 # C ABI shared library for FFI / C# interop.
@@ -145,6 +196,14 @@ target_include_directories(edge-lighting-c PUBLIC
     $<INSTALL_INTERFACE:include>
 )
 
+# The C ABI's sources read the library's internals; only include paths are
+# taken (edge-lighting-internal would also link the kit and with it glad).
+target_include_directories(edge-lighting-c PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/internal
+    ${CMAKE_CURRENT_SOURCE_DIR}/gl-kit/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${EXTERNAL_INC_DIR}
+)
 target_link_libraries(edge-lighting-c PRIVATE edge-lighting)
 
 set_target_properties(edge-lighting-c PROPERTIES

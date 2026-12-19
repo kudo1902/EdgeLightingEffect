@@ -23,6 +23,7 @@ target_compile_definitions(neon-guide-figures PRIVATE
 )
 
 target_link_libraries(neon-guide-figures PRIVATE
-    edge-lighting
+    edge-lighting-internal
+    glad
     glfw
 )

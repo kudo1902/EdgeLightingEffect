@@ -122,9 +122,6 @@ else()
     set(EXTERNAL_LIB_DIR ${EXTERNAL_DIR}/lib/universal)
 endif()
 
-# Include directories
-include_directories(${EXTERNAL_INC_DIR})
-
 # GLAD library
 add_library(glad STATIC ${EXTERNAL_SRC_DIR}/glad.c)
 target_include_directories(glad PUBLIC ${EXTERNAL_INC_DIR})

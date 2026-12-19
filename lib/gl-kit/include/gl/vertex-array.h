@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_VERTEX_ARRAY_H_
 #define _EDGE_LIGHTING_VERTEX_ARRAY_H_
 
-#include "gl/gl-context.h"
+#include "core/gl-context.h"
 #include "gl/gl-header.h"
 #include "util/log-util.h"
 #include <string>

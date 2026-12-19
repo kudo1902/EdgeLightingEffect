@@ -19,10 +19,12 @@ target_compile_definitions(edge-lighting-demo PRIVATE
 
 target_include_directories(edge-lighting-demo PRIVATE
     ${DEMO_COMMON_DIR}
+    ${EXTERNAL_INC_DIR}
     ${CMAKE_SOURCE_DIR}/external/include/imgui
 )
 
 target_link_libraries(edge-lighting-demo PRIVATE
-    edge-lighting
+    edge-lighting-gl-kit
+    glad
     glfw
 )

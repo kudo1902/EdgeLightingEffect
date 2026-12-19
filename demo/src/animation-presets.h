@@ -73,13 +73,13 @@ namespace EdgeLightingDemo
 
             if (rect->arcs.empty())
             {
-                EdgeLighting::LightIds::Add(rect->arcs, EdgeLighting::Arc{}, MAX_ARCS);
+                EdgeLighting::LightIds::Add(rect->arcs, EdgeLighting::Arc{}, EdgeLighting::MAX_ARCS);
             }
             const EdgeLighting::Arc proto = rect->arcs[0];
             rect->arcs.resize(std::min<size_t>(rect->arcs.size(), 4));
             while (rect->arcs.size() < 4)
             {
-                EdgeLighting::LightIds::Add(rect->arcs, proto, MAX_ARCS);
+                EdgeLighting::LightIds::Add(rect->arcs, proto, EdgeLighting::MAX_ARCS);
             }
             for (int i = 0; i < 4; ++i)
             {

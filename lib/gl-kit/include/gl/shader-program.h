@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_SHADER_PROGRAM_H_
 #define _EDGE_LIGHTING_SHADER_PROGRAM_H_
 
-#include "gl/gl-context.h"
+#include "core/gl-context.h"
 #include "gl/gl-header.h"
 #include "gl/uniform.h"
 #include "util/log-util.h"

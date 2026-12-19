@@ -1,5 +1,7 @@
 #include "renderer/debug-renderer.h"
 #include "gl/gl-state-scope.h"
+#include "gl/gl-state.h"
+#include "gl/pipeline-state.h"
 #include "core/shared-buffer-view.h"
 #include "gl/bind-shared-buffer.h"
 #include "animation/clock.h"

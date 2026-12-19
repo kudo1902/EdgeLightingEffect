@@ -17,6 +17,27 @@
 
 cmake_minimum_required(VERSION 3.15)
 
+# Where a header lives differs between checkouts: since E2 the public headers
+# are under lib/include, the GL kit's under lib/gl-kit/include and the concrete
+# renderers' under lib/internal; before it all of them were under lib/include.
+# el_find_header looks in the three, in that order of specificity, and falls
+# back to the lib/include path (which then does not exist) so a probe for a
+# header an old checkout lacks simply finds nothing.
+if(EL_ROOT)
+    set(_el_checkout "${EL_ROOT}")
+else()
+    set(_el_checkout "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+endif()
+function(el_find_header OUT REL)
+    foreach(_dir lib/internal lib/gl-kit/include lib/include)
+        if(EXISTS "${_el_checkout}/${_dir}/${REL}")
+            set(${OUT} "${_el_checkout}/${_dir}/${REL}" PARENT_SCOPE)
+            return()
+        endif()
+    endforeach()
+    set(${OUT} "${_el_checkout}/lib/include/${REL}" PARENT_SCOPE)
+endfunction()
+
 if(NOT TARGET edge-lighting)
     project(neon-scale-check CXX)
     set(CMAKE_CXX_STANDARD 17)
@@ -40,13 +61,28 @@ if(NOT TARGET edge-lighting)
 
     add_library(glad STATIC IMPORTED)
     set_target_properties(glad PROPERTIES IMPORTED_LOCATION "${EL_BUILD}/libglad.a")
+    # Every header root the checkout has: lib/include alone before E2, plus
+    # lib/internal and lib/gl-kit/include after it. The tool links glad itself
+    # (the library ships none since E2; before it the static library carried
+    # no glad object either - it was linked from here - so the same line serves
+    # both).
+    set(_el_inc_dirs "")
+    foreach(_dir lib/include lib/internal lib/gl-kit/include lib/src)
+        if(EXISTS "${EL_ROOT}/${_dir}")
+            list(APPEND _el_inc_dirs "${EL_ROOT}/${_dir}")
+        endif()
+    endforeach()
+    list(REMOVE_ITEM _el_inc_dirs "${EL_ROOT}/lib/src")
     add_library(edge-lighting STATIC IMPORTED)
     set_target_properties(edge-lighting PROPERTIES
         IMPORTED_LOCATION "${EL_BUILD}/lib/libedge-lighting.a"
-        INTERFACE_INCLUDE_DIRECTORIES "${EL_ROOT}/lib/include;${EL_BUILD}/lib/generated;${EL_ROOT}/external/include"
+        INTERFACE_INCLUDE_DIRECTORIES "${_el_inc_dirs};${EL_BUILD}/lib/generated;${EL_ROOT}/external/include"
         INTERFACE_LINK_LIBRARIES glad
         INTERFACE_COMPILE_DEFINITIONS PLATFORM_MACOS
     )
+    # In-tree this is the INTERFACE target that adds lib/internal and the kit;
+    # standalone the imported library above already carries every root.
+    add_library(edge-lighting-internal INTERFACE)
     add_library(glfw SHARED IMPORTED)
     set_target_properties(glfw PROPERTIES
         IMPORTED_LOCATION "${EL_ROOT}/external/lib/${_el_arch}/libglfw.3.dylib"
@@ -65,11 +101,7 @@ add_executable(neon-scale-check
 
 # `sequence` needs NeonRenderer::SetBypass, which a checkout from before it
 # does not have: built standalone against one, the tool is built without it.
-if(EL_ROOT)
-    set(_el_neon_header "${EL_ROOT}/lib/include/renderer/neon-renderer.h")
-else()
-    set(_el_neon_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/renderer/neon-renderer.h")
-endif()
+el_find_header(_el_neon_header renderer/neon-renderer.h)
 file(STRINGS "${_el_neon_header}" _el_has_bypass REGEX "NeonBypass")
 if(_el_has_bypass)
     target_sources(neon-scale-check PRIVATE src/sequence.cpp)
@@ -93,11 +125,7 @@ endif()
 
 # `instances` needs NeonRectConfig (the per-rect group), which a checkout from before the
 # several-rects neon does not have.
-if(EL_ROOT)
-    set(_el_config_header "${EL_ROOT}/lib/include/core/config.h")
-else()
-    set(_el_config_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/core/config.h")
-endif()
+el_find_header(_el_config_header core/config.h)
 file(STRINGS "${_el_config_header}" _el_has_extra_neons REGEX "NeonRectConfig")
 if(_el_has_extra_neons)
     target_sources(neon-scale-check PRIVATE src/instances.cpp)
@@ -105,11 +133,7 @@ if(_el_has_extra_neons)
 endif()
 
 # `animation-target` needs Animation::SetNeonTarget (step 5 of the multi-rect plan).
-if(EL_ROOT)
-    set(_el_animation_header "${EL_ROOT}/lib/include/animation/animation.h")
-else()
-    set(_el_animation_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/animation/animation.h")
-endif()
+el_find_header(_el_animation_header animation/animation.h)
 file(STRINGS "${_el_animation_header}" _el_has_neon_target REGEX "SetNeonTarget")
 if(_el_has_neon_target)
     target_sources(neon-scale-check PRIVATE src/animation-target.cpp)
@@ -117,22 +141,14 @@ if(_el_has_neon_target)
 endif()
 
 # `presets` needs the field table (config-fields.h) to dump every leaf of the active config.
-if(EL_ROOT)
-    set(_el_fields_header "${EL_ROOT}/lib/include/core/config-fields.h")
-else()
-    set(_el_fields_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/core/config-fields.h")
-endif()
+el_find_header(_el_fields_header core/config-fields.h)
 if(EXISTS "${_el_fields_header}" AND _el_has_neon_target)
     target_sources(neon-scale-check PRIVATE src/presets.cpp src/presets-cases.cpp src/presets-cases-common.cpp src/presets-cases-restore.cpp)
     target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_PRESETS=1)
 endif()
 
 # `flare-reuse` needs LensFlareRenderer::SetBypass, likewise.
-if(EL_ROOT)
-    set(_el_flare_header "${EL_ROOT}/lib/include/renderer/lens-flare-renderer.h")
-else()
-    set(_el_flare_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/renderer/lens-flare-renderer.h")
-endif()
+el_find_header(_el_flare_header renderer/lens-flare-renderer.h)
 file(STRINGS "${_el_flare_header}" _el_flare_has_bypass REGEX "SetBypass")
 if(_el_flare_has_bypass)
     target_sources(neon-scale-check PRIVATE src/flare-reuse.cpp)
@@ -150,11 +166,7 @@ target_sources(neon-scale-check PRIVATE src/state-calls.cpp)
 # `host` drives EdgeLightingEffect::Render(fbo, origin, size) and the
 # FrameContext the renderers take (C1), so it builds only against a library that
 # has them.
-if(EL_ROOT)
-    set(_el_frame_header "${EL_ROOT}/lib/include/renderer/frame-context.h")
-else()
-    set(_el_frame_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/renderer/frame-context.h")
-endif()
+el_find_header(_el_frame_header renderer/frame-context.h)
 if(EXISTS "${_el_frame_header}")
     file(STRINGS "${_el_frame_header}" _el_has_frame_context REGEX "FrameContext")
 endif()
@@ -166,11 +178,7 @@ endif()
 # The host-state cases of `host` (D4) need the library's GLState and
 # EdgeLightingEffect::SetRestoreHostState.
 if(_el_has_frame_context)
-    if(EL_ROOT)
-        set(_el_gl_state_header "${EL_ROOT}/lib/include/gl/gl-state.h")
-    else()
-        set(_el_gl_state_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/gl/gl-state.h")
-    endif()
+    el_find_header(_el_gl_state_header gl/gl-state.h)
     if(EXISTS "${_el_gl_state_header}")
         target_sources(neon-scale-check PRIVATE src/host-state.cpp)
         target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_HOST_STATE=1)
@@ -178,11 +186,7 @@ if(_el_has_frame_context)
 endif()
 
 # `context-loss` (D6) needs EdgeLightingEffect::OnContextLost.
-if(EL_ROOT)
-    set(_el_effect_header "${EL_ROOT}/lib/include/core/edge-lighting.h")
-else()
-    set(_el_effect_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/core/edge-lighting.h")
-endif()
+el_find_header(_el_effect_header core/edge-lighting.h)
 file(STRINGS "${_el_effect_header}" _el_has_context_loss REGEX "OnContextLost")
 if(_el_has_context_loss)
     target_sources(neon-scale-check PRIVATE src/context-loss.cpp src/gl-tracker.cpp)
@@ -190,11 +194,7 @@ if(_el_has_context_loss)
 endif()
 
 # `uniforms` needs ShaderProgram::SetResolveObserver (the uniform handles, D5).
-if(EL_ROOT)
-    set(_el_shader_program_header "${EL_ROOT}/lib/include/gl/shader-program.h")
-else()
-    set(_el_shader_program_header "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/include/gl/shader-program.h")
-endif()
+el_find_header(_el_shader_program_header gl/shader-program.h)
 file(STRINGS "${_el_shader_program_header}" _el_has_resolve_observer REGEX "SetResolveObserver")
 if(_el_has_resolve_observer)
     target_sources(neon-scale-check PRIVATE src/uniforms-check.cpp)
@@ -214,6 +214,7 @@ target_compile_definitions(neon-scale-check PRIVATE
 )
 
 target_link_libraries(neon-scale-check PRIVATE
-    edge-lighting
+    edge-lighting-internal
+    glad
     glfw
 )

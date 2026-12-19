@@ -9,5 +9,8 @@
 # there is no window and no context.
 add_executable(capi-check src/main.cpp)
 target_include_directories(capi-check PRIVATE ${CMAKE_SOURCE_DIR}/lib/capi)
-target_link_libraries(capi-check PRIVATE edge-lighting-c)
+# The library ships no glad: the host supplies it, and the dylib resolves its
+# glad_gl* pointers against this executable. (No GL call is made here; the
+# symbols have to exist at load time.)
+target_link_libraries(capi-check PRIVATE edge-lighting-c glad)
 add_test(NAME capi-check COMMAND capi-check)

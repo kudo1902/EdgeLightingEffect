@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_FRAMEBUFFER_H_
 #define _EDGE_LIGHTING_FRAMEBUFFER_H_
 
-#include "gl/gl-context.h"
+#include "core/gl-context.h"
 #include "gl/gl-header.h"
 #include "gl/gl-state.h"
 #include "gl/version-stamp.h"

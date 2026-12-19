@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_VERSION_STAMP_H_
 #define _EDGE_LIGHTING_VERSION_STAMP_H_
 
-#include "gl/gl-context.h"
+#include "core/gl-context.h"
 
 #include <atomic>
 #include <cstdint>

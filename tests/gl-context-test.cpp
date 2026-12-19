@@ -1,6 +1,6 @@
 // CPU tests for the context generation (D6): the counter, the GLName holder and the
 // Stamp renewal that every wrapper relies on. No GL call: a GLName holds a plain integer.
-#include "gl/gl-context.h"
+#include "core/gl-context.h"
 #include "gl/version-stamp.h"
 
 #include <gtest/gtest.h>

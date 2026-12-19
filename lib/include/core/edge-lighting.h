@@ -6,7 +6,7 @@
 #include "animation/animation.h"
 #include "renderer/base-renderer.h"
 #include "core/shared-buffer-registry.h"
-#include "gl/gl-context.h"
+#include "core/gl-context.h"
 #include <vector>
 #include <memory>
 
