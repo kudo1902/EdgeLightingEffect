@@ -31,6 +31,18 @@ namespace EdgeLighting
     /// @c OnContextLost / @c OnContextRestored), because the library cannot tell
     /// which context a name came from, only which side of the last loss it was
     /// made on. A name made after the loss, in any context, is live.
+    ///
+    /// @par Ordering
+    /// @ref Lost must come BEFORE any GL object is created in the new context,
+    /// and must happen-before the GL thread's next library call. A name made
+    /// first is stamped with the old generation, so the later @ref Lost
+    /// declares it stale: it is forgotten, never deleted, and so leaked.
+    ///
+    /// @par One counter per binary
+    /// The static library and @c libedge-lighting-c.dylib each carry their own
+    /// copy of this counter (symbols are hidden), so a loss declared through
+    /// one is invisible to the other's objects. An effect is told through the
+    /// binary it was made in.
     class GLContext
     {
     public:
