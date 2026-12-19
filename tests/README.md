@@ -16,8 +16,8 @@ The option is OFF by default and nothing of GoogleTest is configured without it.
 ## Rule: no GL context
 
 A test never creates a window or a GL context, and never calls a function that
-touches GL. The binary links `edge-lighting` (and with it glad) only for the
-pure CPU code; calling any `gl*` function would crash. Test only headers and
+touches GL. The binary links `edge-lighting-internal` (the library, its
+internal headers and, as the host, this tree's glad) only for the pure CPU code; calling any `gl*` function would crash. Test only headers and
 units that compute, not draw.
 
 ## What is tested
