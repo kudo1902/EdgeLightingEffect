@@ -430,7 +430,7 @@ the note at the top).
 
 ### Critical Files for Implementation
 - lib/src/renderer/neon-instance.cpp
-- lib/include/renderer/neon-instance.h
-- lib/include/gl/shader-program.h
-- lib/include/core/shared-buffer.h
+- lib/internal/renderer/neon-instance.h
+- lib/gl-kit/include/gl/shader-program.h
+- lib/internal/core/shared-buffer.h
 - tools/neon-scale-check/src/host.cpp

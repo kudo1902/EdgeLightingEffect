@@ -264,7 +264,7 @@ runtime file I/O, no shader directory to ship.
 - The GLSL version line comes from `lib/CMakeLists.txt` (`330 core` on desktop,
   `300 es` on the mobile branches).
 - `#include "renderer/neon-tuning.h"` pastes in
-  [`renderer/neon-tuning.h`](../../lib/include/renderer/neon-tuning.h)
+  [`renderer/neon-tuning.h`](../../lib/internal/renderer/neon-tuning.h)
   verbatim, so tuning constants are shared between shader and C++ and cannot
   drift. That is why the file is `#define`-based: GLSL ES 3.00 has no
   `constexpr` and rejects the `f` literal suffix, so plain macros are the only
@@ -416,7 +416,7 @@ from `demo-common/` (section 12).
 
 ## 10. GL resource handling
 
-[`lib/include/gl/`](../../lib/include/gl) provides move-only RAII wrappers:
+[`lib/gl-kit/include/gl/`](../../lib/gl-kit/include/gl) provides move-only RAII wrappers:
 `ShaderProgram` (which resolves each uniform once, after link, into a typed
 `Uniform<T>` handle that skips unchanged values; see CLAUDE.md, "Uniform handles"), `VertexArray`,
 `Framebuffer`, `UniformBuffer`, `Texture` / `Texture2D`. `gl-header.h` is the
@@ -431,7 +431,7 @@ Two rules that are easy to get wrong:
   The effect queries the bound FBO once per frame; no renderer does. During a
   frame capture the "backbuffer" is a real FBO, and binding the default one sends
   the composite to the window while the capture comes back empty.
-- **To grab pixels, use [`util/capture-util.h`](../../lib/include/util/capture-util.h)**
+- **To grab pixels, use [`util/capture-util.h`](../../lib/gl-kit/include/util/capture-util.h)**
   (`OffscreenCapture` plus `CaptureUtil::Read*` / `WritePNG`), never
   `glReadPixels` on the window's default framebuffer: post-swap backbuffer
   contents are undefined and its size follows the platform's HiDPI backing
@@ -482,7 +482,7 @@ into colour stops placed on the rect's own perimeter parameterisation.
 `demo-capi/` is the same UI against the C ABI alone: its include path omits
 `lib/include/`, so an accidental `#include "core/..."` fails to build. Its
 `gl-mini.h`, `background-quad.h` and `image-quad.h` are raw-GLAD ports of the
-C++ demo's helpers, since the RAII wrappers live under `lib/include/gl/`.
+C++ demo's helpers, since the RAII wrappers live under `lib/gl-kit/include/gl/`.
 
 **Both demos draw every `Config` field from the field table** (B4b).
 `demo-common/src/` is compiled into each target and includes only ImGui and the

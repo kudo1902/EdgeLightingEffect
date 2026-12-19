@@ -4,7 +4,7 @@
 tree as it was BEFORE the cleanup (thirteen program slots, `NEON_UNIFORM_COVER`,
 the inline gather in `neon.frag`); none of that exists any more. The live
 program list is the `ShaderProgram` members in
-`lib/include/renderer/neon-renderer.h`. This is kept as the record of why each
+`lib/internal/renderer/neon-renderer.h`. This is kept as the record of why each
 shortcut was kept or cut.
 
 How to take the neon layer's shaders from thirteen program slots, four

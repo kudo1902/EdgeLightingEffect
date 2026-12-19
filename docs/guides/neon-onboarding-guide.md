@@ -48,9 +48,9 @@ library; [`config-reference.md`](config-reference.md) and
 ## Part 0. Conventions used in this guide
 
 **Files.** `neon-renderer.cpp` means `lib/src/renderer/neon-renderer.cpp`;
-`neon-renderer.h` is `lib/include/renderer/neon-renderer.h`; `neon.frag`,
+`neon-renderer.h` is `lib/internal/renderer/neon-renderer.h`; `neon.frag`,
 `neon.vert`, `neon-emission.frag`, `neon-blit.frag` and `black-rect.frag` live
-in `lib/shaders/`; `neon-tuning.h` is `lib/include/renderer/neon-tuning.h`;
+in `lib/shaders/`; `neon-tuning.h` is `lib/internal/renderer/neon-tuning.h`;
 `config.h` is `lib/include/core/config.h`. Line numbers are deliberately left
 out: they move with every commit. Search for the function or constant name.
 
@@ -616,7 +616,7 @@ masks (the full list is in `gl/pipeline-state.h`).
 ### 2.4 The GL wrappers
 
 Renderer code never calls `glGen*` / `glDelete*` directly. It uses move-only
-RAII wrappers in `lib/include/gl/`:
+RAII wrappers in `lib/gl-kit/include/gl/`:
 
 | Wrapper | Wraps | Things a newcomer trips on |
 | ------- | ----- | -------------------------- |
@@ -627,7 +627,7 @@ RAII wrappers in `lib/include/gl/`:
 | `Texture` / `Texture2D` | a 2D texture | Uploads switch the active unit to 0; `BaseLUT::Upload` saves and restores it. |
 | `RestoreTarget(ctx)` (in `framebuffer.h`) | the caller's framebuffer + viewport, from the `FrameContext` | Called after an offscreen pass; nothing is captured from GL. |
 
-`lib/include/util/capture-util.h` (`OffscreenCapture`, `CaptureUtil::Read*`,
+`lib/gl-kit/include/util/capture-util.h` (`OffscreenCapture`, `CaptureUtil::Read*`,
 `WritePNG`) is how to grab pixels for debugging (Part 9.2).
 
 ### 2.5 How animated values reach the neon

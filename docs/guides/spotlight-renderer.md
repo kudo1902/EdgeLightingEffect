@@ -7,7 +7,7 @@ each field, its default, and what pushing it up or down does to the image.
 For why the renderer is built the way it is - the solved strip bound, the
 vertex-attribute per-lamp data, the resolution paths - see
 [`spotlight-renderer-plan.md`](../design/spotlight-renderer-plan.md). When either
-disagrees with [`renderer/spotlight-renderer.h`](../../lib/include/renderer/spotlight-renderer.h)
+disagrees with [`renderer/spotlight-renderer.h`](../../lib/internal/renderer/spotlight-renderer.h)
 or [`core/config.h`](../../lib/include/core/config.h), the headers win.
 
 ---
@@ -91,7 +91,7 @@ strip sitting on whatever is behind it.
 `spotlight.frag` therefore adds half a destination step of ordered noise
 before the framebuffer rounds, which spreads each band edge across the whole
 band. `SPOT_DITHER_STEPS` in
-[`spotlight-tuning.h`](../../lib/include/renderer/spotlight-tuning.h) is the
+[`spotlight-tuning.h`](../../lib/internal/renderer/spotlight-tuning.h) is the
 knob; 0.0 turns it off and restores the exact pre-dither output. Nothing about
 the falloff, the strip bound or the per-lamp cost changes with it. See **V11**
 in [`review-findings.md`](../records/review-findings.md) for the measurements, including

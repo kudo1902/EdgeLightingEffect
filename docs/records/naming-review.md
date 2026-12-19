@@ -354,7 +354,7 @@ line in `AGENTS.md` if it is ever formalised.
 
 Worth recording so it does not get "tidied" later:
 
-- **`SampleRing` / `SampleSpan`** ([`color-utils.h`](../../lib/include/util/color-utils.h))
+- **`SampleRing` / `SampleSpan`** ([`color-utils.h`](../../lib/internal/util/color-utils.h))
   is the model for a pair. Both are marked, both are named for the data shape
   rather than for the operation, and neither is the unmarked default - which is
   what makes reaching for the wrong one visible at the call site. The previous

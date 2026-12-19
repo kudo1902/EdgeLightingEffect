@@ -297,7 +297,7 @@ the cutoff edges have to be drawn by the blit. Emulated, it takes the
   with the 1 px destination floor.
 - `renderBlitPass`: upload the four cutoff values in full-res px.
 
-### `lib/include/renderer/neon-tuning.h`
+### `lib/internal/renderer/neon-tuning.h`
 
 - Add `BLIT_CUTOFF_GUARD_PX` with the documentation `BLIT_SIDE_GUARD_PX` has.
 - `CUTOFF_SOFT_FLOOR_PX` loses its job. Remove it and its placement table, or
@@ -357,7 +357,7 @@ four new scenes, captured after this step (118 in all), is the reference steps
 
 ## 5. Step 3: `Framebuffer` gains extra colour attachments
 
-### `lib/include/gl/framebuffer.h`
+### `lib/gl-kit/include/gl/framebuffer.h`
 
 - `Resize` gains a trailing `int colorAttachments = 1`, clamped to 1-3. All
   attachments share the format and filter already passed. The early-out also
@@ -624,7 +624,7 @@ If pass 1 fails (`glowReady` false), skip both 2b and 2c, as the blit is
 skipped today. The fill-first, `opaqueOnly` and failure behaviours do not
 change.
 
-### `lib/include/renderer/neon-renderer.h`
+### `lib/internal/renderer/neon-renderer.h`
 
 New members (`mNeonScaledShader`, `mNeonRingShader`, `mRingVertexArray`,
 `mBlitVertexArray`, their vertex counts, the ring width) and methods
@@ -1015,7 +1015,7 @@ or step 5, which the original list missed.
   the ring width rule, the partition, `invariant gl_Position` and the cost
   caveat. *New:* the reading list now carries the proposal, this plan and the
   comparison page.
-- `lib/include/renderer/neon-renderer.h`: done in step 5.
+- `lib/internal/renderer/neon-renderer.h`: done in step 5.
 - `lib/include/core/config.h`: the `resolutionScale` comment says what the
   ring does, the quality (within 2/255 to 0.125 but for a tiny rect) and that
   it is not a guaranteed saving. *New, stale since step 2:* the `Cutoff`
@@ -1032,7 +1032,7 @@ or step 5, which the original list missed.
   section 19's vertex shader listing gains `invariant gl_Position` with the
   reason. Fig 3's caption names `ringDirty` / `setupRingGeometry`; the file
   table's `neon-blit.frag` row no longer says "two statements".
-- `lib/include/renderer/neon-tuning.h`: done in steps 2 and 5.
+- `lib/internal/renderer/neon-tuning.h`: done in steps 2 and 5.
 - `docs/design/glow-side-comparison.md`: done in step 2. `docs/guides/config-reference.md`:
   step 2 updated the two places naming the removed constant; *new*, the
   `softness` / `size` rows' blur claim and the `resolutionScale` row (7 and

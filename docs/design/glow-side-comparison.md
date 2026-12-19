@@ -66,7 +66,7 @@ The harness:
 
 - renders through `OffscreenCapture` at an explicit 640x480, never the window
   backbuffer, so the dump is DPI- and platform-independent (see
-  [`capture-util.h`](../../lib/include/util/capture-util.h));
+  [`capture-util.h`](../../lib/gl-kit/include/util/capture-util.h));
 - **freezes `hueRotationRate` at zero** and ticks the clock once with
   `Update(0.0f)`, so neither run can drift;
 - clears to a blue-grey `0.11, 0.13, 0.19` rather than black, so "glow over bare
@@ -334,7 +334,7 @@ two ramps and fixed, still live in `neon.frag` afterwards, with the two drawn on
 top of each other at a shared boundary. `CUTOFF_SOFT_FLOOR_PX` moved 0.5 -> 1.0
 to keep the scaled path's ramp unchanged: it was a half width pretending to be a
 width, and the placement table in
-[`neon-tuning.h`](../../lib/include/renderer/neon-tuning.h) was measured against the
+[`neon-tuning.h`](../../lib/internal/renderer/neon-tuning.h) was measured against the
 1.0 buffer px it actually produced.
 
 **Since superseded.** Below scale 1.0 the cutoffs are no longer drawn into the
