@@ -2592,7 +2592,7 @@ scaled path ships to.
    gather needs it - in which case it is declared in `neon-common.glsl`, not
    `neon.frag`, so `neon-gather.frag` sees it too.
 5. The demo: nothing to write. It draws every field from the table
-   (`demo-common/src/field-panel.cpp`), so the descriptor of step 1 is the widget:
+   (`demo/src/field-panel.cpp`), so the descriptor of step 1 is the widget:
    its range, soft range, `help` line and hint decide it.
 6. If it should animate: nothing to write. A float leaf in the field table is
    bindable by `FieldBoundAnimation::Bind` the moment

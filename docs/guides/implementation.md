@@ -148,8 +148,8 @@ the only place its loop lives; `neon.frag` reads what that pass stored.) See
 To add a renderer: subclass `BaseRenderer`, add a sub-config struct to `Config`
 with `operator==` and its `FieldDescriptor` rows (`config-fields.cpp`, a `FieldId`),
 register it in [`demo/src/main.cpp`](../../demo/src/main.cpp), and add its name to
-`demo-common/src/layer-order-panel.cpp`. There is no ImGui section to write: both
-demos draw every field from the table (section 12).
+`demo/src/layer-order-panel.cpp`. There is no ImGui section to write: the demo
+draws every field from the table (section 12).
 
 ## 5. Change detection
 
@@ -405,18 +405,18 @@ border colour picker (`border-color-picker.{h,cpp}`) samples an image's border
 into colour stops placed on the rect's own perimeter parameterisation.
 
 **The demo draws every `Config` field from the field table** (B4b).
-`demo-common/src/` is compiled into each target and includes only ImGui and the
-standard library: `FieldPanel` walks a
+The panel (`demo/src/field-panel.cpp` and its helpers) includes only ImGui and
+the standard library: `FieldPanel` walks a
 `FieldBackend` in table order (a header per top-level path component, a node per
 struct, each collection a list with Add / Remove last), takes labels from the
 path, tooltips from `help` and widgets from type, range, `enumNames` and `hint`,
 clamps every typed value to `[min, max]` before a set and writes only on an edit.
 `demo/src/config-field-backend.cpp` backs it with the C++ table. A new `Config` field needs no demo change. What
-stays hand-written is a compound tool: the rect-target selector, the shared layer
+stays hand-written is a compound tool: the rect-target selector, the layer
 order and spotlight tools, the colour picker, animations, the background and the
 hotkeys; `debug-ui.cpp` is 595 lines where it was 1876. The animation row, the
-border colour picker and the background section are shared too
-(`animation-row`, `color-picker-panel`, `background-panel` in `demo-common/src`,
+border colour picker and the background section are separate files too
+(`animation-row`, `color-picker-panel`, `background-panel` in `demo/src`,
 each behind a small interface the demo implements: the animation handle, the
 image decoder and GL upload, the stops' write-back).
 
@@ -430,7 +430,7 @@ image decoder and GL upload, the stops' write-back).
 | Add a config field | `config.h`, its row in `config-fields.cpp` (and a `FieldId`); the renderer that reads it. The demos draw it from the row |
 | Add a shader | the file under `lib/shaders/` and one line in `lib/shaders/shader-list.cmake` |
 | Add a renderer | `BaseRenderer` subclass, `Config` sub-struct and its table rows, `main.cpp` registration, a `RendererLayer` bit, a name in `layer-order-panel.cpp` |
-| Change how a field is drawn | `demo-common/src/field-panel.cpp` ; a compound tool in `demo/src/debug-ui.cpp` |
+| Change how a field is drawn | `demo/src/field-panel.cpp` ; a compound tool in `demo/src/debug-ui.cpp` |
 
 Conventions (naming, bracing, the no-em-dash rule) are in
 [`AGENTS.md`](../../AGENTS.md) and enforced by hand. There is no formatter config.

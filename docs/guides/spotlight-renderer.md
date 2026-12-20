@@ -525,7 +525,7 @@ composites - see the alpha note in section 1.
 **The area is deliberately NOT `Config::geometry`.** This renderer reads nothing
 but `Config::spotlight`, and that is what keeps a rect move off its rebuild
 path. The demo has a **Match clip area to rect** button (under Spotlight tools,
-shared in `demo-common/src/spotlight-tools.cpp`) that copies the rect's position,
+in `demo/src/spotlight-tools.cpp`) that copies the rect's position,
 width, height and corner radius across once; there is no binding, so a later rect
 move does not follow.
 

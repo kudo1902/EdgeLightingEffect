@@ -696,8 +696,7 @@ typedef struct Config {
 build are gone (step 2b); since E1 the geometry is a field of each `Shape` in `Config::shapes`, which a rect names by `shapeId`.
 Accessors: `GetNeonRect(i)` (rect `i`, or `nullptr` for an index that is negative or
 past the group - the ONE place the animations turn a target index
-into a rect), `GetNeonRectOrDefault(i)`, `GetPrimaryRect()` (`GetNeonRect(0)`),
-`GetPrimaryRectOrDefault()`, `GetShape(id)` (exact, never 0), `ResolveShape(id)`
+into a rect), `GetNeonRectOrDefault(i)`, `GetShape(id)` (exact, never 0), `ResolveShape(id)`
 and `GetShapeOf(rect)` (what the droplets, lens flare, spotlight clip and debug
 layers read; `GetPrimaryGeometry()` is removed), `GetDrawnNeonRectCount()` (`rects.size()` clamped to
 `MAX_NEON_RECTS`) and `IsAnyNeonEnabled()`.

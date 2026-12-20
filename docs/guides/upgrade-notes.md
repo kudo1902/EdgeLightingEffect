@@ -1128,5 +1128,9 @@ against `libedge-lighting.a`, or stay on a commit before the removal: **`e366b58
 is the last commit that has the C ABI**, `lib/capi` and `demo-capi` included.
 A host that stays there loses everything after that commit.
 
-**What a C++ host does.** Nothing: the C++ API did not change. The static
-library and the demo are the artifacts that remain.
+**What a C++ host does.** Almost nothing. The static library and the demo are
+the artifacts that remain. Two helpers that existed for the C ABI's "first
+rect only" rule went with it: `Config::GetPrimaryRect()` becomes
+`GetNeonRect(0)` and `GetPrimaryRectOrDefault()` becomes
+`GetNeonRectOrDefault(0)`, same results. The demo's shared panel sources moved
+from `demo-common/src/` into `demo/src/`.

@@ -150,11 +150,10 @@ demo/
   src/image-quad.h          textured-quad backdrop
   src/background-quad.h     checker background
   src/ui-controls.h         terminal readout + hotkey list
-
-demo-common/src/            what both demos share (ImGui and the standard
-                            library only): the table-driven field panel, the
-                            animation row, colour picker, background section,
-                            layer-order and spotlight tools
+  src/field-panel.{h,cpp}   the table-driven field panel (ImGui and the
+                            standard library only), with its labels, widgets
+                            and hooks; also the animation row, colour picker,
+                            background section, layer-order and spotlight tools
 
 docs/                       documentation - see docs/README.md for the index
   guides/                   how it works today, every config field, upgrade notes
