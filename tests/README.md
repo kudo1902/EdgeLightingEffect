@@ -13,6 +13,15 @@ ctest --test-dir build --output-on-failure
 
 The option is OFF by default and nothing of GoogleTest is configured without it.
 
+**The Python and clang gates are required.** With tests on, a configure that
+finds no Python 3 interpreter, or no clang for `config-fields-completeness`,
+FAILS with a message naming the gates it would drop. Why: a gate that is not
+registered prints nothing, so a box without Python used to report a green ctest
+with the symbol-table, header-closure, isolation, shader-rule and doc-link
+gates simply absent. For a box that cannot have them, configure with
+`-DEDGE_LIGHTING_ALLOW_SKIPPED_GATES=ON` (default OFF): the same condition is
+then a `WARNING` naming the dropped gates, and the configure goes on.
+
 ## Rule: no GL context
 
 A test never creates a window or a GL context, and never calls a function that
@@ -47,7 +56,7 @@ mask that drops a piece passes every subset check.
 
 ## Source-rule gates (Python, no GL)
 
-Registered in `tests/CMakeLists.txt` when Python 3 is found, each with a
+Registered in `tests/CMakeLists.txt` (Python 3 is required, see above), each with a
 `-self-test` twin that runs the checker on crafted snippets (every rule failing,
 every rule passing) so a checker that stopped checking fails too:
 
@@ -65,3 +74,43 @@ every rule passing) so a checker that stopped checking fails too:
   any text file `git ls-files` lists (`external/`, `.codegraph/` and binaries
   skipped; its `ALLOWED` map is empty today). It fails, rather than passing,
   when git cannot list the files, and when fewer than 200 text files are checked.
+- `core-renderer-free` / `core-renderer-free-self-test` - core (`lib/src/core`,
+  `lib/include/core`, `lib/internal/core`, `lib/capi`) names no concrete renderer
+  and includes only the renderer interface headers. Its comment stripper is
+  string-aware (a `//` or `/*` inside a string literal is not a comment, as in
+  `check-neon-isolation.py`); the self-test holds that, plus the include and
+  name rules.
+- `neon-isolation` also scans `lib/include` and `lib/capi` (public and C ABI
+  roots) and catches `::neon` member-pointer forms such as `&Config::neon`.
+  The one allow-list entry added is `lib/include/core/config.h`, which defines
+  the neon types; every other mention in those roots (`config-fields.h`, the
+  animation headers, `el-field.h`) is a comment, which the check ignores, so no
+  further file needed an entry. The self-test covers the member pointer and the
+  allow-list.
+- `public-headers-closure` takes the full dependency list (`-M`) as well as
+  `-MM`: a public header reaching a native GL header (`OpenGL.framework`,
+  `OpenGLES.framework`, or a `GL/`, `GLES*/`, `EGL/`, `KHR/` directory) fails,
+  where `-MM` left system headers out and the two host builds cannot see it
+  (include guards make it harmless there; a glad host then dies with "gl.h
+  included before glad").
+- `exports-dylib` takes the undefined symbol set from `nm -u` (bare names) and
+  uses `nm -um` only to attribute a name to a library; a name it does not
+  attribute fails, so a change in nm's wording fails instead of matching nothing.
+  Floors: at least 10 undefined glad symbols and 10 library-attributed ones.
+- `doc-links` - `tools/check-doc-links.py`: every relative link, anchor and
+  `docs/` path. `KNOWN_BROKEN` in the script holds the one pair forgiven
+  (`docs/records/progress-log.md` -> `../design/spotlight-art-plan.md`, with its
+  reason); any other broken link fails, and the script notes an entry that is no
+  longer broken so it gets removed.
+
+## Test-quality notes
+
+- `color-transition-test.cpp` checks the fade against hand-computed values
+  (smoothstep 0.15625 / 0.84375 at a quarter / three quarters; the chase's
+  `1 - e^-1`, `1 - e^-1.5`, `1 - e^-3`) and properties (starts exactly at the
+  from ring, monotone, bounded, lands exactly, a chase resumed from its own
+  mid-value lands where an uninterrupted one does), never the formula
+  re-implemented.
+- A check that is followed by a call through the same pointer is an `ASSERT_*`
+  (`config-fields-test.cpp`, `findById`), so a null fails the test instead of
+  crashing the binary.

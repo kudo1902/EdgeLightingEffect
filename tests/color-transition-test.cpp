@@ -7,8 +7,6 @@
 
 #include <gtest/gtest.h>
 
-#include <cmath>
-#include <random>
 
 using namespace EdgeLighting;
 
@@ -73,31 +71,78 @@ TEST(ColorTransitionTest, SmoothstepMidpointIsHalfWayAndMonotone)
     }
 }
 
-TEST(ColorTransitionTest, ChaseEqualsTheProductOfPerFrameSteps)
+TEST(ColorTransitionTest, SmoothstepHandComputedPoints)
 {
-    // Arrange: the renderer used to step display += (to - display) * k with
-    // k = 1 - exp(-3 dt / D) every frame; the analytic form must agree for any dt.
-    const ColorTransition t = Fade(0.0, true);
+    // Arrange: 3x^2 - 2x^3 worked out on paper, not read back from the code.
+    const ColorTransition t = Fade(0.0, false);
     const std::vector<float> to = Ring(1.0f);
-    std::mt19937 rng(7);
-    std::uniform_real_distribution<float> step(0.001f, 0.05f);
-    float display = 0.0f;
-    double clock = 0.0;
     std::vector<float> out;
 
-    // 60 frames stop short of the landing threshold, where the two forms
-    // legitimately differ by up to a quarter level.
-    for (int i = 0; i < 60; ++i)
-    {
-        // Act
-        const float dt = step(rng);
-        display += (1.0f - display) * (1.0f - std::exp(-3.0f * dt / DURATION));
-        clock += dt;
-        EvaluateRing(t, to, clock, out);
+    // Act / Assert
+    EvaluateRing(t, to, 0.25, out);
+    EXPECT_NEAR(out[0], 0.15625f, EPS); // 3/16 - 2/64
+    EvaluateRing(t, to, 0.75, out);
+    EXPECT_NEAR(out[0], 0.84375f, EPS); // 27/16 - 54/64 + ... = 1 - 0.15625 by symmetry
+}
 
-        // Assert
-        EXPECT_NEAR(out[0], display, 1e-5f) << "frame " << i;
+TEST(ColorTransitionTest, ChaseHandComputedPoints)
+{
+    // Arrange: the gap to the target shrinks as exp(-3 e / D): after a third
+    // of the duration 1 - e^-1, after half 1 - e^-1.5, after all of it 1 - e^-3.
+    const ColorTransition t = Fade(0.0, true);
+    const std::vector<float> to = Ring(1.0f);
+    std::vector<float> out;
+
+    // Act / Assert
+    EvaluateRing(t, to, 1.0 / 3.0, out);
+    EXPECT_NEAR(out[0], 0.6321206f, 1e-5f);
+    EvaluateRing(t, to, 0.5, out);
+    EXPECT_NEAR(out[0], 0.7768698f, 1e-5f);
+    EvaluateRing(t, to, 1.0, out);
+    EXPECT_NEAR(out[0], 0.9502130f, 1e-5f);
+}
+
+TEST(ColorTransitionTest, ChaseStartsExactlyAtFromIsMonotoneAndBounded)
+{
+    // Arrange
+    const ColorTransition t = Fade(3.0, true);
+    const std::vector<float> to = Ring(1.0f);
+    std::vector<float> out;
+
+    // Act / Assert: exactly the from ring at the start
+    EvaluateRing(t, to, 3.0, out);
+    EXPECT_EQ(out, Ring(0.0f));
+    float previous = 0.0f;
+    for (int i = 1; i <= 200; ++i)
+    {
+        EvaluateRing(t, to, 3.0 + i * 0.01, out);
+        EXPECT_GE(out[0], previous) << "step " << i;
+        EXPECT_LE(out[0], 1.0f) << "step " << i;
+        previous = out[0];
     }
+}
+
+TEST(ColorTransitionTest, ChaseIsFrameRateIndependent)
+{
+    // Arrange: a chase is memoryless. Stopping at t = 0.3, taking the ring shown
+    // there as a new "from" and chasing on must land where one uninterrupted
+    // chase does, whatever the frame steps were.
+    const std::vector<float> to = Ring(1.0f);
+    std::vector<float> straight;
+    std::vector<float> mid;
+    std::vector<float> resumed;
+    EvaluateRing(Fade(0.0, true), to, 0.3, mid);
+
+    ColorTransition second = Fade(0.3, true);
+    second.from = mid;
+
+    // Act
+    EvaluateRing(Fade(0.0, true), to, 0.9, straight);
+    EvaluateRing(second, to, 0.9, resumed);
+
+    // Assert
+    EXPECT_NEAR(resumed[0], straight[0], 1e-5f);
+    EXPECT_GT(straight[0], mid[0]);
 }
 
 TEST(ColorTransitionTest, ChaseLandsWithinAQuarterLevelAndStaysLanded)

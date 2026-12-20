@@ -1502,8 +1502,10 @@ TEST(ConfigFieldsLightIdsTest, FindByIdAnswersForArcsAndSegmentsOnly)
     bad.rect = 99;
     EXPECT_EQ(segments.findById(config, bad, 2), -1);
 
-    EXPECT_NE(GetCollectionInfo(FieldCollection::ARCS)->findById, nullptr);
-    EXPECT_EQ(GetCollectionInfo(FieldCollection::ARCS)->findById(config, parent, 1), 0);
+    const CollectionInfo *arcs = GetCollectionInfo(FieldCollection::ARCS);
+    ASSERT_NE(arcs, nullptr);
+    ASSERT_NE(arcs->findById, nullptr); // the next line calls through it
+    EXPECT_EQ(arcs->findById(config, parent, 1), 0);
     for (const FieldCollection collection : {FieldCollection::NEON_RECTS, FieldCollection::RECT_STOPS,
                                              FieldCollection::ARC_STOPS, FieldCollection::SEGMENT_STOPS,
                                              FieldCollection::LAMPS})
