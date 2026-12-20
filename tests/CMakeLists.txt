@@ -39,6 +39,8 @@ add_executable(edge-lighting-tests
     pipeline-state-test.cpp
     gl-state-test.cpp
     neon-shade-uniforms-test.cpp
+    effect-reentry-test.cpp
+    shape-reference-test.cpp
 )
 
 # edge-lighting-c: only the C ABI's introspection exports are called (capi-field-parity-test.cpp).

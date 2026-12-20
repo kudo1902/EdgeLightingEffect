@@ -19,6 +19,25 @@ namespace EdgeLighting
     ///
     /// Each renderer draws a single visual layer (stroke, wireframe, etc.)
     /// and is driven by the shared @ref EdgeLightingEffect update/render loop.
+    ///
+    /// @par One effect, and no re-entry (I121)
+    /// - A renderer belongs to ONE effect. @ref EdgeLightingEffect::AddRenderer
+    ///   refuses (logs, adds nothing) a renderer that is already in an effect:
+    ///   the effect hands it its shared-buffer registry, and a second effect
+    ///   would replace it. The effect gives the renderer back when it is
+    ///   destroyed (the renderer's registry is cleared), so it can then be added
+    ///   to another effect. Build one renderer per effect, or add it to the
+    ///   next after the first is gone.
+    /// - While the effect calls into a renderer - @ref Initialize, @ref Update,
+    ///   @ref RenderOffscreen, @ref Render, @ref OnConfigChanged,
+    ///   @ref OnContextLost, @ref OnContextRestored - it is walking its
+    ///   renderers and holds references into its config. A renderer (or any
+    ///   host code the callback runs) must NOT call, on that effect, AddRenderer,
+    ///   SetLayerOrder, SetRendererOrder, SetConfig, SetRestoreHostState,
+    ///   Initialize, Update, Render, OnContextLost or OnContextRestored: each is
+    ///   refused with an error log (it returns false where it returns a bool)
+    ///   and changes nothing. A renderer that wants a different config or
+    ///   order asks its host, which calls the effect between frames.
     class BaseRenderer
     {
     public:

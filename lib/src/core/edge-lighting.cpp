@@ -22,7 +22,59 @@ namespace EdgeLighting
     {
     }
 
-    EdgeLightingEffect::~EdgeLightingEffect() = default;
+    EdgeLightingEffect::~EdgeLightingEffect()
+    {
+        // A renderer the host still holds outlives this effect with a pointer to
+        // this effect's registry. Clear it so the host can register that
+        // renderer with another effect (AddRenderer refuses one that still has a
+        // registry). A renderer only this effect holds dies below with its
+        // registry intact, unregistering its slots as it always did (I121).
+        for (auto &renderer : mRenderers)
+        {
+            if (renderer.use_count() > 1)
+            {
+                renderer->setSharedBufferRegistry(nullptr);
+            }
+        }
+    }
+
+    namespace
+    {
+        /// Counts the calls into renderers (and host code) an effect has open.
+        /// While it is above 0 the effect's structural calls are refused (I121).
+        class DispatchScope
+        {
+        public:
+            explicit DispatchScope(int &depth) : mDepth(depth) { ++mDepth; }
+            ~DispatchScope() { --mDepth; }
+            DispatchScope(const DispatchScope &) = delete;
+            DispatchScope &operator=(const DispatchScope &) = delete;
+
+        private:
+            int &mDepth;
+        };
+    } // namespace
+
+    bool EdgeLightingEffect::refuseWhileDispatching(const char *call)
+    {
+        if (mDispatchDepth == 0)
+        {
+            return false;
+        }
+        LOG_E("EdgeLightingEffect: %s refused - called from inside a renderer callback "
+              "(Update, Render, OnConfigChanged or a context call); the effect is walking its renderers.",
+              call);
+        return true;
+    }
+
+    void EdgeLightingEffect::SetRestoreHostState(bool restore)
+    {
+        if (refuseWhileDispatching("SetRestoreHostState"))
+        {
+            return;
+        }
+        mRestoreHostState = restore;
+    }
 
     namespace
     {
@@ -61,6 +113,10 @@ namespace EdgeLighting
 
     bool EdgeLightingEffect::Initialize()
     {
+        if (refuseWhileDispatching("Initialize"))
+        {
+            return false;
+        }
         if (mContextLost)
         {
             LOG_E("EdgeLightingEffect: Initialize refused - the GL context is lost; call OnContextRestored first.");
@@ -87,12 +143,14 @@ namespace EdgeLighting
 
         mFailedLayers.clear();
         bool allOk = true;
+        DispatchScope dispatch(mDispatchDepth);
         for (auto it = mRenderers.begin(); it != mRenderers.end();)
         {
             if (!(*it)->Initialize())
             {
                 mFailedLayers.push_back((*it)->GetRendererId());
                 LOG_E("EdgeLightingEffect: a renderer failed to initialize - removing it.");
+                (*it)->setSharedBufferRegistry(nullptr);
                 it = mRenderers.erase(it);
                 allOk = false;
             }
@@ -115,11 +173,12 @@ namespace EdgeLighting
 
     void EdgeLightingEffect::Update(float deltaTime)
     {
-        if (refuseWhileLost("Update"))
+        if (refuseWhileDispatching("Update") || refuseWhileLost("Update"))
         {
             return;
         }
         healIfStale();
+        DispatchScope dispatch(mDispatchDepth);
         // A host's NaN or negative step is 0 for everyone: the clock, every
         // animation, and the wall delta the renderers read (the coverage table's
         // idle timer would otherwise add NaN and never release).
@@ -157,11 +216,11 @@ namespace EdgeLighting
     void EdgeLightingEffect::Render(int viewportWidth, int viewportHeight)
     {
         // Before the one GL query below: a lost context answers none.
-        if (refuseWhileLost("Render"))
+        if (refuseWhileDispatching("Render") || refuseWhileLost("Render"))
         {
             return;
         }
-        healIfStale();
+        // The three-argument overload heals (once, I120).
         // The one query of the bound framebuffer per frame, for a host that
         // draws into whatever is bound with the effect at the target's origin.
         // A host that knows its target says so with the overload below and no
@@ -171,10 +230,14 @@ namespace EdgeLighting
 
     void EdgeLightingEffect::Render(uint32_t targetFbo, const glm::ivec2 &origin, const glm::ivec2 &size)
     {
-        if (refuseWhileLost("Render"))
+        if (refuseWhileDispatching("Render") || refuseWhileLost("Render"))
         {
             return;
         }
+        // Every way into a frame comes through here, so this is the one place a
+        // context the host did not report is noticed at render time (I120).
+        healIfStale();
+        DispatchScope dispatch(mDispatchDepth);
         FrameContext ctx;
         ctx.targetFbo = targetFbo;
         ctx.viewportOrigin = origin;
@@ -254,6 +317,12 @@ namespace EdgeLighting
 
     void EdgeLightingEffect::SetConfig(const Config &config)
     {
+        // From a renderer's callback this would swap mActiveConfig under the
+        // caller, which holds pointers into it (I121).
+        if (refuseWhileDispatching("SetConfig"))
+        {
+            return;
+        }
         healIfStale();
         // The base never holds a cross-fade overlay: it is derived and
         // stamped into the active config, and a host that hands back
@@ -268,7 +337,10 @@ namespace EdgeLighting
         // or clamped here, on a copy, so GetConfig() returns what the renderers
         // see. A clean config with no overlay is not copied.
         const bool needsSanitizing = NeedsSanitizing(config);
-        if (hasOverlay || needsSanitizing)
+        // A shape reference to an id no shape has yet would move onto that
+        // shape the day a grow hands the id out (I123): it goes to 0 now.
+        const bool dangling = HasDanglingShapeReferences(config);
+        if (hasOverlay || needsSanitizing || dangling)
         {
             Config stripped = config;
             for (NeonRectConfig &rect : stripped.neon.rects)
@@ -276,6 +348,15 @@ namespace EdgeLighting
                 rect.colorTransition = ColorTransition();
             }
             SanitizeConfig(stripped);
+            const size_t repointed = RepointDanglingShapeReferences(stripped);
+            // Once per change: a host that sets the same config every frame
+            // stores the same repointed copy and says nothing the second time.
+            if (repointed != 0 && !(stripped == mBaseConfig))
+            {
+                LOG_W("EdgeLightingEffect: SetConfig repointed %zu shape reference(s) naming an id no shape has to 0 "
+                      "(the first shape).",
+                      repointed);
+            }
             setBaseConfig(stripped);
             return;
         }
@@ -300,18 +381,32 @@ namespace EdgeLighting
     AnimationManager &EdgeLightingEffect::GetAnimationManager() { return *mAnimationManager; }
     const AnimationManager &EdgeLightingEffect::GetAnimationManager() const { return *mAnimationManager; }
 
-    void EdgeLightingEffect::AddRenderer(std::shared_ptr<BaseRenderer> renderer)
+    bool EdgeLightingEffect::AddRenderer(std::shared_ptr<BaseRenderer> renderer)
     {
         if (!renderer)
         {
-            return;
+            return false;
+        }
+        if (refuseWhileDispatching("AddRenderer"))
+        {
+            return false;
         }
         if (mContextLost)
         {
             LOG_E("EdgeLightingEffect: AddRenderer refused - the GL context is lost; call OnContextRestored first.");
-            return;
+            return false;
         }
         healIfStale();
+        // One renderer belongs to one effect: a second would replace its
+        // registry and the two effects would overwrite each other's config in
+        // it (I121). The registry is set by the effect alone, so its presence
+        // is the membership.
+        if (renderer->GetSharedBufferRegistry())
+        {
+            LOG_E("EdgeLightingEffect: renderer id 0x%x already belongs to an effect - not added.",
+                  static_cast<unsigned>(renderer->GetRendererId()));
+            return false;
+        }
 
         // The layer-order calls address a renderer by its id and treat the
         // stack as a PERMUTATION of the ids, which only holds if every id is
@@ -325,7 +420,7 @@ namespace EdgeLighting
             LOG_E("EdgeLightingEffect: renderer id 0x%x is not registered (a probe needs "
                   "RendererRegistry::AllocateId) - not added.",
                   static_cast<unsigned>(id));
-            return;
+            return false;
         }
         for (const auto &held : mRenderers)
         {
@@ -333,9 +428,12 @@ namespace EdgeLighting
             {
                 LOG_E("EdgeLightingEffect: renderer id 0x%x is already registered - not added.",
                       static_cast<unsigned>(id));
-                return;
+                return false;
             }
         }
+
+        // The renderer's Initialize and OnConfigChanged are callbacks too.
+        DispatchScope dispatch(mDispatchDepth);
 
         // The shared buffers first, so the renderer holds them from its
         // Initialize on: a producer publishes into them, a reader reads them.
@@ -351,7 +449,8 @@ namespace EdgeLighting
             mFailedLayers.push_back(id);
             LOG_E("EdgeLightingEffect: renderer registered after Initialize failed "
                   "to initialize - not added.");
-            return;
+            renderer->setSharedBufferRegistry(nullptr);
+            return false;
         }
 
         mRenderers.push_back(renderer);
@@ -360,6 +459,7 @@ namespace EdgeLighting
         // Renderers gate their own rebuilds on shader validity, so this is also
         // safe on the pre-Initialize path where nothing is compiled yet.
         renderer->OnConfigChanged(mActiveConfig);
+        return true;
     }
 
     const std::vector<std::shared_ptr<BaseRenderer>> &EdgeLightingEffect::GetRenderers() const
@@ -369,6 +469,10 @@ namespace EdgeLighting
 
     bool EdgeLightingEffect::SetRendererOrder(const std::vector<std::shared_ptr<BaseRenderer>> &order)
     {
+        if (refuseWhileDispatching("SetRendererOrder"))
+        {
+            return false;
+        }
         // A permutation check by identity. Quadratic, but over a handful of
         // layers, and only when a host asks for a new order - never per frame.
         // Equal sizes plus "every entry is registered and appears once" is
@@ -425,6 +529,10 @@ namespace EdgeLighting
 
     bool EdgeLightingEffect::AddRenderer(RendererId id)
     {
+        if (refuseWhileDispatching("AddRenderer"))
+        {
+            return false;
+        }
         // Before the renderer is constructed (a construction makes no GL call, but the effect is inert while lost).
         if (mContextLost)
         {
@@ -445,11 +553,9 @@ namespace EdgeLighting
                   static_cast<unsigned>(id), static_cast<unsigned>(renderer->GetRendererId()));
             return false;
         }
-        const size_t before = mRenderers.size();
-        AddRenderer(renderer);
         // AddRenderer(ptr) drops a duplicate and a late registration that
         // fails to initialise.
-        return mRenderers.size() > before;
+        return AddRenderer(renderer);
     }
 
     std::vector<RendererId> EdgeLightingEffect::GetLayerOrder() const
@@ -465,6 +571,10 @@ namespace EdgeLighting
 
     bool EdgeLightingEffect::SetLayerOrder(const std::vector<RendererId> &order)
     {
+        if (refuseWhileDispatching("SetLayerOrder"))
+        {
+            return false;
+        }
         if (!IsValidLayerList(order))
         {
             return false;
@@ -493,6 +603,10 @@ namespace EdgeLighting
 
     void EdgeLightingEffect::OnContextLost()
     {
+        if (refuseWhileDispatching("OnContextLost"))
+        {
+            return;
+        }
         // First, so everything below - and every destructor from here on - sees
         // every library name as stale and can make no GL call with one.
         GLContext::Lost();
@@ -504,6 +618,7 @@ namespace EdgeLighting
     {
         mContextLost = true;
         mLostRefusalLogged = false;
+        DispatchScope dispatch(mDispatchDepth);
         for (auto &renderer : mRenderers)
         {
             renderer->OnContextLost();
@@ -515,6 +630,10 @@ namespace EdgeLighting
 
     bool EdgeLightingEffect::OnContextRestored()
     {
+        if (refuseWhileDispatching("OnContextRestored"))
+        {
+            return false;
+        }
         if (!mContextLost)
         {
             LOG_W("EdgeLightingEffect: OnContextRestored without OnContextLost - nothing to restore.");
@@ -528,6 +647,7 @@ namespace EdgeLighting
         mContextLost = false;
         mFailedLayers.clear();
         bool allOk = true;
+        DispatchScope dispatch(mDispatchDepth);
         // An effect that was never initialised has made no GL object and owes
         // none: its renderers are initialised by Initialize, not here.
         for (auto it = mRenderers.begin(); mInitialized && it != mRenderers.end();)
@@ -536,6 +656,7 @@ namespace EdgeLighting
             {
                 mFailedLayers.push_back((*it)->GetRendererId());
                 LOG_E("EdgeLightingEffect: a renderer failed to restore its GL objects - removing it.");
+                (*it)->setSharedBufferRegistry(nullptr);
                 it = mRenderers.erase(it);
                 allOk = false;
             }
@@ -615,6 +736,7 @@ namespace EdgeLighting
         {
             return;
         }
+        DispatchScope dispatch(mDispatchDepth);
         for (auto &renderer : mRenderers)
         {
             renderer->OnConfigChanged(mActiveConfig);

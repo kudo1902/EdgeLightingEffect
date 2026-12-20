@@ -214,7 +214,7 @@ namespace EdgeLighting
         /// @ref Render's own arguments, as ever.
         ///
         /// C++ only: the C ABI has no mirror of it.
-        void SetRestoreHostState(bool restore) { mRestoreHostState = restore; }
+        void SetRestoreHostState(bool restore);
         bool GetRestoreHostState() const { return mRestoreHostState; }
 
         /// @brief Replace the base configuration and notify all renderers.
@@ -261,10 +261,14 @@ namespace EdgeLighting
         ///
         /// Refused (logged, nothing added) if the renderer's
         /// @ref BaseRenderer::GetRendererId is NONE or not registered, or
-        /// another renderer already holds it.
+        /// another renderer already holds it, or the renderer already belongs to
+        /// an effect (this one or another; it is free again once that effect is
+        /// destroyed), or the call comes from inside a renderer callback of this
+        /// effect (see @ref BaseRenderer).
         ///
         /// @param renderer Shared pointer to a @ref BaseRenderer subclass.
-        void AddRenderer(std::shared_ptr<BaseRenderer> renderer);
+        /// @return true if the renderer was added.
+        bool AddRenderer(std::shared_ptr<BaseRenderer> renderer);
 
         /// @brief The registered renderers, in compositing order (first drawn
         ///        first, so the last one sits on top).
@@ -340,6 +344,12 @@ namespace EdgeLighting
         const Clock &GetClock() const;
 
     private:
+        /// True (and logs an error) while the effect is walking its renderers:
+        /// a call from inside a renderer's Update / Render / OnConfigChanged /
+        /// Initialize / context callback would change the list or the config
+        /// under that walk, so it is refused (I121).
+        bool refuseWhileDispatching(const char *call);
+
         /// True (and logs once per loss) while the context is lost.
         bool refuseWhileLost(const char *call);
 
@@ -354,7 +364,7 @@ namespace EdgeLighting
         /// handed the latest active config with its rebuild gates open.
         bool restoreRenderers();
 
-        /// A context is current (called from Update, Render, SetConfig and
+        /// A context is current (called from Update, the three-argument Render, SetConfig and
         /// AddRenderer): if the process-global generation moved and this
         /// effect was not told, rebuild as OnContextLost + OnContextRestored.
         void healIfStale();
@@ -430,6 +440,7 @@ namespace EdgeLighting
         /// a newly registered renderer still has an Initialize coming or has
         /// missed it and must be initialised immediately.
         bool mInitialized = false;
+        int mDispatchDepth = 0;          ///< Open calls into renderers; see @ref refuseWhileDispatching.
         bool mContextLost = false;       ///< Between OnContextLost and OnContextRestored: Update and Render do nothing.
         bool mLostRefusalLogged = false; ///< The refusal is logged once per loss.
         uint64_t mSeenGeneration = 0;    ///< GLContext::Generation() this effect last knew of: told, healed or initialised.
