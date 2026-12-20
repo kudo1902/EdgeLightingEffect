@@ -161,7 +161,7 @@ A default-constructed `SpotLight` is a fairly narrow, warm-white downlight:
 | `enable` | `true` |
 
 Note the position: a lamp added with no placement sits in the corner and throws
-down the left edge. Both demos' Add button therefore place new lamps above the
+down the left edge. The demo's Add button therefore place new lamps above the
 rect rather than at the origin.
 
 ---
@@ -480,7 +480,7 @@ for the whole layer - see the end of this section.
 > before the rect is configured goes dark, with nothing in the log. Nothing
 > guards against that ordering now; the only protection is that `clipped`
 > defaults off, so it can only happen to a caller already reaching for the
-> clip. Both demo UIs say so when a lamp is opted in against a zero-size area.
+> clip. The demo says so when a lamp is opted in against a zero-size area.
 
 **`spotlight.clipArea.position` / `.width` / `.height`** (default `(0,0)`, 0, 0)
 The area: TOP-LEFT corner plus size, app coordinates. Zero size is a meaningful
@@ -502,8 +502,8 @@ nothing more. Larger values are a look, not a fix.
 and the only switch.
 Both were called `clip` at first, one field apart, which made `light.clip` read
 like an area and `spotlight.clip` read like a flag. The same split runs through
-the C ABI (`..._clip_<noun>` addresses the area and takes no index;
-`..._clipped` addresses a lamp and takes one) and into the shader, where the
+the field table (`clipArea.*` addresses the area and takes no lamp index;
+`lamps[i].clipped` addresses a lamp) and into the shader, where the
 per-lamp value is `aClipWeight` / `vClipWeight` - a lerp weight, named so it
 cannot be confused with the *other* clip a vertex shader already has, clip
 space.
@@ -524,12 +524,10 @@ composites - see the alpha note in section 1.
 
 **The area is deliberately NOT `Config::geometry`.** This renderer reads nothing
 but `Config::spotlight`, and that is what keeps a rect move off its rebuild
-path. Both demo UIs have a **Match clip area to rect** button (under Spotlight tools,
+path. The demo has a **Match clip area to rect** button (under Spotlight tools,
 shared in `demo-common/src/spotlight-tools.cpp`) that copies the rect's position,
 width, height and corner radius across once; there is no binding, so a later rect
-move does not follow. Over the C ABI that button is four reads and four writes of
-the `EL_CFG_NEON_RECT_GEOMETRY_*` and `EL_CFG_SPOTLIGHT_CLIP_AREA_*` fields
-(`demo-capi` does exactly that, through the same shared code).
+move does not follow.
 
 **Cost.** Under `KEEP_INSIDE` the solve intersects each clipped lamp's strip
 with the area's box *in that lamp's frame*, so the clip buys fragments back
@@ -584,7 +582,7 @@ and both transitions are logged. Verified on-device at 640x360 on a two-lamp rig
 with one lamp clipped: requesting 0.5 or 0.25 is now byte-identical to 1.0, where
 before the pin they differed by up to **65** and **101** of 255 respectively -
 against a max deviation of 11 for the same scale change with no lamp clipped,
-which is what ordinary resolution loss looks like. Both demo UIs say so beside
+which is what ordinary resolution loss looks like. The demo says so beside
 the slider, since a knob that moves and changes nothing otherwise reads as
 broken.
 
@@ -672,7 +670,7 @@ fragments, which the five-lamp fan sits just under and the eight-lamp rig
 clears - winning 1.36x at 0.5 and 1.83x at 0.25. At 0.75 nothing in range wins
 at all.
 
-**Lower it only for a large rig, and measure.** Both demo UIs warn inline once
+**Lower it only for a large rig, and measure.** The demo warns inline once
 the scale drops below 1.0.
 
 Two other cost facts worth having:
@@ -684,44 +682,18 @@ Two other cost facts worth having:
 
 ---
 
-## 7. C ABI
+## 7. Host surface
 
-The spotlight is read and written through the generic field surface
-(`el-field.h`): `el_effect_set_f32 / vec2 / vec3 / bool / i32` with a field id
-and an index `{rect 0, item = lamp, stop 0}`. The per-function surface
-(`el_effect_set_spotlight_placement`, `_beam`, `_look`, ...) was removed in step
-B3b (`upgrade-notes.md` section 11).
-
-| Field | Type | Covers |
-|---|---|---|
-| `EL_CFG_SPOTLIGHT_ENABLE` | bool | `spotlight.enable` |
-| `EL_CFG_SPOTLIGHT_RESOLUTION_SCALE` | f32 | `spotlight.resolutionScale` (0.125..1) |
-| `EL_COLLECTION_LAMPS` via `el_effect_resize` / `el_effect_get_count` | - | list length (resizes from the end, cap 8; resizing to 0 empties it) |
-| `EL_CFG_SPOTLIGHT_LAMP_POSITION`, `_ANGLE` | vec2, f32 | `position`, `angle` |
-| `_BEAM_ANGLE`, `_THROW_LENGTH`, `_APERTURE_WIDTH`, `_SOFTNESS` | f32 | the beam |
-| `_INTENSITY`, `_BLOOM`, `_BLOOM_RADIUS`, `_COLOR_TEMP` | f32 | the look |
-| `_SPREAD_FALLOFF` | f32 | `spreadFalloff` |
-| `_TINT` | vec3 | `tint` |
-| `_ENABLE`, `_CLIPPED` | bool | per-lamp `enable`, `clipped` |
-| `EL_CFG_SPOTLIGHT_CLIP_AREA_WIDTH`, `_HEIGHT`, `_POSITION`, `_CORNER_RADIUS` | f32, f32, vec2, f32 | the clip rectangle |
-| `EL_CFG_SPOTLIGHT_CLIP_AREA_EDGE_SOFTNESS` | f32 | `clipArea.edgeSoftness` |
-| `EL_CFG_SPOTLIGHT_CLIP_AREA_MODE` | i32 | `clipArea.mode` (`el_clip_mode_e`) |
-
-Lining the clip up with the rect is a copy of the rect's width, height, position
-and corner radius into the clip's fields; there is still no binding between
-them, and a later rect move does not follow. Every field has a getter of the
-same type. A lamp field needs the list sized first (`el_effect_resize`); an index
-past the size is `EL_ERROR_OUT_OF_RANGE`, and the limits of every lamp field
-(`beamAngle` at most 170, `colorTemp` 1800..8000, `softness` 0..1, ...) come
-from `el_field_info`. The layer is registered by
-`EL_RENDERER_SPOTLIGHT` (and by `EL_RENDERER_ALL`, which is what
-`el_effect_init` uses). Animation bindings go through
-`el_animation_bind` with an `EL_CFG_SPOTLIGHT_LAMP_*` field, the lamp as
-`index->item` and, for the position and the tint, the component.
-
-Remember that every `el_effect_set_*` writes the handle's **staging** config
-and only `el_effect_update` hands it to the effect - a host that sets lamps and
-then calls only `el_effect_render` renders the previous frame's rig.
+The C ABI that used to carry the spotlight was removed on 2026-12-20 (see
+`upgrade-notes.md`, last section). A host sets `Config::spotlight` (`enable`,
+`resolutionScale`, `lamps`, `clipArea`) and calls `SetConfig`; every field and
+its limits are in the field table (`config-reference.md`). Lining the clip up
+with the rect is a copy of the rect's width, height, position and corner radius
+into the clip's fields (or `clipFollowsShape`); there is still no binding
+between them unless that is on. The layer is registered by
+`AddRenderer(RendererLayer::SPOTLIGHT)` or by `GetDefaultLayerOrder()`.
+Animations bind a lamp field through `FieldBoundAnimation::Bind`, the lamp as
+`index.item` and, for the position and the tint, the component.
 
 ---
 

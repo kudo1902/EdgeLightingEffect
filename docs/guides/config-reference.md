@@ -239,7 +239,7 @@ generic collection surface). A neon rect names the shape it is drawn on by
 not "the first rect's geometry": a layer can follow any outline, one outline can
 be drawn by two rects, and only the neon reads neon config. Field paths are
 `shapes[item].<field>`, addressed by `FieldIndex::item` (the slot) through the
-generic field calls and by shape id from an animation.
+the field table and by shape id from an animation.
 
 **Resolving an id** (`Config::ResolveShape`, `GetShapeOf(rect)`): `0` means the
 first shape; an id no shape carries also gives the first shape (the layer logs it
