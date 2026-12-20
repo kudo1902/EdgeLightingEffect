@@ -292,7 +292,12 @@ void main()
     //              shorten the needles beside them - avoids "flower"
     //              uniformity - and nothing is discontinuous.
     const float TWO_PI = 6.28318530717958647692;
-    float a       = atan(uv.y - sunUV.y, uv.x - sunUV.x) + uRotation;
+    // atan(0, 0) is undefined in GLSL: at the sun's own pixel, when the sun sits
+    // on a pixel centre, both arguments are 0. Substituting x = 1 there gives
+    // atan(0, 1) = 0, the value this GPU returns for (0, 0) (I130); every
+    // other pixel takes the unchanged call.
+    vec2  toSun   = vec2(uv.x - sunUV.x, uv.y - sunUV.y);
+    float a       = atan(toSun.y, (toSun.x == 0.0 && toSun.y == 0.0) ? 1.0 : toSun.x) + uRotation;
     float sunDist = length(uv - sunUV);
     float sDist   = sunDist / max(uSize, 1e-3);
     vec3  sunTint = uSunColor.rgb;
