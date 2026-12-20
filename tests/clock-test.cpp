@@ -1,6 +1,10 @@
 #include "animation/clock.h"
+#include "renderer/droplets-tuning.h"
 
 #include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
 
 using namespace EdgeLighting;
 
@@ -321,4 +325,94 @@ TEST(PhaseAccumulatorTest, ClockSetBackAfterAReAnchorRunsBackFromTheAnchor)
 
     // Assert: 0.4 + (3 - 4) * 0.2
     EXPECT_NEAR(setBack, 0.2, 1e-12);
+}
+
+// The CPU half of `neon-scale-check clock`, so ctest holds it too: the phase a
+// shader is handed, stepped frame by frame from a start past 2^19 s.
+namespace
+{
+    // 85 * 10240 s, about 10.07 days: a whole number of cycles of every phase
+    // the frame reads (hue at 0.5 /s, rays at 0.25 /s, droplet time at speed 1).
+    constexpr double CLOCK_START_SECONDS = 870400.0;
+    constexpr int CPU_FRAMES = 600;
+
+    // The change of a [0, 1) phase between two frames, wrapped to [0, 1).
+    double WrappedStep(float from, float to)
+    {
+        double step = static_cast<double>(to) - static_cast<double>(from);
+        return step - std::floor(step);
+    }
+} // namespace
+
+TEST(ClockPhaseTest, HuePhaseStepsByRateOverSixtiethEveryFrameAtTenDays)
+{
+    // Arrange
+    const float rate = 0.5f;
+    double time = CLOCK_START_SECONDS;
+    float previous = GetCyclePhase(time, rate);
+    double worst = 0.0;
+
+    // Act
+    for (int i = 0; i < CPU_FRAMES; ++i)
+    {
+        time += static_cast<double>(FRAME_DT);
+        const float phase = GetCyclePhase(time, rate);
+        worst = std::max(worst, std::fabs(WrappedStep(previous, phase) - static_cast<double>(rate * FRAME_DT)));
+        previous = phase;
+    }
+
+    // Assert: a float phase accumulator drifts or freezes by this uptime.
+    EXPECT_LT(worst, 1e-6);
+}
+
+TEST(ClockPhaseTest, PhasesAtTheStartTimeEqualThoseFromZeroAfterWholeCycles)
+{
+    // Arrange / Act / Assert: the start time is a whole number of cycles of
+    // every time-reading layer's phase, so each matches its value from 0.
+    EXPECT_EQ(GetCyclePhase(CLOCK_START_SECONDS, 0.5), GetCyclePhase(0.0, 0.5));  // hue
+    EXPECT_EQ(GetCyclePhase(CLOCK_START_SECONDS, 0.25), GetCyclePhase(0.0, 0.25)); // flare rays
+    PhaseAccumulator drops;
+    EXPECT_NEAR(drops.Advance(CLOCK_START_SECONDS, DROPLET_TIME_SCALE, DROPLET_TIME_PERIOD), 0.0, 1e-6);
+}
+
+TEST(ClockPhaseTest, DropletTimeWrapsAtThePeriodAtEverySpeed)
+{
+    // Arrange: drop time is clock time * SCALE * speed wrapped into the
+    // period, so one wrap of it is PERIOD / (SCALE * speed) clock seconds.
+    for (double speed : {0.5, 1.0, 2.5})
+    {
+        PhaseAccumulator a;
+        PhaseAccumulator b;
+        const double rate = DROPLET_TIME_SCALE * speed;
+        const double wrapSeconds = DROPLET_TIME_PERIOD / rate;
+        for (double t : {0.0, 3.7, 100.0})
+        {
+            // Act
+            const double before = a.Advance(t, rate, DROPLET_TIME_PERIOD);
+            const double after = b.Advance(t + wrapSeconds, rate, DROPLET_TIME_PERIOD);
+
+            // Assert: equal modulo the period (a value just under it equals one just over 0).
+            const double d = std::fabs(before - after);
+            EXPECT_LT(std::min(d, DROPLET_TIME_PERIOD - d), 1e-6) << "speed " << speed << " t " << t;
+        }
+    }
+}
+
+TEST(ClockPhaseTest, DropletTimeStaysInThePeriodAndMovesEveryFrame)
+{
+    // Arrange
+    PhaseAccumulator drops;
+    double time = CLOCK_START_SECONDS + 0.3;
+    double previous = drops.Advance(time, DROPLET_TIME_SCALE, DROPLET_TIME_PERIOD);
+
+    // Act / Assert
+    for (int i = 0; i < CPU_FRAMES; ++i)
+    {
+        time += static_cast<double>(FRAME_DT);
+        const double now = drops.Advance(time, DROPLET_TIME_SCALE, DROPLET_TIME_PERIOD);
+        EXPECT_GE(now, 0.0);
+        EXPECT_LT(now, DROPLET_TIME_PERIOD);
+        EXPECT_NEAR(now - previous, DROPLET_TIME_SCALE * static_cast<double>(FRAME_DT), 1e-9);
+        previous = now;
+    }
 }
