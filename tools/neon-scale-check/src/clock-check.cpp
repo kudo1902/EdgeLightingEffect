@@ -469,7 +469,10 @@ namespace NeonScaleCheck
         ok = CheckDropletWrap() && ok;
 
         // The colour cross-fade, at an ordinary uptime and past 2^19 s.
-        const bool fadeOk = CheckFade(0.0) & CheckFade(CLOCK_START_SECONDS);
+        // Both run (no short circuit): each prints its own failures.
+        const bool fadeAtZero = CheckFade(0.0);
+        const bool fadeAtStart = CheckFade(CLOCK_START_SECONDS);
+        const bool fadeOk = fadeAtZero && fadeAtStart;
         ok = ok && fadeOk;
 
         std::printf("%s\n", ok ? "PASS" : "FAIL");

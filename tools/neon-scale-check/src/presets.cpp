@@ -32,13 +32,6 @@ namespace NeonScaleCheck
 
         typedef std::map<std::string, std::string> Dump;
 
-        std::string Hex32(uint32_t v)
-        {
-            char buf[16];
-            std::snprintf(buf, sizeof(buf), "%08x", v);
-            return buf;
-        }
-
         std::string FloatText(float f)
         {
             uint32_t bits = 0;
