@@ -39,6 +39,7 @@ function(el_find_header OUT REL)
 endfunction()
 
 if(NOT TARGET edge-lighting)
+    set(_el_standalone TRUE)
     project(neon-scale-check CXX)
     set(CMAKE_CXX_STANDARD 17)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -101,118 +102,143 @@ add_executable(neon-scale-check
     ../common/pass-recorder.cpp
 )
 
-# `sequence` needs NeonRenderer::SetBypass, which a checkout from before it
-# does not have: built standalone against one, the tool is built without it.
-el_find_header(_el_neon_header renderer/neon-renderer.h)
-file(STRINGS "${_el_neon_header}" _el_has_bypass REGEX "NeonBypass")
-if(_el_has_bypass)
-    target_sources(neon-scale-check PRIVATE src/sequence.cpp)
-    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_SEQUENCE=1)
-endif()
-
-# `mirrors` needs the NeonBypass shortcut bits AND the library's private
-# NeonGeometry headers (to ask whether a shortcut engages for a config), which
-# a checkout from before them does not have.
-if(EL_ROOT)
-    set(_el_src "${EL_ROOT}/lib/src")
+# Which modes are built.
+#
+# In this tree (the library is a target of the same configure) EVERY mode is built
+# and its macro defined, unconditionally: a library symbol a mode needs that has
+# been renamed or moved is then a compile error, never a mode that quietly
+# vanishes (audit I113). The feature probes below run ONLY standalone, against
+# another checkout's headers (EL_ROOT), where a mode the old library cannot
+# support has to be left out and EL_TOOLS_PRE_SHAPES keeps the data layer in its
+# pre-E1 form.
+if(NOT _el_standalone)
+    target_sources(neon-scale-check PRIVATE
+        src/sequence.cpp src/mirrors.cpp src/shapes-check.cpp src/instances.cpp
+        src/animation-target.cpp
+        src/presets.cpp src/presets-cases.cpp src/presets-cases-common.cpp src/presets-cases-restore.cpp
+        src/flare-reuse.cpp src/host.cpp src/host-state.cpp
+        src/context-loss.cpp src/gl-tracker.cpp src/uniforms-check.cpp
+        src/spotlight-reuse.cpp src/state-calls.cpp)
+    target_compile_definitions(neon-scale-check PRIVATE
+        NEON_SCALE_CHECK_SEQUENCE=1 NEON_SCALE_CHECK_MIRRORS=1 NEON_SCALE_CHECK_INSTANCES=1
+        NEON_SCALE_CHECK_ANIMATION_TARGET=1 NEON_SCALE_CHECK_PRESETS=1
+        NEON_SCALE_CHECK_FLARE_REUSE=1 NEON_SCALE_CHECK_HOST=1 NEON_SCALE_CHECK_HOST_STATE=1
+        NEON_SCALE_CHECK_CONTEXT_LOSS=1 NEON_SCALE_CHECK_UNIFORMS=1)
+    target_include_directories(neon-scale-check PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/src")
 else()
-    set(_el_src "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/src")
-endif()
-file(STRINGS "${_el_neon_header}" _el_has_shortcuts REGEX "GLOW_COVER_UNREAD")
-if(_el_has_shortcuts AND EXISTS "${_el_src}/renderer/neon/neon-geometry.h")
-    target_sources(neon-scale-check PRIVATE src/mirrors.cpp)
-    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_MIRRORS=1)
-    target_include_directories(neon-scale-check PRIVATE "${_el_src}")
-endif()
-
-# E1's shapes (Config::shapes). A checkout from before them keeps a rect's outline
-# on the rect: the tool is then built with EL_TOOLS_PRE_SHAPES, which makes
-# tools/common/config-shapes.h read and write the outline there, and without the
-# `shapes` mode and the shape cases of `animation-target` and `presets`.
-el_find_header(_el_config_header core/config.h)
-file(STRINGS "${_el_config_header}" _el_has_shapes REGEX "} Shape;")
-if(_el_has_shapes)
-    target_sources(neon-scale-check PRIVATE src/shapes-check.cpp)
-else()
-    target_compile_definitions(neon-scale-check PRIVATE EL_TOOLS_PRE_SHAPES=1)
-endif()
-
-# `instances` needs NeonRectConfig (the per-rect group), which a checkout from before the
-# several-rects neon does not have.
-el_find_header(_el_config_header core/config.h)
-file(STRINGS "${_el_config_header}" _el_has_extra_neons REGEX "NeonRectConfig")
-if(_el_has_extra_neons)
-    target_sources(neon-scale-check PRIVATE src/instances.cpp)
-    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_INSTANCES=1)
-endif()
-
-# `animation-target` needs Animation::SetNeonTarget (step 5 of the multi-rect plan).
-el_find_header(_el_animation_header animation/animation.h)
-file(STRINGS "${_el_animation_header}" _el_has_neon_target REGEX "SetNeonTarget")
-if(_el_has_neon_target)
-    target_sources(neon-scale-check PRIVATE src/animation-target.cpp)
-    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_ANIMATION_TARGET=1)
-endif()
-
-# `presets` needs the field table (config-fields.h) to dump every leaf of the active config.
-el_find_header(_el_fields_header core/config-fields.h)
-if(EXISTS "${_el_fields_header}" AND _el_has_neon_target)
-    target_sources(neon-scale-check PRIVATE src/presets.cpp src/presets-cases.cpp src/presets-cases-common.cpp src/presets-cases-restore.cpp)
-    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_PRESETS=1)
-endif()
-
-# `flare-reuse` needs LensFlareRenderer::SetBypass, likewise.
-el_find_header(_el_flare_header renderer/lens-flare-renderer.h)
-file(STRINGS "${_el_flare_header}" _el_flare_has_bypass REGEX "SetBypass")
-if(_el_flare_has_bypass)
-    target_sources(neon-scale-check PRIVATE src/flare-reuse.cpp)
-    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_FLARE_REUSE=1)
-endif()
-
-# `spotlight-reuse` renders the spotlight at its reduced scales and prints a
-# digest per frame; it needs nothing a library lacks.
-target_sources(neon-scale-check PRIVATE src/spotlight-reuse.cpp)
-
-# `state-calls` counts the fixed-function state calls of one frame through the
-# glad pointers; it builds against any tree (before / after numbers).
-target_sources(neon-scale-check PRIVATE src/state-calls.cpp)
-
-# `host` drives EdgeLightingEffect::Render(fbo, origin, size) and the
-# FrameContext the renderers take (C1), so it builds only against a library that
-# has them.
-el_find_header(_el_frame_header renderer/frame-context.h)
-if(EXISTS "${_el_frame_header}")
-    file(STRINGS "${_el_frame_header}" _el_has_frame_context REGEX "FrameContext")
-endif()
-if(_el_has_frame_context)
-    target_sources(neon-scale-check PRIVATE src/host.cpp)
-    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_HOST=1)
-endif()
-
-# The host-state cases of `host` (D4) need the library's GLState and
-# EdgeLightingEffect::SetRestoreHostState.
-if(_el_has_frame_context)
-    el_find_header(_el_gl_state_header gl/gl-state.h)
-    if(EXISTS "${_el_gl_state_header}")
-        target_sources(neon-scale-check PRIVATE src/host-state.cpp)
-        target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_HOST_STATE=1)
+    # `sequence` needs NeonRenderer::SetBypass, which a checkout from before it
+    # does not have: built standalone against one, the tool is built without it.
+    el_find_header(_el_neon_header renderer/neon-renderer.h)
+    file(STRINGS "${_el_neon_header}" _el_has_bypass REGEX "NeonBypass")
+    if(_el_has_bypass)
+        target_sources(neon-scale-check PRIVATE src/sequence.cpp)
+        target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_SEQUENCE=1)
     endif()
-endif()
 
-# `context-loss` (D6) needs EdgeLightingEffect::OnContextLost.
-el_find_header(_el_effect_header core/edge-lighting.h)
-file(STRINGS "${_el_effect_header}" _el_has_context_loss REGEX "OnContextLost")
-if(_el_has_context_loss)
-    target_sources(neon-scale-check PRIVATE src/context-loss.cpp src/gl-tracker.cpp)
-    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_CONTEXT_LOSS=1)
-endif()
+    # `mirrors` needs the NeonBypass shortcut bits AND the library's private
+    # NeonGeometry headers (to ask whether a shortcut engages for a config), which
+    # a checkout from before them does not have.
+    if(EL_ROOT)
+        set(_el_src "${EL_ROOT}/lib/src")
+    else()
+        set(_el_src "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/src")
+    endif()
+    file(STRINGS "${_el_neon_header}" _el_has_shortcuts REGEX "GLOW_COVER_UNREAD")
+    if(_el_has_shortcuts AND EXISTS "${_el_src}/renderer/neon/neon-geometry.h")
+        target_sources(neon-scale-check PRIVATE src/mirrors.cpp)
+        target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_MIRRORS=1)
+        target_include_directories(neon-scale-check PRIVATE "${_el_src}")
+    endif()
 
-# `uniforms` needs ShaderProgram::SetResolveObserver (the uniform handles, D5).
-el_find_header(_el_shader_program_header gl/shader-program.h)
-file(STRINGS "${_el_shader_program_header}" _el_has_resolve_observer REGEX "SetResolveObserver")
-if(_el_has_resolve_observer)
-    target_sources(neon-scale-check PRIVATE src/uniforms-check.cpp)
-    target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_UNIFORMS=1)
+    # E1's shapes (Config::shapes). A checkout from before them keeps a rect's outline
+    # on the rect: the tool is then built with EL_TOOLS_PRE_SHAPES, which makes
+    # tools/common/config-shapes.h read and write the outline there, and without the
+    # `shapes` mode and the shape cases of `animation-target` and `presets`.
+    el_find_header(_el_config_header core/config.h)
+    file(STRINGS "${_el_config_header}" _el_has_shapes REGEX "} Shape;")
+    if(_el_has_shapes)
+        target_sources(neon-scale-check PRIVATE src/shapes-check.cpp)
+    else()
+        target_compile_definitions(neon-scale-check PRIVATE EL_TOOLS_PRE_SHAPES=1)
+    endif()
+
+    # `instances` needs NeonRectConfig (the per-rect group), which a checkout from before the
+    # several-rects neon does not have.
+    el_find_header(_el_config_header core/config.h)
+    file(STRINGS "${_el_config_header}" _el_has_extra_neons REGEX "NeonRectConfig")
+    if(_el_has_extra_neons)
+        target_sources(neon-scale-check PRIVATE src/instances.cpp)
+        target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_INSTANCES=1)
+    endif()
+
+    # `animation-target` needs Animation::SetNeonTarget (step 5 of the multi-rect plan).
+    el_find_header(_el_animation_header animation/animation.h)
+    file(STRINGS "${_el_animation_header}" _el_has_neon_target REGEX "SetNeonTarget")
+    if(_el_has_neon_target)
+        target_sources(neon-scale-check PRIVATE src/animation-target.cpp)
+        target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_ANIMATION_TARGET=1)
+    endif()
+
+    # `presets` needs the field table (config-fields.h) to dump every leaf of the active config.
+    el_find_header(_el_fields_header core/config-fields.h)
+    if(EXISTS "${_el_fields_header}" AND _el_has_neon_target)
+        target_sources(neon-scale-check PRIVATE src/presets.cpp src/presets-cases.cpp src/presets-cases-common.cpp src/presets-cases-restore.cpp)
+        target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_PRESETS=1)
+    endif()
+
+    # `flare-reuse` needs LensFlareRenderer::SetBypass, likewise.
+    el_find_header(_el_flare_header renderer/lens-flare-renderer.h)
+    file(STRINGS "${_el_flare_header}" _el_flare_has_bypass REGEX "SetBypass")
+    if(_el_flare_has_bypass)
+        target_sources(neon-scale-check PRIVATE src/flare-reuse.cpp)
+        target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_FLARE_REUSE=1)
+    endif()
+
+    # `spotlight-reuse` renders the spotlight at its reduced scales and prints a
+    # digest per frame; it needs nothing a library lacks.
+    target_sources(neon-scale-check PRIVATE src/spotlight-reuse.cpp)
+
+    # `state-calls` counts the fixed-function state calls of one frame through the
+    # glad pointers; it builds against any tree (before / after numbers).
+    target_sources(neon-scale-check PRIVATE src/state-calls.cpp)
+
+    # `host` drives EdgeLightingEffect::Render(fbo, origin, size) and the
+    # FrameContext the renderers take (C1), so it builds only against a library that
+    # has them.
+    el_find_header(_el_frame_header renderer/frame-context.h)
+    if(EXISTS "${_el_frame_header}")
+        file(STRINGS "${_el_frame_header}" _el_has_frame_context REGEX "FrameContext")
+    endif()
+    if(_el_has_frame_context)
+        target_sources(neon-scale-check PRIVATE src/host.cpp)
+        target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_HOST=1)
+    endif()
+
+    # The host-state cases of `host` (D4) need the library's GLState and
+    # EdgeLightingEffect::SetRestoreHostState.
+    if(_el_has_frame_context)
+        el_find_header(_el_gl_state_header gl/gl-state.h)
+        if(EXISTS "${_el_gl_state_header}")
+            target_sources(neon-scale-check PRIVATE src/host-state.cpp)
+            target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_HOST_STATE=1)
+        endif()
+    endif()
+
+    # `context-loss` (D6) needs EdgeLightingEffect::OnContextLost.
+    el_find_header(_el_effect_header core/edge-lighting.h)
+    file(STRINGS "${_el_effect_header}" _el_has_context_loss REGEX "OnContextLost")
+    if(_el_has_context_loss)
+        target_sources(neon-scale-check PRIVATE src/context-loss.cpp src/gl-tracker.cpp)
+        target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_CONTEXT_LOSS=1)
+    endif()
+
+    # `uniforms` needs ShaderProgram::SetResolveObserver (the uniform handles, D5).
+    el_find_header(_el_shader_program_header gl/shader-program.h)
+    file(STRINGS "${_el_shader_program_header}" _el_has_resolve_observer REGEX "SetResolveObserver")
+    if(_el_has_resolve_observer)
+        target_sources(neon-scale-check PRIVATE src/uniforms-check.cpp)
+        target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_UNIFORMS=1)
+    endif()
 endif()
 
 # `partition` watches the renderer's draws through the pass recorder shared
