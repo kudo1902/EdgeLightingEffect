@@ -95,6 +95,7 @@ namespace NeonScaleCheck
         Config MakeConfig(bool allLayers, bool hue)
         {
             Config c;
+            c.neon.enable = true;
             c.neon.resolutionScale = 0.5f;
             c.neon.rects[0].hueRotationRate = hue ? 0.5f : 0.0f;
             if (allLayers)
@@ -111,7 +112,25 @@ namespace NeonScaleCheck
             return c;
         }
 
-        void Report(const char *scene, bool hue, bool allLayers)
+        // Ceilings on the fixed-function state calls of one settled frame, as measured
+        // on 2026-12-20 (Apple M2 Pro). A frame draws through GLState, which issues
+        // only the calls for fields that differ, so these are the unavoidable state
+        // TRANSITIONS: blend off for the offscreen passes and on for the composites
+        // (the effect's host-state restore included), and on a hue frame the
+        // scissor pair around the offscreen redraw. They are not 0: the "2 -> 0 for
+        // the neon alone" this mode used to print was measured with the neon layer
+        // switched off (NeonConfig::enable defaults to false), so it drew nothing.
+        // Raising a ceiling needs a reason written beside it: a draw that sets its
+        // state with a raw call instead of a PipelineState is what this catches.
+        // The queries are the host-state capture's, 16 a frame.
+        constexpr long NEON_STILL_CEILING = 4;
+        constexpr long NEON_HUE_CEILING = 8;
+        constexpr long ALL_LAYERS_STILL_CEILING = 10;
+        constexpr long ALL_LAYERS_HUE_CEILING = 14;
+        constexpr long QUERIES_CEILING = 16;
+
+        // Returns false when the frame broke its limit.
+        bool Report(const char *scene, bool hue, bool allLayers)
         {
             std::unique_ptr<EdgeLightingEffect> effect = std::make_unique<EdgeLightingEffect>();
             effect->Initialize();
@@ -151,6 +170,22 @@ namespace NeonScaleCheck
             }
             std::printf("  %-12s %-6s state-calls %3ld  queries %3ld  |%s\n", scene, hue ? "hue" : "still", state,
                         queries, line.c_str());
+            const long stateLimit = allLayers ? (hue ? ALL_LAYERS_HUE_CEILING : ALL_LAYERS_STILL_CEILING)
+                                              : (hue ? NEON_HUE_CEILING : NEON_STILL_CEILING);
+            bool ok = true;
+            if (state > stateLimit)
+            {
+                std::printf("  FAIL %s %s: %ld state calls, limit %ld\n", scene, hue ? "hue" : "still", state,
+                            stateLimit);
+                ok = false;
+            }
+            if (queries > QUERIES_CEILING)
+            {
+                std::printf("  FAIL %s %s: %ld state queries, limit %ld\n", scene, hue ? "hue" : "still", queries,
+                            QUERIES_CEILING);
+                ok = false;
+            }
+            return ok;
         }
     }
 
@@ -158,10 +193,12 @@ namespace NeonScaleCheck
     {
         GLSession gl;
         std::printf("GL fixed-function state calls in one frame (scale 0.5, after 6 warm-up frames)\n");
-        Report("neon", false, false);
-        Report("neon", true, false);
-        Report("all-layers", false, true);
-        Report("all-layers", true, true);
-        return 0;
+        bool ok = true;
+        ok = Report("neon", false, false) && ok;
+        ok = Report("neon", true, false) && ok;
+        ok = Report("all-layers", false, true) && ok;
+        ok = Report("all-layers", true, true) && ok;
+        std::printf("%s\n", ok ? "PASS" : "FAIL");
+        return ok ? 0 : 1;
     }
 }
