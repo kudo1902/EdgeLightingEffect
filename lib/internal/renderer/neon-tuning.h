@@ -770,5 +770,24 @@
 #define FILAMENT_CUTOFF           0.002
 #define FILAMENT_REACH_MIN_SIGMAS 2.0
 #define FILAMENT_REACH_MAX_SIGMAS 64.0
+// --- The cap on the exponent 1 / N of the two pows below (V40). N = 2 *
+//     filamentFalloff reaches 0.002 at the slider's floor, so 1 / N is 500 and
+//     pow(log2(GAIN / CUTOFF), 500) is about 1e549: past float, which GLSL
+//     leaves undefined (a GPU may return NaN, and clamp() passes a NaN on).
+//     Capping the exponent at 8 changes no result:
+//       reach:   log2(GAIN / CUTOFF) = log2(6000) = 12.55, and 12.55 ^ 8 =
+//                6.2e8, far above FILAMENT_REACH_MAX_SIGMAS, so every
+//                exponent past 8 clamped to that maximum already.
+//       nyquist: log2(1 / FILAMENT_NYQUIST_MIN_SHARE) = 4, and 4 ^ 8 = 65536
+//                makes the floor FILAMENT_NYQUIST_SAMPLE_PX / 65536 = 1.5e-5
+//                buffer px, under sigma's own 1e-3 floor, so sigma is the
+//                same with the cap and without it.
+//     pow(reachSigmas, N) stays finite without a cap: reachSigmas is in
+//     [2, 64], and it equals 12.55 ^ (1 / N) whenever it is not clamped, so
+//     the product is 12.55; clamped at 64 N is under 0.61 (64 ^ 0.61 = 12.6),
+//     and clamped at 2 N is at most 64 (falloff 32), where 2 ^ 64 is finite
+//     in float. Keep the cap in step across neon-shade.glsl and
+//     GetFilamentExtent. ---
+#define FILAMENT_EXP_MAX          8.0
 
 #endif // _EDGE_LIGHTING_NEON_TUNING_H_

@@ -811,13 +811,15 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     // section 2.8.
     float nyquist   = (uResolutionScale < 1.0)
                         ? FILAMENT_NYQUIST_SAMPLE_PX /
-                          pow(log2(1.0 / FILAMENT_NYQUIST_MIN_SHARE), 1.0 / N)
+                          pow(log2(1.0 / FILAMENT_NYQUIST_MIN_SHARE),
+                              min(1.0 / N, FILAMENT_EXP_MAX))
                         : 0.0;
     float sigma     = max(max(halfWidth, max(minHalf, 1e-3)), nyquist);
 
     // Filament reach, in sigmas, for THIS falloff - see neon-tuning.h. Also
     // sizes the draw quad CPU-side; the two must stay in step.
-    float reachSigmas = clamp(pow(log2(FILAMENT_GAIN / FILAMENT_CUTOFF), 1.0 / N),
+    float reachSigmas = clamp(pow(log2(FILAMENT_GAIN / FILAMENT_CUTOFF),
+                                  min(1.0 / N, FILAMENT_EXP_MAX)),
                               FILAMENT_REACH_MIN_SIGMAS, FILAMENT_REACH_MAX_SIGMAS);
     // Pedestal-subtract the core so it reaches exactly zero at that reach,
     // renormalised to keep the ad = 0 peak at 1.0 (filamentCore). Where the

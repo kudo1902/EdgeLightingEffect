@@ -395,8 +395,11 @@ namespace EdgeLighting
             // soft filament's tail runs for hundreds of sigmas. Same expression as
             // the shaders' reachSigmas; see neon-tuning.h.
             const float filN = 2.0f * std::max(config.neon.filamentFalloff, 1e-3f);
+            // The exponent is capped as the shader caps it (FILAMENT_EXP_MAX, see
+            // neon-tuning.h): exact, and finite at the falloff's floor.
+            const float filExp = std::min(1.0f / filN, float(FILAMENT_EXP_MAX));
             const float filSigmas = std::clamp(
-                std::pow(std::log2(float(FILAMENT_GAIN) / float(FILAMENT_CUTOFF)), 1.0f / filN),
+                std::pow(std::log2(float(FILAMENT_GAIN) / float(FILAMENT_CUTOFF)), filExp),
                 float(FILAMENT_REACH_MIN_SIGMAS), float(FILAMENT_REACH_MAX_SIGMAS));
             // FILAMENT_MIN_HALF_WIDTH is a full-res constant, so the stated half
             // width is taken in full-res px and scaled once - the same conversion
@@ -420,7 +423,7 @@ namespace EdgeLighting
             const float filamentNyquist =
                 (scale < 1.0f) ? (static_cast<float>(FILAMENT_NYQUIST_SAMPLE_PX) /
                                   std::pow(std::log2(1.0f / static_cast<float>(FILAMENT_NYQUIST_MIN_SHARE)),
-                                           1.0f / filN))
+                                           filExp))
                                : 0.0f;
             const float filamentSigma = std::max(
                 std::max(config.neon.lineWidth * 0.5f, float(FILAMENT_MIN_HALF_WIDTH)) * scale,
