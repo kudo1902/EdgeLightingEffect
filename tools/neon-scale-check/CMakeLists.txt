@@ -125,6 +125,10 @@ if(NOT _el_standalone)
         NEON_SCALE_CHECK_FLARE_REUSE=1 NEON_SCALE_CHECK_HOST=1 NEON_SCALE_CHECK_HOST_STATE=1
         NEON_SCALE_CHECK_CONTEXT_LOSS=1 NEON_SCALE_CHECK_UNIFORMS=1)
     target_include_directories(neon-scale-check PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/src")
+    # `animation-target` is CPU only (no window, no GL context: it drives
+    # Config and the animations alone), so ctest runs it with the unit tests
+    # rather than leaving it to whoever remembers to run the GL tool (I128).
+    add_test(NAME animation-target COMMAND neon-scale-check animation-target)
 else()
     # `sequence` needs NeonRenderer::SetBypass, which a checkout from before it
     # does not have: built standalone against one, the tool is built without it.

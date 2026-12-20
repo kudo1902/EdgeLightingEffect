@@ -159,6 +159,8 @@ add_subdirectory(demo-capi)
 # tools/neon-guide-figures/README.md.
 option(EDGE_LIGHTING_BUILD_TOOLS "Build tools/neon-scale-check and tools/neon-guide-figures" OFF)
 if(EDGE_LIGHTING_BUILD_TOOLS)
+    # Before the subdirectory: tools/neon-scale-check registers a CPU-only ctest.
+    enable_testing()
     add_subdirectory(tools/neon-scale-check)
     add_subdirectory(tools/neon-guide-figures)
 endif()
