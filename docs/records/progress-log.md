@@ -5,6 +5,31 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-20 - Audit batch 6: warnings, a standalone lib/, the small items
+
+The tree builds warning-free under `-Wall -Wextra` (428f59a..62f51af, I129):
+only 16 warnings surfaced, none a bug. `-DEDGE_LIGHTING_WERROR=ON` (default
+off) makes a new one fail the build. `lib/` configures alone, with platform
+detection in one shared file. The owner chose no `install()`: the library is
+consumed in-tree, so the install entries that named nothing are gone.
+
+I130's small items, C++ only (504f275..3823727). One was a real defect: a
+colour fade in flight stayed in the active config when the clock was sought
+back before its start, so the rect showed the old colours until the clock came
+round again (the audit suspected the V34 chase seed; the seed was right). Every
+version a key reads is 64-bit now, a mesh or sampler that did not change no
+longer bumps its stamp, and a copied shape gets a fresh id. The C-only items
+are skipped: the C ABI is deprecated.
+
+Nothing moved: `check`, cover max 0, presets 133/0 through `--legacy-paths`,
+`sequence --digest` equal to the baseline, the flare and spotlight digests
+equal before and after, `host`, `shapes`, `shared-buffer`, `clock`,
+`animation-target`, `context-loss`; ctest 645/645 in Release and Debug.
+
+Of the audit, batch 5 is left: V39 (`precision highp sampler2D` on ES) and
+I83's remainder (unpack and pack state, the active unit, VAO and
+uniform-buffer bindings). Both need a device to verify.
+
 ## 2026-12-20 - Audit batch 4: robustness
 
 Seven items, two by the owner's choice (6ee02fc..53834c0; I116, I117, I120,
