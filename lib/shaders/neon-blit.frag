@@ -62,10 +62,10 @@ precision highp float;
 
 // NEON ONLY. SpotlightRenderer and LensFlareRenderer used to compile this
 // shader as a plain composite of their own reduced-resolution buffers, and had
-// to upload GLOW_SIDE_BOTH to switch off a cut they have no rect for. They use
-// blit.frag now, so anything added here lands on the neon alone - which is
-// also why the neon's tuning header is included by this shader and not by
-// that one.
+// to upload GLOW_SIDE_BOTH to switch off a cut they have no rect for. They
+// use their own blits now (lens-flare-blit.frag, spotlight-blit.frag), so
+// anything added here lands on the neon alone - which is also why the neon's
+// tuning header is included by this shader and not by those.
 //
 // These three values are the ordinals of EdgeLighting::GlowSide, which
 // neon-renderer.cpp casts straight to an int. The two numberings are one
