@@ -7,6 +7,13 @@ inside lib/include and glm: nothing under glad/, KHR/, gl-kit/ or internal/,
 and no header that is not itself public (a tuning header, a concrete renderer).
 A header that reaches for one fails to resolve or shows up in the closure.
 
+`-MM` leaves system headers out, so a public header that includes the host's
+own GL header (<OpenGL/gl3.h>, <GLES3/gl3.h>, <EGL/egl.h>) would pass it. The
+full list (`-M`) is therefore taken too, and any system header that resolves
+under a GL framework or a GL/, GLES*/, EGL/ or KHR/ directory fails: a glad host
+that includes such a public header after glad dies with "gl.h included before
+glad", and the two host builds cannot see it (include guards make it harmless).
+
 The public set is the glob of lib/include by default, so a header added there
 is covered with no edit here. `--public-list FILE` replaces the glob with the
 names in FILE (one path relative to lib/include per line): how this check is
@@ -14,15 +21,26 @@ run against a tree from before the split, whose lib/include still holds the
 internal headers.
 """
 import argparse
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 FORBIDDEN_PARTS = ("glad", "KHR", "gl-kit", "internal")
+GL_FRAMEWORKS = ("OpenGL.framework", "OpenGLES.framework")
+GL_DIR = re.compile(r"^(GL|GLES\d*|EGL|KHR)$")
 
 
-def closure(compiler, header, public_root, glm_dir, extra):
-    cmd = [compiler, "-std=c++17", "-x", "c++", "-MM", "-I", str(public_root), "-I", str(glm_dir), *extra, str(header)]
+def native_gl_part(path):
+    """The part of a path that makes it a native GL header, else None."""
+    for part in Path(path).parts[:-1]:
+        if part in GL_FRAMEWORKS or GL_DIR.match(part):
+            return part
+    return None
+
+
+def closure(compiler, header, public_root, glm_dir, extra, flag="-MM"):
+    cmd = [compiler, "-std=c++17", "-x", "c++", flag, "-I", str(public_root), "-I", str(glm_dir), *extra, str(header)]
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
         return None, result.stderr.strip().splitlines()[:3]
@@ -69,6 +87,14 @@ def main():
             bad = [p for p in FORBIDDEN_PARTS if p in resolved.parts]
             why = f"under {bad[0]}/" if bad else "not a public header"
             problems.append(f"{header.relative_to(root)}: includes {resolved} ({why})")
+        full, errors = closure(args.compiler, header, root, glm, extra, flag="-M")
+        if full is None:
+            problems.append(f"{header.relative_to(root)}: -M failed: {' | '.join(errors)}")
+            continue
+        for dep in full:
+            part = native_gl_part(dep)
+            if part:
+                problems.append(f"{header.relative_to(root)}: includes {dep} (a native GL header, under {part}/)")
     for problem in problems:
         print(problem)
     if problems:
