@@ -508,12 +508,12 @@ namespace EdgeLighting
             }
             b.missingLogged = false;
             const float value = b.modulator->Evaluate(elapsed);
-            if (b.mode != ComposeMode::OVERRIDE && !std::isfinite(value))
+            if (!std::isfinite(value))
             {
                 if (!b.nonFiniteLogged)
                 {
                     b.nonFiniteLogged = true;
-                    LOG_E("FieldBoundAnimation: %s modulator gave a non-finite value; term dropped",
+                    LOG_E("FieldBoundAnimation: %s modulator gave a non-finite value; dropped",
                           b.descriptor->path);
                 }
                 continue;

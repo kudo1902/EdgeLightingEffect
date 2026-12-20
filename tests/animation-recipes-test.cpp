@@ -14,6 +14,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -575,4 +577,112 @@ TEST(RecipesTest, ArcRecipesDriveTheArcOfTheGivenId)
     ASSERT_EQ(grown.neon.rects[0].arcs.size(), 3u);
     EXPECT_EQ(grown.neon.rects[0].arcs[2].id, 9u);
     EXPECT_TRUE(Applied(At(MakeOutlineCollapse(1.0f, EasingFunction::Linear, 0), 0.5f), base) == base);
+}
+
+// I111: a duration the recipe divides by is refused, so the config never sees NaN.
+TEST(RecipeDurationTest, SetDurationZeroOnALoopingRecipeIsRefusedAndKeepsTheOldValue)
+{
+    // Arrange: the audit's repro
+    auto pulse = MakeIntensityPulse(2.0f);
+    pulse->Play();
+    pulse->Update(0.4f);
+    const Config before = Applied(pulse, Empty());
+
+    // Act
+    const bool accepted = pulse->SetDuration(0.0f);
+    const Config after = Applied(pulse, Empty());
+
+    // Assert
+    EXPECT_FALSE(accepted);
+    EXPECT_EQ(pulse->GetDuration(), 2.0f);
+    EXPECT_TRUE(std::isfinite(after.neon.rects[0].intensity));
+    EXPECT_EQ(after.neon.rects[0].intensity, before.neon.rects[0].intensity);
+}
+
+TEST(RecipeDurationTest, ARecipeRefusesANonFiniteOrNegativeDurationAndAcceptsAPositiveOne)
+{
+    auto pulse = MakeIntensityPulse(2.0f);
+    EXPECT_FALSE(pulse->SetDuration(-1.0f));
+    EXPECT_FALSE(pulse->SetDuration(std::numeric_limits<float>::quiet_NaN()));
+    EXPECT_FALSE(pulse->SetDuration(std::numeric_limits<float>::infinity()));
+    EXPECT_EQ(pulse->GetDuration(), 2.0f);
+    EXPECT_TRUE(pulse->SetDuration(4.0f));
+    EXPECT_EQ(pulse->GetDuration(), 4.0f);
+}
+
+TEST(RecipeDurationTest, EveryRebuildHookRecipeRefusesZero)
+{
+    // Every recipe that installs a rebuild hook divides by (or measures against) its duration.
+    const AnimationPtr recipes[] = {MakeIntensityStrobe(2.0f), MakeIntensityFadeIn(1.0f, 2.0f), MakeGlowRadiusBreath(2.0f),
+                                    MakeBloomPulse(2.0f), MakeHueRotationReverse(0.1f, 2.0f), MakeHueRotationEaseReverse(0.1f, 2.0f),
+                                    MakeSegmentTravel(2.0f), MakeOutlineTracer(2.0f)};
+    for (const AnimationPtr &recipe : recipes)
+    {
+        EXPECT_FALSE(recipe->SetDuration(0.0f));
+    }
+}
+
+TEST(RecipeDurationTest, AFieldBoundAnimationWithoutAHookAcceptsZero)
+{
+    auto animation = std::make_shared<FieldBoundAnimation>();
+    animation->Bind(FieldId::NEON_RECT_INTENSITY, K(1.0f));
+    EXPECT_TRUE(animation->SetDuration(3.0f));
+    EXPECT_TRUE(animation->SetDuration(0.0f));
+    EXPECT_EQ(animation->GetDuration(), 0.0f);
+}
+
+TEST(RecipeDurationTest, AnOverrideBindingWhoseModulatorIsNaNWritesNothing)
+{
+    // Arrange
+    auto animation = std::make_shared<FieldBoundAnimation>();
+    animation->Bind(FieldId::NEON_RECT_INTENSITY, K(std::numeric_limits<float>::quiet_NaN()));
+    Config base = Empty();
+    base.neon.rects[0].intensity = 1.75f;
+
+    // Act
+    const Config c = Applied(At(animation, 0.1f), base);
+
+    // Assert
+    EXPECT_EQ(c.neon.rects[0].intensity, 1.75f);
+}
+
+TEST(AlternatingSignTest, AHalfPeriodOfZeroOrLessHoldsTheFirstValue)
+{
+    EXPECT_EQ(AlternatingSign(0.5f, 0.0f).Evaluate(3.0), 0.5f);
+    EXPECT_EQ(AlternatingSign(0.5f, -2.0f).Evaluate(3.0), 0.5f);
+}
+
+TEST(AlternatingSignTest, AnEnormousTimeIsFiniteAndOneOfTheTwoValues)
+{
+    // 1e300 / 1 s is far past INT_MAX half periods; the old int cast was undefined there.
+    const float value = AlternatingSign(0.5f, 1.0f).Evaluate(1e300);
+    EXPECT_TRUE(value == 0.5f || value == -0.5f);
+}
+
+TEST(AlternatingSignTest, TheParityMatchesTheIntegerRuleOnEveryTimeTheOldCodeHandled)
+{
+    // Half period 0.25 s: the step n = floor(t / 0.25) flips on every odd n, negative t included.
+    AlternatingSign flip(2.0f, 0.25f);
+    for (int n = -9; n <= 9; ++n)
+    {
+        const double t = (n + 0.5) * 0.25;
+        EXPECT_EQ(flip.Evaluate(t), (n & 1) ? -2.0f : 2.0f) << "n=" << n;
+    }
+}
+
+TEST(AnimationUpdateTest, ANonFiniteOrNegativeDeltaLeavesTheElapsedTimeUnchanged)
+{
+    // Arrange
+    auto a = std::make_shared<FieldBoundAnimation>();
+    a->Bind(FieldId::NEON_RECT_INTENSITY, K(1.0f));
+    a->Play();
+    a->Update(0.5f);
+
+    // Act
+    a->Update(std::numeric_limits<float>::quiet_NaN());
+    a->Update(-3.0f);
+    a->Update(std::numeric_limits<float>::infinity());
+
+    // Assert
+    EXPECT_DOUBLE_EQ(a->GetElapsed(), 0.5);
 }

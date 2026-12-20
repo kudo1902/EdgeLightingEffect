@@ -1,7 +1,9 @@
 #ifndef _EDGE_LIGHTING_ANIMATION_H_
 #define _EDGE_LIGHTING_ANIMATION_H_
 
+#include "animation/clock.h"
 #include "core/config.h"
+#include "util/log-util.h"
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -278,6 +280,7 @@ namespace EdgeLighting
             {
                 return;
             }
+            dt = SanitizeFrameDelta(dt);
             mElapsed += static_cast<double>(dt) * static_cast<double>(mSpeed);
             // Duration semantics: mDuration is the length of ONE animation
             // cycle, uniform across both modes.
@@ -512,13 +515,32 @@ namespace EdgeLighting
         ///          any duration-dependent internal modulators (e.g. an
         ///          @ref Ease whose visual transition must match the
         ///          completion latch).
-        void SetDuration(float duration)
+        /// @return false, changing nothing and logging an error, when
+        ///         @ref AcceptsDuration refuses @p duration (non-finite, negative,
+        ///         or a value the animation divides by); true otherwise, including
+        ///         when the duration did not change.
+        bool SetDuration(float duration)
         {
+            if (!AcceptsDuration(duration))
+            {
+                LOG_E("Animation::SetDuration: %f is refused (the animation needs a finite, non-negative duration, and a recipe a positive one); duration kept at %f",
+                      static_cast<double>(duration), static_cast<double>(mDuration));
+                return false;
+            }
             if (duration != mDuration)
             {
                 mDuration = duration;
                 OnDurationChanged(duration);
             }
+            return true;
+        }
+
+        /// @brief Whether @ref SetDuration takes @p duration. The default: finite and
+        ///        not negative. An animation that divides by its duration refuses 0
+        ///        too (see FieldBoundAnimation).
+        virtual bool AcceptsDuration(float duration) const
+        {
+            return std::isfinite(duration) && duration >= 0.0f;
         }
 
         /// @brief Set the playback rate multiplier.
@@ -785,6 +807,7 @@ namespace EdgeLighting
             {
                 return;
             }
+            dt = SanitizeFrameDelta(dt);
             Animation::Update(dt);
             // The per-frame walk reuses a member snapshot, so it allocates
             // nothing once warm; reset even if a callback throws.

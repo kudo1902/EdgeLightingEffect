@@ -26,8 +26,16 @@ namespace EdgeLighting
 
         float Evaluate(double time) const override
         {
-            const int n = static_cast<int>(std::floor(time / mHalfPeriod));
-            return (n & 1) ? -mBase : mBase;
+            // A half period of 0 or less has no second half: the first value holds.
+            if (!(mHalfPeriod > 0.0f))
+            {
+                return mBase;
+            }
+            // The parity of the half-period count, taken in double: an int cast of
+            // floor(t / half) is undefined past INT_MAX (a long run, a tiny half).
+            // fmod keeps the sign of its operand, so an odd count is +/-1.
+            const double count = std::floor(time / static_cast<double>(mHalfPeriod));
+            return std::fabs(std::fmod(count, 2.0)) == 1.0 ? -mBase : mBase;
         }
 
     private:

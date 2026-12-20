@@ -305,6 +305,16 @@ namespace EdgeLighting
         void RestoreBaseline(Config &cfg) const override;
         void OnDurationChanged(float duration) override;
 
+    public:
+        /// With a duration-rebuild hook installed (every recipe that divides by its
+        /// duration - an oscillator's frequency is 1 / duration), the duration must
+        /// be positive: 0 would build an infinite frequency and write NaN. Without a
+        /// hook 0 is the usual "the modulator owns its period".
+        bool AcceptsDuration(float duration) const override
+        {
+            return Animation::AcceptsDuration(duration) && (!mDurationRebuild || duration > 0.0f);
+        }
+
     private:
         /// A collection this animation grows, and what grows it.
         typedef struct ElementRequirement

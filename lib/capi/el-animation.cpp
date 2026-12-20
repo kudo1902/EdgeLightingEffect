@@ -606,7 +606,10 @@ el_result_e el_animation_set_duration(el_animation_handle_t anim, float seconds)
         return EL_SUCCESS;
     }
     LOG_I("anim=%p, seconds=%f", (void *)anim, seconds);
-    anim->ptr->SetDuration(seconds);
+    if (!anim->ptr->SetDuration(seconds))
+    {
+        return EL_ERROR_INVALID_PARAMETER;
+    }
     return EL_SUCCESS;
 }
 

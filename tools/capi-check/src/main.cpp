@@ -1046,6 +1046,12 @@ namespace
         el_animation_destroy(group);
         el_animation_handle_t preset = el_animation_create(EL_ANIM_BREATHING);
         ExpectCode(el_animation_bind(preset, F, &r0, 0, m, EL_COMPOSE_OVERRIDE), EL_SUCCESS, path, "a preset is field-bound");
+        // I111: a recipe divides by its duration, so a duration of 0 is refused and the old one kept.
+        ExpectCode(el_animation_set_duration(preset, 0.0f), EL_ERROR_INVALID_PARAMETER, path, "a recipe refuses duration 0");
+        float keptDuration = 0.0f;
+        ExpectCode(el_animation_get_duration(preset, &keptDuration), EL_SUCCESS, path, "duration is readable");
+        Expect(keptDuration > 0.0f, path, "the refused duration left the old one in place");
+        ExpectCode(el_animation_set_duration(preset, 3.0f), EL_SUCCESS, path, "a recipe takes a positive duration");
         el_animation_destroy(preset);
         el_animation_destroy(anim);
 
