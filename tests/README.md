@@ -34,7 +34,8 @@ units that compute, not draw.
 One file per unit, `*-test.cpp`:
 
 - `animation-restore-test.cpp` - `EndAction::RESTORE` (I93): a stopped RESTORE animation writes nothing under an `AnimationManager` (base, host edits and earlier animations show through) and restores once, as an event, when applied standalone; groups, one-shot completion, Play / Reset
-- `clock-test.cpp` - `Clock`, `WrapPeriod`, `GetCyclePhase`, `PhaseAccumulator`
+- `clock-test.cpp` - `Clock`, `WrapPeriod`, `GetCyclePhase`, `PhaseAccumulator`; and (`ClockPhaseTest`, I128) the CPU half of `neon-scale-check clock`: the hue phase steps by rate/60 every frame ~10 days in, the phases at the 870400 s start equal those from 0, droplet time wraps at `DROPLET_TIME_PERIOD / (DROPLET_TIME_SCALE * speed)` clock seconds at every speed and moves every frame
+- `droplets-band-test.cpp` - the droplets' four strips (`renderer/droplets/droplets-band.h`, lifted out of `droplets-renderer.cpp` unchanged): pairwise disjoint (the pass blends, so a double-covered pixel composites twice), area equal to outer box minus hole, every sampled point of the band covered exactly once and none inside the hole, over four rect sizes x corner radius 0, 24 and huge x the three glow sides x three bands; plus the one-quad degenerate case, position independence (a rect off screen) and the 1 px band floor
 - `color-utils-test.cpp` - HSV/HSL conversions, stop blending, sorting, ring sampling
 - `geometry-utils-test.cpp` - corner-radius clamp, perimeter positions, app-to-local
 - `config-test.cpp` - neon rect accessors, rect cap, `IsAnyNeonEnabled`, `operator==`
@@ -44,6 +45,7 @@ One file per unit, `*-test.cpp`:
 - `neon-glow-cover-layout-test.cpp` - glow coverage table width, split, piece spans, and the arc / segment dirty-piece masks
 - `neon-ring-field-layout-test.cpp` - the edge ring field's four-strip packing: one hand-computed layout, and invariants over a sweep (box, hole, strip texel count, atlas, the conservative-hole contract)
 - `field-panel-test.cpp` - the demos' table-driven panel run headless (its own `field-panel-test` binary: ImGui's core sources, no GL; ImGui context with a font atlas, no window): every collection populated, every node forced open, every enable on, and every field id of the table must have been drawn (`FieldPanel::GetDrawnFieldIds`); plus `MergeEdit` and the label helpers
+(`neon-scale-check animation-target` is CPU only and registered with ctest by `tools/neon-scale-check/CMakeLists.txt` when the tools are built; it is not part of this binary.)
 (`neon-test-helpers.h` holds the config builders both neon files share.)
 
 `lib/src` is on the test target's private include path, which is how the two

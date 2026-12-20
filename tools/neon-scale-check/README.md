@@ -119,7 +119,12 @@ default.
 
 Each config draws at a random frame size (an odd one included), with a random
 rect size, fractional position (partly off screen too), corner radius and
-winding, line, glow reach, glow side, both cutoffs and resolution scale. The
+winding, line, glow reach, glow side, both cutoffs and resolution scale - a
+random one in [0.05, 0.99] except that every tenth config is pinned to exactly
+0.5 (the default) and the one after it to exactly 1.0, which that range never
+hits (I128; 1000 configs had 0 at either, now 100 and 100). The random scale is
+still drawn and thrown away on a pinned config, so every other field of every
+config is the one a seed always named. The
 command watches the frame through `PassRecorder`
 ([`tools/common/pass-recorder.h`](../common/pass-recorder.h)), replays the
 blit's and the ring's own triangles - their vertex arrays and recorded `uMVP`,
@@ -268,10 +273,30 @@ keep stepped by 1/60 s did not move at all. It fails when:
   the neon with its hue rotating, the droplets, the lens flare with its rays
   spinning and the debug layer's gradient strip - drawn by an effect whose
   clock starts there differ by more than one level from the same frames drawn
-  by an effect starting at 0. The start time is a whole number of cycles of
+  by an effect starting at 0. This runs for the composite of all four AND for
+  each layer on its own (I128): the neon's hue alone satisfied the aggregate
+  "must move" check below, so a frozen droplets, flare or debug phase passed
+  it. Alone means: `neon hue` with the other layers off; `droplets time` and
+  `flare rotation` with the neon off; `debug strip hue` with the neon on (the
+  strip needs it) but only the strip's own rows compared - 300 x 28 px at the
+  rect's centre, where the neon draws nothing. The start time is a whole number of cycles of
   every phase involved (hue 0.5 rev/s, rays 0.25 rev/s, the droplets'
   `DROPLET_TIME_PERIOD` at speed 1), so the two runs are owed the same frames;
-- the last of those frames equals the first: the effect stood still.
+- the last of those frames equals the first (to within a level) in the
+  composite or in any one case: that layer stood still. Planted: making
+  `DropletsRenderer::advanceDropTime` return a constant leaves the composite at
+  99 levels and fails `droplets time` at 0.
+- the droplets' time wrap is not seamless. `DROPLET_TIME_PERIOD` claims the
+  wrap of `uDropTime` is invisible. The check draws the droplets alone just
+  before drop time reaches the period and just after it wraps to 0 (0.0005
+  either side, so 0.001 apart in the field's own time, at speeds 1 and 2.5) and
+  compares that pair with a pair 0.001 apart elsewhere in the period. It fails
+  if the seam pair differs by more than 2 levels more than the ordinary pair, or
+  in more than 1.5x + 64 of its pixels. Measured: the ordinary step moves 3121
+  px (the drops are sharp and fast) and the seam 2789; with the scroll in
+  `droplets.frag` changed from 0.75 to 0.76 the seam moves 11367 px against
+  2895 and the check fails. The bound sits between them; a wrap that re-rolled
+  the field would differ at every lit px (~9300).
 
 It also prints how far a float accumulator moves over the same 600 frames (0 s
 there). On an Apple M2 Pro the late run matches the early one byte for byte
@@ -620,7 +645,9 @@ past the count, a negative one and an empty group write nothing; a RESTORE end
 action writes its baseline back into the targeted rect only; an
 `AnimationGroup` forwards `SetNeonTarget` to the children it holds and a child
 added later keeps its own; `Config::GetNeonRect` returns `nullptr` past the
-group. Exit code is non-zero on any failed assertion. Planted defect: make
+group. Exit code is non-zero on any failed assertion. It creates no window and
+no context, so with the tools built (`-DEDGE_LIGHTING_BUILD_TOOLS=ON`) it is
+also a ctest test, `animation-target` (I128), and runs beside the unit tests. Planted defect: make
 `IntensityPulse::ApplyAt` read `GetNeonRect(0)` and 6 assertions fail.
 
 ## `shapes`
@@ -1126,7 +1153,10 @@ and alpha difference, p99.9, and the share of lit pixels (any RGB channel at
 1 or more in either image) off by 1, 2, 3-4, 5-8 and more levels. It exits 1
 when a file exceeds `--max` or has fewer than `--within1` percent of its lit
 pixels within 1 level - the plan's criterion for a step that may move pixels -
-and warns when the two were rendered on different GPUs (`gpu.txt`), since a
+and fails when a PNG of A cannot be loaded (a truncated or corrupt baseline used
+to be skipped, which passed) and when a PNG exists only in B (it used to be
+ignored), each with a message naming the file, and when nothing was compared;
+it warns when the two were rendered on different GPUs (`gpu.txt`), since a
 switch alone moves pixels by a level. A byte-identical change reads 0 pixels
 differing.
 
