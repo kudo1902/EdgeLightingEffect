@@ -45,6 +45,8 @@ inside cutoff at softness 0, and an outside opaque fill with no cutoffs.
 
 ## 1. The opaque fill has its own cutoffs, and they default to OFF
 
+> The C ABI this section mentions was removed on 2026-12-20: see section 23.
+
 **Before:** an `OpaqueMode::INSIDE`, `OUTSIDE` or `BOTH` fill was bounded by the
 GLOW's cutoffs, `NeonConfig::insideCutoff` / `outsideCutoff`, with one feather
 of its own, `NeonConfig::opaqueSoftness`, centred on each boundary.
@@ -221,6 +223,8 @@ the hue rotation, the droplets and the flare's rays.
 
 ## 7. The 2026-10-20 review fixes
 
+> The C ABI this section mentions was removed on 2026-12-20: see section 23.
+
 Three full-tree reviews on 2026-10-20 (`docs/records/review-findings.md`, the
 thirty-fourth to thirty-sixth passes) changed the following. The C++ items
 marked **source break** stop a host compiling until it follows them.
@@ -305,6 +309,8 @@ section 12.
 
 ## 9. `NeonConfig` is a group of per-rect configs (several-rects step 2b)
 
+> The C ABI this section mentions was removed on 2026-12-20: see section 23.
+
 NOT drop-in for a C++ host that writes the config structs: it stops
 compiling until it follows the new shape. A host that only uses the C ABI is
 unaffected - no signature, no export and no behaviour changed.
@@ -343,6 +349,8 @@ unaffected - no signature, no export and no behaviour changed.
 
 ## 10. The animation target (several-rects step 5)
 
+> The C ABI this section mentions was removed on 2026-12-20: see section 23.
+
 Additive and drop-in: nothing an existing host calls changed arity or meaning.
 A C++ host that subclasses `Animation` is unaffected too; `GetNeonTarget()` is a
 new non-virtual getter and `SetNeonTarget()` a new virtual one with a default
@@ -368,6 +376,8 @@ of 0.
   every rect (section 9).
 
 ## 11. The C ABI is the generic field surface (B3b)
+
+> The C ABI this section mentions was removed on 2026-12-20: see section 23.
 
 > **Superseded in part by section 13 (B6):** the preserved pool this section
 > describes (acquire / release / find_preserved, the `PRESERVED_*` fields and
@@ -523,6 +533,8 @@ layout change for a P-Invoke / FFI host that mirrors `el_field_info_t`:
 
 ## 12. Animations bind by field id and compose per channel (B5b, B5c)
 
+> The C ABI this section mentions was removed on 2026-12-20: see section 23.
+
 > **Superseded in part by section 13 (B6):** arcs and segments are bound and
 > required by id, the preserved fields are gone and the recipes take ids.
 
@@ -674,6 +686,8 @@ and every `el_animation_create_*` keep their signatures).
 
 ## 13. One pool of lights, addressed by id (B6)
 
+> The C ABI this section mentions was removed on 2026-12-20: see section 23.
+
 NOT drop-in (C++ and C). Why: the "preserved" segment pool of sections 11 and 12
 existed only because index-addressed writers clobbered each other (a resize to 0
 or an index-based animation of the transient list overwrote an entry another
@@ -717,6 +731,8 @@ one, its exports and its fields are gone.
   only, nothing drawn differently).
 
 ## 14. Renderers take a `FrameContext`, and the effect can draw into a sub-rectangle (C1)
+
+> The C ABI this section mentions was removed on 2026-12-20: see section 23.
 
 For a host that wrote its own `BaseRenderer`, or that draws the effect into part of
 a larger target.
@@ -955,6 +971,8 @@ glad's ~4000 symbols (4508 exports in all, 89 of them the C ABI). Now:
 
 ## 21. Shapes own geometry (E1)
 
+> The C ABI this section mentions was removed on 2026-12-20: see section 23.
+
 Until E1 each neon rect held its own outline, and the droplets, the lens flare,
 the spotlight clip and the debug box all followed "the first rect's" geometry
 and side - so no layer could follow anything but rect 0, and the library's
@@ -1045,6 +1063,8 @@ moves its field ids.
 
 ## 22. Bad input is replaced at the door (I111, I118)
 
+> The C ABI this section mentions was removed on 2026-12-20: see section 23.
+
 Three C++ behaviours change for a host that handed the library a NaN, an
 infinity, a negative step or a zero duration. A host that never did sees no
 difference: every valid config renders and records exactly as before.
@@ -1082,3 +1102,31 @@ difference: every valid config renders and records exactly as before.
   did (logged once per binding), instead of writing NaN into the config.
   `AlternatingSign` (the hue-reverse recipe) holds its first value for a half
   period of 0 or less and no longer casts an unbounded count to `int`.
+
+## 23. The C ABI is removed (2026-12-20)
+
+**What went.** The whole flat `extern "C"` surface: `lib/capi/`, the shared
+library `libedge-lighting-c.dylib` (89 `el_*` exports), the `el_*` / `EL_CFG_*`
+names, the C demo `demo-capi/`, `tools/capi-check` and every gate that existed
+only for them (`capi-check`, `exports-dylib`, the `el_field_e` / enum parity
+tests). Sections 0 to 22 above describe the C ABI where it was part of a change;
+they stay as history, and each of those sections names this one.
+
+**Why.** The owner deprecated the C ABI and decided to remove it rather than
+keep a second surface in step with the first. The C++ library is the one
+surface now: backward compatibility with C hosts was not a constraint, and no
+replacement was added. Several rules that were written "so the C ABI can ..."
+(one parameterised function per job, an enumerator mirror per `FieldId`, never
+changing an export's arity) no longer apply; the field table still types and
+bounds every leaf, and its `help`, `hint` and `enumNames` still feed the
+demo's generic panel.
+
+**What a C or FFI host does.** Nothing in this tree serves it any more. Either
+write a C shim of its own over the C++ API (`EdgeLightingEffect`, `Config`, the
+field table in `core/config-fields.h`, `FieldBoundAnimation`) and link it
+against `libedge-lighting.a`, or stay on a commit before the removal: **`e366b58`
+is the last commit that has the C ABI**, `lib/capi` and `demo-capi` included.
+A host that stays there loses everything after that commit.
+
+**What a C++ host does.** Nothing: the C++ API did not change. The static
+library and the demo are the artifacts that remain.
