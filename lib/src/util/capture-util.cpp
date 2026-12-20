@@ -196,7 +196,14 @@ namespace EdgeLighting
         {
             std::time_t t = std::time(nullptr);
             char buf[64];
-            std::strftime(buf, sizeof(buf), "%Y%m%d_%H%M%S", std::localtime(&t));
+            // localtime shares one static result between threads (I130).
+            std::tm local{};
+#if defined(_WIN32)
+            localtime_s(&local, &t);
+#else
+            localtime_r(&t, &local);
+#endif
+            std::strftime(buf, sizeof(buf), "%Y%m%d_%H%M%S", &local);
             return dir + "/" + prefix + buf + "." + ext;
         }
     } // namespace CaptureUtil
@@ -214,6 +221,7 @@ namespace EdgeLighting
         // of that guarantee - and the pair is what End() restores.
         glGetIntegerv(GL_FRAMEBUFFER_BINDING, &mPrevFramebuffer);
         glGetIntegerv(GL_VIEWPORT, mPrevViewport);
+        mPrevGeneration = GLContext::Generation();
 
         if (!mCaptureBuffer.Resize(width, height))
         {
@@ -232,9 +240,18 @@ namespace EdgeLighting
             return;
         }
 
+        mActive = false;
+        if (mPrevGeneration != GLContext::Generation())
+        {
+            // The context the previous binding belongs to is gone (I130): its
+            // FBO name means nothing in the new one, and binding it could
+            // bind a live object that reused the number. Leave the binding
+            // to the host, which has a new context to set up anyway.
+            LOG_W("OffscreenCapture::End: the GL context was lost during the capture; the previous binding is not restored.");
+            return;
+        }
         glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(mPrevFramebuffer));
         glViewport(mPrevViewport[0], mPrevViewport[1], mPrevViewport[2], mPrevViewport[3]);
-        mActive = false;
     }
 
     bool OffscreenCapture::Read(CaptureUtil::Image &out) const

@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "core/gl-context.h"
 #include "gl/gl-header.h"
 #include "gl/framebuffer.h"
 
@@ -119,6 +120,7 @@ namespace EdgeLighting
         Framebuffer mCaptureBuffer;
         GLint mPrevFramebuffer = 0;
         GLint mPrevViewport[4] = {0, 0, 0, 0};
+        uint64_t mPrevGeneration = 0; ///< GLContext::Generation() when the previous binding was read.
         bool mActive = false;
     };
 
