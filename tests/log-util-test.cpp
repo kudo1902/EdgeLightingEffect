@@ -406,3 +406,15 @@ TEST_F(LogFixture, FailedLayersNameTheRenderersWhoseInitializeReturnedFalse)
     EXPECT_EQ(effect.GetFailedLayers()[0], late);
     EXPECT_EQ(effect.GetLayerOrder().size(), 2u);
 }
+
+TEST(FormatStringTest, AnEncodingErrorReturnsAFixedStringInsteadOfThrowing)
+{
+    // vsnprintf returns -1 when a wide argument cannot be converted in the
+    // "C" locale; std::string(-1, ...) used to throw std::length_error out of
+    // a log call (I130).
+    const wchar_t wide[] = {static_cast<wchar_t>(0x4e2d), 0};
+    std::string text;
+    EXPECT_NO_THROW(text = Util::FormatString("%ls", wide));
+    EXPECT_FALSE(text.empty());
+    EXPECT_EQ(Util::FormatString("%d-%s", 7, "x"), "7-x");
+}

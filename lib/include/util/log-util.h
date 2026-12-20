@@ -73,7 +73,16 @@ namespace EdgeLighting
             int len = std::vsnprintf(nullptr, 0, fmt, argsCopy);
             va_end(argsCopy);
 
-            std::string result(len, '\0');
+            if (len < 0)
+            {
+                // An encoding error (a wide string the locale cannot convert):
+                // never throw out of a log call, which runs inside C entry
+                // points (I130).
+                va_end(args);
+                return "(log message could not be formatted)";
+            }
+
+            std::string result(static_cast<size_t>(len), '\0');
             std::vsnprintf(&result[0], len + 1, fmt, args);
             va_end(args);
 
