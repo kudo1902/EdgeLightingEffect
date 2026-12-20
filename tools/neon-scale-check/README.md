@@ -39,6 +39,18 @@ The tool uses only public headers (`core/`, `util/capture-util.h`, and for
 `partition` `gl/shader-program.h` plus the generated `shaders.h`), taken from
 `EL_ROOT` and `EL_ROOT/build` so they match the library.
 
+**Against a checkout from before E1** (no `Shape`), the same command still
+builds. Every scene writes a rect's outline - geometry, one-sided cut and its
+softness - through `tools/common/config-shapes.h` (`Sh(config, i)`, `ShapeAt`,
+`ShapeOf`, `AssignShape`, `AddRectOnShape`), which maps it to `Config::shapes`
+with E1 and onto the rect itself without. The CMake file probes the checkout's
+`core/config.h` for `Shape` and defines `EL_TOOLS_PRE_SHAPES` when it has none;
+that also compiles out the modes that only make sense with shapes (`shapes`
+below, and the shape case of `animation-target`). The convention both layouts
+share is "rect i sits on shape i", which is what lets an old rect stand in for
+its shape. A new scene writes through the shim, never `rect.geometry` or
+`config.shapes` directly, or the standalone build breaks again.
+
 ## `check`
 
 ```bash
@@ -601,6 +613,31 @@ added later keeps its own; `Config::GetNeonRect` returns `nullptr` past the
 group. Exit code is non-zero on any failed assertion. Planted defect: make
 `IntensityPulse::ApplyAt` read `GetNeonRect(0)` and 6 assertions fail.
 
+## `shapes`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check shapes [--verbose]
+```
+
+E1's shapes (`Config::shapes`), through the renderers. A shape owns the outline
+and the one-sided cut; the neon rects, the droplets, the lens flare, the debug
+box and (opt in) the spotlight clip follow one by id. Each case renders two
+configs that must draw the SAME frame, byte for byte: a dangling id (neon rect,
+droplets, flare, clip) against the first shape; a flare and droplets following
+a shape no rect uses against the same geometry on the first shape; two rects
+sharing one shape against two rects on copies of it; a disabled shape against
+the layers that follow it switched off, with a clip that follows it unaffected
+(it must stay); and a clip following a shape against the same area set by hand,
+and then, on ONE effect, the shape moved with nothing else changed against a
+fresh effect at the new place (the strips must rebuild). Each case also guards
+against passing vacuously: the two frames it compares must differ from a frame
+where the thing was left out. Exit code is non-zero on any mismatch. Needs a GL
+context and a library with shapes. The CPU side of the same rules (id
+resolution, erase and shrink repointing, accessors) is `tests/shapes-test.cpp`
+and `animation-target`'s shape case; the rule that no source outside the neon
+reads neon config is ctest `neon-isolation` (`tools/check-neon-isolation.py`,
+plus `--self-test`).
+
 ## `presets`
 
 ```bash
@@ -669,6 +706,19 @@ the whole-collection snapshot is observable) and `compose.group.add_multiply`
 baseline is `b5c-base`** (the 121 `b5b-base` cases, identical, plus those 12);
 `presets diff b5b-base b5c-base` shows exactly those as only in B. Regenerate
 it, not `b5b-base`, before the next change.
+
+**`presets diff A B --legacy-paths`** (E1) holds a post-E1 run to a baseline
+generated BEFORE shapes existed. The old
+dumps have `neon.rects[].geometry.*` and `neon.rects[].glowSide*`; the new ones
+have `shapes[].*`. The flag rewrites the OLD dump's keys onto `shapes[]` (rect
+i on shape i) and compares each frame's config lines as a sorted set, since the
+rewrite reorders them. The keys only the new build has (`shapes[].id`,
+`shapes[].enable`, `#shapes`, `neon.rects[].shapeId`, `.followShape`,
+`debug.shape`, `debug.rect`, `clipFollowsShape`, `clipShape`) are not dropped
+unseen: each must hold the value a scene that never heard of shapes gets, so a
+binding, a default or an erase that moved a shape reference still shows.
+Frame hashes are always compared and never rewritten, so a frame that moved is
+a failure, not a path difference. E1 held 133 cases at 0 differences this way.
 
 **`presets diff A B --ignore SUBSTRING`** (repeatable) drops config-dump lines
 whose text contains the substring (a leaf, its `-` removal and `#collection` size
