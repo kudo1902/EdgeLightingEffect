@@ -40,7 +40,7 @@ old fork survived.
 
 | state | items |
 | ----- | ----- |
-| open | V9, V16, V18, V29, I13, I18, I82, I83, I84, I88, I90, I91, I92 |
+| open | V9, V16, V18, V29, I13, I18, I82, I83, I84, I88, I91, I92 |
 | open by decision - documented, audited or a known limit | V5, I5, I8, I25, I28, V17 |
 | fixed or changed | every other V, I and R item, through the thirty-eighth pass |
 
@@ -569,7 +569,7 @@ runs, that is the stall the neon avoided. **Not measured.** The two layers
 should follow one rule, chosen by a measurement on the target: orphan with
 `glBufferData` (the ceiling is 34 KB), or round-robin two stores.
 
-### I90. A modulator sequence that contains itself hangs every evaluation - OPEN
+### I90. A modulator sequence that contains itself hangs every evaluation - FIXED
 
 *From the Thirty-sixth pass.*
 
@@ -690,7 +690,10 @@ under its own anchor. They are listed here one line each, so this document
 still holds every open item. All are OPEN except the four gate items fixed
 the same day (I113, I126, I127, I128 - batch 3 of the report's proposals,
 chosen first so the fixes after it run through gates that can fail) and
-batch 1, the input bounds (I111, I112, I118, I119, V40), fixed after it.
+batch 1, the input bounds (I111, I112, I118, I119, V40), fixed after it, and
+batch 2's C++ halves (I115, I122, with I90), fixed after that. I114 is not
+fixed but superseded: the owner deprecated the C ABI on 2026-12-20 and it will
+be removed rather than hardened.
 
 - **I111** (HIGH, reproduced) - FIXED (ee7573e, a8b074e: `SetDuration` returns `bool` and a hooked recipe refuses 0; a recipe built with a duration <= 0 takes its default; an OVERRIDE binding drops a non-finite value; `AlternatingSign` takes its parity without an int cast; `el_animation_set_duration` refuses what the C++ refuses) - `SetDuration(0)` on a looping recipe makes
   `Oscillator(1 / 0)` and writes NaN into the config through an OVERRIDE
@@ -704,10 +707,10 @@ batch 1, the input bounds (I111, I112, I118, I119, V40), fixed after it.
 - **V39** (HIGH, unobserved) - no fragment shader declares
   `precision highp sampler2D`, so on GLSL ES every half-float table is fetched
   through the default `lowp` sampler. Needs a device.
-- **I114** - the animation and modulator C entry points lack `try` (or catch
+- **I114** - SUPERSEDED (the C ABI is deprecated, the owner, 2026-12-20: it will be removed, so it is not hardened; CLAUDE.md says so where it used to claim every enum went through `VALIDATE_ENUM`) - the animation and modulator C entry points lack `try` (or catch
   only `std::exception`), dereference the inner handle unchecked, and coerce
   enums through `default:` arms instead of `VALIDATE_ENUM`.
-- **I115** - `el_effect_init` before the host loads glad calls a null
+- **I115** - FIXED (4c48e5d, 9d84411: `VertexArray`, `UniformBuffer` and `Texture` generate their names on first use; the flare and the spotlight touch no GL in `OnConfigChanged` before `Initialize`, which was a second route to the same crash; `Initialize` tests the glad pointers it needs before any GL call and refuses with an error naming glad. The glad check itself has no mutation run - removed, the test would crash) - `el_effect_init` before the host loads glad calls a null
   `glGenVertexArrays`: built-in renderers' `VertexArray` members generate
   their names in the constructor, before `Initialize`'s check.
 - **I116** - `SharedBuffer::BeginWrite` and `ResizeInBestFormat` latch the
@@ -728,7 +731,7 @@ batch 1, the input bounds (I111, I112, I118, I119, V40), fixed after it.
   `SetConfig` during a dispatch invalidates the effect's iteration or its
   active config, and one renderer added to two effects stays registered in
   both registries.
-- **I122** - `AnimationGroup` ignores its own speed, mode, end action and
+- **I122** - FIXED (0764ce8, ade1c53: the group REFUSES its own four settings - the owner's choice over honouring them - through `OwnsPlaybackSettings()`, the setters returning `bool`; it forwards `CaptureBaseline`; a ONE_SHOT of duration 0 completes on its first `Update`. The C setters still return success on a group: the C ABI is deprecated) - `AnimationGroup` ignores its own speed, mode, end action and
   duration (the C setters report success) and does not forward
   `CaptureBaseline`; a ONE_SHOT of duration 0 never completes.
 - **I123** - a shape reference to an id no shape has yet resolves to the first
@@ -773,7 +776,7 @@ tenth passes are one item each and all four are fixed, as are the eleventh's one
 the twelfth's four and the fourteenth's V15; its I25 is documented rather than
 fixed, and the fifteenth's V16 is open. The sixteenth pass fixed I26, I27, I29
 and I30, and documented I28 and V17. The seventeenth fixed I31 and I32. The
-eighteenth opened V18, and the nineteenth fixed V19 and V20 and opened V21, since fixed too. The twentieth fixed I33 and I34, the twenty-first I39 to I46 (I39 closing I2), the twenty-second I47, I48 and I49, the twenty-third I50, I51 and I52, the twenty-fourth I53, I54, I55, I56 and I57, the twenty-fifth I58, the twenty-sixth V23 and R7, the twenty-seventh V24, the twenty-eighth I59, I60, I61 and I62, the twenty-ninth V25, the thirtieth V26, the thirty-first I63, and the thirty-second V27. The thirty-third opened V28, V29 and I76, all found by `neon-scale-check sequence`; V28 and I76 are fixed since, V29 open. The thirty-fourth, a full-tree review, fixed V30, V31, I77, I78 and I79 and opened V32 and I80 to I84. The thirty-fifth, a second read the same day, opened V33, V34 and I85 to I89; V33, V34, I85, I87 and I89 are fixed since, as are the thirty-fourth's I80 and I81. The thirty-sixth, a third read, opened I90 to I92 and added a measurement to I13. The thirty-seventh fixed V35, found by `sequence`. The thirty-eighth measured and fixed V32, and found and fixed V36. The thirty-ninth, a deep audit of the tree after phase E ([audit-2026-12-20.md](audit-2026-12-20.md)), opened I111 to I130, V39 and V40, found no stale frame in any skip key, and confirmed I82, I83 and I90 to I92 still open; I113, I126 to I128 (the gates) and I111, I112, I118, I119 and V40 (the input bounds) were fixed the same day. Three items from the
+eighteenth opened V18, and the nineteenth fixed V19 and V20 and opened V21, since fixed too. The twentieth fixed I33 and I34, the twenty-first I39 to I46 (I39 closing I2), the twenty-second I47, I48 and I49, the twenty-third I50, I51 and I52, the twenty-fourth I53, I54, I55, I56 and I57, the twenty-fifth I58, the twenty-sixth V23 and R7, the twenty-seventh V24, the twenty-eighth I59, I60, I61 and I62, the twenty-ninth V25, the thirtieth V26, the thirty-first I63, and the thirty-second V27. The thirty-third opened V28, V29 and I76, all found by `neon-scale-check sequence`; V28 and I76 are fixed since, V29 open. The thirty-fourth, a full-tree review, fixed V30, V31, I77, I78 and I79 and opened V32 and I80 to I84. The thirty-fifth, a second read the same day, opened V33, V34 and I85 to I89; V33, V34, I85, I87 and I89 are fixed since, as are the thirty-fourth's I80 and I81. The thirty-sixth, a third read, opened I90 to I92 and added a measurement to I13. The thirty-seventh fixed V35, found by `sequence`. The thirty-eighth measured and fixed V32, and found and fixed V36. The thirty-ninth, a deep audit of the tree after phase E ([audit-2026-12-20.md](audit-2026-12-20.md)), opened I111 to I130, V39 and V40, found no stale frame in any skip key, and confirmed I82, I83 and I90 to I92 still open; I113, I126 to I128 (the gates) and I111, I112, I118, I119 and V40 (the input bounds) were fixed the same day, then I90, I115 and I122 (the C++ halves of batch 2), with I114 superseded by the C ABI's deprecation. Three items from the
 first pass - V5, I5 and I8 - remain deliberately open, each with the reasoning recorded next to
 the code rather than only here, plus V9 from the third (I12's remainder closed
 with the 2026-10-09 docs cleanup), I13 from the fourth, and I18 from the sixth:
@@ -858,7 +861,7 @@ with the 2026-10-09 docs cleanup), I13 from the fourth, and I18 from the sixth:
 | I87 | fixed | V30's fix left seven descriptions of `uHuePhase` as `fract(time * rate)`; all seven now describe the integrated phase (`PhaseAccumulator`) |
 | [I88](#i88-the-spotlight-overwrites-its-strip-buffer-in-place-on-every-animated-frame---open) | open | the spotlight overwrites its strip VBO with `glBufferSubData` every animated frame, where the neon orphans with `glBufferData` to avoid an implicit sync; not measured |
 | I89 | fixed | `el_animation_destroy` on an attached animation left it running with its C callback still holding the host's `userData`; destroy now clears both callbacks (use-after-free under ASan before, clean after); the orphaned animation is still removable only by `el_effect_detach_all_animations`, as the header now says |
-| [I90](#i90-a-modulator-sequence-that-contains-itself-hangs-every-evaluation---open) | open | `Sequence::Append` (and `el_modulator_sequence_append`) accepts a stage that reaches the sequence; self and mutual cycles both return success and then `el_modulator_evaluate` never returns (killed after 5 s), and the cycle leaks |
+| [I90](#i90-a-modulator-sequence-that-contains-itself-hangs-every-evaluation---fixed) | fixed (be1c69d, 722ac1b) | `Sequence::Append` (and `el_modulator_sequence_append`) accepted a stage that reaches the sequence; self and mutual cycles both return success and then `el_modulator_evaluate` never returns (killed after 5 s), and the cycle leaks |
 | [I91](#i91-a-second-eleffectinit-replaces-the-effect-and-drops-its-animations-and-clock---open) | open | a second `el_effect_init*` builds a new effect and returns success, silently dropping the attached animations and the clock state (attached 1 -> 0, paused -> playing); undocumented |
 | [I93](#i93-a-stopped-restore-animation-rewrites-its-capture-time-snapshot-every-frame---fixed) | fixed | a stopped RESTORE animation wrote its capture-time snapshot into the active config every frame until detached, wiping a host edit made after the capture; now it writes nothing under an `AnimationManager` (overlay rebuilt from the base) and restores once per stop when applied standalone |
 | [I92](#i92-an-animation-attached-to-two-effects-advances-twice-a-frame---open) | open | an animation attached to two effects is advanced by both (60 frames at 1/60 on each read 2.000 s elapsed); undocumented and unguarded |
