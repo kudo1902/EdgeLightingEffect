@@ -816,20 +816,31 @@ namespace
                 within1Required = std::atof(argv[++i]);
             }
         }
-        std::vector<std::string> names;
-        if (DIR *d = opendir(a.c_str()))
-        {
-            while (dirent *e = readdir(d))
+        // The PNGs of a directory, sorted; a directory that cannot be opened
+        // says so, and is an empty list (which the run then fails on).
+        auto listPngs = [](const std::string &dir) {
+            std::vector<std::string> found;
+            if (DIR *d = opendir(dir.c_str()))
             {
-                const std::string n = e->d_name;
-                if (n.size() > 4 && n.substr(n.size() - 4) == ".png")
+                while (dirent *e = readdir(d))
                 {
-                    names.push_back(n);
+                    const std::string n = e->d_name;
+                    if (n.size() > 4 && n.substr(n.size() - 4) == ".png")
+                    {
+                        found.push_back(n);
+                    }
                 }
+                closedir(d);
             }
-            closedir(d);
-        }
-        std::sort(names.begin(), names.end());
+            else
+            {
+                std::printf("cannot open directory %s\n", dir.c_str());
+            }
+            std::sort(found.begin(), found.end());
+            return found;
+        };
+        const std::vector<std::string> names = listPngs(a);
+        const std::vector<std::string> namesB = listPngs(b);
         const std::string gpuA = ReadGpu(a);
         const std::string gpuB = ReadGpu(b);
         std::printf("A: %s (%s)\nB: %s (%s)\n", a.c_str(), gpuA.c_str(), b.c_str(), gpuB.c_str());
@@ -852,6 +863,10 @@ namespace
             int wa = 0, ha = 0, wb = 0, hb = 0;
             if (!LoadPNG4(a + "/" + n, pa, wa, ha))
             {
+                // A baseline that cannot be read is not a pass: skipping it
+                // let a truncated reference image through (I128).
+                std::printf("%-34s cannot be loaded from A (corrupt or truncated)\n", n.c_str());
+                ++failures;
                 continue;
             }
             if (!LoadPNG4(b + "/" + n, pb, wb, hb) || wa != wb || ha != hb)
@@ -913,6 +928,14 @@ namespace
                         maxAlpha, p999, lit, pct(1, 1), pct(2, 2), pct(3, 4), pct(5, 8), pct(9, 255),
                         bad ? " !" : "");
         }
+        for (const std::string &n : namesB)
+        {
+            if (!std::binary_search(names.begin(), names.end(), n))
+            {
+                std::printf("%-34s only in B (no baseline in A)\n", n.c_str());
+                ++failures;
+            }
+        }
         std::printf("%d file(s): worst max %d (alpha %d), worst share within 1 level %.3f%%, %ld pixel(s) differ\n",
                     compared, worstMax, worstAlpha, worstWithin1, changed);
         if (compared == 0)
@@ -922,8 +945,8 @@ namespace
         }
         if (failures)
         {
-            std::printf("FAIL: %d file(s) outside max %d / %.2f%% within 1 (marked !)\n", failures, maxAllowed,
-                        within1Required);
+            std::printf("FAIL: %d file(s) outside max %d / %.2f%% within 1 (marked !), unreadable in A, or only in B\n",
+                        failures, maxAllowed, within1Required);
             return 1;
         }
         std::printf("PASS (max %d, %.2f%% within 1)\n", maxAllowed, within1Required);
