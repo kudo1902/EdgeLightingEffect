@@ -702,6 +702,46 @@ namespace EdgeLighting
         return repointed;
     }
 
+    size_t ResolveDuplicateShapeIds(Config &config)
+    {
+        size_t changed = 0;
+        std::vector<Shape> &shapes = config.shapes;
+        for (size_t i = 1; i < shapes.size(); ++i)
+        {
+            if (shapes[i].id == 0)
+            {
+                continue;
+            }
+            bool duplicate = false;
+            for (size_t j = 0; j < i && !duplicate; ++j)
+            {
+                duplicate = shapes[j].id == shapes[i].id;
+            }
+            if (duplicate)
+            {
+                shapes[i].id = 0;
+                shapes[i].id = LightIds::NextFreeId(shapes, MAX_SHAPES + 1);
+                ++changed;
+            }
+        }
+        return changed;
+    }
+
+    bool HasDuplicateShapeIds(const Config &config)
+    {
+        for (size_t i = 1; i < config.shapes.size(); ++i)
+        {
+            for (size_t j = 0; j < i; ++j)
+            {
+                if (config.shapes[i].id != 0 && config.shapes[j].id == config.shapes[i].id)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     bool HasDanglingShapeReferences(const Config &config)
     {
         bool dangling = false;

@@ -487,6 +487,16 @@ namespace EdgeLighting
     /// True when @ref RepointDanglingShapeReferences would change @p config.
     bool HasDanglingShapeReferences(const Config &config);
 
+    /// Gives every shape whose non-zero id an EARLIER shape already carries (a
+    /// copied shape) a fresh id, by the rule a grow uses. Nothing is repointed:
+    /// every reference to the shared id stays with the first shape, so a copy
+    /// never steals the layers that followed the original. @return how many
+    /// shapes got a new id.
+    size_t ResolveDuplicateShapeIds(Config &config);
+
+    /// True when @ref ResolveDuplicateShapeIds would change @p config.
+    bool HasDuplicateShapeIds(const Config &config);
+
     /// The descriptor of @p id, or nullptr for a value that names no field.
     const FieldDescriptor *FindField(FieldId id);
 

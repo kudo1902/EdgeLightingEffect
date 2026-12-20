@@ -340,7 +340,10 @@ namespace EdgeLighting
         // A shape reference to an id no shape has yet would move onto that
         // shape the day a grow hands the id out (I123): it goes to 0 now.
         const bool dangling = HasDanglingShapeReferences(config);
-        if (hasOverlay || needsSanitizing || dangling)
+        // A copied shape carries its original's id: the later one gets a new
+        // id, and nothing is repointed to it (I130).
+        const bool duplicateIds = HasDuplicateShapeIds(config);
+        if (hasOverlay || needsSanitizing || dangling || duplicateIds)
         {
             Config stripped = config;
             for (NeonRectConfig &rect : stripped.neon.rects)
@@ -348,6 +351,12 @@ namespace EdgeLighting
                 rect.colorTransition = ColorTransition();
             }
             SanitizeConfig(stripped);
+            const size_t reassigned = ResolveDuplicateShapeIds(stripped);
+            if (reassigned != 0 && !(stripped == mBaseConfig))
+            {
+                LOG_W("EdgeLightingEffect: SetConfig gave %zu shape(s) a new id, their id being another shape's.",
+                      reassigned);
+            }
             const size_t repointed = RepointDanglingShapeReferences(stripped);
             // Once per change: a host that sets the same config every frame
             // stores the same repointed copy and says nothing the second time.

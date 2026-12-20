@@ -123,3 +123,31 @@ TEST(ShapeReferenceTest, ADanglingReferenceIsLoggedOncePerChange)
     Util::SetLogSink(nullptr);
     EXPECT_EQ(capture.warnings.size(), 1u);
 }
+
+TEST(ShapeReferenceTest, ACopiedShapeGetsAFreshIdAndNothingIsRepointedToIt)
+{
+    // Arrange: shape 2 is a copy of shape 1 (same id); a layer follows id 1
+    Config config = TwoShapes();
+    config.shapes[1] = config.shapes[0];
+    config.shapes[1].geometry.width = 777.0f;
+    ASSERT_EQ(config.shapes[0].id, config.shapes[1].id);
+    config.droplets.followShape = config.shapes[0].id;
+    Capture capture;
+    Util::SetLogSink(&CaptureSink, &capture);
+
+    // Act: twice, as a host that sets the config every frame does
+    EdgeLightingEffect effect;
+    effect.SetConfig(config);
+    effect.SetConfig(config);
+    Util::SetLogSink(nullptr);
+
+    // Assert
+    const Config &stored = effect.GetConfig();
+    ASSERT_EQ(stored.shapes.size(), 2u);
+    EXPECT_NE(stored.shapes[0].id, stored.shapes[1].id);
+    EXPECT_EQ(stored.shapes[0].id, config.shapes[0].id);
+    EXPECT_EQ(stored.shapes[1].geometry.width, 777.0f) << "the copy keeps its data";
+    EXPECT_EQ(stored.droplets.followShape, config.shapes[0].id) << "the original keeps its follower";
+    EXPECT_FALSE(HasDuplicateShapeIds(stored));
+    EXPECT_EQ(capture.warnings.size(), 1u) << "logged once per change";
+}
