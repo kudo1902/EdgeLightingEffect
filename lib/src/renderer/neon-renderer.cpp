@@ -20,10 +20,7 @@ namespace EdgeLighting
         // The slot back first: a reader holding the buffer then finds it a
         // released, not-ready shell (each instance releases its GL buffer in
         // its own destructor, while the context is still current).
-        if (mScaledShared && GetSharedBufferRegistry())
-        {
-            GetSharedBufferRegistry()->Unregister(SharedBufferId::NEON, mRegistered.get());
-        }
+        releaseSlot();
         mCombined->Release();
     }
 
@@ -43,16 +40,41 @@ namespace EdgeLighting
         }
         mPrograms.SetupFullscreenQuad();
         mInitialized = true;
+        ClaimSharedSlot();
+        return true;
+    }
+
+    void NeonRenderer::ClaimSharedSlot()
+    {
         // The slot is claimed once, here, for instance 0's reduced buffer - the
         // placeholder every layer starts with - and moved by updateSharedBuffer
         // as the rects that draw change. A second neon in one effect is
         // refused and keeps its buffers to itself.
+        //
+        // The claim is per REGISTRY: a neon the host kept after its first effect
+        // died, and adds to another, holds a claim in a registry that is no longer
+        // its effect's. It gives that one back and claims the new one, or a reader
+        // in the new effect would find nothing (I121).
+        if (mScaledShared && mClaimRegistry != GetSharedBufferRegistry())
+        {
+            releaseSlot();
+        }
         if (GetSharedBufferRegistry() && !mScaledShared)
         {
             mRegistered = mInstances.front()->GetScaledBuffer();
             mScaledShared = GetSharedBufferRegistry()->Register(SharedBufferId::NEON, mRegistered);
+            mClaimRegistry = mScaledShared ? GetSharedBufferRegistry() : nullptr;
         }
-        return true;
+    }
+
+    void NeonRenderer::releaseSlot()
+    {
+        if (mScaledShared && mClaimRegistry)
+        {
+            mClaimRegistry->Unregister(SharedBufferId::NEON, mRegistered.get());
+        }
+        mScaledShared = false;
+        mClaimRegistry = nullptr;
     }
 
     void NeonRenderer::OnContextLost()
@@ -130,14 +152,14 @@ namespace EdgeLighting
 
     void NeonRenderer::registerShared(const std::shared_ptr<SharedBuffer> &buffer)
     {
-        if (!mScaledShared || buffer == mRegistered || !GetSharedBufferRegistry())
+        if (!mScaledShared || buffer == mRegistered || !mClaimRegistry)
         {
             return;
         }
         // Unregister first: the registry refuses a second buffer in a held slot.
-        GetSharedBufferRegistry()->Unregister(SharedBufferId::NEON, mRegistered.get());
+        mClaimRegistry->Unregister(SharedBufferId::NEON, mRegistered.get());
         mRegistered = buffer;
-        mScaledShared = GetSharedBufferRegistry()->Register(SharedBufferId::NEON, mRegistered);
+        mScaledShared = mClaimRegistry->Register(SharedBufferId::NEON, mRegistered);
         LOG_I("NeonRenderer: the shared neon buffer is now %s.",
               buffer == mCombined ? "the combined buffer of the rects drawing" : "one rect's own reduced buffer");
     }

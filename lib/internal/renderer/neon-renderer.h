@@ -103,6 +103,12 @@ namespace EdgeLighting
         ///         for an emission table allocates.
         virtual bool Initialize() override;
 
+        /// The registry step of Initialize: claim SharedBufferId::NEON in the
+        /// registry the effect handed this renderer, giving back a claim held in
+        /// a registry it no longer has. Public so a CPU test reaches it without
+        /// the GL the rest of Initialize needs; nothing else should call it.
+        void ClaimSharedSlot();
+
         /// Per-frame bookkeeping, before @ref Render, for every instance; see
         /// @ref NeonInstance::Update.
         virtual void Update(const FrameContext &ctx) override;
@@ -162,6 +168,13 @@ namespace EdgeLighting
         /// so the destructor gives the slot back (@c mRegistered).
         bool mScaledShared = false;
 
+        /// The registry that claim is in. Kept, not read from the base class,
+        /// because the effect clears the base class's pointer when it dies
+        /// while the host holds this renderer: the claim is then in a registry
+        /// this renderer no longer reaches, and Initialize in the next effect
+        /// gives it back before claiming the new one (I121).
+        std::shared_ptr<SharedBufferRegistry> mClaimRegistry;
+
         // --- The shared buffer -------------------------------------------------
         /// The viewport-wide buffer two or more rects are combined into.
         /// Allocated by the first combine and released when fewer than two
@@ -197,6 +210,9 @@ namespace EdgeLighting
 
         /// Point the registry slot at @p buffer, logging a change once.
         void registerShared(const std::shared_ptr<SharedBuffer> &buffer);
+
+        /// Give the NEON slot back to the registry that holds the claim, if any.
+        void releaseSlot();
 
         /// Draw @p ready's buffers into @c mCombined, back to front,
         /// premultiplied over. Restores the framebuffer, viewport, scissor
