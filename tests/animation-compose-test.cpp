@@ -537,6 +537,32 @@ TEST(AnimationComposeTest, AddOnTwoComponentsOfOneColourComposesBoth)
     EXPECT_EQ(c.neon.rects[0].colorStops[0].color, glm::vec4(0.6f, 0.45f, 0.3f, 0.4f));
 }
 
+TEST(AnimationComposeTest, ASumOrProductThatOverflowsLeavesTheChannelsValue)
+{
+    // Arrange: every term is finite, the sum / product is not
+    const FieldDescriptor *d = FindField(FieldId::NEON_RECT_INTENSITY);
+    ASSERT_NE(d, nullptr);
+    const ChannelKey key = MakeChannelKey(*d, FieldIndex(), 0, 0);
+    const float big = std::numeric_limits<float>::max();
+
+    // Act
+    ChannelComposer sumComposer;
+    sumComposer.Accumulate(key, ComposeMode::ADD, big);
+    sumComposer.Accumulate(key, ComposeMode::ADD, big);
+    Config summed = Base();
+    sumComposer.Resolve(summed);
+
+    ChannelComposer productComposer;
+    productComposer.Accumulate(key, ComposeMode::MULTIPLY, big);
+    productComposer.Accumulate(key, ComposeMode::MULTIPLY, big);
+    Config multiplied = Base();
+    productComposer.Resolve(multiplied);
+
+    // Assert
+    EXPECT_EQ(summed.neon.rects[0].intensity, 1.0f);
+    EXPECT_EQ(multiplied.neon.rects[0].intensity, 1.0f);
+}
+
 TEST(AnimationComposeTest, ResolveForgetsItsTermsSoTheNextFrameStartsEmpty)
 {
     // Arrange

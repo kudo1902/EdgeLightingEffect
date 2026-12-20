@@ -1,5 +1,6 @@
 #include "animation/channel-compose.h"
 #include "util/light-ids.h"
+#include "util/log-util.h"
 
 #include <algorithm>
 #include <cmath>
@@ -291,6 +292,23 @@ namespace EdgeLighting
                     product *= m;
                 }
                 value *= product;
+            }
+            if (!std::isfinite(value))
+            {
+                // Finite terms can still overflow (two 3e38 adds, a product past
+                // FLT_MAX, a 0 * inf): a non-finite channel would make every
+                // frame a config change forever (I118), so the terms are
+                // dropped like a non-finite one and the channel keeps its
+                // value (I130). Logged once, not per frame.
+                static bool logged = false;
+                if (!logged)
+                {
+                    logged = true;
+                    LOG_W("ChannelComposer: the ADD / MULTIPLY terms of field %d overflowed to a non-finite value; "
+                          "the channel keeps its value.",
+                          static_cast<int>(entry.key.field));
+                }
+                continue;
             }
             *leaf = value;
         }
