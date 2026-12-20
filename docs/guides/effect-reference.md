@@ -89,8 +89,8 @@ comes out. Every value is the compiler-visible default from `config.h`.
 | Neon | intensity | 1.0 |
 | Neon | glowRadius | 5 px |
 | Neon | bloomStrength | 0.3 |
-| Neon | glowSide | BOTH |
-| Neon | glowSideSoftness | 0 (only used when glowSide != BOTH) |
+| Shape | glowSide | BOTH |
+| Shape | glowSideSoftness | 0 (only used when glowSide != BOTH) |
 | Neon | blendSpace | RGB |
 | Neon | colorStops | red(0.00), green(0.25), blue(0.50), yellow(0.75) |
 | Neon | hueRotationRate | 0.5 revolutions / second |
@@ -206,7 +206,7 @@ How much of the wide background spill is layered on top of the halo.
 - `0.3` = subtle atmospheric wash (default)
 - `1.0+` = strong glow into the background, the effect starts to dominate
 
-**`neon.glowSide`** (default `BOTH`)
+**`shapes[].glowSide`** (default `BOTH`)
 Which side of the perimeter line the halo + bloom are allowed to spill onto.
 - `BOTH`: symmetric neon (default look).
 - `INSIDE`: only the interior of the rectangle receives glow; outside stays
@@ -214,7 +214,7 @@ Which side of the perimeter line the halo + bloom are allowed to spill onto.
 - `OUTSIDE`: only the exterior receives glow; interior stays dark. Reads
   like a "sign lit from behind the frame".
 
-**`neon.glowSideSoftness`** (default 0)
+**`shapes[].glowSideSoftness`** (default 0)
 TOTAL feather width of the one-sided cut, in pixels, measured from the rect
 edge into the lit side. `0` = a pixel-tight edge - not a hard one: the ramp is
 floored at one destination pixel, so the cut is antialiased against the same
@@ -538,8 +538,8 @@ there's nothing to rotate.
 
 ```cpp
 cfg.neon.enable = true;
-cfg.neon.glowSide = EdgeLighting::GlowSide::INSIDE;
-cfg.neon.glowSideSoftness = 2.0f;
+cfg.shapes[0].glowSide = EdgeLighting::GlowSide::INSIDE;
+cfg.shapes[0].glowSideSoftness = 2.0f;
 cfg.neon.glowRadius = 40.0f;
 cfg.neon.bloomStrength = 0.6f;
 ```
@@ -623,7 +623,7 @@ Which control affects which pixels:
 | How far the coloured glow reaches | `neon.glowRadius` |
 | How much soft background wash | `neon.bloomStrength` |
 | Overall brightness | `neon.intensity` (arcs), segment `boost` (segments) |
-| Which side the glow spills to | `neon.glowSide` (+ `glowSideSoftness`) |
+| Which side the glow spills to | `shapes[].glowSide` (+ `glowSideSoftness`) |
 | The colours around the perimeter | `neon.colorStops` (+ `neon.blendSpace`) |
 | How fast colours move | `neon.hueRotationRate` |
 | Which slices of the perimeter are on | `neon.arcs` |

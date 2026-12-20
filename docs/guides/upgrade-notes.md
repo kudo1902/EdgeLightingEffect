@@ -323,7 +323,9 @@ unaffected - no signature, no export and no behaviour changed.
 - `Config::geometry`, `Config::extraNeons` and `NeonRect` (the first several-
   rects build, never released) are removed. Helpers: `Config::GetPrimaryRect()`
   (the first rect or `nullptr`), `GetPrimaryRectOrDefault()`,
-  `GetPrimaryGeometry()`, `GetDrawnNeonRectCount()`, `IsAnyNeonEnabled()`.
+  `GetPrimaryGeometry()` (removed again by E1, section 21: use
+  `GetShape` / `ResolveShape` / `GetShapeOf`), `GetDrawnNeonRectCount()`,
+  `IsAnyNeonEnabled()`.
 - An EMPTY `rects` is legal and means "no neon drawn" (D10). Code that
   indexes `rects[0]` on a config it did not build must check `rects.empty()`.
   The library is safe on it: the other layers read a default geometry,
@@ -951,3 +953,92 @@ glad's ~4000 symbols (4508 exports in all, 89 of them the C ABI). Now:
   `edge-lighting::gl-kit`, plus your glad. `edge-lighting-internal` is for the
   library's own tools and tests.
 
+## 21. Shapes own geometry (E1)
+
+Until E1 each neon rect held its own outline, and the droplets, the lens flare,
+the spotlight clip and the debug box all followed "the first rect's" geometry
+and side - so no layer could follow anything but rect 0, and the library's
+other layers read neon config. Now `Config::shapes` holds the outlines and
+every layer names the shape it follows by id. Every frame of a config that has
+one shape is byte-identical to before; a C++ host does not compile until it
+moves its geometry (this is a source break, taken on purpose), and a C host
+moves its field ids.
+
+- **What a host writes.** `Config::shapes` is a `std::vector<Shape>` (default
+  ONE shape of id 1, at most `MAX_SHAPES` = 8). A `Shape` is `id` (read-only),
+  `geometry`, `enable`, `glowSide`, `glowSideSoftness`. A neon rect names its
+  shape by `NeonRectConfig::shapeId`; `0` means the first shape and an id no
+  shape carries falls back to it (logged once per change). Two rects may share
+  one shape. **Two rects that glow on different sides of one outline now need
+  two shapes** (copy the geometry): the side belongs to the outline because the
+  droplets read it too.
+- **Old to new, C++.**
+
+  | Before | Now |
+  |---|---|
+  | `cfg.neon.rects[i].geometry` | `cfg.shapes[k].geometry`, `k` the shape the rect names |
+  | `cfg.neon.rects[i].glowSide`, `.glowSideSoftness` | `cfg.shapes[k].glowSide`, `.glowSideSoftness` |
+  | `cfg.GetPrimaryGeometry()` | removed: `cfg.GetShape(id)` (exact; never finds 0), `cfg.ResolveShape(id)` (0 or dangling = the first shape, empty list = a default shape), `cfg.GetShapeOf(rect)` |
+  | (nothing) | `droplets.followShape`, `lensFlare.followShape`, `debug.shape` (the box), `debug.rect` (the strip's rect index), `spotlight.clipFollowsShape` + `clipShape` |
+
+  A host that kept a one-rect config and wrote `cfg.neon.rects[0].geometry`
+  now writes `cfg.shapes[0].geometry`; nothing else changes.
+- **Old to new, field table and C ABI.** New `FieldId` / `EL_CFG_` values:
+  `SHAPE_ID` 50 (read-only), `SHAPE_ENABLE` 51, `SHAPE_GEOMETRY_WIDTH` 52,
+  `_HEIGHT` 53, `_POSITION` 54, `_CORNER_RADIUS` 55, `_WINDING` 56,
+  `SHAPE_GLOW_SIDE` 57, `SHAPE_GLOW_SIDE_SOFTNESS` 58,
+  `NEON_RECT_SHAPE_ID` 132, `DEBUG_SHAPE` 608, `DEBUG_RECT` 609,
+  `DROPLETS_FOLLOW_SHAPE` 707, `LENS_FLARE_FOLLOW_SHAPE` 816,
+  `SPOTLIGHT_CLIP_FOLLOWS_SHAPE` 902, `SPOTLIGHT_CLIP_SHAPE` 903. **Retired,
+  never reused:** 100-104 (`EL_CFG_NEON_RECT_GEOMETRY_*`, now 52-56 with the
+  shape in `index.item`), 121 and 122 (`..._GLOW_SIDE`, `..._GLOW_SIDE_SOFTNESS`,
+  now 57 and 58). The old enumerators no longer exist, so a C host fails to
+  compile rather than reading another field. The paths in `el_field_info` and
+  the presets' dumps change the same way (`neon.rects[].geometry.width` is
+  `shapes[].geometry.width`).
+- **Addressing shapes from C.** A new collection, `FieldCollection::SHAPES` /
+  `EL_COLLECTION_SHAPES` (8), is addressed by `index.item`, the SLOT (like a
+  lamp), and is resizable and erasable through the existing generic calls
+  (`el_effect_get_count`, `el_effect_resize`, `el_effect_erase`;
+  `el_effect_find_by_id` maps a shape id to its slot, which is how to find the
+  shape a rect's `EL_CFG_NEON_RECT_SHAPE_ID` names - 0 or a miss is slot 0).
+  The "first rect only" rule still holds for `NEON_RECTS`; it does not apply to
+  shapes. The C ABI still has 89 exports. A resize assigns ids to new shapes.
+- **Erasing or shrinking repoints.** An erase, and a resize that drops the
+  tail, set every reference to a dropped id (rect `shapeId`, both
+  `followShape`, `debug.shape`, `clipShape`) back to 0. Erasing the FIRST shape
+  therefore moves every 0-reference, and every dangling one, onto the NEW first
+  shape: a host that wants a rect to stay on a particular shape sets its
+  `shapeId` to that shape's id rather than relying on 0.
+- **A disabled shape hides its followers.** `Shape::enable = false` hides every
+  neon rect on it, the droplets, the flare and the debug box that follow it. The
+  neon's effective switch is layer AND rect AND shape, which also decides the
+  `OpaqueMode::ALL` owner and `IsAnyNeonEnabled()`. A spotlight clip that
+  follows the shape (`clipFollowsShape`) is NOT hidden: lamps never suddenly
+  unclip.
+- **The spotlight clip can follow a shape** (opt in, default off): with
+  `clipFollowsShape` on, the clip's position, size and corner radius are the
+  shape `clipShape` names, and its `edgeSoftness` and `mode` stay its own.
+  Moving the shape rebuilds the strips. Off, the clip is independent app
+  coordinates as before.
+- **Animations.** A binding to a shape field takes the SHAPE ID in
+  `index.item` (`Bind(FieldId::SHAPE_GEOMETRY_WIDTH, {item = id}, ...)`; the C
+  `el_animation_bind` the same). `item = 0` means the shape the animation's
+  neon-target rect is drawn on, and writes nothing when that rect does not exist
+  (the D10 rule); a negative id is refused at `Bind`; an id no shape has is a
+  logged-once apply-time no-op. Two routes to one shape (item 0 and its id)
+  are ONE channel, so ADD / MULTIPLY terms compose and are not applied twice.
+  A RESTORE writes back through the channel it captured, so a `shapeId` that
+  changed after the capture does not send one shape's value to another. No
+  library recipe wrote rect geometry; a custom animation that does reads and
+  writes the target rect's shape (`cfg.GetShapeOf(*rect)`), as the demo's
+  `EdgeExpand` reads it.
+- **One frame changes.** The debug colour strip and stop dots annotate
+  `debug.rect` (default 0) and show only while THAT rect is drawn (layer, rect
+  and shape on, not `opaqueOnly`). Before, any rect being on drew them, so a
+  config with rect 0 off and rect 1 on drew the strip of rect 0 over nothing.
+  Only that case moves; every other frame is byte-identical.
+- **Layers outside the neon no longer read neon config.** `debug` is the one
+  named exception (it needs a rect's colour stops, blend space and hue rate).
+  A host's own renderer follows a shape through `Config::ResolveShape`, not a
+  rect.
