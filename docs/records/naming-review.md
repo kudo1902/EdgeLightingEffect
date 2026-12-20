@@ -61,7 +61,7 @@ GLuint mVbo  = 0;
 GLint  uCheckerSize = -1, uColorA = -1, uColorB = -1;   // <- members, not uniforms
 ```
 
-Same in [`demo-capi/src/image-quad.h`](../../demo-capi/src/image-quad.h) with
+Same in `demo-capi/src/image-quad.h` (removed with the C ABI) with
 `uViewport`, `uRect`, `uTex`. They sit in the same `private:` block as
 correctly-prefixed members, so the class contradicts itself.
 
@@ -76,8 +76,8 @@ fork being a fork (see I8 in [`review-findings.md`](review-findings.md)).
 
 ### N2. Two structs missing the `typedef` self-alias
 
-- `AnimEntry` in [`demo-capi/src/debug-ui.h`](../../demo-capi/src/debug-ui.h)
-- `SampledStop` in [`demo-capi/src/border-color-picker.h`](../../demo-capi/src/border-color-picker.h)
+- `AnimEntry` in `demo-capi/src/debug-ui.h` (removed with the C ABI)
+- `SampledStop` in `demo-capi/src/border-color-picker.h` (removed with the C ABI)
 
 Both are local helper structs, so nothing breaks; they are simply the only two
 in the tree that skip the alias `AGENTS.md` calls mandatory.
@@ -123,7 +123,7 @@ only remaining case and lives in `demo/`.
 > **Regressed in both demos, then re-fixed.** `add_spotlight_renderer` inserted
 > `int mSpotlightSelected = 0;` into the private METHOD block of
 > [`demo/src/debug-ui.h`](../../demo/src/debug-ui.h) and
-> [`demo-capi/src/debug-ui.h`](../../demo-capi/src/debug-ui.h), between
+> `demo-capi/src/debug-ui.h` (removed with the C ABI), between
 > `buildDebugSection` and `buildDropletsSection` in each - four declarations
 > away from the `buildSpotlightSection` it belongs to, and in `demo-capi` a case
 > the sentence above did not cover at all. **Fixed** by moving each declaration
