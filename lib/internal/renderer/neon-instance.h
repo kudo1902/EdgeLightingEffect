@@ -773,6 +773,11 @@ namespace EdgeLighting
             explicit Mesh(const char *name, int initialCount = 0) : vertexArray(name), count(initialCount) {}
             /// Replace the vertices with @p floatCount floats from @p data -
             /// two per vertex, in triangles - and set @c count to match.
+            /// Vertices byte-identical to the last upload, into a buffer that
+            /// still holds them, respecify nothing and leave the stamp alone
+            /// (I130; an intensity animation re-built the same quad every
+            /// frame). Compared byte for byte against a kept copy, never a
+            /// hash: a collision would be a stale mesh.
             void Upload(const float *data, size_t floatCount);
             /// Draw @c count vertices as triangles. Binds the vertex array and
             /// nothing else: the caller has its program in use and its uniforms,
@@ -782,6 +787,7 @@ namespace EdgeLighting
             VertexArray vertexArray; ///< The VAO and its one VBO.
             Stamp stamp;             ///< Bumped by every @ref Upload: which vertices the mesh holds. A Mesh is never released, only replaced whole, and its stamp goes with it.
             int count = 0;           ///< Vertices in it; 0 when there is nothing to draw.
+            std::vector<float> last; ///< The last upload's floats, for @ref Upload's identical-vertices skip.
         } Mesh;
 
         // What pass 0 last wrote into mEmission.buffer: the record that lets

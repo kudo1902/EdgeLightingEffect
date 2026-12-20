@@ -106,6 +106,11 @@ namespace EdgeLighting
             mDataBytes = size;
         }
 
+        /// True while the VBO is live in this context and holds data from a
+        /// @ref SetVertexData: false for a fresh array, an emptied one and one
+        /// whose context was lost (its owner must upload again).
+        bool HoldsData() const { return mVao.IsLive() && mVbo.IsLive() && mDataBytes != 0; }
+
         /// Configures a vertex attribute pointer (enables it automatically).
         /// @param location  Shader layout location index.
         /// @param size      Number of components (1-4).

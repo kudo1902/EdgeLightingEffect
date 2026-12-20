@@ -20,6 +20,7 @@ add_executable(edge-lighting-tests
     config-test.cpp
     shapes-test.cpp
     neon-geometry-test.cpp
+    mesh-upload-test.cpp
     neon-glow-cover-layout-test.cpp
     neon-ring-field-layout-test.cpp
     neon-geometry-limits-test.cpp

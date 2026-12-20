@@ -1,5 +1,6 @@
 #include "renderer/neon-instance.h"
 #include "renderer/neon-tuning.h"
+#include "renderer/mesh-upload.h"
 #include "neon/neon-geometry.h"
 #include "neon/neon-glow-cover-layout.h"
 #include "animation/clock.h"
@@ -1405,8 +1406,14 @@ namespace EdgeLighting
 
     void NeonInstance::Mesh::Upload(const float *data, size_t floatCount)
     {
+        if (MeshUploadIsRedundant(last, vertexArray.HoldsData(), data, floatCount))
+        {
+            count = static_cast<int>(floatCount / 2);
+            return;
+        }
         vertexArray.SetVertexData(data, floatCount * sizeof(float), GL_DYNAMIC_DRAW);
         stamp.Bump();
+        last.assign(data, data + floatCount);
         count = static_cast<int>(floatCount / 2);
     }
 
