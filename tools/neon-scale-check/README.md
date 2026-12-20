@@ -422,7 +422,7 @@ levels - `mirrors` resets the layer between cases for that reason, see below.)
 
 ### `--scripted`
 
-Adds 98 hand-written cases to the random sequences, judged the same way
+Adds 107 hand-written cases (98 below, and the E1 / release cases at the end of this section) to the random sequences, judged the same way
 (`forced` against `exact` and `normal`). A random sequence rarely makes the one
 move that a particular key must see, so each case holds a config for a stretch
 and changes ONE thing, the inputs a `make*Key` function is the only reader of
@@ -444,8 +444,87 @@ key term shadows them (the shadows are written beside the keys in
 `neon-instance.cpp`). The two field keys are guarded loosely: field reuse shows
 only in the `normal` run, whose bound is 2 levels, and a stale field stayed
 inside it - review finding H1 (the keys first lacked the sample count and the
-sample block) could not be shown failing by any case. An exact comparison of a
-reused field against a fresh bake would be the real test; it does not exist.
+sample block) could not be shown failing by any case until the `field-rebake`
+run below, an exact comparison of a reused field against a fresh bake.
+
+### Skip checks, `field-rebake` and the E1 / release cases (I126)
+
+Three additions close what the pixel comparison above could not see.
+
+**Skips must skip.** A key that always misses draws a correct frame, so no
+comparison fails (I47 was a 4.9x to 15x regression of exactly that kind).
+`exact` and `normal` are now recorded with `PassRecorder` (readback off, so no
+pixel and no digest moves) and every frame is counted by pass:
+
+- *Nothing moved* - the config, viewport and shortcut bypass are those of the
+  TWO frames before (`held >= 2`), no drawn rect rotates its hue, and no colour
+  cross-fade can still be running - then the frame draws NO offscreen pass
+  (P0, P0b/s/f, P1b, P1f, P1c, Pcombine; P1a too, except on `exact`, whose
+  gather skip is bypassed by design). The allowance is one frame: the frame
+  after a change is the `LazyBake` settle frame (`Decide` sets `settled`
+  there), so the ring field's bake and composite run on `held == 1`. A
+  fade is a time input (it re-uploads the gradient ring, which re-bakes the
+  emission table every frame) and outlives the config that began it - a
+  duration set back to 0 does not end it - so frames up to the longest
+  duration (plus 2 frames) after any config that could start one are left out.
+  The first version of the check read the config's own duration and tripped on
+  that; it was a gap in the check, not a renderer defect.
+- *Coverage* - on any frame held one frame or more, hue or not, P0b / P0s /
+  P0f draw nothing: the coverage table is a function of the arcs, segments and
+  shape, never of time. The frames under a rotating hue are counted apart
+  (there the emission table and the gather may redraw).
+- *Control and vacuity* - frames where the config CHANGED must draw passes
+  (the counter can see draws), and each of the three counts must be above 0
+  (checked once the run has 50 frames or more), or the check fails: it cannot
+  pass vacuously. The summary prints all three per run.
+
+Mutations (Apple M2 Pro, `sequence --extras 0 --sequences 6`): a per-frame
+counter added to `makeShadeKey` - all three comparison runs stay at 0 failures,
+the skip checks fail 43 + 43 frames; the coverage dirty masks forced set every
+frame - 224 + 224 failures, none on the pixel comparison.
+
+**`field-rebake`: a reused field against a fresh bake.** The field keys
+(`makeFieldKey`, `makeRingFieldKey`) decide when a baked field is reused, and a
+missing input is a stale field the 2-level bound can hide (finding H1 could not
+be shown failing). `NeonBypass::FIELD_REBAKE` (bit 13; no config field, no C
+ABI) bakes a field afresh, at this frame's intensity, on every frame the
+schedule would composite the field it already holds; unlike `GLOW_FIELD` /
+`RING_FIELD` it keeps the composite path, so the frame differs from the shipped
+one only if the reused bake was stale. It is in none of `EXACT`, `APPROXIMATE`,
+`ALL` or `SHORTCUTS`, so the other runs, their bypass values and their digests
+are unchanged. The fourth run, `field-rebake`, is held to `normal` byte for
+byte (frame and shared buffer), not to `forced`. Frames where an intensity
+moved are skipped: the reused field is composited with gain I / I0 there (I56),
+which a fresh bake at I does not equal by design; every other reused field has
+gain 1, so the comparison is exact where it applies. Its DIGEST lines are new;
+the `forced`, `exact` and `normal` lines are identical to the earlier
+baselines.
+
+Mutations: dropping every shade uniform from `makeFieldKey` - `normal`
+165 failures, `field-rebake` 47; dropping the light-block versions or the
+position - caught by both (they move the frame by tens of levels). The case
+the exact mode exists for: dropping the sample count and the sample block from
+`appendFieldInputs`, run with `--scripted` - `normal` 0 failures (within 2
+levels), `field-rebake` 144 failures at 1 level (the `num-samples-hue` cases).
+Dropping the segment attachment or the LUT versions alone changes nothing the
+tool can see: other key terms shadow them (the shade uniforms hold the arcs and
+segments), as `appendFieldInputs`'s comment says.
+
+**Scripted cases for inputs no sequence drives.** Appended after the other
+scripted cases (so only `--scripted` runs them): `Shape::enable` off and on
+under a held rect, also under a rotating hue; a rect's `shapeId` rebound to
+another shape and back, and the unused shape moved; a dangling `shapeId` and
+0; two rects on ONE shape, moved together and disabled together - each at
+scales 0.5 and 1.0 on the arcs scene; and `coverage-release-320`: a partly lit
+ring bakes the coverage table, 320 held frames of a uniformly lit ring pass
+`GLOW_COVER_RELEASE_SECONDS` (5 s at the harness's 1/60 step, 300 frames) so
+the table is released, then a partly lit ring reallocates it and re-bakes every
+piece. These are judged like every scripted case (`exact` and `field-rebake`
+byte for byte, `normal` within its bound) and by the skip checks; the release
+was confirmed by a temporary probe in the renderer (one release per effect in
+that case). They are consistency cases: a defect that every run shares, such as
+the renderer ignoring `Shape::enable` the same way with and without its skips,
+is the business of `shapes`, not of this comparison.
 
 ## `mirrors`
 
