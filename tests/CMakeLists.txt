@@ -28,7 +28,6 @@ add_executable(edge-lighting-tests
     config-fields-test.cpp
     config-equality-test.cpp
     config-sanitize-test.cpp
-    capi-field-parity-test.cpp
     renderer-registry-test.cpp
     log-util-test.cpp
     log-util-compiled-out-test.cpp
@@ -48,11 +47,10 @@ add_executable(edge-lighting-tests
     neon-registry-claim-test.cpp
 )
 
-# edge-lighting-c: only the C ABI's introspection exports are called (capi-field-parity-test.cpp).
 # edge-lighting-internal: the concrete renderers' headers, the generated shaders.h
 # and lib/src (for example renderer/neon/neon-geometry.h), which hosts never see.
 # glad comes with the kit (the library ships none); the tests never create a context.
-target_link_libraries(edge-lighting-tests PRIVATE edge-lighting-internal edge-lighting-c GTest::gtest_main)
+target_link_libraries(edge-lighting-tests PRIVATE edge-lighting-internal GTest::gtest_main)
 
 gtest_discover_tests(edge-lighting-tests)
 
@@ -78,7 +76,7 @@ endif()
 
 # A gate that is not registered reports nothing, which reads as a pass. So a
 # missing interpreter or clang is an error, naming what it would drop.
-set(_python_gates "core-renderer-free, neon-isolation (+ self-test), shader-rules (+ self-test), no-emdash (+ self-test), exports-dylib, exports-static, public-headers-closure, doc-links, core-renderer-free-self-test")
+set(_python_gates "core-renderer-free, neon-isolation (+ self-test), shader-rules (+ self-test), no-emdash (+ self-test), exports-static, public-headers-closure, doc-links, core-renderer-free-self-test")
 if(NOT Python3_FOUND)
     set(_gate_message "Python 3 not found: these ctest gates would not exist: ${_python_gates}, config-fields-completeness.")
 elseif(NOT EDGE_LIGHTING_CLANG)
@@ -106,7 +104,7 @@ if(Python3_FOUND AND EDGE_LIGHTING_CLANG)
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-config-fields.py" ${_fields_check_args})
 endif()
 
-# Core (lib/src/core, lib/include/core, lib/capi) must not name a concrete
+# Core (lib/src/core, lib/include/core) must not name a concrete
 # renderer: adding a built-in layer touches builtin-renderers.cpp, not core.
 if(Python3_FOUND)
     add_test(NAME core-renderer-free
@@ -163,13 +161,9 @@ target_include_directories(field-panel-test PRIVATE
 target_link_libraries(field-panel-test PRIVATE edge-lighting-internal GTest::gtest_main)
 gtest_discover_tests(field-panel-test)
 
-# The library's symbol tables (E2): the dylib exports exactly the C ABI and no
-# glad; the static library defines no glad symbol and holds no glad member.
-set(EDGE_LIGHTING_C_EXPORT_COUNT 89)
+# The library's symbol table (E2): the static library defines no glad symbol and
+# holds no glad member.
 if(Python3_FOUND)
-    add_test(NAME exports-dylib
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-exports.py"
-            --dylib $<TARGET_FILE:edge-lighting-c> --count ${EDGE_LIGHTING_C_EXPORT_COUNT})
     add_test(NAME exports-static
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-exports.py"
             --static $<TARGET_FILE:edge-lighting>)

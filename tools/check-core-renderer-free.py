@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fails if the effect's core names a concrete renderer.
 
-Core is lib/src/core, lib/include/core, lib/internal/core and the code in lib/capi. Adding a
+Core is lib/src/core, lib/include/core, and lib/internal/core. Adding a
 built-in layer must touch none of it: the effect asks RendererRegistry for a
 renderer by id, and the one file that names the classes is
 lib/src/renderer/builtin-renderers.cpp. So core may include only the renderer
@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CORE_DIRS = ["lib/src/core", "lib/include/core", "lib/internal/core", "lib/capi"]
+CORE_DIRS = ["lib/src/core", "lib/include/core", "lib/internal/core"]
 # The one file of core that may include the shader tuning headers: it ties the
 # public capacities (core/capacities.h) to them. A public header never does.
 TUNING_ALLOWED_IN = {"lib/src/core/capacities-check.cpp"}

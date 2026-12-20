@@ -4,7 +4,7 @@
 #     cmake -S . -B build -G Ninja -DEDGE_LIGHTING_BUILD_TOOLS=ON
 # and run build/tools/neon-guide-figures/neon-guide-figures. It links the
 # STATIC library on purpose: the pass figures watch the renderer through the
-# glad function pointers that library calls, which the C ABI dylib keeps
+# glad function pointers that library calls, which a shared build would keep
 # private. See README.md.
 
 add_executable(neon-guide-figures

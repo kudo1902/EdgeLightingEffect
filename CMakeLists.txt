@@ -30,7 +30,7 @@ endif()
 set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS Debug Release RelWithDebInfo MinSizeRel)
 
 # Build everything position-independent so the static lib + glad can be linked
-# into the edge-lighting-c shared library (required on Linux; harmless on macOS).
+# into a host's shared object (required on Linux; harmless on macOS).
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # Platform / GL profile, the compile-time log threshold and the external/ paths
@@ -100,7 +100,6 @@ set(DEMO_COMMON_SOURCES
     ${DEMO_COMMON_DIR}/spotlight-tools.cpp
 )
 add_subdirectory(demo)
-add_subdirectory(demo-capi)
 
 # Off by default: the harness behind docs/pages/neon-resolution-scale-comparison.html
 # and a regression check for the neon's resolution scale, and the generator of
@@ -131,5 +130,4 @@ if(EDGE_LIGHTING_BUILD_TESTS)
     set(BUILD_GMOCK OFF CACHE BOOL "" FORCE)
     add_subdirectory(external/googletest ${CMAKE_BINARY_DIR}/external/googletest EXCLUDE_FROM_ALL)
     add_subdirectory(tests)
-    add_subdirectory(tools/capi-check)
 endif()
