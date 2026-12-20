@@ -109,7 +109,7 @@ namespace EdgeLighting
 
         /// Writes so far. Compared only for equality, and only between reads
         /// of the same buffer (@ref GetId): every buffer counts from 0.
-        uint32_t GetVersion() const override { return mVersion; }
+        uint64_t GetVersion() const override { return mVersion; }
 
         /// Which buffer this is: unique among every SharedBuffer the process
         /// ever made, so a key of (id, version) cannot match a buffer that
@@ -207,7 +207,7 @@ namespace EdgeLighting
         glm::ivec4 mDirty{0};         ///< The last write's window: every texel outside it is 0 while @c mDirtyKnown.
         bool mDirtyKnown = false;     ///< False while the texels are undefined.
         glm::ivec2 mViewport{0};      ///< See @ref GetViewport.
-        uint32_t mVersion = 0;        ///< See @ref GetVersion.
+        uint64_t mVersion = 0;        ///< See @ref GetVersion.
         uint64_t mId = 0;             ///< See @ref GetId. Set once, by the constructor.
         bool mReady = false;          ///< See @ref IsReady.
     };

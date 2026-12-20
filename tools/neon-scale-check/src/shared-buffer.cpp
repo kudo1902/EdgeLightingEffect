@@ -50,7 +50,7 @@ namespace NeonScaleCheck
         typedef struct Seen
         {
             bool ready = false;
-            uint32_t version = 0;
+            uint64_t version = 0;
             glm::ivec2 viewport{0};
             glm::ivec2 texels{0};
             GLuint texture = 0;

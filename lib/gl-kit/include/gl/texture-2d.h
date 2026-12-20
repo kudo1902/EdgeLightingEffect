@@ -72,7 +72,7 @@ namespace EdgeLighting
         /// The texture cannot be released any other way (no Release), so nothing
         /// else has to move it.
         const Stamp &GetStamp() const { return mStamp; }
-        uint32_t GetVersion() const { return mStamp.GetVersion(); }
+        uint64_t GetVersion() const { return mStamp.GetVersion(); }
 
         bool SetDataFromFile(const char *path, GLint internalFormat = GL_RGBA8)
         {

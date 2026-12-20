@@ -1,7 +1,9 @@
 // CPU tests for the render kit's versioned-resource types (Stamp, PassKey,
 // PassCache, the UniformSet X-macro). Header-only and GL-free.
 #include "gl/framebuffer.h"
+#include "core/shared-buffer-view.h"
 #include "gl/pass-key.h"
+#include "gl/texture-2d.h"
 #include "gl/uniform-set.h"
 #include "gl/version-stamp.h"
 
@@ -142,6 +144,17 @@ TEST(StampTest, VersionIsSixtyFourBits)
     Stamp stamp;
     key.Add(stamp);
     EXPECT_EQ(key.GetWordCount(), 4u); // id: 2 words, version: 2 words
+}
+
+TEST(StampTest, EveryVersionGetterIsSixtyFourBits)
+{
+    // I130: the shared buffer's (public) version, the Texture2D and Framebuffer
+    // getters were 32 bits against the Stamp's rationale, and a key narrower
+    // than its source would compare a truncated lap.
+    static_assert(sizeof(std::declval<const SharedBufferView &>().GetVersion()) == 8, "SharedBufferView");
+    static_assert(sizeof(std::declval<const Texture2D &>().GetVersion()) == 8, "Texture2D");
+    static_assert(sizeof(std::declval<const Framebuffer &>().GetVersion()) == 8, "Framebuffer");
+    SUCCEED();
 }
 
 TEST(FramebufferStampTest, AnUnallocatedFramebufferNeverMovesItsStamp)

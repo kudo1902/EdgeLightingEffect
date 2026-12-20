@@ -39,8 +39,10 @@ namespace EdgeLighting
         virtual glm::ivec2 GetViewport() const = 0;
 
         /// Writes so far. Compared only for equality, and only between reads
-        /// of the same buffer (@ref GetId).
-        virtual uint32_t GetVersion() const = 0;
+        /// of the same buffer (@ref GetId). 64 bits like @c Stamp: a 32-bit count laps
+        /// in about two years of a bump per frame, and a lap landing on a key's stored
+        /// version would be a stale frame.
+        virtual uint64_t GetVersion() const = 0;
 
         /// Unique among every shared buffer the process ever made, so a key of
         /// (id, version) cannot match a buffer that replaced a destroyed one.

@@ -462,7 +462,7 @@ namespace EdgeLighting
         /// drawing pass's to version (@ref ProducedImage); a reallocation
         /// is named here because the old texels are gone.
         const Stamp &GetStamp() const { return mStamp; }
-        uint32_t GetVersion() const { return mStamp.GetVersion(); }
+        uint64_t GetVersion() const { return mStamp.GetVersion(); }
 
         int GetWidth() const
         {
