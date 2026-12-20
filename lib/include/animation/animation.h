@@ -300,24 +300,17 @@ namespace EdgeLighting
                 }
                 else if (mMode == PlaybackMode::ONE_SHOT && mElapsed >= mDuration)
                 {
-                    // Natural one-shot completion. Symmetric with Stop():
-                    // clamp the elapsed overshoot to duration for a clean
-                    // GetProgress = 1, mark mHasRun, and transition. Which
-                    // value STOPPED-Apply writes is decided by mEndAction,
-                    // not by mElapsed.
-                    mElapsed = mDuration;
-                    mHasRun = true;
-                    mRestorePending = true;
-                    transitionTo(AnimationState::STOPPED);
-                    if (OnComplete)
-                    {
-                        // A copy, so the callback may clear or replace
-                        // OnComplete - a C host unregistering itself, say -
-                        // without destroying the callable it is running in.
-                        const std::function<void()> onComplete = OnComplete;
-                        onComplete();
-                    }
+                    complete();
                 }
+            }
+            else if (mMode == PlaybackMode::ONE_SHOT)
+            {
+                // A one-shot of duration 0 is a cycle of no length: it ends on
+                // its first Update. (A LOOP of duration 0 keeps its meaning:
+                // the modulator owns the period.) Decided on the member, not
+                // on GetPlaybackMode, so a group - whose own mode is LOOP - is
+                // unaffected.
+                complete();
             }
         }
 
@@ -499,7 +492,17 @@ namespace EdgeLighting
         virtual PlaybackMode GetPlaybackMode() const { return mMode; }
 
         /// @brief Set the playback mode. Does NOT touch the duration.
-        void SetPlaybackMode(PlaybackMode mode) { mMode = mode; }
+        /// @return false, changing nothing and logging an error, on an animation
+        ///         that does not own its playback settings (@ref AnimationGroup).
+        bool SetPlaybackMode(PlaybackMode mode)
+        {
+            if (!acceptsPlaybackSetting("SetPlaybackMode"))
+            {
+                return false;
+            }
+            mMode = mode;
+            return true;
+        }
 
         /// @brief Length of one animation cycle in seconds.
         /// @details In @c LOOP mode, elapsed wraps at this value so the
@@ -521,6 +524,11 @@ namespace EdgeLighting
         ///         when the duration did not change.
         bool SetDuration(float duration)
         {
+            if (!OwnsPlaybackSettings())
+            {
+                acceptsPlaybackSetting("SetDuration");
+                return false;
+            }
             if (!AcceptsDuration(duration))
             {
                 LOG_E("Animation::SetDuration: %f is refused (the animation needs a finite, non-negative duration, and a recipe a positive one); duration kept at %f",
@@ -549,7 +557,16 @@ namespace EdgeLighting
         ///          elapsed accumulation - semantically equivalent to Pause
         ///          for the value, but the state stays Playing. Use
         ///          @ref Pause when you want the state to reflect it.
-        void SetSpeed(float speed) { mSpeed = std::max(0.0f, speed); }
+        /// @return false, changing nothing, where @ref OwnsPlaybackSettings is false.
+        bool SetSpeed(float speed)
+        {
+            if (!acceptsPlaybackSetting("SetSpeed"))
+            {
+                return false;
+            }
+            mSpeed = std::max(0.0f, speed);
+            return true;
+        }
 
         /// @brief Current playback rate multiplier. 1.0 = normal.
         float GetSpeed() const { return mSpeed; }
@@ -562,7 +579,16 @@ namespace EdgeLighting
         ///          paths route through the same STOPPED-Apply dispatch.
         ///          Takes effect the next frame; the current running value
         ///          is unaffected.
-        void SetEndAction(EndAction action) { mEndAction = action; }
+        /// @return false, changing nothing, where @ref OwnsPlaybackSettings is false.
+        bool SetEndAction(EndAction action)
+        {
+            if (!acceptsPlaybackSetting("SetEndAction"))
+            {
+                return false;
+            }
+            mEndAction = action;
+            return true;
+        }
 
         /// @brief Current end-action policy.
         EndAction GetEndAction() const { return mEndAction; }
@@ -616,6 +642,13 @@ namespace EdgeLighting
         /// @param composer See @ref Apply; nullptr applies ADD / MULTIPLY at once.
         virtual void ApplyAt(Config &cfg, double elapsed, ChannelComposer *composer) const = 0;
 
+        /// @brief Whether this animation's own speed, playback mode, end action
+        ///        and duration mean anything. True for a plain animation; false
+        ///        for a composite (@ref AnimationGroup), whose four are derived
+        ///        from, or belong to, its children - its setters refuse (return
+        ///        false, log once per call) rather than succeed and do nothing.
+        virtual bool OwnsPlaybackSettings() const { return true; }
+
         /// @brief Hook for subclasses to rebuild duration-dependent state.
         /// @details Called by @ref SetDuration when the duration actually
         ///          changes. Default is a no-op.
@@ -630,6 +663,37 @@ namespace EdgeLighting
         virtual void RestoreBaseline(Config & /*cfg*/) const {}
 
     private:
+        /// Natural one-shot completion, symmetric with Stop(): clamp the
+        /// elapsed overshoot to duration for a clean GetProgress = 1, mark
+        /// mHasRun, transition and fire OnComplete once. Which value
+        /// STOPPED-Apply writes is decided by mEndAction, not by mElapsed.
+        void complete()
+        {
+            mElapsed = mDuration;
+            mHasRun = true;
+            mRestorePending = true;
+            transitionTo(AnimationState::STOPPED);
+            if (OnComplete)
+            {
+                // A copy, so the callback may clear or replace OnComplete - a C
+                // host unregistering itself, say - without destroying the
+                // callable it is running in.
+                const std::function<void()> onComplete = OnComplete;
+                onComplete();
+            }
+        }
+
+        /// True when the setter @p what applies; else logs and returns false.
+        bool acceptsPlaybackSetting(const char *what) const
+        {
+            if (OwnsPlaybackSettings())
+            {
+                return true;
+            }
+            LOG_E("Animation::%s: refused - an AnimationGroup has no speed, playback mode, end action or duration of its own; set it on the children", what);
+            return false;
+        }
+
         void transitionTo(AnimationState next)
         {
             AnimationState prev = mState;
@@ -693,6 +757,14 @@ namespace EdgeLighting
     ///   every child (convenience for "control everything at once"); each
     ///   child can also be controlled individually via its own methods.
     /// - @ref Update / @ref Apply are forwarded to every child.
+    /// - The group REFUSES its own speed, playback mode, end action and
+    ///   duration (@c SetSpeed, @c SetPlaybackMode, @c SetEndAction and
+    ///   @c SetDuration return false, change nothing and log an error): the
+    ///   latter two derived values below are read from the children, and a
+    ///   group-level speed or end action would have to rescale or re-dispatch
+    ///   every child, which each child already does for itself. Set them on the
+    ///   children. @ref CaptureBaseline, @ref Play, @ref Pause, @ref Stop and
+    ///   @ref Reset are broadcast.
     /// - Group state / duration / mode are derived aggregates:
     ///     * Playing if any child is Playing (else Paused > Stopped).
     ///     * Mode is LOOP if any child loops, else ONE_SHOT.
@@ -848,6 +920,14 @@ namespace EdgeLighting
             }
         }
 
+        /// @brief Forward the snapshot to every child, so a standalone RESTORE
+        ///        of a child has one (the group has no baseline of its own).
+        void CaptureBaseline(const Config &cfg) override
+        {
+            forEachChild([&cfg](Animation &a)
+                         { a.CaptureBaseline(cfg); });
+        }
+
         // --- Derived introspection --------------------------------------
 
         PlaybackMode GetPlaybackMode() const override
@@ -877,6 +957,9 @@ namespace EdgeLighting
         }
 
     protected:
+        /// A group's settings are its children's: see the class comment.
+        bool OwnsPlaybackSettings() const override { return false; }
+
         /// @brief Forward Apply to every child in registration order.
         /// @details Each child's @ref Apply performs its own state check
         ///          (Stopped children are handled inside Animation::Apply
