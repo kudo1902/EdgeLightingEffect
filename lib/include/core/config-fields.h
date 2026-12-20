@@ -475,6 +475,18 @@ namespace EdgeLighting
     /// True when @ref SanitizeConfig would change @p config. Reads only.
     bool NeedsSanitizing(const Config &config, SanitizeMode mode = SanitizeMode::CLAMP_TO_RANGE);
 
+    /// Points every shape reference whose non-zero id no entry of
+    /// @c config.shapes has (a rect's @c shapeId, @c droplets.followShape,
+    /// @c lensFlare.followShape, @c debug.shape, @c spotlight.clipShape) back
+    /// to 0, "the first shape" - which is what such a reference already drew on.
+    /// Without it a later grow that hands out the named id would silently move
+    /// the layer onto the new shape (I123). 0 and valid ids are untouched.
+    /// @return how many references were repointed.
+    size_t RepointDanglingShapeReferences(Config &config);
+
+    /// True when @ref RepointDanglingShapeReferences would change @p config.
+    bool HasDanglingShapeReferences(const Config &config);
+
     /// The descriptor of @p id, or nullptr for a value that names no field.
     const FieldDescriptor *FindField(FieldId id);
 

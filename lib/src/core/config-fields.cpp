@@ -658,4 +658,57 @@ namespace EdgeLighting
         return nullptr;
     }
 
+    namespace
+    {
+        /// Calls @p visit with every shape reference of @p c, by reference.
+        template <typename ConfigT, typename Visit>
+        void ForEachShapeReference(ConfigT &c, Visit visit)
+        {
+            for (auto &rect : c.neon.rects)
+            {
+                visit(rect.shapeId);
+            }
+            visit(c.droplets.followShape);
+            visit(c.lensFlare.followShape);
+            visit(c.debug.shape);
+            visit(c.spotlight.clipShape);
+        }
+
+        bool HasShapeId(const Config &c, uint32_t id)
+        {
+            for (const Shape &shape : c.shapes)
+            {
+                if (shape.id == id)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    } // namespace
+
+    size_t RepointDanglingShapeReferences(Config &config)
+    {
+        size_t repointed = 0;
+        const Config &view = config;
+        ForEachShapeReference(config, [&](uint32_t &ref)
+                              {
+                                  if (ref != 0 && !HasShapeId(view, ref))
+                                  {
+                                      ref = 0;
+                                      ++repointed;
+                                  }
+                              });
+        return repointed;
+    }
+
+    bool HasDanglingShapeReferences(const Config &config)
+    {
+        bool dangling = false;
+        ForEachShapeReference(config, [&](const uint32_t &ref)
+                              {
+                                  dangling = dangling || (ref != 0 && !HasShapeId(config, ref));
+                              });
+        return dangling;
+    }
 } // namespace EdgeLighting
