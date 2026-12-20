@@ -753,8 +753,8 @@ namespace EdgeLighting
         /// @ref NeonInstance::setupFillGeometry,
         /// @ref NeonInstance::setupRingGeometry) @ref Upload a mesh whenever
         /// the geometry it bounds changes, @c GL_DYNAMIC_DRAW. A Mesh holds a
-        /// VertexArray, which creates its GL names in its constructor - so a
-        /// context must be current when the renderer is constructed - and
+        /// VertexArray, which creates its GL names on first use, so
+        /// constructing the renderer touches no GL, and
         /// which is move-only, so a Mesh cannot be copied.
         ///
         /// @par An empty mesh

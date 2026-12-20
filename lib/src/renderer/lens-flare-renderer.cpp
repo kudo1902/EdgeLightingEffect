@@ -241,6 +241,7 @@ namespace EdgeLighting
         // this point on, and OnConfigChanged re-bakes it on every change to
         // the three fields it reads.
         bakeGhostBlock(mCurrentFlare);
+        mInitialized = true;
         return true;
     }
 
@@ -254,6 +255,7 @@ namespace EdgeLighting
         mScaled->MarkNotReady();
         mFrame = ScaledFrame{};
         mGhostsBaked = false;
+        mInitialized = false;
     }
 
     void LensFlareRenderer::Update(const FrameContext &ctx)
@@ -465,7 +467,10 @@ namespace EdgeLighting
         // Gated on the three fields BakeGhostTable reads, not on the whole
         // sub-config: rotationRate, spread and the rest move constantly under
         // an animation and change nothing in this table.
-        if (ghostsDirty)
+        // Not before Initialize: the effect hands a renderer its config on
+        // registration, which may be before the host has loaded glad, and
+        // the block is a GL buffer (I115). Initialize bakes it.
+        if (ghostsDirty && mInitialized)
         {
             bakeGhostBlock(mCurrentFlare);
         }

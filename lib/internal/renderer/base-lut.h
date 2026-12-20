@@ -25,9 +25,9 @@ namespace EdgeLighting
     ///     only way to write the texture is @ref Upload, and the only thing a
     ///     caller can do with it is @ref Bind. Whatever the last bake produced
     ///     is what is on the GPU.
-    ///   - **"Has a texture name" is not "has an image".** @c Texture's
-    ///     constructor calls @c glGenTextures, so the name exists from the
-    ///     moment a LUT is constructed, long before anything is baked into it.
+    ///   - **"Has a texture name" is not "has an image".** A @c Texture makes
+    ///     its name on first use, but an upload only gives it contents later
+    ///     still, and a name can outlive its contents (a context loss).
     ///     @ref IsValid answers the question callers actually mean - is there
     ///     something here worth sampling - by tracking @ref Upload. See the
     ///     note on that method.

@@ -1,3 +1,4 @@
+#include "gl/gl-header.h"
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -329,8 +330,52 @@ namespace
     };
 } // namespace
 
+namespace
+{
+    const GLubyte *StubGetString(GLenum) { return reinterpret_cast<const GLubyte *>("stub"); }
+    const GLubyte *StubGetStringi(GLenum, GLuint) { return reinterpret_cast<const GLubyte *>("stub"); }
+    void StubGetIntegerv(GLenum, GLint *value) { *value = 0; }
+    GLenum StubGetError() { return GL_NO_ERROR; }
+    void StubGen(GLsizei, GLuint *) {}
+    GLuint StubCreateProgram() { return 0; }
+
+    /// Initialize refuses before any GL call when glad is not loaded (I115), and
+    /// this binary never loads it; the fake renderers below touch no GL, so
+    /// non-null stubs for the entry points Initialize looks at and logs with
+    /// let it through. Pointers restored (null) on exit.
+    class FakeGladScope
+    {
+    public:
+        FakeGladScope()
+        {
+            glad_glGetString = &StubGetString;
+            glad_glGetStringi = &StubGetStringi;
+            glad_glGetIntegerv = &StubGetIntegerv;
+            glad_glGetError = &StubGetError;
+            glad_glGenVertexArrays = &StubGen;
+            glad_glGenBuffers = &StubGen;
+            glad_glGenTextures = &StubGen;
+            glad_glGenFramebuffers = &StubGen;
+            glad_glCreateProgram = &StubCreateProgram;
+        }
+        ~FakeGladScope()
+        {
+            glad_glGetString = nullptr;
+            glad_glGetStringi = nullptr;
+            glad_glGetIntegerv = nullptr;
+            glad_glGetError = nullptr;
+            glad_glGenVertexArrays = nullptr;
+            glad_glGenBuffers = nullptr;
+            glad_glGenTextures = nullptr;
+            glad_glGenFramebuffers = nullptr;
+            glad_glCreateProgram = nullptr;
+        }
+    };
+} // namespace
+
 TEST_F(LogFixture, FailedLayersNameTheRenderersWhoseInitializeReturnedFalse)
 {
+    FakeGladScope fakeGlad;
     RendererRegistry &registry = RendererRegistry::Instance();
     const RendererId good1 = registry.AllocateId("c4-good1");
     const RendererId bad = registry.AllocateId("c4-bad");

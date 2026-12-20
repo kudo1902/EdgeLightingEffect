@@ -24,6 +24,41 @@ namespace EdgeLighting
 
     EdgeLightingEffect::~EdgeLightingEffect() = default;
 
+    namespace
+    {
+        /// The first GL entry point the library needs at once that the host has
+        /// not loaded, or nullptr. The library ships no glad: the host loads
+        /// it (gladLoadGLLoader) and these pointers are null until it has. One
+        /// list, here. The Linux/GLES build links GL directly, so it has none.
+        const char *FirstMissingGLEntryPoint()
+        {
+#if !defined(PLATFORM_LINUX)
+            struct Needed
+            {
+                const char *name;
+                bool loaded;
+            };
+            const Needed needed[] = {
+                {"glGetString", glGetString != nullptr},
+                {"glGetStringi", glGetStringi != nullptr},
+                {"glGenVertexArrays", glGenVertexArrays != nullptr},
+                {"glGenBuffers", glGenBuffers != nullptr},
+                {"glGenTextures", glGenTextures != nullptr},
+                {"glGenFramebuffers", glGenFramebuffers != nullptr},
+                {"glCreateProgram", glCreateProgram != nullptr},
+            };
+            for (const Needed &n : needed)
+            {
+                if (!n.loaded)
+                {
+                    return n.name;
+                }
+            }
+#endif
+            return nullptr;
+        }
+    } // namespace
+
     bool EdgeLightingEffect::Initialize()
     {
         if (mContextLost)
@@ -31,13 +66,20 @@ namespace EdgeLighting
             LOG_E("EdgeLightingEffect: Initialize refused - the GL context is lost; call OnContextRestored first.");
             return false;
         }
-        // A CPU test calls Initialize with fake renderers and no context; the
-        // loader's pointers are null until it has run. The Linux/GLES build
-        // links GL directly, so there is no guard and it needs a current
-        // context here.
-#if !defined(PLATFORM_LINUX)
-        if (glGetString != nullptr && glGetStringi != nullptr)
-#endif
+        // Tested BEFORE any GL call, glGetString included: through a null
+        // pointer that call is itself the crash (I115). Every layer is then
+        // reported failed and kept, so Initialize can be called again once
+        // the host has loaded glad.
+        if (const char *missing = FirstMissingGLEntryPoint())
+        {
+            LOG_E("EdgeLightingEffect: Initialize refused - glad is not loaded (%s is null); call gladLoadGLLoader with a current context first.", missing);
+            mFailedLayers.clear();
+            for (const auto &renderer : mRenderers)
+            {
+                mFailedLayers.push_back(renderer->GetRendererId());
+            }
+            return false;
+        }
         {
             GLUtils::LogExtensions();
             GLUtils::LogCaps();
@@ -383,7 +425,7 @@ namespace EdgeLighting
 
     bool EdgeLightingEffect::AddRenderer(RendererId id)
     {
-        // Before the renderer is constructed: a built-in's constructor makes GL objects.
+        // Before the renderer is constructed (a construction makes no GL call, but the effect is inert while lost).
         if (mContextLost)
         {
             LOG_E("EdgeLightingEffect: AddRenderer refused - the GL context is lost; call OnContextRestored first.");

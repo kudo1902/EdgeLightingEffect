@@ -293,6 +293,9 @@ namespace EdgeLighting
         /// false so the first build is unconditional however the renderer is
         /// brought up - @ref Initialize and @ref OnConfigChanged both honour it.
         bool mBuilt = false;
+        /// Initialize has run (and no context loss since): before it,
+        /// OnConfigChanged only records the config and touches no GL (I115).
+        bool mInitialized = false;
         /// What this frame's @ref RenderOffscreen left for @ref Render - see
         /// @ref ScaledFrame.
         ScaledFrame mFrame;

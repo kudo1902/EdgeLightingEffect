@@ -203,6 +203,9 @@ namespace EdgeLighting
         /// false so the first bake is unconditional however the renderer is
         /// brought up - @ref Initialize and @ref OnConfigChanged both honour it.
         bool mGhostsBaked = false;
+        /// Initialize has run (and no context loss since): the GL objects exist, so a
+        /// config change may touch them. Before it, OnConfigChanged only records (I115).
+        bool mInitialized = false;
         /// What this frame's @ref RenderOffscreen left for @ref Render - see
         /// @ref ScaledFrame.
         ScaledFrame mFrame;

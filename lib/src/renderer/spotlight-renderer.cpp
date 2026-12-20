@@ -685,6 +685,7 @@ namespace EdgeLighting
         // from this point on, and OnConfigChanged rebuilds them on every
         // change.
         buildStrips(mCurrentSpotlight);
+        mInitialized = true;
         return true;
     }
 
@@ -695,6 +696,7 @@ namespace EdgeLighting
         // restore) builds the programs and the blit quad and fills the strips.
         mBufferReady = false;
         mBuilt = false;
+        mInitialized = false;
         mScaled.Invalidate();
         mScaled->ForgetFormatTier();
         mScaled->MarkNotReady();
@@ -892,6 +894,13 @@ namespace EdgeLighting
         }
 
         mCurrentSpotlight = resolved;
+        if (!mInitialized)
+        {
+            // Registered before Initialize, possibly before the host has loaded
+            // glad (I115): the strips are a GL buffer, so only record the config.
+            // Initialize builds them (mBuilt stays false).
+            return;
+        }
         buildStrips(mCurrentSpotlight);
     }
 

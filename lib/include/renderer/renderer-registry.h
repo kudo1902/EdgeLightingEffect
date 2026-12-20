@@ -40,10 +40,10 @@ namespace EdgeLighting
     {
     public:
         /// Builds a renderer. Runs where the host calls
-        /// @ref EdgeLightingEffect::AddRenderer. The library's own renderers
-        /// create GL objects in their constructors (their @c VertexArray
-        /// members), so a context must be current for a built-in; a host's
-        /// own factory need not touch GL.
+        /// @ref EdgeLightingEffect::AddRenderer. No renderer's constructor
+        /// calls GL (I115): the library's own make their GL objects on first
+        /// use, in @c Initialize and the frame, so a built-in may be created
+        /// before glad is loaded; a host's own factory is its own business.
         using Factory = std::function<std::shared_ptr<BaseRenderer>()>;
 
         /// An EMPTY registry (tests build their own); @ref Instance is the

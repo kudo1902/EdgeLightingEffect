@@ -26,15 +26,12 @@ namespace EdgeLighting
     class UniformBuffer
     {
     public:
-        /// Generates a new UBO.
+        /// Makes the object; calls no GL function (I115). The UBO is generated
+        /// by the first SetData / BindBase.
         /// @param name  Optional label used in log messages (default "unnamed").
         UniformBuffer(const char *name = nullptr)
             : mName(name ? name : "unnamed")
         {
-            GLuint ubo = 0;
-            glGenBuffers(1, &ubo);
-            mUbo.Set(ubo);
-            LOG_I("UniformBuffer[%s] created (ubo=%u).", mName.c_str(), ubo);
         }
 
         ~UniformBuffer()
@@ -124,7 +121,7 @@ namespace EdgeLighting
         /// bytes go with it, since they described the lost buffer's contents.
         GLuint ensureName() const
         {
-            if (mUbo.IsStale())
+            if (!mUbo.IsLive())
             {
                 mUbo.Take();
                 GLuint ubo = 0;
