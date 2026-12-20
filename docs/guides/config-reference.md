@@ -80,8 +80,9 @@ A clamp is applied at draw time - a config built by hand and drawn directly
 keeps whatever was written. Through `EdgeLightingEffect::SetConfig` (I118) the
 effect also sanitises what it is given: every numeric field outside its table
 row `[min, max]` is clamped to it, an infinity becomes the row's bound and a NaN
-becomes the field's default, so `GetConfig()` returns the sanitised base and the
-animated config is sanitised each frame. `SanitizeConfig` (in `config-fields.h`)
+becomes the field's default, so `GetConfig()` returns the sanitised base. The animated config
+is sanitised each frame for NaN and infinity only: a finite value an animation
+writes past a row passes through unclamped. `SanitizeConfig` (in `config-fields.h`)
 is the same function for a host that wants it. A field whose range here is
 tighter than its table row (a draw-time clamp) still does not round-trip to the
 clamped value.

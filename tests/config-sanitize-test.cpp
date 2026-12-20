@@ -295,13 +295,14 @@ TEST(ConfigSanitizeEffectTest, ANonFiniteFrameDeltaLeavesTheClockFinite)
     EXPECT_DOUBLE_EQ(effect.GetClock().GetTime(), 0.5);
 }
 
-TEST(ConfigSanitizeEffectTest, AnAnimatedValuePastItsRowIsClampedInTheActiveConfigOnly)
+TEST(ConfigSanitizeEffectTest, AFiniteAnimatedOvershootPassesThroughButNonFiniteDoesNot)
 {
-    // Arrange: an ADD term of 1e30 on the intensity, over a clean base.
+    // Arrange: a finite ADD of 1e30 on the intensity, and a NaN OVERRIDE on the glow radius via ADD of inf.
     EdgeLightingEffect effect;
     effect.SetConfig(Config());
     auto animation = std::make_shared<FieldBoundAnimation>();
     animation->Bind(FieldId::NEON_RECT_INTENSITY, FieldIndex(), 0, std::make_shared<Constant>(1e30f), ComposeMode::ADD);
+    animation->Bind(FieldId::NEON_RECT_BLOOM_STRENGTH, FieldIndex(), 0, std::make_shared<Constant>(1e30f), ComposeMode::MULTIPLY);
     effect.Attach(animation);
     animation->Play();
 
@@ -309,6 +310,50 @@ TEST(ConfigSanitizeEffectTest, AnAnimatedValuePastItsRowIsClampedInTheActiveConf
     effect.Update(1.0f / 60.0f);
 
     // Assert
-    EXPECT_EQ(static_cast<double>(effect.GetActiveConfig().neon.rects[0].intensity), Row("neon.rects[].intensity").max);
+    const NeonRectConfig &active = effect.GetActiveConfig().neon.rects[0];
+    EXPECT_GT(active.intensity, 1e29f) << "a finite value past the row is not clamped";
+    EXPECT_TRUE(std::isfinite(active.bloomStrength));
     EXPECT_EQ(effect.GetConfig().neon.rects[0].intensity, NeonRectConfig().intensity);
+}
+
+TEST(ConfigSanitizeEffectTest, ANonFiniteAnimatedValueNeverReachesTheActiveConfig)
+{
+    // Arrange: ADD of 1e30 then MULTIPLY by 1e30 overflows float to infinity in the composer.
+    EdgeLightingEffect effect;
+    effect.SetConfig(Config());
+    auto animation = std::make_shared<FieldBoundAnimation>();
+    animation->Bind(FieldId::NEON_RECT_INTENSITY, FieldIndex(), 0, std::make_shared<Constant>(3e38f), ComposeMode::MULTIPLY);
+    animation->Bind(FieldId::NEON_RECT_INTENSITY, FieldIndex(), 0, std::make_shared<Constant>(3e38f), ComposeMode::MULTIPLY);
+    effect.Attach(animation);
+    animation->Play();
+
+    // Act
+    effect.Update(1.0f / 60.0f);
+
+    // Assert
+    EXPECT_TRUE(std::isfinite(effect.GetActiveConfig().neon.rects[0].intensity));
+}
+
+TEST(ConfigSanitizeTest, NonFiniteOnlyLeavesFiniteValuesAloneAndReplacesTheRest)
+{
+    // Arrange
+    Config config = Populated();
+    config.neon.rects[0].intensity = 1e9f;
+    config.neon.rects[0].arcs[0].length = 1.0033f;
+    config.neon.rects[0].bloomStrength = NAN_F;
+    config.neon.rects[0].glowRadius = INF_F;
+    config.neon.rects[0].gradientLutSize = 1 << 20;
+
+    // Act
+    const bool changed = SanitizeConfig(config, SanitizeMode::NON_FINITE_ONLY);
+
+    // Assert
+    EXPECT_TRUE(changed);
+    EXPECT_EQ(config.neon.rects[0].intensity, 1e9f);
+    EXPECT_EQ(config.neon.rects[0].arcs[0].length, 1.0033f);
+    EXPECT_EQ(config.neon.rects[0].gradientLutSize, 1 << 20);
+    EXPECT_EQ(config.neon.rects[0].bloomStrength, NeonRectConfig().bloomStrength);
+    EXPECT_EQ(static_cast<double>(config.neon.rects[0].glowRadius), Row("neon.rects[].glowRadius").max);
+    EXPECT_FALSE(NeedsSanitizing(config, SanitizeMode::NON_FINITE_ONLY));
+    EXPECT_TRUE(NeedsSanitizing(config));
 }

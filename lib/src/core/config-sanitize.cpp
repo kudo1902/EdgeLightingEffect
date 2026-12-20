@@ -47,7 +47,7 @@ namespace EdgeLighting
             CLAMPED
         } Fix;
 
-        Fix SanitizeFloat(float &value, double min, double max, float fallback)
+        Fix SanitizeFloat(float &value, double min, double max, float fallback, SanitizeMode mode)
         {
             if (std::isnan(value))
             {
@@ -58,6 +58,10 @@ namespace EdgeLighting
             {
                 value = static_cast<float>(value > 0.0f ? max : min);
                 return Fix::INF_TO_BOUND;
+            }
+            if (mode == SanitizeMode::NON_FINITE_ONLY)
+            {
+                return Fix::NONE;
             }
             const double v = static_cast<double>(value);
             if (v < min)
@@ -74,8 +78,12 @@ namespace EdgeLighting
         }
 
         template <typename Int>
-        Fix SanitizeInteger(Int &value, double min, double max)
+        Fix SanitizeInteger(Int &value, double min, double max, SanitizeMode mode)
         {
+            if (mode == SanitizeMode::NON_FINITE_ONLY)
+            {
+                return Fix::NONE;
+            }
             const double v = static_cast<double>(value);
             if (v < min)
             {
@@ -92,7 +100,7 @@ namespace EdgeLighting
 
         /// Sanitises the leaf @p field at @p index and returns what it did to it (the
         /// strongest fix over a vector's components).
-        Fix SanitizeLeaf(Config &config, const FieldDescriptor &field, const FieldIndex &index, const Config &defaults, bool apply)
+        Fix SanitizeLeaf(Config &config, const FieldDescriptor &field, const FieldIndex &index, const Config &defaults, bool apply, SanitizeMode mode)
         {
             void *address = field.locate(config, index);
             if (!address)
@@ -113,7 +121,7 @@ namespace EdgeLighting
             {
                 const float fallback = *static_cast<const float *>(field.locateConst(defaults, FieldIndex{}));
                 float value = *static_cast<float *>(address);
-                note(SanitizeFloat(value, field.min, field.max, fallback));
+                note(SanitizeFloat(value, field.min, field.max, fallback, mode));
                 if (apply)
                 {
                     *static_cast<float *>(address) = value;
@@ -130,7 +138,7 @@ namespace EdgeLighting
                 for (int k = 0; k < components; ++k)
                 {
                     float component = value[k];
-                    note(SanitizeFloat(component, field.min, field.max, fallback[k]));
+                    note(SanitizeFloat(component, field.min, field.max, fallback[k], mode));
                     if (apply)
                     {
                         value[k] = component;
@@ -141,7 +149,7 @@ namespace EdgeLighting
             case FieldType::INT:
             {
                 int value = *static_cast<int *>(address);
-                note(SanitizeInteger(value, field.min, field.max));
+                note(SanitizeInteger(value, field.min, field.max, mode));
                 if (apply)
                 {
                     *static_cast<int *>(address) = value;
@@ -151,7 +159,7 @@ namespace EdgeLighting
             case FieldType::UINT:
             {
                 uint32_t value = *static_cast<uint32_t *>(address);
-                note(SanitizeInteger(value, field.min, field.max));
+                note(SanitizeInteger(value, field.min, field.max, mode));
                 if (apply)
                 {
                     *static_cast<uint32_t *>(address) = value;
@@ -186,12 +194,12 @@ namespace EdgeLighting
             return info ? info->count(config, parent) : -1;
         }
 
-        bool SanitizeField(Config &config, const FieldDescriptor &field, const Config &defaults, bool apply)
+        bool SanitizeField(Config &config, const FieldDescriptor &field, const Config &defaults, bool apply, SanitizeMode mode)
         {
             bool changed = false;
             const auto visit = [&](const FieldIndex &index)
             {
-                const Fix fix = SanitizeLeaf(config, field, index, defaults, apply);
+                const Fix fix = SanitizeLeaf(config, field, index, defaults, apply, mode);
                 if (fix != Fix::NONE)
                 {
                     if (apply)
@@ -260,7 +268,7 @@ namespace EdgeLighting
 
     namespace
     {
-        bool Walk(Config &config, bool apply)
+        bool Walk(Config &config, bool apply, SanitizeMode mode)
         {
             const Config &defaults = GetDefaultFrame();
             size_t count = 0;
@@ -275,7 +283,7 @@ namespace EdgeLighting
                 {
                     continue;
                 }
-                changed = SanitizeField(config, field, defaults, apply) || changed;
+                changed = SanitizeField(config, field, defaults, apply, mode) || changed;
                 if (changed && !apply)
                 {
                     return true;
@@ -285,15 +293,15 @@ namespace EdgeLighting
         }
     } // namespace
 
-    bool SanitizeConfig(Config &config)
+    bool SanitizeConfig(Config &config, SanitizeMode mode)
     {
-        return Walk(config, true);
+        return Walk(config, true, mode);
     }
 
-    bool NeedsSanitizing(const Config &config)
+    bool NeedsSanitizing(const Config &config, SanitizeMode mode)
     {
         // Walk(false) only reads: apply is false, so no leaf is written.
-        return Walk(const_cast<Config &>(config), false);
+        return Walk(const_cast<Config &>(config), false, mode);
     }
 
 } // namespace EdgeLighting

@@ -548,10 +548,12 @@ namespace EdgeLighting
         if (mAnimationManager->GetCount() != 0)
         {
             mAnimationManager->Apply(mScratchConfig);
-            // An animation may write a value outside its row (an ADD term, a
-            // modulator past the range): the base is clean already, so only an
-            // animated frame is walked. Allocates nothing.
-            SanitizeConfig(mScratchConfig);
+            // An animation may write a NaN or infinity (a modulator gone bad): never
+            // let one reach a renderer. Finite overshoots of a row (a recipe's float
+            // rounding, an arc length of 1.0033) pass through, as they always did.
+            // The base is clean already, so only an animated frame is walked.
+            // Allocates nothing.
+            SanitizeConfig(mScratchConfig, SanitizeMode::NON_FINITE_ONLY);
         }
         stampColorTransitions(mScratchConfig);
         if (mScratchConfig == mActiveConfig)

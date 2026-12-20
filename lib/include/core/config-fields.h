@@ -449,6 +449,13 @@ namespace EdgeLighting
     /// The whole table, in FieldId order. @p count receives its length.
     const FieldDescriptor *GetFieldDescriptors(size_t &count);
 
+    /// What @ref SanitizeConfig changes.
+    typedef enum class SanitizeMode
+    {
+        CLAMP_TO_RANGE, ///< NaN, infinity and every value outside [min, max]
+        NON_FINITE_ONLY ///< NaN and infinity only
+    } SanitizeMode;
+
     /// Makes every numeric, writable leaf of @p config valid, collections included:
     /// a float NaN becomes the leaf's default (the default Config's value, or the
     /// default element a resize seeds for a leaf in a collection), an infinity
@@ -457,10 +464,16 @@ namespace EdgeLighting
     /// Returns whether anything changed. Logs at WARN once per field per process;
     /// allocates nothing after its first call. The effect applies it to every
     /// config it is given (SetConfig) and to the animated config each frame.
-    bool SanitizeConfig(Config &config);
+    ///
+    /// @p mode CLAMP_TO_RANGE (the default) does all of the above. NON_FINITE_ONLY
+    /// replaces only NaN and infinity and leaves every finite value alone: what the
+    /// effect applies to the ANIMATED config each frame, since a recipe may overshoot
+    /// a row by float rounding (an arc length of 1.0033) and the renderers handle
+    /// finite values.
+    bool SanitizeConfig(Config &config, SanitizeMode mode = SanitizeMode::CLAMP_TO_RANGE);
 
     /// True when @ref SanitizeConfig would change @p config. Reads only.
-    bool NeedsSanitizing(const Config &config);
+    bool NeedsSanitizing(const Config &config, SanitizeMode mode = SanitizeMode::CLAMP_TO_RANGE);
 
     /// The descriptor of @p id, or nullptr for a value that names no field.
     const FieldDescriptor *FindField(FieldId id);
