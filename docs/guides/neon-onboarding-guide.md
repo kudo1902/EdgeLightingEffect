@@ -644,15 +644,6 @@ value from one the host set: it sees a changed config, rebuilds what that
 field feeds, and uploads the uniform. That is why every visual knob is a
 `Config` field and nothing is hidden in renderer state.
 
-### 2.6 The C ABI
-
-`lib/capi/` wraps the library in a flat C interface for P/Invoke, ctypes or
-cgo. Each field setter (`el_effect_set_f32` and its siblings, with a field id) writes
-a field of a **staging** config held in the handle (for example
-`EL_CFG_NEON_RECT_LINE_WIDTH` writes `neon.lineWidth`), and
-`el_effect_update` is the only call that pushes staging into the effect with
-`SetConfig`. Part 4 lists the setter for each neon field.
-
 ---
 ## Part 3. What the neon draws, and the model behind it
 
@@ -1060,17 +1051,16 @@ only on perimeter fractions.
 geometry too: harmless, and the sample upload is skipped by the buffer's byte
 cache.
 
-**C ABI.** `EL_CFG_NEON_RECT_GEOMETRY_WIDTH`, `_HEIGHT`, `_POSITION`,
-`_CORNER_RADIUS` and `_WINDING`. Not animatable through `FieldBoundAnimation`.
+Not animatable through `FieldBoundAnimation`.
 
 ### 4.2 Master switch and performance knobs
 
-| Field | Type, default | Range | What it does | Travels to | Dirty | C ABI |
-| ----- | ------------- | ----- | ------------ | ---------- | ----- | ----- |
-| `enable` | bool, `false` | | Draws nothing while false. | `Render` returns at once; `UsesScaledBuffer` releases the reduced buffers | buffer release | `EL_CFG_NEON_ENABLE` |
-| `resolutionScale` | float, 1.0 | clamped to [0.001, 1.0] (`GetClampedResolutionScale`) | 1.0 draws at full resolution; below it the glow is shaded smaller and upscaled, except a full-res ring at the edge (Part 8). | `uResolutionScale`; multiplies every px uniform and the loop samples; picks the pass set and programs | `samplesDirty` (and so `geometryDirty`); buffer release | `EL_CFG_NEON_RESOLUTION_SCALE` |
-| `numSamples` | int, 128 | clamped to [1, 128] (`GetClampedNumSamples`) | Number of perimeter samples the gather averages. Fewer is cheaper and coarser: against 128, 96 differs by 1/255, 64 by 3/255, 32 by 12/255 (measured, `config-reference.md`). | `uNumSamples` (P0, the gather); `LoopSamplesBlock` | `samplesDirty` | `EL_CFG_NEON_RECT_NUM_SAMPLES` |
-| `gradientLutSize` | int, 256 | floored at 4 | Width of the colour ring texture. A change snaps (no cross-fade). | `uGradientLUT` width | ring LUT re-bake | `EL_CFG_NEON_RECT_GRADIENT_LUT_SIZE` |
+| Field | Type, default | Range | What it does | Travels to | Dirty |
+| ----- | ------------- | ----- | ------------ | ---------- | ----- |
+| `enable` | bool, `false` | | Draws nothing while false. | `Render` returns at once; `UsesScaledBuffer` releases the reduced buffers | buffer release |
+| `resolutionScale` | float, 1.0 | clamped to [0.001, 1.0] (`GetClampedResolutionScale`) | 1.0 draws at full resolution; below it the glow is shaded smaller and upscaled, except a full-res ring at the edge (Part 8). | `uResolutionScale`; multiplies every px uniform and the loop samples; picks the pass set and programs | `samplesDirty` (and so `geometryDirty`); buffer release |
+| `numSamples` | int, 128 | clamped to [1, 128] (`GetClampedNumSamples`) | Number of perimeter samples the gather averages. Fewer is cheaper and coarser: against 128, 96 differs by 1/255, 64 by 3/255, 32 by 12/255 (measured, `config-reference.md`). | `uNumSamples` (P0, the gather); `LoopSamplesBlock` | `samplesDirty` |
+| `gradientLutSize` | int, 256 | floored at 4 | Width of the colour ring texture. A change snaps (no cross-fade). | `uGradientLUT` width | ring LUT re-bake |
 
 `numSamples` can never exceed `NEON_MAX_LOOP_SAMPLES` (128), because the
 sample block and the emission table are sized to that ceiling once, at
@@ -1109,8 +1099,7 @@ must be re-sized. The quad margin is
 = 48), floored at the filament's reach: 312 px at the defaults. An animation
 of any of these rebuilds the quads every frame (cheap: a few dozen vertices).
 
-C ABI: `EL_CFG_NEON_RECT_LINE_WIDTH`, `_FILAMENT_FALLOFF`,
-`_INTENSITY`, `_GLOW_RADIUS`, `_BLOOM_STRENGTH`. All five are animatable
+All five are animatable
 (`FieldId::NEON_RECT_LINE_WIDTH`, `..._FILAMENT_FALLOFF`,
 `..._INTENSITY`, `..._GLOW_RADIUS`, `..._BLOOM_STRENGTH`).
 
@@ -1121,7 +1110,7 @@ C ABI: `EL_CFG_NEON_RECT_LINE_WIDTH`, `_FILAMENT_FALLOFF`,
 outside. Becomes `uGlowSide`. Fragments on the dropped side are discarded,
 the quad is shrunk (`INSIDE` caps its outer margin; `OUTSIDE` cuts a hole in
 it), and the cut edge is drawn as a mask after the tone map. Sets
-`geometryDirty`. C ABI `EL_CFG_NEON_RECT_GLOW_SIDE`.
+`geometryDirty`.
 
 | `BOTH` | `INSIDE` | `OUTSIDE` |
 | :-: | :-: | :-: |
@@ -1133,7 +1122,7 @@ feather reaches back across the line by exactly half a pixel, so the glow's
 cut edge registers with an opaque fill on the same side. Ignored at `BOTH`.
 Becomes `uGlowSideSoftness` (x scale in `neon.frag`, unscaled in the blit).
 No narrow dirty flag: it is only a uniform. Animatable
-(`NEON_GLOW_SIDE_SOFTNESS`). C ABI `EL_CFG_NEON_RECT_GLOW_SIDE_SOFTNESS`.
+(`NEON_GLOW_SIDE_SOFTNESS`).
 
 **`Cutoff`** is a small struct used four times:
 
@@ -1161,8 +1150,7 @@ quad is holed anyway, at the depth past which the glow is provably under half
 an 8-bit level (`GetGlowInnerReach`), so an inside cutoff set past the visible
 glow buys no further speed. A cutoff on a
 side `glowSide` already removes is **neutralised** (treated as disabled).
-Both set `geometryDirty`. C ABI `EL_CFG_NEON_RECT_INSIDE_CUTOFF_*`,
-`EL_CFG_NEON_RECT_OUTSIDE_CUTOFF_*`.
+Both set `geometryDirty`.
 
 | `insideCutoff` {20, 12} | `outsideCutoff` {24, 16} | both |
 | :-: | :-: | :-: |
@@ -1204,9 +1192,7 @@ and no depth or stencil test is enabled, it is a scissored `glClearBufferfv`
 instead of a draw. `opaqueMode` and the fill cutoffs set `fillDirty`
 (rebuilds the fill geometry); `opaqueColor` is only a uniform.
 
-C ABI: `EL_CFG_NEON_RECT_OPAQUE_MODE`, `_OPAQUE_COLOR`,
-`_OPAQUE_INSIDE_CUTOFF_*` and `_OPAQUE_OUTSIDE_CUTOFF_*` (enable, size,
-softness). The old `el_effect_set_opaque_softness` shim is gone. On `main` the fill was bounded by the glow's cutoffs; read
+On `main` the fill was bounded by the glow's cutoffs; read
 [`upgrade-notes.md`](upgrade-notes.md) before upgrading a host that used one.
 
 ### 4.6 Colour
@@ -1238,9 +1224,6 @@ compares stops, blend space and size; each atlas row compares its item's stops
 and blend space. Moving an arc or a segment never re-bakes an atlas: start,
 length, intensity, position and boost travel in the uniform blocks.
 
-C ABI: `el_effect_resize(EL_COLLECTION_RECT_STOPS, ...)`, `EL_CFG_NEON_RECT_STOP_POSITION` /
-`_STOP_COLOR` at stop `index`, `EL_CFG_NEON_RECT_BLEND_SPACE`,
-`_HUE_ROTATION_RATE`, `_COLOR_TRANSITION_DURATION`.
 `hueRotationRate` is animatable (`NEON_RECT_HUE_ROTATION_RATE`); so are the
 base stops' channels (`NEON_RECT_STOP_POSITION`, and `NEON_RECT_STOP_COLOR`
 component 0..3), and the arc and segment stops' the same way.
@@ -1268,9 +1251,7 @@ frame and `UniformBuffer::SetData` skips an upload whose bytes did not change;
 the arc atlas has its own guard. P0 re-bakes when either moves (the block's or
 the atlas's upload count is part of its key).
 
-C ABI: `el_effect_resize(EL_COLLECTION_ARCS, ...)`, `EL_CFG_NEON_RECT_ARC_START`,
-`_LENGTH`, `_INTENSITY`, `_BLEND_SPACE` at item `index`, and
-`EL_COLLECTION_ARC_STOPS` with `_ARC_STOP_POSITION` / `_ARC_STOP_COLOR`. Animatable:
+Animatable:
 `NEON_RECT_ARC_START`, `_LENGTH`, `_INTENSITY`; presets `MakeOutlineTracer`,
 `MakeOutlineCollapse` and `MakeArcWipe` drive the arc of the id they are given (default 1; a rect without it gets a new arc).
 
@@ -1297,10 +1278,6 @@ and adds a second gather attachment. Dirty: `segmentsDirty` (which gates only th
 is, and the segment atlas has its own guard. P0 re-bakes when either moves
 (upload counts, as for the arcs).
 
-C ABI: `el_effect_resize(EL_COLLECTION_SEGMENTS, ...)`, the
-`EL_CFG_NEON_RECT_SEGMENT_*` fields, the `EL_COLLECTION_SEGMENT_STOPS` stops, and
-`EL_CFG_NEON_RECT_SEGMENT_ID` (read-only), `el_effect_erase` and
-`el_effect_find_by_id`.
 Animatable: `NEON_RECT_SEGMENT_POSITION`, `_LENGTH`, `_BOOST`; presets
 `MakeSegmentTravel`, `MakeSegmentBounce`.
 
@@ -1308,7 +1285,7 @@ Animatable: `NEON_RECT_SEGMENT_POSITION`, `_LENGTH`, `_BOOST`; presets
 
 The one debug field the neon reads. When true, `Render` draws the opaque fill
 and nothing else, and builds no neon program. Useful for checking the fill's
-silhouette against the glow's. C ABI `EL_CFG_DEBUG_OPAQUE_ONLY`.
+silhouette against the glow's.
 
 ### 4.10 Quick reference: what a change costs
 
@@ -2519,8 +2496,7 @@ winding.
   target. That is how Parts 5, 6 and 8 got their figures, and how
   `neon-scale-check partition` replays the blit's and the ring's triangles;
   see `PassRecorder` in `tools/common/` and
-  [`tools/neon-guide-figures`](../../tools/neon-guide-figures/README.md). It does
-  not work through the C ABI dylib, which keeps its own copy of GLAD.
+  [`tools/neon-guide-figures`](../../tools/neon-guide-figures/README.md).
 
 ![The debug layer's overlays](../images/neon-onboarding/debug-overlays.png)
 
@@ -2615,16 +2591,13 @@ scaled path ships to.
    `neon-scale-check uniforms`, which fails on a name the program lacks. Do not add it to `uploadShapeUniforms`, unless the
    gather needs it - in which case it is declared in `neon-common.glsl`, not
    `neon.frag`, so `neon-gather.frag` sees it too.
-5. The demos: nothing to write. Both draw every field from the table
+5. The demo: nothing to write. It draws every field from the table
    (`demo-common/src/field-panel.cpp`), so the descriptor of step 1 is the widget:
    its range, soft range, `help` line and hint decide it.
-6. C ABI: an `EL_CFG_` enumerator for the new `FieldId` and its `static_assert`
-   in `lib/capi/capi-internal.h`. There is no setter to write: `el_effect_set_*`
-   reaches every field through the table.
-7. If it should animate: nothing to write. A float leaf in the field table is
-   bindable by `FieldBoundAnimation::Bind` (and `el_animation_bind`) the moment
+6. If it should animate: nothing to write. A float leaf in the field table is
+   bindable by `FieldBoundAnimation::Bind` the moment
    it has its row; a bool, int or enum is refused there on purpose.
-8. Run `neon-scale-check check`. A change at 1.0 fails the 1.0 column by
+7. Run `neon-scale-check check`. A change at 1.0 fails the 1.0 column by
    design: regenerate the comparison page's images if the change is intended.
 
 **Add a tuning constant:** a `#define` in `neon-tuning.h` (no `f` suffix, no
