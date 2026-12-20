@@ -1,9 +1,9 @@
-#ifndef _EDGE_LIGHTING_DEMO_COMMON_BACKGROUND_PANEL_H_
-#define _EDGE_LIGHTING_DEMO_COMMON_BACKGROUND_PANEL_H_
+#ifndef _EDGE_LIGHTING_DEMO_BACKGROUND_PANEL_H_
+#define _EDGE_LIGHTING_DEMO_BACKGROUND_PANEL_H_
 
 namespace DemoCommon
 {
-    /// The debug checker background both demos draw behind the effect to show
+    /// The debug checker background the demo draws behind the effect to show
     /// how the neon composites. The demo reads these and draws the quad.
     typedef struct BackgroundSettings
     {
@@ -17,4 +17,4 @@ namespace DemoCommon
     void DrawBackgroundPanel(BackgroundSettings &settings);
 } // namespace DemoCommon
 
-#endif // _EDGE_LIGHTING_DEMO_COMMON_BACKGROUND_PANEL_H_
+#endif // _EDGE_LIGHTING_DEMO_BACKGROUND_PANEL_H_

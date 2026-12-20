@@ -1,5 +1,5 @@
-#ifndef _EDGE_LIGHTING_DEMO_COMMON_ANIMATION_ROW_H_
-#define _EDGE_LIGHTING_DEMO_COMMON_ANIMATION_ROW_H_
+#ifndef _EDGE_LIGHTING_DEMO_ANIMATION_ROW_H_
+#define _EDGE_LIGHTING_DEMO_ANIMATION_ROW_H_
 
 namespace DemoCommon
 {
@@ -53,4 +53,4 @@ namespace DemoCommon
     bool DrawAnimationRow(const char *label, AnimationRowModel &model, bool allowRemove);
 } // namespace DemoCommon
 
-#endif // _EDGE_LIGHTING_DEMO_COMMON_ANIMATION_ROW_H_
+#endif // _EDGE_LIGHTING_DEMO_ANIMATION_ROW_H_

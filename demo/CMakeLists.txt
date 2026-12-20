@@ -3,7 +3,15 @@ add_executable(edge-lighting-demo
     src/debug-ui.cpp
     src/border-color-picker.cpp
     src/config-field-backend.cpp
-    ${DEMO_COMMON_SOURCES}
+    src/field-panel.cpp
+    src/panel-labels.cpp
+    src/panel-widgets.cpp
+    src/animation-row.cpp
+    src/background-panel.cpp
+    src/color-picker-panel.cpp
+    src/layer-order-panel.cpp
+    src/panel-hooks.cpp
+    src/spotlight-tools.cpp
     ${CMAKE_SOURCE_DIR}/external/include/imgui/imgui.cpp
     ${CMAKE_SOURCE_DIR}/external/include/imgui/imgui_draw.cpp
     ${CMAKE_SOURCE_DIR}/external/include/imgui/imgui_tables.cpp
@@ -18,7 +26,6 @@ target_compile_definitions(edge-lighting-demo PRIVATE
 )
 
 target_include_directories(edge-lighting-demo PRIVATE
-    ${DEMO_COMMON_DIR}
     ${EXTERNAL_INC_DIR}
     ${CMAKE_SOURCE_DIR}/external/include/imgui
 )

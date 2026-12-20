@@ -112,7 +112,7 @@ private:
     /// window-sized capture is not comparable across machines.
     int mCaptureSize[2] = {1280, 720};
 
-    // --- Every Config field: the table-driven panel (demo-common) ---
+    // --- Every Config field: the table-driven panel (field-panel.h) ---
     ConfigFieldBackend mFieldBackend;
     DemoCommon::FieldPanel mFieldPanel;
     bool mHooksInstalled = false;

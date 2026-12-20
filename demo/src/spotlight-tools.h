@@ -1,5 +1,5 @@
-#ifndef _EDGE_LIGHTING_DEMO_COMMON_SPOTLIGHT_TOOLS_H_
-#define _EDGE_LIGHTING_DEMO_COMMON_SPOTLIGHT_TOOLS_H_
+#ifndef _EDGE_LIGHTING_DEMO_SPOTLIGHT_TOOLS_H_
+#define _EDGE_LIGHTING_DEMO_SPOTLIGHT_TOOLS_H_
 
 #include "field-backend.h"
 
@@ -14,4 +14,4 @@ namespace DemoCommon
     void DrawSpotlightTools(FieldBackend &backend, int rect);
 } // namespace DemoCommon
 
-#endif // _EDGE_LIGHTING_DEMO_COMMON_SPOTLIGHT_TOOLS_H_
+#endif // _EDGE_LIGHTING_DEMO_SPOTLIGHT_TOOLS_H_

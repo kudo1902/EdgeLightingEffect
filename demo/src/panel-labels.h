@@ -1,5 +1,5 @@
-#ifndef _EDGE_LIGHTING_DEMO_COMMON_PANEL_LABELS_H_
-#define _EDGE_LIGHTING_DEMO_COMMON_PANEL_LABELS_H_
+#ifndef _EDGE_LIGHTING_DEMO_PANEL_LABELS_H_
+#define _EDGE_LIGHTING_DEMO_PANEL_LABELS_H_
 
 #include <string>
 #include <vector>
@@ -24,4 +24,4 @@ namespace DemoCommon
     const char *FormatFor(double span);
 } // namespace DemoCommon
 
-#endif // _EDGE_LIGHTING_DEMO_COMMON_PANEL_LABELS_H_
+#endif // _EDGE_LIGHTING_DEMO_PANEL_LABELS_H_

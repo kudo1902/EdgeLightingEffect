@@ -1,10 +1,11 @@
-#ifndef _EDGE_LIGHTING_DEMO_COMMON_PANEL_FIELD_H_
-#define _EDGE_LIGHTING_DEMO_COMMON_PANEL_FIELD_H_
+#ifndef _EDGE_LIGHTING_DEMO_PANEL_FIELD_H_
+#define _EDGE_LIGHTING_DEMO_PANEL_FIELD_H_
 
 // The plain model a table-driven panel is drawn from. It mirrors the library's
-// field table (FieldDescriptor) with this directory's own
-// types, so the shared panel includes no library header: the demo fills these
-// from the field table. The numeric
+// field table (FieldDescriptor) with this directory's own types, so the panel
+// includes no library header: a backend (config-field-backend) fills these from
+// the field table. The split dates from when a C ABI demo shared the panel; it
+// stays because it keeps the ImGui code apart from the library's types. The numeric
 // values of the enums are the table's (a backend casts), nothing here depends
 // on them beyond that.
 
@@ -155,4 +156,4 @@ namespace DemoCommon
     } // namespace PanelFieldId
 } // namespace DemoCommon
 
-#endif // _EDGE_LIGHTING_DEMO_COMMON_PANEL_FIELD_H_
+#endif // _EDGE_LIGHTING_DEMO_PANEL_FIELD_H_

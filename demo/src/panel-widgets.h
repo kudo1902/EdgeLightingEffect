@@ -1,5 +1,5 @@
-#ifndef _EDGE_LIGHTING_DEMO_COMMON_PANEL_WIDGETS_H_
-#define _EDGE_LIGHTING_DEMO_COMMON_PANEL_WIDGETS_H_
+#ifndef _EDGE_LIGHTING_DEMO_PANEL_WIDGETS_H_
+#define _EDGE_LIGHTING_DEMO_PANEL_WIDGETS_H_
 
 #include "panel-field.h"
 
@@ -44,4 +44,4 @@ namespace DemoCommon
     void ShowTooltip(const std::string &help);
 } // namespace DemoCommon
 
-#endif // _EDGE_LIGHTING_DEMO_COMMON_PANEL_WIDGETS_H_
+#endif // _EDGE_LIGHTING_DEMO_PANEL_WIDGETS_H_

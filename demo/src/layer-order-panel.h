@@ -1,5 +1,5 @@
-#ifndef _EDGE_LIGHTING_DEMO_COMMON_LAYER_ORDER_PANEL_H_
-#define _EDGE_LIGHTING_DEMO_COMMON_LAYER_ORDER_PANEL_H_
+#ifndef _EDGE_LIGHTING_DEMO_LAYER_ORDER_PANEL_H_
+#define _EDGE_LIGHTING_DEMO_LAYER_ORDER_PANEL_H_
 
 #include <cstdint>
 #include <vector>
@@ -24,4 +24,4 @@ namespace DemoCommon
     bool DrawLayerOrderPanel(std::vector<uint32_t> &order, const std::vector<uint32_t> &defaultOrder);
 } // namespace DemoCommon
 
-#endif // _EDGE_LIGHTING_DEMO_COMMON_LAYER_ORDER_PANEL_H_
+#endif // _EDGE_LIGHTING_DEMO_LAYER_ORDER_PANEL_H_

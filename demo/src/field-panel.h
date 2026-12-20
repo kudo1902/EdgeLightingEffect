@@ -1,5 +1,5 @@
-#ifndef _EDGE_LIGHTING_DEMO_COMMON_FIELD_PANEL_H_
-#define _EDGE_LIGHTING_DEMO_COMMON_FIELD_PANEL_H_
+#ifndef _EDGE_LIGHTING_DEMO_FIELD_PANEL_H_
+#define _EDGE_LIGHTING_DEMO_FIELD_PANEL_H_
 
 #include "field-backend.h"
 
@@ -117,4 +117,4 @@ namespace DemoCommon
     };
 } // namespace DemoCommon
 
-#endif // _EDGE_LIGHTING_DEMO_COMMON_FIELD_PANEL_H_
+#endif // _EDGE_LIGHTING_DEMO_FIELD_PANEL_H_

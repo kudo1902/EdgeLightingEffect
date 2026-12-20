@@ -42,7 +42,7 @@ namespace
     static_assert(static_cast<int>(EdgeLighting::EndAction::HOLD_START) == DemoCommon::RowEndAction::HOLD_START, "");
     static_assert(static_cast<int>(EdgeLighting::EndAction::RESTORE) == DemoCommon::RowEndAction::RESTORE, "");
 
-    /// One Animation as the shared row (demo-common) sees it.
+    /// One Animation as the animation row (animation-row.h) sees it.
     class AnimationAdapter : public DemoCommon::AnimationRowModel
     {
     public:
@@ -499,7 +499,7 @@ void DebugUI::buildAnimationSection(EdgeLighting::Config &cfg,
 }
 
 // ---------------------------------------------------------------------------
-// Background and border colour picker (shared panels, demo-common)
+// Background and border colour picker (the panels in color-picker-panel and background-panel)
 // ---------------------------------------------------------------------------
 
 namespace

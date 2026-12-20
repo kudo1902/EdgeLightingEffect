@@ -1,4 +1,4 @@
-// The table-driven demo panel (demo-common/src/field-panel.cpp), run headless: an
+// The table-driven demo panel (demo/src/field-panel.cpp), run headless: an
 // ImGui context with a fixed display size and a font atlas, no GL. Every
 // collection holds two elements with two stops each, every header and tree node is forced open and every layer's enable
 // is on, then the test asserts the panel DREW a widget for every field id of the

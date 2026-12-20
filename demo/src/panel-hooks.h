@@ -1,5 +1,5 @@
-#ifndef _EDGE_LIGHTING_DEMO_COMMON_PANEL_HOOKS_H_
-#define _EDGE_LIGHTING_DEMO_COMMON_PANEL_HOOKS_H_
+#ifndef _EDGE_LIGHTING_DEMO_PANEL_HOOKS_H_
+#define _EDGE_LIGHTING_DEMO_PANEL_HOOKS_H_
 
 #include "field-panel.h"
 
@@ -21,4 +21,4 @@ namespace DemoCommon
     void InstallPanelHooks(FieldPanel &panel, const std::function<int()> &targetRect);
 } // namespace DemoCommon
 
-#endif // _EDGE_LIGHTING_DEMO_COMMON_PANEL_HOOKS_H_
+#endif // _EDGE_LIGHTING_DEMO_PANEL_HOOKS_H_

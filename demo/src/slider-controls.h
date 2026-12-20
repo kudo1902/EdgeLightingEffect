@@ -1,8 +1,8 @@
-#ifndef _EDGE_LIGHTING_DEMO_COMMON_SLIDER_CONTROLS_H_
-#define _EDGE_LIGHTING_DEMO_COMMON_SLIDER_CONTROLS_H_
+#ifndef _EDGE_LIGHTING_DEMO_SLIDER_CONTROLS_H_
+#define _EDGE_LIGHTING_DEMO_SLIDER_CONTROLS_H_
 
 // Slider + typed-entry-box helpers shared by the table-driven panel and the
-// hand-written tools of both demos. ImGui and the standard library only.
+// hand-written tools of the demo. ImGui and the standard library only.
 
 #include "imgui.h"
 
@@ -122,4 +122,4 @@ namespace DemoCommon
     }
 } // namespace DemoCommon
 
-#endif // _EDGE_LIGHTING_DEMO_COMMON_SLIDER_CONTROLS_H_
+#endif // _EDGE_LIGHTING_DEMO_SLIDER_CONTROLS_H_

@@ -1,5 +1,5 @@
-#ifndef _EDGE_LIGHTING_DEMO_COMMON_COLOR_PICKER_PANEL_H_
-#define _EDGE_LIGHTING_DEMO_COMMON_COLOR_PICKER_PANEL_H_
+#ifndef _EDGE_LIGHTING_DEMO_COLOR_PICKER_PANEL_H_
+#define _EDGE_LIGHTING_DEMO_COLOR_PICKER_PANEL_H_
 
 #include <cstdint>
 #include <string>
@@ -67,4 +67,4 @@ namespace DemoCommon
     };
 } // namespace DemoCommon
 
-#endif // _EDGE_LIGHTING_DEMO_COMMON_COLOR_PICKER_PANEL_H_
+#endif // _EDGE_LIGHTING_DEMO_COLOR_PICKER_PANEL_H_
