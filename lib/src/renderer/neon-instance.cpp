@@ -1480,6 +1480,11 @@ namespace EdgeLighting
         {
             mGlowCover.fillUnavailable = true;
             mGlowCover.segWantedDirect = true;
+            // The table may exist from an earlier frame (the fill failed on
+            // a later one, I130): nothing reads it from here on, so give it
+            // back now rather than at the next config change. Offscreen
+            // phase only - this is not called from the caller-target run.
+            mGlowCover.segBuffer.Release();
         }
         return true;
     }
