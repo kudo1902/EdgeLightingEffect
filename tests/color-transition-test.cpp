@@ -7,6 +7,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 
 using namespace EdgeLighting;
 
@@ -237,4 +239,25 @@ TEST(ColorTransitionTest, BakeRingSamplesTheSortedStopsAtIOverSize)
         EXPECT_EQ(ring[i * 4 + 3], c.a);
     }
     EXPECT_EQ(ColorUtils::BakeRing(stops, BlendSpace::RGB, 1).size(), 16u) << "size clamps to 4 texels";
+}
+
+TEST(ColorTransitionTest, ANonFiniteTimeShowsTheTargetNotNaN)
+{
+    // Arrange
+    const std::vector<float> to = Ring(1.0f);
+    std::vector<float> out;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+
+    // Act / Assert (both fade kinds)
+    for (const bool chase : {false, true})
+    {
+        const ColorTransition t = Fade(10.0, chase);
+        EXPECT_TRUE(EvaluateRing(t, to, nan, out));
+        EXPECT_EQ(out, to);
+        EXPECT_TRUE(EvaluateRing(t, to, inf, out));
+        EXPECT_EQ(out, to);
+        EXPECT_TRUE(EvaluateRing(t, to, -inf, out));
+        EXPECT_EQ(out, to);
+    }
 }

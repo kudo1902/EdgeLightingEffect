@@ -5,6 +5,8 @@
 #include <cmath>
 #include <vector>
 
+#include "util/log-util.h"
+
 namespace EdgeLighting
 {
     /// The cross-fade of a neon rect's base colour ring, as DATA the effect
@@ -62,13 +64,27 @@ namespace EdgeLighting
     /// at any clock time is the same function of (config, time).
     ///
     /// A time before the fade's start gives @c from; an inactive fade, a
-    /// size mismatch or a non-positive duration give @p to.
+    /// size mismatch or a non-positive duration give @p to, and so does a
+    /// non-finite @p time (logged once): a NaN would otherwise reach the
+    /// ring bytes (I130).
     /// @return true once the fade has landed (out is then exactly @p to).
     inline bool EvaluateRing(const ColorTransition &transition, const std::vector<float> &to,
                              double time, std::vector<float> &out)
     {
         if (!transition.Active() || transition.from.size() != to.size() || transition.duration <= 0.0f)
         {
+            out = to;
+            return true;
+        }
+
+        if (!std::isfinite(time))
+        {
+            static bool logged = false;
+            if (!logged)
+            {
+                logged = true;
+                LOG_W("EvaluateRing: the clock time is not finite; showing the transition's end.");
+            }
             out = to;
             return true;
         }
