@@ -690,3 +690,95 @@ TEST(ConfigEqualityTest, TheColorTransitionOverlayIsComparedAlthoughItIsNoTableF
     configB.neon.rects[0] = b;
     EXPECT_TRUE(configA != configB) << "and the whole config's, which is what reaches OnConfigChanged";
 }
+
+// I130: a leaf is listed by its offset in its owner, not by its member name, so
+// no leaf can be merged into another's row. Every leaf the table names, changed
+// ALONE in an otherwise equal config, must make the two unequal.
+TEST(ConfigEqualityTest, EveryTableLeafAloneMakesTwoConfigsUnequal)
+{
+    // Arrange: a config with two elements in every vector
+    Config base;
+    base.shapes.resize(2);
+    base.spotlight.lamps.resize(2);
+    base.neon.rects.resize(2);
+    for (NeonRectConfig &rect : base.neon.rects)
+    {
+        rect.colorStops.resize(2);
+        rect.arcs.resize(2);
+        rect.segmentBoosts.resize(2);
+        for (Arc &arc : rect.arcs)
+        {
+            arc.colorStops.resize(2);
+        }
+        for (SegmentBoost &segment : rect.segmentBoosts)
+        {
+            segment.colorStops.resize(2);
+        }
+    }
+    size_t count = 0;
+    const FieldDescriptor *fields = GetFieldDescriptors(count);
+    ASSERT_GT(count, 100u);
+
+    // Act / Assert
+    size_t checked = 0;
+    for (size_t i = 0; i < count; ++i)
+    {
+        const FieldDescriptor &field = fields[i];
+        for (int slot = 0; slot < 2; ++slot)
+        {
+            FieldIndex index;
+            index.rect = slot;
+            index.item = slot;
+            index.stop = slot;
+            Config changed = base;
+            void *where = field.locate(changed, index);
+            if (!where)
+            {
+                continue;
+            }
+            switch (field.type)
+            {
+            case FieldType::BOOL:
+            {
+                bool &v = *static_cast<bool *>(where);
+                v = !v;
+                break;
+            }
+            case FieldType::INT:
+            case FieldType::ENUM:
+            {
+                *static_cast<int *>(where) += 1;
+                break;
+            }
+            case FieldType::UINT:
+            {
+                *static_cast<uint32_t *>(where) += 1;
+                break;
+            }
+            case FieldType::FLOAT:
+            {
+                *static_cast<float *>(where) += 1.0f;
+                break;
+            }
+            case FieldType::VEC2:
+            {
+                static_cast<glm::vec2 *>(where)->x += 1.0f;
+                break;
+            }
+            case FieldType::VEC3:
+            {
+                static_cast<glm::vec3 *>(where)->x += 1.0f;
+                break;
+            }
+            case FieldType::VEC4:
+            {
+                static_cast<glm::vec4 *>(where)->x += 1.0f;
+                break;
+            }
+            }
+            EXPECT_FALSE(changed == base) << field.path << " at slot " << slot << " is not compared";
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, count);
+}

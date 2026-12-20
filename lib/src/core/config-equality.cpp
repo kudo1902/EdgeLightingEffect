@@ -59,13 +59,6 @@ namespace EdgeLighting
             std::vector<bool (*)(const void *, const void *)> children;
         } OwnerIndex;
 
-        /// The member name of a path: what follows its last '.'.
-        const char *MemberOf(const char *path)
-        {
-            const char *dot = std::strrchr(path, '.');
-            return dot ? dot + 1 : path;
-        }
-
         /// A Config with one element in every vector, so that an object of every
         /// FieldOwner kind exists to read a leaf's offset from.
         class Probe
@@ -158,7 +151,7 @@ namespace EdgeLighting
         /// The leaves and children of every owner, built once from the table.
         /// Several rows can name one member of an owner (a Cutoff sits in four
         /// places, so its three leaves have four rows each): a member is listed
-        /// once.
+        /// once, by its offset in the owner.
         class EqualityIndex
         {
         public:
@@ -171,12 +164,23 @@ namespace EdgeLighting
                 for (size_t i = 0; i < count; ++i)
                 {
                     const FieldDescriptor &field = fields[i];
-                    if (isListed(field.owner, i, fields, MemberOf(field.path)))
+                    const char *base = static_cast<const char *>(probe.Owner(field.owner));
+                    const char *leaf = static_cast<const char *>(field.locateIn(base));
+                    // A leaf is identified by WHERE it sits in its owner, never
+                    // by its member name (I130): a Cutoff sits in four places,
+                    // so its leaves have four rows each at one offset, and two
+                    // different members that merely share a last path
+                    // component (a.x and b.x of one owner) have two offsets
+                    // and are both compared. A name match used to be the whole
+                    // test, so the second would have been dropped silently.
+                    const uint32_t offset = static_cast<uint32_t>(leaf - base);
+                    std::vector<LeafRun> &owned = leaves[static_cast<size_t>(field.owner)];
+                    const bool listed = std::any_of(owned.begin(), owned.end(),
+                                                    [offset](const LeafRun &run) { return run.offset == offset; });
+                    if (listed)
                     {
                         continue;
                     }
-                    const char *base = static_cast<const char *>(probe.Owner(field.owner));
-                    const char *leaf = static_cast<const char *>(field.locateIn(base));
                     leaves[static_cast<size_t>(field.owner)].push_back(
                         {KindOf(field.type), static_cast<uint32_t>(leaf - base), static_cast<uint32_t>(GetFieldTypeSize(field.type))});
                 }
@@ -214,19 +218,6 @@ namespace EdgeLighting
                     }
                 }
                 return runs;
-            }
-
-            /// True when an earlier row of the same owner names the same member.
-            static bool isListed(FieldOwner owner, size_t row, const FieldDescriptor *fields, const char *member)
-            {
-                for (size_t j = 0; j < row; ++j)
-                {
-                    if (fields[j].owner == owner && std::strcmp(MemberOf(fields[j].path), member) == 0)
-                    {
-                        return true;
-                    }
-                }
-                return false;
             }
 
             OwnerIndex mOwners[FIELD_OWNER_COUNT];
