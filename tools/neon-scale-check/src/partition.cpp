@@ -57,12 +57,14 @@ namespace NeonScaleCheck
             std::mt19937 mEngine;
         };
 
-        /// One random config below scale 1.0, and the frame it is drawn into.
+        /// One random config, and the frame it is drawn into.
         /// Everything that shapes the ring or the blit area varies: the rect's
         /// size, fractional position (off screen too), corner radius and
         /// winding, the line, the glow's reach, the glow side and both
-        /// cutoffs, and the scale itself.
-        Config RandomConfig(Random &generator, int &width, int &height)
+        /// cutoffs, and the scale itself - except the configs @p forcedScale pins
+        /// (> 0), which are the two scales a random draw in [0.05, 0.99] never
+        /// hits: the default 0.5 and 1.0.
+        Config RandomConfig(Random &generator, int &width, int &height, float forcedScale)
         {
             const int *size = FRAME_SIZES[generator.Pick(FRAME_SIZE_COUNT)];
             width = size[0];
@@ -90,7 +92,11 @@ namespace NeonScaleCheck
             ToolShapes::Sh(c, 0).glowSideSoftness = generator.Uniform(0.0f, 12.0f);
             c.neon.rects[0].insideCutoff = Cutoff{generator.Pick(3) == 0, generator.Uniform(0.0f, 80.0f), generator.Uniform(0.0f, 30.0f)};
             c.neon.rects[0].outsideCutoff = Cutoff{generator.Pick(3) == 0, generator.Uniform(0.0f, 80.0f), generator.Uniform(0.0f, 30.0f)};
-            c.neon.resolutionScale = generator.Uniform(0.05f, 0.99f);
+            // Always drawn, so the stream (and every other field of every
+            // config) is the one a given seed always named; a forced scale
+            // then replaces it.
+            const float randomScale = generator.Uniform(0.05f, 0.99f);
+            c.neon.resolutionScale = forcedScale > 0.0f ? forcedScale : randomScale;
             return c;
         }
 
@@ -227,6 +233,8 @@ namespace NeonScaleCheck
         long overlap = 0;
         long seamGap = 0;
         int failing = 0;
+        int scalesAtHalf = 0;
+        int scalesAtOne = 0;
         {
             EdgeLightingEffect effect;
             CreateEffect(effect);
@@ -235,7 +243,12 @@ namespace NeonScaleCheck
             {
                 int width = 0;
                 int height = 0;
-                const Config config = RandomConfig(generator, width, height);
+                // One config in ten at exactly 0.5 (the default) and one at
+                // exactly 1.0, which a draw in [0.05, 0.99] never hits.
+                const float forcedScale = (i % 10 == 0) ? 0.5f : ((i % 10 == 1) ? 1.0f : 0.0f);
+                const Config config = RandomConfig(generator, width, height, forcedScale);
+                scalesAtHalf += (forcedScale == 0.5f);
+                scalesAtOne += (forcedScale == 1.0f);
                 effect.SetConfig(config);
                 effect.Update(0.0f);
 
@@ -278,8 +291,8 @@ namespace NeonScaleCheck
         }
         PassRecorder::Release();
 
-        std::printf("%d configs, seed %u: ring drawn in %ld, %ld px covered, %ld px overlapping, %ld px of seam gap\n",
-                    configs, seed, ringDrawn, covered, overlap, seamGap);
+        std::printf("%d configs (%d at scale 0.5, %d at 1.0), seed %u: ring drawn in %ld, %ld px covered, %ld px overlapping, %ld px of seam gap\n",
+                    configs, scalesAtHalf, scalesAtOne, seed, ringDrawn, covered, overlap, seamGap);
         if (ringDrawn == 0)
         {
             // Nothing was tested. A library without the edge ring, or a renamed
