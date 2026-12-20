@@ -1042,3 +1042,43 @@ moves its field ids.
   named exception (it needs a rect's colour stops, blend space and hue rate).
   A host's own renderer follows a shape through `Config::ResolveShape`, not a
   rect.
+
+## 22. Bad input is replaced at the door (I111, I118)
+
+Three C++ behaviours change for a host that handed the library a NaN, an
+infinity, a negative step or a zero duration. A host that never did sees no
+difference: every valid config renders and records exactly as before.
+
+- **`SetConfig` sanitises.** `SanitizeConfig(Config &)` (declared in
+  `core/config-fields.h`, GL-free) walks every numeric, writable leaf of the
+  field table, collections included: a NaN becomes the field's default (the
+  default `Config`'s value, or the default element a resize seeds for a field in
+  a collection), an infinity becomes the row's max or min, and any other value
+  outside `[min, max]` is clamped to it. Bools, enums and the read-only ids are
+  left alone. The effect applies it to every config it is given, so
+  **`GetConfig()` returns the sanitised base, not the exact value written**; a
+  clean config is not copied. The animated config is sanitised each frame too,
+  so an ADD term or a modulator that overshoots a row is clamped in
+  `GetActiveConfig()` and the base keeps its value. Each field logs one WARN per
+  process. `NeedsSanitizing(const Config &)` asks without changing anything.
+  Before, one NaN made every frame a config change and defeated every renderer
+  skip.
+- **A bad frame delta is 0.** `Clock::Update`, `EdgeLightingEffect::Update`,
+  `AnimationManager::Update` and `Animation::Update` treat a NaN, an infinite or
+  a negative step as 0 (one WARN per process, `SanitizeFrameDelta` in
+  `animation/clock.h`). The wall delta the renderers read, the coverage table's
+  idle timer and every animation see 0 too. Before, a NaN froze the clock for
+  good and a negative step ran animations backwards. A per-animation negative
+  `SetSpeed` still runs one backwards; only the host's frame step is guarded.
+- **`Animation::SetDuration` returns `bool`.** It refuses (error logged, old
+  value kept, `false`) a non-finite or negative duration, and - through the new
+  `virtual bool AcceptsDuration(float) const` - a duration of 0 on every recipe
+  (a `FieldBoundAnimation` with a duration-rebuild hook, which divides by it: an
+  oscillator's frequency is `1 / duration`). A `FieldBoundAnimation` you built
+  yourself, with no hook, still accepts 0. Ignoring the result compiles as
+  before. `el_animation_set_duration` returns `EL_ERROR_INVALID_PARAMETER` when
+  the animation refuses (no new export, no arity change).
+- **An OVERRIDE binding drops a non-finite value**, as ADD and MULTIPLY already
+  did (logged once per binding), instead of writing NaN into the config.
+  `AlternatingSign` (the hue-reverse recipe) holds its first value for a half
+  period of 0 or less and no longer casts an unbounded count to `int`.

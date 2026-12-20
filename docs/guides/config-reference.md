@@ -76,9 +76,15 @@ pixels, so a slider there is dead travel. Three notations:
 | bold warning | Overrides the notation beside it. The value is neither clamped nor safe - see [Out-of-range values that are NOT clamped](#out-of-range-values-that-are-not-clamped) |
 | `no cap` | Keeps changing as far as was measured. Pick by look, not by limit |
 
-A clamp is applied at draw time - `Config` keeps whatever was written and
-`GetConfig` reads it back unchanged, so a clamped field does NOT round-trip
-to the clamped value.
+A clamp is applied at draw time - a config built by hand and drawn directly
+keeps whatever was written. Through `EdgeLightingEffect::SetConfig` (I118) the
+effect also sanitises what it is given: every numeric field outside its table
+row `[min, max]` is clamped to it, an infinity becomes the row's bound and a NaN
+becomes the field's default, so `GetConfig()` returns the sanitised base and the
+animated config is sanitised each frame. `SanitizeConfig` (in `config-fields.h`)
+is the same function for a host that wants it. A field whose range here is
+tighter than its table row (a draw-time clamp) still does not round-trip to the
+clamped value.
 
 Every bound in the Range columns was verified by rendering: one offscreen
 900x640 frame per value, compared byte-for-byte. Section
