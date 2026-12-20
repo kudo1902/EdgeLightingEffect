@@ -14,6 +14,21 @@ Related docs:
 
 ## Conventions used in this document
 
+* **Hard maxima (I112, I119).** Every size, strength and count that a
+  renderer multiplies has a finite maximum in the field table, so no product of
+  a few of them reaches a float-to-int cast or an allocation with a value no
+  frame needs: every non-negative px length (shape size and corner radius,
+  cutoff sizes and softnesses, `lineWidth`, `glowRadius`, `bandWidth`, the clip
+  area, a lamp's `throwLength` / `apertureWidth` / `bloomRadius`) is capped at
+  65536, every brightness / size multiplier (intensity, `bloomStrength`, arc
+  intensity, segment boost, the flare's size / intensity / spread /
+  ghostSpacing / colours, droplets `tint`, a lamp's intensity / bloom / tint)
+  at 1000, `filamentFalloff` at 32, `gradientLutSize` at 2048 and `lanes` at
+  64. Positions, offsets, angles, perimeter and stop positions, rates and
+  durations stay unbounded (finite only): a host may accumulate them. A range
+  column below that says `>= 0` for one of the capped fields means `0 ..` its
+  cap; `FieldDescriptor::max` is the exact value.
+
 * **Units** are stated per field. `px` means framebuffer pixels at
   `resolutionScale = 1.0`. Fractions in `[0, 1)` are perimeter positions.
 * **App coordinates** (rect `position`, lamp `position`, `ClipArea.position`):
@@ -279,13 +294,13 @@ together. Also owns the opaque fill pass (`black-rect.frag`).
 | `shapeId` | uint | `0` | `>= 0`, soft `0-64` | The `Shape` this rect is drawn on (since E1; geometry, `glowSide`, `glowSideSoftness` and the shape's switch live there). `0` means the first shape and a dangling id falls back to it; two rects may share a shape |
 | `enable` | bool | `true` | - | This rect's own switch: a disabled rect draws nothing and releases its buffers, the others are unaffected |
 | `numSamples` | int | `128` (`NEON_MAX_LOOP_SAMPLES`) | `[1, 128]`, converged `>= 96` | Gather samples per fragment. Lower = faster + grainier halo. `128`, `129` and `512` are identical; so are `0` and `1`. Against `128`: `96` is 1/255, `64` is 3/255, `32` is 12/255, `16` is 29/255 |
-| `gradientLutSize` | texels | `256` | `>= 4`, no cap; converged `>= 128` | Baked ring LUT width. Size change snaps, never cross-fades. Floored at 4 (`1` through `4` identical, `5` is the first that differs); there is NO upper clamp - the demo's `32-256` slider is a UI choice, and `512`/`4096` do render (3/255 and 5/255 past `256`) |
+| `gradientLutSize` | texels | `256` | `4 .. 2048`; converged `>= 128` | Baked ring LUT width. Size change snaps, never cross-fades. Floored at 4 (`1` through `4` identical, `5` is the first that differs); the maximum is 2048, the texture size GLES 3.0 guarantees (a wider ring may not upload), and the field table, `BakeRing`, `GradientRingLUT::Show` and the effect's fade bookkeeping all clamp to it; the demo's `32-256` slider is a UI choice, and `512` renders 3/255 off `256` |
 | `opaqueMode` | enum | `NONE` | - | Fill geometry (see `OpaqueMode`) |
 | `opaqueColor` | linear `vec4` | `(0,0,0,1)` | `.rgb` `[0, 1]` | Fill color. `.rgb` used today, `.a` reserved |
 | `opaqueInsideCutoff` | `Cutoff` | `{false, 0, 0}` | see `Cutoff` | The FILL's interior cap: `INSIDE/BOTH` fills are solid down to `d = -size` and gone at `d = -(size + softness)`. Independent of the glow's `insideCutoff`. `enable = false` lets an `INSIDE` fill cover the whole rect. `softness` is the fill feather on this side, width floored at 1 destination px. It feathers the fill's **coverage alpha** as well as its colour, so with `opaqueColor` equal to the backdrop it is invisible on an opaque window and still the visible edge over a transparent surface |
 | `opaqueOutsideCutoff` | `Cutoff` | `{false, 0, 0}` | see `Cutoff` | The FILL's exterior cap: `OUTSIDE/BOTH` fills are solid out to `d = +size` and gone at `d = +(size + softness)`. Independent of the glow's `outsideCutoff`. `enable = false` lets an `OUTSIDE` fill run to the viewport edge. `softness` as on `opaqueInsideCutoff`, set per side |
 | `lineWidth` | px | `4.0` | `>= 0`, no cap | Filament width. Peak always `1.0`, only width changes. `0` = no line (negatives too); past `min(w,h)` the line has swallowed the rect and only its outer edge still moves |
-| `filamentFalloff` | shape `N = 2*falloff` | `1.0` | `>= 0.001`, no cap | `0.5` Laplace / `1.0` Gaussian / `2.0` flat-top / `>3` near-rectangular. Sides only, peak fixed. Floored at `1e-3` (`0`, `0.0005`, `0.001` identical); above ~4 the profile is already rectangular and only its edge keeps sharpening |
+| `filamentFalloff` | shape `N = 2*falloff` | `1.0` | `0.001 .. 32` | `0.5` Laplace / `1.0` Gaussian / `2.0` flat-top / `>3` near-rectangular. Sides only, peak fixed. Floored at `1e-3` (`0`, `0.0005`, `0.001` identical); above ~4 the profile is already rectangular and only its edge keeps sharpening |
 | `intensity` | multiplier | `1.0` | `0` and up, no cap. **Negatives break the output** | Master arc emission multiplier (filament + halo + bloom). Segments bypass it. Never saturates - the tone map keeps moving the outer fringe at `4096`. Core white-out starts near `8` |
 | `glowRadius` | px | `5.0` | `>= 0`, no cap | Halo reach. Also seeds bloom and corner cross-fade widths. `0` = filament only (halo/bloom gated by `GLOW_GATE_FADE_PX`; negatives read as `0`). Sizes the draw quad as `glowRadius * 48 * (1 + bloomStrength * intensity)` px, so it also sets the distance past which a cutoff is a no-op |
 | `bloomStrength` | unitless | `0.30` | `0` and up, no cap. **Negatives break the output** | Wide spill on top of halo. `0` = halo only, `1+` = strong wash. Still changing at `1024` |
@@ -392,7 +407,7 @@ single-px features a blit would erase).
 | `enable` | bool | `false` | - | Master switch |
 | `amount` | `[0, 1]` | `0.7` | `[0, 1]` | Density. Low = static condensation, high = +2 trickling layers with trails. Saturates at `1` - `1.2`, `2.0`, `4.0` identical |
 | `speed` | multiplier | `1.0` | no cap; time only. **No effect on a still frame** | Trickle pace. `0` freezes. Purely a time multiplier: at a fixed clock every value renders the same pixels, so it changes the animation rate and nothing else |
-| `lanes` | int `>= 1` | `1` | `>= 1`, no cap | Lanes across band. Cell width = `bandWidth / lanes` px. Floored at 1 (`-4`, `0`, `1` identical). No convergence upward - each count re-tiles to a different drop layout, so `128` is as different from `96` as `2` is from `1` |
+| `lanes` | int `>= 1` | `1` | `1 .. 64` | Lanes across band. Cell width = `bandWidth / lanes` px. Floored at 1 (`-4`, `0`, `1` identical). No convergence upward - each count re-tiles to a different drop layout, so `64` is as different from `48` as `2` is from `1` |
 | `bandWidth` | px | `24.0` | `>= 1`, no cap | Band thickness and drop-size scale. Floored at 1 px (`0`, `0.5`, `1.0` identical). Side from the followed shape's `glowSide` (`OUTSIDE` outward, `INSIDE` inward, `BOTH` straddled) |
 | `bandOffset` | px | `0.0` | no cap, both signs | Gap between rect edge and band inner boundary |
 | `tint` | linear `vec4` | `(0.85,0.90,1.0,1.0)` | `.rgb` `>= 0` | Body tint multiplier (`.rgb` used, `.a` reserved). Rim/spec stay white |
@@ -511,7 +526,7 @@ bound render the same pixels, so the slider past it is dead.
 | `lensFlare.resolutionScale` | `[0.001, 1.0]` | `MIN_FLARE_RESOLUTION_SCALE` | same shape |
 | `spotlight.resolutionScale` | `[0.125, 1.0]` | `MIN_RESOLUTION_SCALE` | `0.001` = `0.0625` = `0.125`; `0.126` differs by 7/255 |
 | `neon.numSamples` | `[1, 128]` | `NEON_MAX_LOOP_SAMPLES` | `0` = `1`; `128` = `129` = `512` |
-| `neon.gradientLutSize` | `>= 4`, no upper | `gradient-ring-lut.h:61` | `1` = `2` = `3` = `4`; `5` differs. `512` differs from `256` by 3/255, `4096` from `1024` by 1/255 |
+| `neon.gradientLutSize` | `4 .. 2048` | `gradient-ring-lut.h:61` | `1` = `2` = `3` = `4`; `5` differs. `512` differs from `256` by 3/255; widths past 2048 clamp to it |
 | `neon.filamentFalloff` | `>= 0.001` | `neon-renderer.cpp:887` | `0` = `0.0005` = `0.001` |
 | `neon.lineWidth` | `>= 0` | shader gate | `-8` = `-1` = `0` (no filament) |
 | `neon.glowRadius` | `>= 0` | shader gate | `-20` = `-1` = `0` |
@@ -521,7 +536,7 @@ bound render the same pixels, so the slider past it is dead.
 | `Arc.intensity` | `>= 0` | mask fold | `-4` = `-1` = `0` |
 | `SegmentBoost.boost` | `>= 0` | bell amplitude | `-4` = `-1` = `0` |
 | `droplets.amount` | `[0, 1]` | layer gates | `1.0` = `1.2` = `4.0` |
-| `droplets.lanes` | `>= 1` | `droplets-renderer.cpp:140` | `-4` = `0` = `1` |
+| `droplets.lanes` | `1 .. 64` | `droplets-renderer.cpp:140` | `-4` = `0` = `1` |
 | `droplets.bandWidth` | `>= 1 px` | `droplets-renderer.cpp:47` | `0` = `0.5` = `1.0` |
 | `lensFlare.rayDensity` | `[0, 1]` | `lens-flare-renderer.cpp:312` | `1.0` = `1.5` = `10.0` |
 | `lensFlare.size` | `>= 0` | disc radius | `-2` = `-0.5` = `0` |
