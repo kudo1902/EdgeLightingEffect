@@ -200,7 +200,7 @@ namespace EdgeLighting
     private:
         Framebuffer mBuffer;          ///< The image: one attachment.
         std::vector<Format> mFormats; ///< Candidate formats, best first.
-        size_t mTier = 0;             ///< Index of the best format the driver has not refused. Only ever advances.
+        size_t mTier = 0;             ///< Index of the best format the driver has not refused. Advances only past a refusal a lower tier then survives (I116).
         std::string mConsequence;     ///< What a fallback costs, for its log line.
         glm::ivec2 mOrigin{0};        ///< See @ref GetOrigin.
         glm::ivec2 mGrid{0};          ///< See @ref GetGrid.

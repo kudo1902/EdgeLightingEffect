@@ -1,4 +1,5 @@
 #include "core/shared-buffer.h"
+#include "core/format-tier-walk.h"
 #include "util/log-util.h"
 #include <atomic>
 #include <utility>
@@ -45,29 +46,24 @@ namespace EdgeLighting
         // requested through Resize, the only writer of the tracked value:
         // setting it on the texture afterwards would leave the two disagreeing
         // and make the next Resize reallocate, every frame.
-        bool allocated = false;
-        for (; mTier < mFormats.size(); ++mTier)
-        {
-            const Format &f = mFormats[mTier];
-            if (!IsFormatRefused(f.internalFormat) &&
-                mBuffer.Resize(texels.x, texels.y, f.internalFormat, f.format, f.type, GL_LINEAR, 1))
-            {
-                allocated = true;
-                break;
-            }
-            if (mTier + 1 < mFormats.size())
-            {
-                LOG_E("SharedBuffer[%s]: %s unavailable, falling back to %s. %s", mBuffer.GetName(), f.name,
-                      mFormats[mTier + 1].name, mConsequence.c_str());
-            }
-        }
+        const bool allocated = WalkFormatTiers(
+            mFormats.size(), mTier,
+            [&](size_t t) {
+                const Format &f = mFormats[t];
+                return !IsFormatRefused(f.internalFormat) &&
+                       mBuffer.Resize(texels.x, texels.y, f.internalFormat, f.format, f.type, GL_LINEAR, 1);
+            },
+            [&](size_t t) {
+                LOG_E("SharedBuffer[%s]: %s unavailable, falling back to %s. %s", mBuffer.GetName(),
+                      mFormats[t].name, mFormats[t + 1].name, mConsequence.c_str());
+            });
         if (!allocated)
         {
             // Resize destroys the attachment on its failure path, so the
             // buffer holds id 0, and Bind would bind the CALLER's framebuffer -
             // which a clear, unclipped by the viewport, would then erase. Bail
-            // before either.
-            mTier = mFormats.empty() ? 0 : mFormats.size() - 1;
+            // before either. The tier is back at 0 (WalkFormatTiers): a total
+            // failure is not latched (I116).
             mDirtyKnown = false;
             mReady = false;
             return false;

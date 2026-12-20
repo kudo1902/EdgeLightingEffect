@@ -1101,9 +1101,14 @@ namespace EdgeLighting
 
             /// Index into the glow coverage table's format lists of the best
             /// format the driver has not refused: the tier ResizeInBestFormat
-            /// resumes from, one for both lists. Only ever advances - see
+            /// resumes from, one for both lists of the MAIN table. Advances
+            /// only past a refusal a lower tier survives (I116) - see
             /// @ref ensureGlowCoverBuffer.
             size_t format = 0;
+
+            /// The same for the segment table (@c segBuffer), which has its own
+            /// tier: a refused RG16F there says nothing about the main table.
+            size_t segFormat = 0;
 
             /// Which pieces of @c mGlowCover.buffer have to be re-baked: bit 2b is
             /// band b's straight, bit 2b + 1 its corner, all eight when the shape

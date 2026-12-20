@@ -3,6 +3,7 @@
 #include "neon/neon-geometry.h"
 #include "neon/neon-glow-cover-layout.h"
 #include "animation/clock.h"
+#include "core/format-tier-walk.h"
 #include "util/geometry-utils.h"
 #include "shaders.h"
 #include "util/log-util.h"
@@ -168,10 +169,11 @@ namespace EdgeLighting
         /// attachment - Framebuffer::Resize treats a format change as a
         /// reallocation, and its failure path destroys what was there - and a
         /// buffer that is released between uses cannot record the refusal in
-        /// its own attachment. So a driver that refused RGBA16F once is not
-        /// asked again, and logs the fallback once. When every candidate is
-        /// refused, @p tier is left on the last, the one most likely to
-        /// allocate on a later retry, rather than off the end of the list.
+        /// its own attachment. So a driver that refused RGBA16F once, and gave
+        /// RGBA8, is not asked again, and logs the fallback once. When every
+        /// candidate is refused, @p tier goes back to 0 (I116): a total
+        /// failure is not evidence about the formats, and latching the last
+        /// tier made one transient failure an 8-bit buffer for the session.
         ///
         /// Each fallback is logged as "@p what target unavailable, falling
         /// back to <next>. @p consequence".
@@ -181,21 +183,16 @@ namespace EdgeLighting
                                        int width, int height, GLint filter, int attachments, const char *what,
                                        const char *consequence)
         {
-            for (; tier < count; ++tier)
-            {
-                const TargetFormat &f = formats[tier];
-                if (buffer.Resize(width, height, f.internalFormat, f.format, f.type, filter, attachments))
-                {
-                    return true;
-                }
-                if (tier + 1 < count)
-                {
-                    LOG_E("NeonRenderer: %s %s target unavailable, falling back to %s. %s", f.name, what,
-                          formats[tier + 1].name, consequence);
-                }
-            }
-            tier = count - 1;
-            return false;
+            return WalkFormatTiers(
+                count, tier,
+                [&](size_t t) {
+                    const TargetFormat &f = formats[t];
+                    return buffer.Resize(width, height, f.internalFormat, f.format, f.type, filter, attachments);
+                },
+                [&](size_t t) {
+                    LOG_E("NeonRenderer: %s %s target unavailable, falling back to %s. %s", formats[t].name, what,
+                          formats[t + 1].name, consequence);
+                });
         }
 
         /// GL_NEAREST because the consumer reads the table with texelFetch:
@@ -464,6 +461,7 @@ namespace EdgeLighting
         // table's width hysteresis from its defaults, so the restored renderer
         // allocates what a fresh one does.
         mGlowCover.format = 0;
+        mGlowCover.segFormat = 0;
         mGlowCover.wantedWidth = GLOW_COVER_MAX_WIDTH;
         mGlowCover.segWantedWidth = GLOW_COVER_SEG_MIN_WIDTH;
         mGlowCover.segWantedDirect = true;
@@ -1568,11 +1566,12 @@ namespace EdgeLighting
         {
             return true;
         }
-        // Two channels, the main table's precision tier. Should it fail, the
+        // Two channels, a precision tier of its own (I116): a refused RG16F
+        // here must not send the main table's next allocation to RGBA8. Should it fail, the
         // segments go back into the main table, which needs nothing more.
         const GlowCoverLayout segLayout = MakeGlowCoverSegmentLayout(mGlowCover.segWantedWidth);
         if (!ResizeInBestFormat(mGlowCover.segBuffer, GLOW_COVER_FORMATS_RG, std::size(GLOW_COVER_FORMATS_RG),
-                                mGlowCover.format, segLayout.width, GLOW_COVER_HEIGHT, GL_LINEAR, 1,
+                                mGlowCover.segFormat, segLayout.width, GLOW_COVER_HEIGHT, GL_LINEAR, 1,
                                 "segment coverage", "The segments' coverage will be stored at 8 bits."))
         {
             mGlowCover.fillUnavailable = true;
