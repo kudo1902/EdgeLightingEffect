@@ -5,6 +5,25 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-20 - Deep audit after phase E
+
+A read-only audit of the whole tree at `a39c30a`, in seven passes (skip keys;
+C++ lifetime, plus the neon's pass bodies; config and the C ABI; animation;
+shaders and their CPU mirrors; GL state and build; gate adequacy). Why: phases
+A to E each had a review, but nothing had read across all of them. The report
+is [`audit-2026-12-20.md`](audit-2026-12-20.md); its items are I111 to I130,
+V39 and V40 in [`review-findings.md`](review-findings.md). No code changed.
+
+What held: no stale frame in any skip key, cache or dirty mask, and no CPU
+mirror tighter than its shader term but one (V40, below scale 0.002). What did
+not: values the C ABI accepts that the library cannot survive (I111, NaN from
+`SetDuration(0)`, reproduced; I112, an unbounded ring size; I119); the C ABI's
+animation and modulator half, older than the field table's refusal path (I114,
+I115, I122); and gates that cannot fail or are compiled out silently (I113,
+I126 to I128). V39 - no `precision highp sampler2D` on GLSL ES - needs a
+device. Six batches of fixes are proposed at the end of the report; none is
+scheduled.
+
 ## 2026-12-20 - E1: shapes own geometry
 
 The outline moved out of the neon rect into `Config::shapes`

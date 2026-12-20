@@ -11,7 +11,7 @@ The folders sort the documents by what they are for:
 | [`pages/`](pages/) | HTML pages with diagrams and renders - open them in a browser | you want the picture before the prose |
 | [`design/`](design/) | plans that have been built, and the measured studies behind specific decisions | you are about to change the code they describe |
 | [`perf/`](perf/) | the lens flare's performance review, with its measurements | you are about to change the flare for speed |
-| [`records/`](records/) | the progress log, the review findings and the naming audit | you want to know where the work stands or why something is the way it is |
+| [`records/`](records/) | the progress log, the review findings, the naming audit and the 2026-12-20 deep audit | you want to know where the work stands or why something is the way it is |
 | [`images/`](images/) | every figure, shared by all of the above; written by `tools/` | - |
 
 The plans in `design/` are **historical**: each one says at its top that it has
@@ -101,6 +101,7 @@ is the `time` section of
 | [`progress-log.md`](records/progress-log.md) | Dated entries, newest first. |
 | [`review-findings.md`](records/review-findings.md) | The open defects and rough edges in full, with repros, the state table, and a one-line index of every item ever found (the closed items' full text is in git - see Removed below). Check here before assuming a behaviour is intended. |
 | [`naming-review.md`](records/naming-review.md) | Identifier audit against `AGENTS.md`. Read before renaming anything. |
+| [`audit-2026-12-20.md`](records/audit-2026-12-20.md) | A seven-pass read of the whole tree after phase E: no stale frame in any skip key; the defects are input bounds, the C ABI's animation half and gates that cannot fail (I111 to I130, V39, V40), each with a scenario and a proposed fix. |
 
 ## Adding a document
 
