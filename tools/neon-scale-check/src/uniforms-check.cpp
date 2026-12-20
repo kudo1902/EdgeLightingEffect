@@ -314,6 +314,14 @@ void main()
                     {
                         continue;
                     }
+                    if (size > 1)
+                    {
+                        // A bare uniform array compiles on desktop GL and is not
+                        // available on the restricted targets (I127).
+                        std::fprintf(stderr, "FAIL: %s has active uniform '%s' of array size %d outside a uniform block\n",
+                                     name.c_str(), active.c_str(), static_cast<int>(size));
+                        ++gFailures;
+                    }
                     // An array reports as "name[0]"; handles take the base name.
                     const size_t bracket = active.find('[');
                     if (bracket != std::string::npos)

@@ -918,6 +918,11 @@ on a handle whose C++ type is not the uniform's GL type (a sampler is an
 `int`) and on an active uniform no handle resolved - an input nothing sets -
 except those in `UNSET_BY_DESIGN`, each with its reason. Uniform-block members
 (bound by block, not location) and `gl_` builtins are skipped.
+It also fails on any active uniform outside a block whose size is above 1
+(a bare uniform array, naming the program and the uniform): the form compiles
+and runs on desktop GL but is not available on the restricted targets, so
+nothing else would catch it (I127; `tools/check-shader-rules.py` catches the
+same thing in the source). Block members are exempt.
 Run it after adding, renaming or removing a uniform. A misspelt `uHuePhase`
 fails it, naming the three programs that read it.
 
