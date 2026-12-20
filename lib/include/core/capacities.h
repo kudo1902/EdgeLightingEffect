@@ -25,6 +25,8 @@ namespace EdgeLighting
         constexpr int NEON_LOOP_SAMPLES = 128;
         /// Lamps the spotlight draws; entries past it are ignored.
         constexpr int SPOT_LAMPS = 8;
+        /// Droplet lanes across the band (DropletsConfig::lanes' hard maximum).
+        constexpr int DROPLET_LANES = 64;
         /// A lamp's aperture bloom reaches this many bloom radii out (the strip's support).
         constexpr double SPOT_BLOOM_SUPPORT = 8.0;
     } // namespace Limits

@@ -5,6 +5,7 @@
 #include "renderer/droplets/droplets-band.h"
 #include "animation/clock.h"
 #include "util/geometry-utils.h"
+#include "core/capacities.h"
 #include "shaders.h"
 #include "util/log-util.h"
 #include <glm/gtc/matrix_transform.hpp>
@@ -97,7 +98,7 @@ namespace EdgeLighting
         const double dropTime = advanceDropTime(ctx.clockTime, config);
         mUniforms.dropTime.Set(static_cast<float>(dropTime));
         mUniforms.amount.Set(config.droplets.amount);
-        mUniforms.lanes.Set(std::max(config.droplets.lanes, 1));
+        mUniforms.lanes.Set(std::clamp(config.droplets.lanes, 1, Limits::DROPLET_LANES));
         mUniforms.bandWidth.Set(config.droplets.bandWidth);
         mUniforms.bandOffset.Set(config.droplets.bandOffset);
         mUniforms.tint.Set(config.droplets.tint);

@@ -71,7 +71,7 @@ namespace EdgeLighting
         bool Show(const std::vector<ColorStop> &stops, BlendSpace space, int size,
                   const ColorTransition &transition, double time)
         {
-            size = std::max(size, ColorUtils::MIN_RING_SIZE);
+            size = ColorUtils::ClampRingSize(size);
             if (mTarget.empty() || size != mSize || space != mBakedSpace || stops != mBakedStops)
             {
                 mTarget = ColorUtils::BakeRing(stops, space, size);

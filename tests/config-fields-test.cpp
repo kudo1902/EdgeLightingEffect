@@ -782,9 +782,11 @@ TEST(ConfigFieldsTest, IntAndIdBoundsAreExact)
     }
     // Unbounded is exactly +/- FLT_MAX: every finite float is inside.
     EXPECT_EQ(FIELD_UNBOUNDED, static_cast<double>(std::numeric_limits<float>::max()));
-    EXPECT_EQ(FindField(FieldId::NEON_RECT_INTENSITY)->max, static_cast<double>(std::numeric_limits<float>::max()));
+    EXPECT_EQ(FindField(FieldId::SHAPE_GEOMETRY_POSITION)->max, static_cast<double>(std::numeric_limits<float>::max()));
+    // Sizes and multipliers carry finite maxima since I112 / I119 (input-limits-test.cpp).
+    EXPECT_EQ(FindField(FieldId::NEON_RECT_INTENSITY)->max, 1000.0);
     EXPECT_EQ(FindField(FieldId::SHAPE_GEOMETRY_POSITION)->min, -static_cast<double>(std::numeric_limits<float>::max()));
-    EXPECT_EQ(FindField(FieldId::DROPLETS_LANES)->max, 2147483647.0);
+    EXPECT_EQ(FindField(FieldId::DROPLETS_LANES)->max, 64.0);
     EXPECT_EQ(FindField(FieldId::NEON_RECT_NUM_SAMPLES)->max, static_cast<double>(NEON_MAX_LOOP_SAMPLES));
 }
 

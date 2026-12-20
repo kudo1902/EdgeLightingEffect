@@ -574,7 +574,7 @@ namespace EdgeLighting
         {
             NeonRectConfig &rect = rects[i];
             RectFade &fade = mFades[i];
-            const int size = std::max(rect.gradientLutSize, ColorUtils::MIN_RING_SIZE);
+            const int size = ColorUtils::ClampRingSize(rect.gradientLutSize);
 
             // The same triple GradientRingLUT's bake guards on, read from the
             // ACTIVE composite so an animated stop colour is seen as it always was.

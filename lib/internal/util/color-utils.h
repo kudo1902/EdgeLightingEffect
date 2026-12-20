@@ -386,12 +386,23 @@ namespace EdgeLighting
         /// width reaching glTexImage2D (the documented range is 32-256).
         constexpr int MIN_RING_SIZE = 4;
 
+        /// The widest ring the LUTs bake: GLES 3.0 guarantees GL_MAX_TEXTURE_SIZE of
+        /// only 2048, so a wider ring may not upload (I112). The field table's max
+        /// for gradientLutSize is this value.
+        constexpr int MAX_RING_SIZE = 2048;
+
+        /// A ring width as the LUTs use it: inside [MIN_RING_SIZE, MAX_RING_SIZE].
+        inline int ClampRingSize(int size)
+        {
+            return std::clamp(size, MIN_RING_SIZE, MAX_RING_SIZE);
+        }
+
         /// The base colour ring of @p stops as RGBA floats, @p size texels
         /// (clamped to MIN_RING_SIZE): what GradientRingLUT bakes, and the
         /// target a ColorTransition fades toward.
         inline std::vector<float> BakeRing(const std::vector<ColorStop> &stops, BlendSpace space, int size)
         {
-            size = std::max(size, MIN_RING_SIZE);
+            size = ClampRingSize(size);
             // Sorted once here, not per texel - SampleRing walks the ring in
             // order and an unsorted list bakes a silently wrong gradient.
             const std::vector<ColorStop> sorted = SortStops(stops);
