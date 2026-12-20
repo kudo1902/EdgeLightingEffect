@@ -55,6 +55,11 @@ target_link_libraries(edge-lighting-tests PRIVATE edge-lighting-internal edge-li
 
 gtest_discover_tests(edge-lighting-tests)
 
+# Its own executable: it replaces the global operator new to count allocations.
+add_executable(pass-key-alloc-test pass-key-alloc-test.cpp)
+target_link_libraries(pass-key-alloc-test PRIVATE edge-lighting-internal GTest::gtest_main)
+gtest_discover_tests(pass-key-alloc-test)
+
 # The completeness check of the Config field table: clang's record layouts of
 # config.h against the table (tools/check-config-fields.py). Needs Python 3 and
 # a clang. Without either, configuring fails (see the gate requirements below),

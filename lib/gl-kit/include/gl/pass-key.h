@@ -21,8 +21,11 @@ namespace EdgeLighting
     /// floats (-0.0 and 0.0 differ, a NaN equals itself) and a stricter key can
     /// only miss, so it can never reuse what a comparison by value would not.
     ///
-    /// The word vector keeps its capacity across @ref Clear, so a key rebuilt
-    /// every frame allocates only on the first.
+    /// The word vector keeps its capacity across @ref Clear, so a key that is
+    /// RETAINED, cleared and rebuilt to the same length allocates only the
+    /// first time. A fresh local PassKey allocates on every build (it grows
+    /// by resize from empty): a pass that builds its key every frame keeps a
+    /// scratch key and clears it (I125).
     namespace PassKeyDetail
     {
         /// glm's vectors and matrices are tightly packed floats and ints, but

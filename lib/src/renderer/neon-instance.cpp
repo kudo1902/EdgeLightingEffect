@@ -699,7 +699,14 @@ namespace EdgeLighting
         // own bypass is not asked: a held pass 1b needs no gather, whether or
         // not the gather would skip itself.
         bool reuseOffscreen = false;
+        // Whether mKeyScratch.gather holds this frame's gather key already: it
+        // is built here only past the two staleness tests, which are the only
+        // passes before the gather that move what it names (the emission
+        // table's stamp), so the build below it, under the same two, is the
+        // same key (I125).
+        bool gatherKeyBuilt = false;
         if (glowReady && !emissionStale && !glowCoverStale && mGather.buffer.IsValid() &&
+            (gatherKeyBuilt = true) &&
             mGather.cache.key.Hit(makeGatherKey(config, viewportWidth, viewportHeight), false) &&
             AnnulusCovers(mGather.cache.bounds, mGatherBounds))
         {
@@ -724,7 +731,7 @@ namespace EdgeLighting
             NeonGeometry::ComputeRingFieldLayout(mRingBounds, centerFull, viewportWidth, viewportHeight);
         if (glowReady)
         {
-            const PassKey fieldKey = makeFieldKey(scale, config);
+            const PassKey &fieldKey = makeFieldKey(scale, config);
             if (!mGlowField.keys.Hit(fieldKey, false))
             {
                 mGlowField.schedule.Invalidate();
@@ -732,7 +739,7 @@ namespace EdgeLighting
             mGlowField.keys.Commit(fieldKey, true);
             if (ringLayout.atlas.x > 0 && ringLayout.atlas.y > 0)
             {
-                const PassKey ringKey = makeRingFieldKey(ringLayout, config);
+                const PassKey &ringKey = makeRingFieldKey(ringLayout, config);
                 if (!mRingField.keys.Hit(ringKey, false))
                 {
                     mRingField.schedule.Invalidate();
@@ -850,7 +857,9 @@ namespace EdgeLighting
             // reach - an intensity or bloom pulse - moves the quad every frame
             // and no texel of it: the quad settles on the widest one the
             // animation reaches, and the gather stops running.
-            const PassKey gatherKey = makeGatherKey(config, viewportWidth, viewportHeight);
+            const PassKey &gatherKey = (gatherKeyBuilt && !emissionStale && !glowCoverStale)
+                                           ? mKeyScratch.gather
+                                           : makeGatherKey(config, viewportWidth, viewportHeight);
             const bool gatherCurrent = mGather.buffer.IsValid() &&
                                        mGather.cache.key.Hit(gatherKey, bypasses(NeonBypass::GATHER)) &&
                                        AnnulusCovers(mGather.cache.bounds, mGatherBounds);
@@ -2174,7 +2183,7 @@ namespace EdgeLighting
         mBlitMesh.Upload(blitVerts.data(), blitVerts.size());
     }
 
-    PassKey NeonInstance::makeEmissionKey(float huePhase, const InstanceConfig &config) const
+    const PassKey &NeonInstance::makeEmissionKey(float huePhase, const InstanceConfig &config) const
     {
         // Exactly what renderEmissionPass uploads and binds. Add an input to
         // that pass and it belongs here, or the table goes stale whenever that
@@ -2186,7 +2195,8 @@ namespace EdgeLighting
         // handed the identical float, so two bakes at the same bits agree bit
         // for bit, and a moving clock essentially never lands on the same phase
         // twice.
-        PassKey key;
+        PassKey &key = mKeyScratch.emission;
+        key.Clear();
         key.Add(GetClampedNumSamples(config));
         key.Add(mGradientLUT.GetVersion());
         key.Add(mSegmentLUT.GetVersion());
@@ -2202,7 +2212,7 @@ namespace EdgeLighting
         return !mEmission.cache.Hit(makeEmissionKey(huePhase, config), bypasses(NeonBypass::EMISSION));
     }
 
-    PassKey NeonInstance::makeGatherKey(const InstanceConfig &config, int viewportWidth, int viewportHeight) const
+    const PassKey &NeonInstance::makeGatherKey(const InstanceConfig &config, int viewportWidth, int viewportHeight) const
     {
         // Exactly what renderGatherPass uploads and binds, besides the
         // projection - its region - and the quad: uploadShapeUniforms'
@@ -2219,7 +2229,8 @@ namespace EdgeLighting
         // random case widens the viewport under a rect that straddles that
         // edge, which is why the mutation lives; the entry stays.
         const float scale = GetClampedResolutionScale(config);
-        PassKey key;
+        PassKey &key = mKeyScratch.gather;
+        key.Clear();
         key.Add(mEmission.produced.stamp);
         key.Add(mLoopSamplesBlock.GetVersion());
         key.Add(GetClampedNumSamples(config));
@@ -2358,7 +2369,7 @@ namespace EdgeLighting
         u.cornerSkip.Set(v.cornerSkip);
     }
 
-    PassKey NeonInstance::makeShadeKey(const glm::mat4 &mvp, float scale, float huePhase, const ReducedLayout &layout,
+    const PassKey &NeonInstance::makeShadeKey(const glm::mat4 &mvp, float scale, float huePhase, const ReducedLayout &layout,
                                        const glm::ivec4 &window, const UVMap &gatherUV, const glm::ivec2 &viewport,
                                        const InstanceConfig &config) const
     {
@@ -2388,7 +2399,8 @@ namespace EdgeLighting
         //    ends both.
         //  - glow side softness and the outside cutoff's softness are dead for
         //    pass 1b (the blit owns the cut), so they move nothing alone.
-        PassKey key;
+        PassKey &key = mKeyScratch.shade;
+        key.Clear();
         makeShadeUniforms(mvp, scale, huePhase, mGlowLimits, true, config).AppendTo(key);
         key.Add(gatherUV.scale);
         key.Add(gatherUV.offset);
@@ -2449,7 +2461,7 @@ namespace EdgeLighting
         key.Add(mLightBlocks.arc.GetVersion());
     }
 
-    PassKey NeonInstance::makeFieldKey(float scale, const InstanceConfig &config) const
+    const PassKey &NeonInstance::makeFieldKey(float scale, const InstanceConfig &config) const
     {
         // Pass 1f's own uniforms with everything the field is NOT a function of
         // zeroed. The hue phase (the field is hue-invariant) and the intensity
@@ -2467,13 +2479,14 @@ namespace EdgeLighting
         u.intensity = 0.0f;
         u.glowCoverLayout = glm::vec4(0.0f);
         u.glowCoverSplit = glm::vec2(0.0f);
-        PassKey key;
+        PassKey &key = mKeyScratch.field;
+        key.Clear();
         u.AppendTo(key);
         appendFieldInputs(key, config);
         return key;
     }
 
-    PassKey NeonInstance::makeRingFieldKey(const RingFieldLayout &layout, const InstanceConfig &config) const
+    const PassKey &NeonInstance::makeRingFieldKey(const RingFieldLayout &layout, const InstanceConfig &config) const
     {
         // As makeFieldKey, at full resolution: the ring's margin and corner
         // skip are bounds that move with the intensity, so they are left out,
@@ -2482,7 +2495,8 @@ namespace EdgeLighting
         u.intensity = 0.0f;
         u.glowCoverLayout = glm::vec4(0.0f);
         u.glowCoverSplit = glm::vec2(0.0f);
-        PassKey key;
+        PassKey &key = mKeyScratch.ringField;
+        key.Clear();
         u.AppendTo(key);
         appendFieldInputs(key, config);
         key.Add(layout.origin);

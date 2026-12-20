@@ -1470,12 +1470,16 @@ namespace EdgeLighting
         void setupRingGeometry(const InstanceConfig &config);
 
         // --- Skip keys: whether a pass has to run ----------------------------
+        // Each make*Key builds into a scratch key of its own (@c mKeyScratch)
+        // and returns it: the vector keeps its capacity, so a key rebuilt every
+        // frame allocates only on the first (I125). The reference is valid
+        // until the SAME function is called again, so use or copy it before.
         /// Every input of pass 0 as @ref renderEmissionPass would upload and
         /// bind it now, the hue phase included: compared against the last
         /// bake's by @ref isEmissionTableStale, and recorded by the bake.
         /// @pre @ref packLightBlocks has run this frame: the blocks' versions
         ///      are part of the key.
-        PassKey makeEmissionKey(float huePhase, const InstanceConfig &config) const;
+        const PassKey &makeEmissionKey(float huePhase, const InstanceConfig &config) const;
 
         /// Whether @c mEmission.buffer's contents still describe this frame,
         /// i.e. whether pass 0 has to run at all.
@@ -1517,7 +1521,7 @@ namespace EdgeLighting
         /// @p viewportWidth x @p viewportHeight.
         /// @pre Pass 0 has run this frame if it is going to: the table's
         ///      version is part of the key.
-        PassKey makeGatherKey(const InstanceConfig &config, int viewportWidth, int viewportHeight) const;
+        const PassKey &makeGatherKey(const InstanceConfig &config, int viewportWidth, int viewportHeight) const;
 
         // --- Uniform uploads the passes share --------------------------------
         /// The transform and the rect's shape - uMVP, uRectSize,
@@ -1563,7 +1567,7 @@ namespace EdgeLighting
         /// reaches, which a field baked at a higher intensity covers. Plus the
         /// rect's position, the two atlases and the light blocks. The gradient
         /// ring's version and the viewport are @ref LazyBake::Decide's own.
-        PassKey makeFieldKey(float scale, const InstanceConfig &config) const;
+        const PassKey &makeFieldKey(float scale, const InstanceConfig &config) const;
 
         /// What both fields' keys share beyond the shade uniforms: the inputs
         /// of the gather's sample walk, the two tables and the light blocks.
@@ -1572,11 +1576,11 @@ namespace EdgeLighting
 
         /// The same for the edge ring's field (pass 1r): at scale 1.0 with the
         /// ring's limits and the packing it would be baked into.
-        PassKey makeRingFieldKey(const RingFieldLayout &layout, const InstanceConfig &config) const;
+        const PassKey &makeRingFieldKey(const RingFieldLayout &layout, const InstanceConfig &config) const;
 
         /// Every input of pass 1b (and of its composite's reuse), as
         /// @ref renderShadePass would draw it now - see @ref OffscreenState.
-        PassKey makeShadeKey(const glm::mat4 &mvp, float scale, float huePhase, const ReducedLayout &layout,
+        const PassKey &makeShadeKey(const glm::mat4 &mvp, float scale, float huePhase, const ReducedLayout &layout,
                              const glm::ivec4 &window, const UVMap &gatherUV, const glm::ivec2 &viewport,
                              const InstanceConfig &config) const;
 
@@ -1865,6 +1869,15 @@ namespace EdgeLighting
         /// Set by @ref OnConfigChanged, consumed by the next @ref Render: the
         /// fields serve a scaled intensity only while it moves (LazyBake).
         bool mIntensityMoving = false;
+
+        /// Scratch keys, one per key kind, cleared and rebuilt by the make*Key
+        /// functions. Never part of the instance's state: only what a caller
+        /// reads straight after the call.
+        struct KeyScratch
+        {
+            PassKey emission, gather, shade, field, ringField;
+        };
+        mutable KeyScratch mKeyScratch;
 
         // --- Programs: shared with every other rect --------------------------
         /// The programs and the fullscreen quad, owned by @ref NeonInstance. Held
