@@ -5,6 +5,39 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-20 - Audit batch 4: robustness
+
+Seven items, two by the owner's choice (6ee02fc..53834c0; I116, I117, I120,
+I121, I123, I124, I125). No pixel, recorded preset or sequence digest moved:
+`check`, cover max 0, presets 133/0 through `--legacy-paths`, `sequence
+--digest` equal to the baseline, `host`, `context-loss`, `shapes`,
+`shared-buffer`, `instances`, `clock`, `animation-target`; ctest 634/634.
+
+- **Re-entry (I121, refused rather than queued):** a renderer calling
+  `AddRenderer`, `SetLayerOrder` or `SetConfig` from its own callback
+  reallocated or swapped what the effect was walking; such calls are now
+  refused while the effect dispatches. A renderer belongs to one effect at a
+  time: another effect refuses it until the first is destroyed, and a neon
+  moved that way claims the new effect's shared-buffer slot (part B found it
+  still held the old one).
+- **Forward shape references (I123, repointed rather than kept):** `SetConfig`
+  turns a reference to an id no shape has into 0, which is what already drew,
+  so a later grow handing out that id cannot silently retarget the layer.
+- **Healing (I120):** a panel host drawing through `Render(fbo, origin, size)`
+  alone now notices a lost context.
+- **Format tiers (I116):** a total allocation failure no longer leaves a buffer
+  8-bit for the session; a tier is kept only when it allocated.
+- **A failed rect (I117)** is not rebuilt, failed and destroyed on every frame
+  any more.
+- **The debug strip's hue (I124)** is the annotated rect's own.
+- **Pass keys (I125)** no longer allocate: ~22 -> ~3 `operator new` per still
+  frame, counted in the tool. The 3 left are untraced.
+
+What is not tested: I116's and I117's GL wiring (only their pure decisions are
+- a driver that refuses allocations, or a real instance failure, would be
+needed), and the dangling-id cases of the `shapes` gate and `sequence
+--scripted` now test the repoint rather than a renderer's own resolution.
+
 ## 2026-12-20 - Audit batch 2: the C++ halves, and the C ABI deprecated
 
 **Decided:** the C ABI is deprecated and will be removed (the owner, asked how
