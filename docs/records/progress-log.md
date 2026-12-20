@@ -5,6 +5,35 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-20 - Audit batch 3: gates that can fail
+
+The owner chose the gates first, so every later fix runs through checks that
+can fail (25707a9..6f6e1ac, I113 and I126 to I128). Every new assertion was
+shown failing on a deliberate breakage, then passing once reverted.
+
+- `neon-scale-check` compiles every mode in-tree; its feature probes are for
+  standalone builds only, so a renamed symbol cannot drop a gate silently.
+- `state-calls` and `spotlight-reuse` can fail. `state-calls` showed that D4's
+  "2 -> 0 for the neon alone" was measured with the neon off: the real counts
+  are 4 still and 8 hue (all layers 10 / 14), now the ceilings.
+- ctest gained `shader-rules`, `no-emdash`, `doc-links`, `animation-target`,
+  the clock phase and droplet band tests, and self-tests; a missing Python or
+  clang is a configure error unless `EDGE_LIGHTING_ALLOW_SKIPPED_GATES` is set.
+  The closure check sees native GL headers, isolation scans the public and C
+  ABI roots, and the exports check no longer reads `nm`'s wording.
+- `sequence` asserts that skips skip (zero offscreen passes on a frame where
+  nothing moved, no coverage bake on a held frame), and a fourth run with
+  `NeonBypass::FIELD_REBAKE` holds the reused fields to a fresh bake byte for
+  byte - it shows H1 (the field keys without the sample count and block)
+  failing at 1 level, which the 2-level judge never could. The random digests
+  are unchanged.
+- `clock` checks each time-reading layer on its own and that the droplets'
+  wrap is seamless; `diff` fails on a broken baseline; `partition` draws
+  exactly 0.5 and 1.0.
+
+Still without a gate: the spotlight's strip bound (needs a library hook) and
+the flare's ghost radii (need a CPU port of the shader terms). ctest 543/543.
+
 ## 2026-12-20 - Deep audit after phase E
 
 A read-only audit of the whole tree at `a39c30a`, in seven passes (skip keys;
