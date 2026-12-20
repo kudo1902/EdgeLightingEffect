@@ -254,7 +254,7 @@ int main()
     return 0;
 }
 
-void OnResize(GLFWwindow *window, int width, int height)
+void OnResize(GLFWwindow * /*window*/, int width, int height)
 {
     glViewport(0, 0, width, height);
 
@@ -270,7 +270,7 @@ void OnResize(GLFWwindow *window, int width, int height)
     }
 }
 
-void OnKey(GLFWwindow *window, int key, int scancode, int action, int mods)
+void OnKey(GLFWwindow *window, int key, int /*scancode*/, int action, int mods)
 {
     if (action != GLFW_PRESS && action != GLFW_REPEAT)
     {
