@@ -425,7 +425,7 @@
   <header class="masthead">
     <div class="eyebrow">EdgeLightingEffect / C++ design and implementation</div>
     <h1>C++ Design and Implementation</h1>
-    <p class="standfirst">How the library's C++ side is cut into classes, who owns what, how one frame travels through them, and the mechanisms the implementation leans on: change detection, skip keys, lazy construction, shared buffers, the GL wrappers and the C ABI. The shaders have their own pages; this one is everything around them.</p>
+    <p class="standfirst">How the library's C++ side is cut into classes, who owns what, how one frame travels through them, and the mechanisms the implementation leans on: change detection, skip keys, lazy construction, shared buffers, and the GL wrappers. The shaders have their own pages; this one is everything around them.</p>
   </header>
 
   <nav class="toc">
@@ -445,7 +445,7 @@
       <li><span class="n">12</span><a href="#s12">Shared buffers</a></li>
       <li><span class="n">13</span><a href="#s13">The GL resource layer</a></li>
       <li><span class="n">14</span><a href="#s14">The other four renderers</a></li>
-      <li><span class="n">15</span><a href="#s15">The C ABI</a></li>
+      <li><span class="n">15</span><a href="#s15">The C ABI (removed)</a></li>
       <li><span class="n">16</span><a href="#s16">Shaders as build products</a></li>
       <li><span class="n">17</span><a href="#s17">Rules that keep it correct</a></li>
     </ol>
@@ -471,7 +471,6 @@
             <tr><td class="mono nw">lib/gl-kit/include/gl/</td><td>Move-only RAII wrappers: <code>ShaderProgram</code>, <code>Framebuffer</code> , <code>UniformBuffer</code>, <code>VertexArray</code>, <code>Texture</code> / <code>Texture2D</code>; <code>gl-header.h</code>, the one include for GLAD.</td></tr>
             <tr><td class="mono nw">lib/include/util/</td><td>Geometry (<code>GetPointOnRectangle</code>), colour sampling, segment merging, GL scope guards, offscreen capture, logging.</td></tr>
             <tr><td class="mono nw">lib/src/</td><td>The definitions, mirroring the include tree. <code>neon-renderer.cpp</code> (about 5000 lines) is most of it.</td></tr>
-            <tr><td class="mono nw">lib/capi/</td><td>The flat <code>extern "C"</code> surface built as <code>libedge-lighting-c.dylib</code>.</td></tr>
             <tr><td class="mono nw">lib/shaders/</td><td>GLSL sources, <code>shader-list.cmake</code> (the one list of programs) and <code>generate-shaders.cmake</code>, which turns them into <code>build/lib/generated/shaders.h</code> at build time.</td></tr>
           </tbody>
         </table>
@@ -493,28 +492,19 @@
     <section id="s2">
       <h2 class="sec"><span class="num">02</span> Layers and modules</h2>
 
-      <p>Dependencies point down only. A host talks to <code>EdgeLightingEffect</code>, directly in C++ or through the C ABI; the effect talks to its renderers only through <code>BaseRenderer</code>'s virtuals; renderers build everything from the GL wrappers and the generated shader sources. The effect names no concrete renderer: it asks <code>RendererRegistry</code> for one by id, and the one file that lists the five classes is <code>lib/src/renderer/builtin-renderers.cpp</code> (the <code>core-renderer-free</code> ctest keeps <code>core/</code> and <code>capi/</code> clear of every other renderer header).</p>
+      <p>Dependencies point down only. A host talks to <code>EdgeLightingEffect</code>, directly in C++; the effect talks to its renderers only through <code>BaseRenderer</code>'s virtuals; renderers build everything from the GL wrappers and the generated shader sources. The effect names no concrete renderer: it asks <code>RendererRegistry</code> for one by id, and the one file that lists the five classes is <code>lib/src/renderer/builtin-renderers.cpp</code> (the <code>core-renderer-free</code> ctest keeps <code>core/</code> clear of every other renderer header).</p>
 
       <figure>
-        <svg viewBox="0 0 1060 612" role="img" aria-label="Layer diagram. At the top, a C++ host and a C or FFI host. The FFI host goes through libedge-lighting-c. Both reach EdgeLightingEffect, which owns three Config values, a Clock, an AnimationManager, a SharedBufferRegistry and the list of renderers. Below it the five BaseRenderer subclasses, then what they are built from - GL wrappers, LUT wrappers, SharedBuffer, util and the generated shaders - and at the bottom OpenGL through GLAD.">
+        <svg viewBox="0 0 1060 612" role="img" aria-label="Layer diagram. At the top, a C++ host, which reaches EdgeLightingEffect, which owns three Config values, a Clock, an AnimationManager, a SharedBufferRegistry and the list of renderers. Below it the five BaseRenderer subclasses, then what they are built from - GL wrappers, LUT wrappers, SharedBuffer, util and the generated shaders - and at the bottom OpenGL through GLAD.">
           <defs>
             <marker id="cd1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,1 L9,5 L0,9 z" fill="var(--ink-3)"/>
             </marker>
           </defs>
 
-          <rect x="60" y="16" width="440" height="46" class="dg-box"/>
+          <rect x="60" y="16" width="940" height="46" class="dg-box"/>
           <text x="76" y="36" class="dg-t">C++ host - demo/, any app linking the .a</text>
           <text x="76" y="52" class="dg-t2">includes lib/include/; SetConfig, Update(dt), Render(w, h)</text>
-          <rect x="560" y="16" width="440" height="46" class="dg-box"/>
-          <text x="576" y="36" class="dg-t">C / FFI host - demo-capi/, P-Invoke, ctypes, cgo</text>
-          <text x="576" y="52" class="dg-t2">sees edge-lighting-capi.h and nothing else</text>
-
-          <line x1="780" y1="62" x2="780" y2="82" class="dg-line" marker-end="url(#cd1a)"/>
-          <rect x="560" y="84" width="440" height="46" class="dg-box"/>
-          <text x="576" y="104" class="dg-t">libedge-lighting-c.dylib - lib/capi/</text>
-          <text x="576" y="120" class="dg-t2">opaque handles, a staging Config, el_result_e, nothing thrown out</text>
-          <line x1="780" y1="130" x2="780" y2="150" class="dg-line" marker-end="url(#cd1a)"/>
           <line x1="280" y1="62" x2="280" y2="150" class="dg-line" marker-end="url(#cd1a)"/>
           <text x="290" y="110" class="dg-t2">the C++ API</text>
 
@@ -586,7 +576,7 @@
       <ul class="body">
         <li><strong><code>Config</code> is the only type every layer shares.</strong> Each renderer reads its own sub-config plus the <code>Shape</code> it follows (<code>Config::shapes</code>, named by <code>followShape</code>, E1); the exceptions are deliberate and few - the debug layer reads <code>neon</code> to describe a rect (its colour strip, stops and hue; the one layer allowed to), the spotlight reads a shape only when <code>clipFollowsShape</code> is on, and the neon reads <code>debug.opaqueOnly</code> because it selects which of its passes run. A neon rect names its outline by <code>shapeId</code>; the droplets take the band's side from the same shape, so rain and glow share a side. A ctest (<code>neon-isolation</code>) fails if any other source names neon config.</li>
         <li><strong>A renderer can be driven without the effect.</strong> Nothing in a renderer calls back into the effect; a host (or a tool such as <code>neon-scale-check</code>) can construct one, call its four methods and get the same frame. The renderers with an offscreen phase detect a missing <code>RenderOffscreen</code> and run it themselves (section 5).</li>
-        <li><strong>The C ABI is a client, not a layer underneath.</strong> <code>libedge-lighting-c</code> wraps <code>EdgeLightingEffect</code> exactly as a C++ host would; there is no second implementation of anything. <code>demo-capi/</code> cannot see <code>lib/include/</code>, which proves the ABI is enough for a real UI.</li>
+        <li><strong>There is one surface.</strong> A host talks to <code>EdgeLightingEffect</code> in C++; the C ABI that used to wrap it was removed on 2026-12-20.</li>
       </ul>
     </section>
 
@@ -597,7 +587,7 @@
       <p>Ownership follows one rule: <strong>sole ownership where only one object can sensibly hold the thing, shared ownership where something may outlive its creator.</strong> The interesting cases are the shared ones - each exists because a pointer could otherwise dangle.</p>
 
       <figure>
-        <svg viewBox="0 0 1060 430" role="img" aria-label="Ownership graph. The host creates the C ABI handle, which owns the effect by unique_ptr. The effect owns its configs and clock by value, the AnimationManager by unique_ptr, and shares the SharedBufferRegistry and every renderer by shared_ptr. The manager and the host share each Animation. Every renderer holds the registry; the registry slot and NeonRenderer share the SharedBuffer; DebugRenderer reads it through a const shared_ptr.">
+        <svg viewBox="0 0 1060 430" role="img" aria-label="Ownership graph. The host owns the effect by unique_ptr. The effect owns its configs and clock by value, the AnimationManager by unique_ptr, and shares the SharedBufferRegistry and every renderer by shared_ptr. The manager and the host share each Animation. Every renderer holds the registry; the registry slot and NeonRenderer share the SharedBuffer; DebugRenderer reads it through a const shared_ptr.">
           <defs>
             <marker id="cd2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,1 L9,5 L0,9 z" fill="var(--ink-3)"/>
@@ -611,9 +601,6 @@
           <rect x="20" y="20" width="200" height="56" class="dg-box"/>
           <text x="32" y="42" class="dg-t">host</text>
           <text x="32" y="60" class="dg-t2">keeps its own AnimationPtrs</text>
-          <rect x="20" y="140" width="200" height="56" class="dg-box"/>
-          <text x="32" y="162" class="dg-t">el_effect_handle_impl</text>
-          <text x="32" y="180" class="dg-t2">C ABI: staging Config</text>
           <rect x="20" y="300" width="200" height="56" class="dg-box"/>
           <text x="32" y="322" class="dg-t">FieldBoundAnimation</text>
           <text x="32" y="340" class="dg-t2">MakeIntensityPulse, MakeArcWipe, ...</text>
@@ -649,10 +636,8 @@
           <text x="862" y="340" class="dg-t2">Framebuffer + state</text>
 
           <!-- edges: sole ownership (accent) -->
-          <line x1="120" y1="76" x2="120" y2="138" class="dg-line-a" marker-end="url(#cd2b)"/>
-          <text x="128" y="112" class="dg-t2">el_effect_create</text>
-          <line x1="220" y1="168" x2="288" y2="168" class="dg-line-a" marker-end="url(#cd2b)"/>
-          <text x="226" y="160" class="dg-t2">unique_ptr</text>
+          <path d="M120,76 V168 H288" class="dg-line-a" marker-end="url(#cd2b)"/>
+          <text x="128" y="112" class="dg-t2">unique_ptr</text>
           <line x1="410" y1="140" x2="410" y2="78" class="dg-line-a" marker-end="url(#cd2b)"/>
           <text x="418" y="112" class="dg-t2">by value</text>
           <line x1="410" y1="196" x2="410" y2="298" class="dg-line-a" marker-end="url(#cd2b)"/>
@@ -699,19 +684,18 @@
             <tr><td class="mono nw">Config (base, active, scratch)</td><td>the effect</td><td>values</td><td>Plain data. The third copy is a scratch the animated composite is built in, so the per-frame path allocates nothing (section 4).</td></tr>
             <tr><td class="mono nw">Clock</td><td>the effect</td><td>value</td><td>One clock for every layer and animation; <code>GetClock()</code> exposes it for play, pause and seeking.</td></tr>
             <tr><td class="mono nw">AnimationManager</td><td>the effect</td><td class="mono">unique_ptr</td><td>Forward-declared in <code>edge-lighting.h</code>, which keeps its header out of every host's include graph; nothing else ever holds it.</td></tr>
-            <tr><td class="mono nw">Animation</td><td>the manager and the host</td><td class="mono">shared_ptr</td><td>The host keeps driving an animation (play, pause, speed, callbacks) after attaching it. Attaching never transfers ownership, in C++ or in the C ABI.</td></tr>
+            <tr><td class="mono nw">Animation</td><td>the manager and the host</td><td class="mono">shared_ptr</td><td>The host keeps driving an animation (play, pause, speed, callbacks) after attaching it. Attaching never transfers ownership.</td></tr>
             <tr><td class="mono nw">BaseRenderer</td><td>the effect, and the host if it wants</td><td class="mono">shared_ptr</td><td>A host or a tool keeps its own pointer to reach a renderer's own API (<code>NeonRenderer::SetBypass</code>); a renderer may therefore outlive the effect.</td></tr>
             <tr><td class="mono nw">SharedBufferRegistry</td><td>the effect and every renderer</td><td class="mono">shared_ptr</td><td>Because a renderer may outlive the effect, the registry it claimed a slot in must outlive it too.</td></tr>
             <tr><td class="mono nw">SharedBuffer</td><td>its producer, the registry slot, any reader</td><td class="mono">shared_ptr / shared_ptr&lt;const&gt;</td><td>A reader may keep the handle across frames and can never dangle: the producer's destructor gives the slot back and releases the GL buffer, leaving an object that reports not ready.</td></tr>
             <tr><td class="mono nw">GL objects</td><td>their wrapper, a member of the renderer</td><td>RAII, move-only</td><td>Created in the wrapper's constructor and deleted in its destructor, so a GL context must be current at <em>both</em> - including when a renderer is constructed, not only at <code>Initialize</code>.</td></tr>
-            <tr><td class="mono nw">el_effect_handle_impl</td><td>the C host</td><td>opaque pointer</td><td>Created and destroyed by the host (<code>el_effect_create</code> / <code>_destroy</code>); owns its staging <code>Config</code> and the effect by <code>unique_ptr</code>.</td></tr>
           </tbody>
         </table>
       </div>
 
       <div class="note">
         <span class="tag">Threading</span>
-        There is none. Every call - configuration, update, render, a renderer's construction and destruction, a shared-buffer read - runs on the thread whose GL context is current, and nothing is locked. <code>el_effect_create</code> is the one entry point that touches no GL, so a host can make a handle before it has a context; everything from <code>el_effect_init</code> on belongs to the GL thread.
+        There is none. Every call - configuration, update, render, a renderer's construction and destruction, a shared-buffer read - runs on the thread whose GL context is current, and nothing is locked. The effect's constructor and <code>Initialize</code> make GL objects, so both belong to the GL thread.
       </div>
     </section>
 
@@ -719,7 +703,7 @@
     <section id="s4">
       <h2 class="sec"><span class="num">04</span> One frame through the effect</h2>
 
-      <p>A host makes two calls per frame - <code>Update(dt)</code>, then <code>Render(w, h)</code> - and optionally <code>SetConfig</code> before them. To draw into a sub-rectangle of a target it calls <code>Render(fbo, origin, size)</code> instead (C: <code>el_effect_render_to</code>); <code>Render(w, h)</code> is that call at origin 0 on whatever FBO is bound. Figure 3 is what the effect does with them.</p>
+      <p>A host makes two calls per frame - <code>Update(dt)</code>, then <code>Render(w, h)</code> - and optionally <code>SetConfig</code> before them. To draw into a sub-rectangle of a target it calls <code>Render(fbo, origin, size)</code> instead; <code>Render(w, h)</code> is that call at origin 0 on whatever FBO is bound. Figure 3 is what the effect does with them.</p>
 
       <figure>
         <svg viewBox="0 0 1060 560" role="img" aria-label="Sequence diagram with four lifelines: host, EdgeLightingEffect, AnimationManager and the renderers. Update: the clock ticks, the manager advances, refreshActiveConfig composites and swaps, OnConfigChanged goes to every renderer only if the composite changed, then every renderer's Update. Render: every renderer's RenderOffscreen, then every renderer's Render; a reader samples a shared buffer during Render.">
@@ -828,7 +812,7 @@
       </div>
 
       <h3>Layers as bits, ids as identity <span class="src">RendererLayer, RendererId, RendererRegistry</span></h3>
-      <p>Each built-in layer is one bit - <code>NEON</code> 1, <code>DROPLETS</code> 2, <code>LENS_FLARE</code> 4, <code>SPOTLIGHT</code> 8, <code>DEBUG</code> 1&lt;&lt;30 - numbered exactly as the C ABI's <code>el_renderer_flags_e</code>, with <code>static_assert</code>s in <code>capi-internal.h</code> holding the two together, and a built-in's <code>RendererId</code> is that bit. <code>DEBUG</code> sits on bit 30 so that a content layer added later takes the next free low bit and never renumbers it. A host's own renderer gets an id with bit 31 set (<code>0x80000000 | n</code>) from <code>RendererRegistry::Register</code> or <code>AllocateId</code>: the one bit no flag can carry, so a custom id can never be mistaken for a layer. The effect builds and reorders its stack by id:</p>
+      <p>Each built-in layer is one bit - <code>NEON</code> 1, <code>DROPLETS</code> 2, <code>LENS_FLARE</code> 4, <code>SPOTLIGHT</code> 8, <code>DEBUG</code> 1&lt;&lt;30 - and a built-in's <code>RendererId</code> is that bit. <code>DEBUG</code> sits on bit 30 so that a content layer added later takes the next free low bit and never renumbers it. A host's own renderer gets an id with bit 31 set (<code>0x80000000 | n</code>) from <code>RendererRegistry::Register</code> or <code>AllocateId</code>: the one bit no flag can carry, so a custom id can never be mistaken for a layer. The effect builds and reorders its stack by id:</p>
       <ul class="body">
         <li><code>RendererRegistry::Instance()</code> registers the built-ins on first use from the hand-written table in <code>builtin-renderers.cpp</code> (neon, droplets, flare, spotlight, debug - that order is <code>GetDefaultLayerOrder()</code>). A table rather than a static registrar per renderer file, because an object file of a static library nothing references is dropped by the linker; the table is an ordinary reference chain. <code>IsValidLayerList</code> reads "known" from the registry.</li>
         <li><code>AddRenderer(ptr)</code> refuses an unregistered id and a second renderer with an id already in the stack, so the layer calls can always tell which one to move; <code>AddRenderer(id)</code> creates the renderer from the registry (a built-in's constructor allocates GL objects, so it needs a current context).</li>
@@ -856,8 +840,8 @@
       <ol class="body">
         <li>Subclass <code>BaseRenderer</code>; implement the five pure virtuals, and <code>RenderOffscreen</code> if it draws offscreen at all.</li>
         <li>Add a sub-config to <code>Config</code>, declare its <code>operator==</code>, add a <code>FieldDescriptor</code> per leaf and a <code>FieldChild</code> row per struct or vector member (equality is derived from them; the completeness ctest fails until they exist), and a <code>FieldChild</code> row for it under <code>Config</code>.</li>
-        <li>Add a <code>RendererLayer</code> enumerator and one line in <code>builtin-renderers.cpp</code> (plus the CMake source); no core file changes. Only if C hosts need a flag: mirror the bit in <code>el_renderer_flags_e</code> with its <code>static_assert</code>. A host's own renderer registers with <code>RendererRegistry::Register</code> instead.</li>
-        <li>The demo registers every default layer from <code>GetDefaultLayerOrder()</code>; give it a section in <code>DebugUI</code> (and in <code>demo-capi/</code>, through C ABI setters, if it is exposed there).</li>
+        <li>Add a <code>RendererLayer</code> enumerator and one line in <code>builtin-renderers.cpp</code> (plus the CMake source); no core file changes. A host's own renderer registers with <code>RendererRegistry::Register</code> instead.</li>
+        <li>The demo registers every default layer from <code>GetDefaultLayerOrder()</code>; give it a section in <code>DebugUI</code>.</li>
       </ol>
     </section>
 
@@ -929,7 +913,7 @@
         </table>
       </div>
 
-      <p>Two implementation details make the run loop robust to its own callbacks. <code>OnComplete</code> and <code>OnStateChanged</code> fire from inside <code>Update</code>, and a callback may attach, detach or even re-enter: so <code>AnimationManager::Update</code> (and <code>AnimationGroup::Update</code>) walks a <em>snapshot</em> of the list, skips anything detached earlier in the walk, defers anything attached during it to the next frame, and ignores a re-entrant <code>Update</code> - with a scope guard that resets the walk even if a callback throws. And each callback is copied before it is invoked, so a callback that replaces itself does not destroy the function it is running in. Every animation also carries a <em>neon target</em>, <code>Animation::SetNeonTarget(i)</code> (default 0): the index of the <code>NeonRectConfig</code> it writes, resolved in one place, <code>Config::GetNeonRect(i)</code>, which is <code>nullptr</code> past the group - and an animation with no rect writes nothing, so a target past the count is a no-op rather than an error. <code>AnimationGroup::SetNeonTarget</code> forwards to the children it holds, since a C host cannot reach a preset group's children. <code>EndAction::RESTORE</code> is the "revert to base" end action: the active config is an overlay rebuilt from the base every frame, so a stopped RESTORE animation under the manager writes nothing and the base (host edits included) shows through, as <code>Detach</code> would give; applied standalone to a persistent config (<code>Animation::Apply(cfg)</code>, <code>el_animation_apply</code>) it writes its <code>CaptureBaseline</code> snapshot once per stop.</p>
+      <p>Two implementation details make the run loop robust to its own callbacks. <code>OnComplete</code> and <code>OnStateChanged</code> fire from inside <code>Update</code>, and a callback may attach, detach or even re-enter: so <code>AnimationManager::Update</code> (and <code>AnimationGroup::Update</code>) walks a <em>snapshot</em> of the list, skips anything detached earlier in the walk, defers anything attached during it to the next frame, and ignores a re-entrant <code>Update</code> - with a scope guard that resets the walk even if a callback throws. And each callback is copied before it is invoked, so a callback that replaces itself does not destroy the function it is running in. Every animation also carries a <em>neon target</em>, <code>Animation::SetNeonTarget(i)</code> (default 0): the index of the <code>NeonRectConfig</code> it writes, resolved in one place, <code>Config::GetNeonRect(i)</code>, which is <code>nullptr</code> past the group - and an animation with no rect writes nothing, so a target past the count is a no-op rather than an error. <code>AnimationGroup::SetNeonTarget</code> forwards to the children it holds, so a preset group's children need no separate call. <code>EndAction::RESTORE</code> is the "revert to base" end action: the active config is an overlay rebuilt from the base every frame, so a stopped RESTORE animation under the manager writes nothing and the base (host edits included) shows through, as <code>Detach</code> would give; applied standalone to a persistent config (<code>Animation::Apply(cfg)</code>) it writes its <code>CaptureBaseline</code> snapshot once per stop.</p>
     </section>
 
     <!-- ============================================================ -->
@@ -1154,7 +1138,7 @@
       </div>
 
       <h3>Verifying a skip <span class="src">NeonBypass</span></h3>
-      <p>Every skip is a correctness risk - a key missing an input draws a stale frame - so every skip has a bypass bit. <code>NeonRenderer::SetBypass(mask)</code> is a verification hook with no config field and no C ABI mirror: with <code>NeonBypass::ALL</code> the renderer redoes everything it would otherwise keep. <code>neon-scale-check sequence</code> drives seeded random config sequences through three renderers side by side - all bypassed, only the exact skips active (must be byte-identical, frame and shared buffer), and as shipped (within 2 levels, 6 where the intensity moved) - and <code>--isolate</code> names the skip behind a failure. A new skip gets a bit, or the tool cannot see it.</p>
+      <p>Every skip is a correctness risk - a key missing an input draws a stale frame - so every skip has a bypass bit. <code>NeonRenderer::SetBypass(mask)</code> is a verification hook with no config field: with <code>NeonBypass::ALL</code> the renderer redoes everything it would otherwise keep. <code>neon-scale-check sequence</code> drives seeded random config sequences through three renderers side by side - all bypassed, only the exact skips active (must be byte-identical, frame and shared buffer), and as shipped (within 2 levels, 6 where the intensity moved) - and <code>--isolate</code> names the skip behind a failure. A new skip gets a bit, or the tool cannot see it.</p>
     </section>
 
     <!-- ============================================================ -->
@@ -1356,27 +1340,9 @@ if (neon &amp;&amp; neon-&gt;IsReady())
 
     <!-- ============================================================ -->
     <section id="s15">
-      <h2 class="sec"><span class="num">15</span> The C ABI</h2>
+      <h2 class="sec"><span class="num">15</span> The C ABI (removed)</h2>
 
-      <p><code>libedge-lighting-c</code> (<code>lib/capi/</code>) is a flat <code>extern "C"</code> surface over the C++ library for P-Invoke, ctypes and cgo. <code>edge-lighting-capi.h</code> is the single public include. Its design is a thin, strict adapter:</p>
-
-      <div class="tbl-wrap">
-        <table>
-          <thead><tr><th>Concern</th><th>How it is handled</th></tr></thead>
-          <tbody>
-            <tr><td>Handles</td><td>Three opaque families - effect, animation, modulator - defined in <code>capi-internal.h</code>. An effect handle is <code>{ Config config; unique_ptr&lt;EdgeLightingEffect&gt; impl; }</code>; the other two wrap an <code>AnimationPtr</code> / <code>ModulatorPtr</code>, so attaching an animation shares it rather than transferring it.</td></tr>
-            <tr><td>Lifecycle</td><td><code>el_effect_create</code> owns only the staging config - no GL - so a host can create it before a context exists. <code>el_effect_init</code> (the default order), <code>_init_with_renderers(mask)</code> or <code>_init_with_renderer_order</code> builds the effect and its layers on the GL thread. <code>el_effect_destroy</code> tears it down.</td></tr>
-            <tr><td>Staging config</td><td>Every field setter (<code>el_effect_set_f32</code> and its siblings, <code>el_effect_resize</code>) writes the staging <code>Config</code> and nothing else; every getter reads it back, not the animated composite. <code>el_effect_update</code> is the <em>only</em> call that hands it to the effect (<code>SetConfig</code>, then <code>Update</code>), so a host that sets and then only renders renders the previous frame's config. <code>el_effect_capture</code> re-syncs staging from the effect's base.</td></tr>
-            <tr><td>Neon rects</td><td>The neon is a group of rects in <code>Config</code>, and the ABI addresses only the first: every neon setter, getter and read goes through <code>config.GetPrimaryRect()</code> (shapes are a separate collection addressed by <code>index.item</code>, the slot) (a setter on an empty group returns <code>EL_ERROR_INVALID_HANDLE</code>, a getter reads a default rect), and the layer-wide calls (<code>..._neon_renderer_enabled</code>, <code>..._neon_resolution_scale</code>) address the group. A C host draws one rect. The count, target and per-rect enable calls of step 5 were removed on 2026-12-05 until the C++ feature settles; when they return, the plan's D3 holds - one target parameter on the handle, not a parallel <code>_at</code> family.</td></tr>
-            <tr><td>Errors</td><td>No C++ exception crosses the boundary: each entry point catches and maps to <code>el_result_e</code>.</td></tr>
-            <tr><td>Validation</td><td>Before any work: a null handle (<code>VALIDATE_*_PTR</code>), an effect not yet initialised (<code>IsInitialized</code>), an integer that names no enumerator (<code>VALIDATE_ENUM</code>), a negative index, a non-finite float (<code>REQUIRE_FINITE</code> - one NaN in the config compares unequal to itself forever, notifying every renderer every frame and defeating every skip), a zero duration where one is not allowed.</td></tr>
-            <tr><td>Fields</td><td>One generic surface (<code>el-field.{h,cpp}</code>) reads and writes every <code>Config</code> leaf by <code>el_field_e</code> and an <code>{rect, item, stop}</code> index, validating from the C++ field table's descriptors in one place; a set of the value already held is a quiet no-op.</td></tr>
-            <tr><td>Arrays</td><td><code>el_effect_get_count</code> / <code>el_effect_resize</code> over the table's collections (colour stops, segments, arcs, lamps), each with a cap read from <code>el_collection_info</code>.</td></tr>
-            <tr><td>ABI parity</td><td>A wall of <code>static_assert</code>s pins every mirrored enum's values to its <code>el_*</code> twin, and <code>RendererLayer</code>'s bits to <code>el_renderer_flags_e</code>, so the layer calls only cast and forward. New values go at the end.</td></tr>
-            <tr><td>Visibility</td><td>Symbols hidden by default; only <code>EL_API</code>-marked functions export. The old per-field functions and the deprecated shims were removed in step B3b.</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <p>A flat <code>extern "C"</code> library, <code>libedge-lighting-c</code>, used to wrap the effect for P-Invoke, ctypes and cgo. The owner removed it on 2026-12-20, together with its demo and its gates; the C++ API above is the one surface. A host that needs C writes its own shim over <code>EdgeLightingEffect</code>, or stays on commit <code>e366b58</code>, the last one that has it (<code>docs/guides/upgrade-notes.md</code>, section 23).</p>
     </section>
 
     <!-- ============================================================ -->
@@ -1412,7 +1378,7 @@ if (neon &amp;&amp; neon-&gt;IsReady())
             <tr><td>The blit and the ring share vertex floats, one matrix and <code>invariant gl_Position</code>.</td><td>Pixels drawn twice or by neither along their seam.</td><td><code>neon-scale-check partition</code></td></tr>
             <tr><td>No absolute time reaches a shader; rate-driven phases integrate their rate.</td><td>Precision loss after days; phases that race when a rate moves.</td><td><code>neon-scale-check clock</code></td></tr>
             <tr><td>Changes to <code>neon.frag</code>, <code>neon-blit.frag</code>, <code>neon.vert</code> or the pass schedule keep the twelve scenes' pixels.</td><td>Drift from the committed reference images.</td><td><code>neon-scale-check check</code></td></tr>
-            <tr><td>Mirrored C ABI enums are appended to, never renumbered; every float argument passes <code>REQUIRE_FINITE</code>.</td><td>A broken ABI; a NaN that defeats every skip forever.</td><td><code>static_assert</code>s at compile time; review</td></tr>
+            <tr><td>Every config the effect is given passes <code>SanitizeConfig</code>; no NaN reaches a renderer.</td><td>A NaN that defeats every skip forever.</td><td>the config tests; review</td></tr>
             <tr><td>No bare uniform arrays in a shader.</td><td>Programs that fail only on the restricted targets.</td><td>review</td></tr>
           </tbody>
         </table>
