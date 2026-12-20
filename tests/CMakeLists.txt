@@ -9,6 +9,7 @@ add_executable(edge-lighting-tests
     animation-restore-test.cpp
     animation-group-settings-test.cpp
     modulator-cycle-test.cpp
+    gl-free-construction-test.cpp
     clock-test.cpp
     droplets-band-test.cpp
     light-ids-test.cpp
