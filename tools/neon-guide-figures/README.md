@@ -61,7 +61,7 @@ draw's triangles in a flat colour - filled or as edges through
 
 Two consequences:
 
-- It needs the **static** library. The C ABI dylib carries a private copy of
+- It needs the **static** library. A shared build would carry a private copy of
   GLAD whose pointers the tool cannot reach.
 - It restores every piece of state it touches (read framebuffer and read
   buffer, texture binding, pack alignment, program, vertex array, polygon

@@ -412,8 +412,8 @@ namespace EdgeLighting
         ///          writes back was captured from the rect that was targeted at
         ///          @ref CaptureBaseline time, so change the target while STOPPED.
         ///          An @ref AnimationGroup forwards a set to the children it holds
-        ///          at that moment (a C host cannot reach the children of a preset
-        ///          group such as Shimmer, so setting the group is the only way to
+        ///          at that moment (the children of a preset group such as Shimmer are
+        ///          not reachable, so setting the group is the only way to
         ///          retarget it); a child added later, or set on its own
         ///          afterwards, keeps its own target, so a group may still drive
         ///          one rect per child. The layers that are not a neon rect

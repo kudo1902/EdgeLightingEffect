@@ -6,8 +6,8 @@
 
 namespace DemoCommon
 {
-    /// The renderer layers' flag values (RendererLayer / el_renderer_flags_e;
-    /// the demos static_assert them).
+    /// The renderer layers' flag values (RendererLayer;
+    /// the demo static_asserts them).
     namespace LayerBit
     {
         constexpr uint32_t NEON = 1u << 0;

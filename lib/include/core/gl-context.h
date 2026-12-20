@@ -39,8 +39,8 @@ namespace EdgeLighting
     /// declares it stale: it is forgotten, never deleted, and so leaked.
     ///
     /// @par One counter per binary
-    /// The static library and @c libedge-lighting-c.dylib each carry their own
-    /// copy of this counter (symbols are hidden), so a loss declared through
+    /// Each binary that carries the library (the symbols may be hidden) holds its
+    /// own copy of this counter, so a loss declared through
     /// one is invisible to the other's objects. An effect is told through the
     /// binary it was made in.
     class GLContext

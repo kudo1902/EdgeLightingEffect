@@ -51,7 +51,6 @@ One file per unit, `*-test.cpp`:
 - `geometry-utils-test.cpp` - corner-radius clamp, perimeter positions, app-to-local
 - `config-test.cpp` - neon rect accessors, rect cap, `IsAnyNeonEnabled`, `operator==`
 - `config-fields-test.cpp` - the `Config` field table: ids / paths / ranges, every field changed through its locator must be seen by `operator==`, defaults in range, out-of-range indices, owners and locators, and a `sizeof` first-line tripwire per struct (macOS arm64 sizes; the real completeness check is the `config-fields-completeness` ctest running `tools/check-config-fields.py`, with `config-field-paths.cpp` printing the table for it)
-- `capi-field-parity-test.cpp` - the C ABI's field enumeration, `el_field_info` and `el_collection_info` against the C++ table (links `edge-lighting-c`; calls only the introspection exports)
 - `neon-geometry-test.cpp` - the neon's region / window / UV helpers, annulus covers, ring and lit extents, gather scale, clamps, field / unread predicates
 - `neon-glow-cover-layout-test.cpp` - glow coverage table width, split, piece spans, and the arc / segment dirty-piece masks
 - `neon-geometry-limits-test.cpp` - the region and ring-field math at the field table's maxima and at boxes up to FLT_MAX (every int sane, none INT_MIN / INT_MAX), `ClampToIntRange`, and `GetFilamentExtent` against a double-precision port of the shader's filament sigma and reach (V40; the port is uncapped, so it also holds the exponent cap exact)
@@ -92,16 +91,15 @@ every rule passing) so a checker that stopped checking fails too:
   skipped; its `ALLOWED` map is empty today). It fails, rather than passing,
   when git cannot list the files, and when fewer than 200 text files are checked.
 - `core-renderer-free` / `core-renderer-free-self-test` - core (`lib/src/core`,
-  `lib/include/core`, `lib/internal/core`, `lib/capi`) names no concrete renderer
+  `lib/include/core`, `lib/internal/core`) names no concrete renderer
   and includes only the renderer interface headers. Its comment stripper is
   string-aware (a `//` or `/*` inside a string literal is not a comment, as in
   `check-neon-isolation.py`); the self-test holds that, plus the include and
   name rules.
-- `neon-isolation` also scans `lib/include` and `lib/capi` (public and C ABI
-  roots) and catches `::neon` member-pointer forms such as `&Config::neon`.
+- `neon-isolation` also scans `lib/include` (the public root) and catches `::neon` member-pointer forms such as `&Config::neon`.
   The one allow-list entry added is `lib/include/core/config.h`, which defines
   the neon types; every other mention in those roots (`config-fields.h`, the
-  animation headers, `el-field.h`) is a comment, which the check ignores, so no
+  animation headers) is a comment, which the check ignores, so no
   further file needed an entry. The self-test covers the member pointer and the
   allow-list.
 - `public-headers-closure` takes the full dependency list (`-M`) as well as
@@ -110,10 +108,9 @@ every rule passing) so a checker that stopped checking fails too:
   where `-MM` left system headers out and the two host builds cannot see it
   (include guards make it harmless there; a glad host then dies with "gl.h
   included before glad").
-- `exports-dylib` takes the undefined symbol set from `nm -u` (bare names) and
-  uses `nm -um` only to attribute a name to a library; a name it does not
-  attribute fails, so a change in nm's wording fails instead of matching nothing.
-  Floors: at least 10 undefined glad symbols and 10 library-attributed ones.
+- `exports-static` - `tools/check-exports.py --static`: the static library defines no
+  glad symbol and holds no glad archive member (undefined `glad_gl*` references are
+  expected: the host supplies glad).
 - `doc-links` - `tools/check-doc-links.py`: every relative link, anchor and
   `docs/` path. `KNOWN_BROKEN` in the script holds the one pair forgiven
   (`docs/records/progress-log.md` -> `../design/spotlight-art-plan.md`, with its

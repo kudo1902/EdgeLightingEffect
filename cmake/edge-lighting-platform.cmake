@@ -35,7 +35,7 @@ add_compile_definitions(${PLATFORM_DEFINE})
 # ---------------------------------------------------------------------------
 # A LOG_x below it is compiled out: no code, no format string in the binary and
 # its arguments are never evaluated. The macros live in a public header, so the
-# definition goes to every target (library, C ABI, demos, tools, tests) or they
+# definition goes to every target (library, demos, tools, tests) or they
 # would disagree. AUTO is DEBUG in a Debug build and INFO otherwise; ERROR can
 # not be switched off (it feeds the last error). A runtime threshold sits on top
 # (Util::SetLogLevel).

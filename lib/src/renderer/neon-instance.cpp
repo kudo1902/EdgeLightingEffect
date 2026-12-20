@@ -219,7 +219,7 @@ namespace EdgeLighting
         /// are fixed-size (@c MAX_ARCS / @c MAX_SEGMENT_BOOSTS, shared with the
         /// GLSL array declarations), and everything past the cap never reaches
         /// the GPU. The demo's UI enforces the caps so it never sees this, but
-        /// a library or C-ABI host gets no other signal.
+        /// a library host gets no other signal.
         ///
         /// Fires on the TRANSITION into overflow - @p prev at or under the cap,
         /// @p now above it - which is what keeps it to one line per overflow

@@ -162,11 +162,9 @@ namespace EdgeLighting
         /// that is not told is not left broken: it notices at its next
         /// @ref Update or @ref Render that the generation moved and rebuilds
         /// itself (what OnContextLost followed by OnContextRestored does,
-        /// without bumping the generation again). The static library and
-        /// @c libedge-lighting-c.dylib each hold their OWN generation; an
-        /// effect is told through the one it was made in.
-        ///
-        /// C++ only: the C ABI has no mirror of it.
+        /// without bumping the generation again). Each binary that carries the library (a static
+        /// library linked into two shared objects, say) holds its OWN generation;
+        /// an effect is told through the one it was made in.
         void OnContextLost();
 
         /// @brief A new context is current: rebuild what @ref OnContextLost
@@ -183,8 +181,6 @@ namespace EdgeLighting
         /// state and receives its config: no renderer is initialised early.
         /// @return false if any layer failed. A call with no loss before it
         ///         does nothing and returns true.
-        ///
-        /// C++ only: the C ABI has no mirror of it.
         bool OnContextRestored();
 
         /// @brief Whether @ref Render gives the host's GL fixed-function state
@@ -212,8 +208,6 @@ namespace EdgeLighting
         /// Not captured in either case: the program, vertex array, texture
         /// bindings and array buffer. The framebuffer and viewport are
         /// @ref Render's own arguments, as ever.
-        ///
-        /// C++ only: the C ABI has no mirror of it.
         void SetRestoreHostState(bool restore);
         bool GetRestoreHostState() const { return mRestoreHostState; }
 

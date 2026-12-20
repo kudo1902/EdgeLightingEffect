@@ -23,7 +23,7 @@ import os
 
 ROOT = "EdgeLighting::Config"
 # Members that are runtime state DERIVED by the library, deliberately outside the
-# field table (no FieldType holds them; no C ABI leaf, panel row or animation
+# field table (no FieldType holds them; no panel row or animation
 # binding): "Struct.member" -> why. Each must be compared by hand in that
 # struct's operator==. Anything else a Config struct holds needs a descriptor.
 RUNTIME_MEMBERS = {

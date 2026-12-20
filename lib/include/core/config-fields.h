@@ -12,8 +12,7 @@ namespace EdgeLighting
     /// The field table: ONE descriptor per LEAF field of @ref Config, written by
     /// hand (R2 of docs/design/architecture-redesign-plan.md). It is the single
     /// machine-readable list of what a Config holds, so that later steps can
-    /// derive from it what is hand-mirrored today: equality (B2), the C ABI
-    /// (B3), the demo UI (B4) and the animations' bindings (B5).
+    /// derive from it what is hand-mirrored today: equality (B2), the demo UI (B4) and the animations' bindings (B5).
     ///
     /// A "leaf" is a value with no members of its own: a bool, an int, a float,
     /// a glm vector or an enum. Structs (RectGeometry, Cutoff, ...) and the
@@ -30,9 +29,10 @@ namespace EdgeLighting
     /// path the table lacks or has extra. The ctest is the real check.
 
     /// Identity of one leaf. The values are fixed numbers, grouped in blocks
-    /// with gaps per layer so a mirror (B3's el_field_e) can be append-only: a
+    /// with gaps per layer so the numbering can be append-only: a
     /// new field takes the next free value of its block, an existing value is
-    /// never reused or renumbered. There is no "count" value; the table's size
+    /// never reused or renumbered, so a host that stores a FieldId (a saved
+    /// animation binding, a UI layout) keeps meaning the same field. There is no "count" value; the table's size
     /// is GetFieldDescriptors.
     typedef enum class FieldId : uint16_t
     {
@@ -323,8 +323,7 @@ namespace EdgeLighting
         int enumCount;
         /// For an ENUM: @c enumCount display-ready names in value order
         /// ("Clockwise", "Keep inside"), static storage, none null or empty;
-        /// nullptr for every other type. The text of a combo box and of
-        /// el_field_enum_name; the tests pin its length to @c enumCount.
+        /// nullptr for every other type. The text of a combo box; the tests pin its length to @c enumCount.
         const char *const *enumNames;
         /// Which widget fits where type and range pick the wrong one.
         FieldHint hint;
@@ -345,7 +344,7 @@ namespace EdgeLighting
         /// sets it, it can only read it: Arc::id and SegmentBoost::id (handed out
         /// by a resize and by util/light-ids.h).
         /// The C++ table still locates it like any other leaf (equality needs it);
-        /// the C ABI's generic setters refuse it. Its range is the ids the pool can
+        /// a generic UI must not offer it for editing. Its range is the ids the pool can
         /// hand out (1 .. INT32_MAX), which a default element's 0 does not meet:
         /// a default element has no identity yet.
         bool readOnly = false;
@@ -384,7 +383,7 @@ namespace EdgeLighting
     /// fold compares per leaf; never 0 for a FieldType.
     size_t GetFieldTypeSize(FieldType type);
 
-    /// Upper bound the C ABI puts on a colour-stop vector. NOTHING in the library
+    /// Upper bound on a colour-stop vector. NOTHING in the library
     /// bounds a stop list (the gradient LUT bakes any count), so this is chosen,
     /// not derived: generous for any hand-built gradient, small enough that a
     /// host's resize cannot allocate without limit. It is applied by
@@ -416,8 +415,7 @@ namespace EdgeLighting
         /// nothing, when a parent index is out of range, @p n < 0 or @p n > cap.
         /// Elements added are the collection's DEFAULT ELEMENT: value-initialised
         /// (the C++ default) for every collection but the three colour-stop ones,
-        /// whose new stop is position 0, colour (1, 1, 1, 1) - the seed the old
-        /// per-field C ABI's count setters used, since a zero stop renders as
+        /// whose new stop is position 0, colour (1, 1, 1, 1) - since a zero stop renders as
         /// "dark here" (the alpha is an emission scale). One rule for all three
         /// stop collections. Elements kept are untouched, a shrink drops the tail.
         /// For ARCS, SEGMENTS and SHAPES each element added also gets a fresh id (one past

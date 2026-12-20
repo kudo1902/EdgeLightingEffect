@@ -23,7 +23,7 @@ namespace EdgeLighting
         /// The first id handed out to an empty list.
         constexpr uint32_t FIRST_ID = 1;
 
-        /// The largest id handed out: the field table and the C ABI expose ids
+        /// The largest id handed out: the field table exposes ids
         /// as int32 (1 .. INT32_MAX), so a larger one could not be read back.
         constexpr uint32_t MAX_ID = 2147483647u;
 

@@ -1377,7 +1377,7 @@ TEST(ConfigFieldsCollectionsTest, GrownElementsAreDefaultConstructedAndKeptOnesU
 
 TEST(ConfigFieldsCollectionsTest, EveryGrownColourStopIsPositionZeroOpaqueWhite)
 {
-    // One rule for all three stop collections: the old C ABI's seed stop (a zero
+    // One rule for all three stop collections: the seed stop (a zero
     // stop renders as "dark here").
     Config config = MakeParented();
     const FieldIndex parent = ParentIndex();

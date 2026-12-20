@@ -2,9 +2,9 @@
 #define _EDGE_LIGHTING_DEMO_COMMON_PANEL_FIELD_H_
 
 // The plain model a table-driven panel is drawn from. It mirrors the library's
-// field table (FieldDescriptor / el_field_info_t) with this directory's own
-// types, so the shared panel includes NEITHER lib/include NOR lib/capi: each
-// demo fills these from whichever surface it is allowed to see. The numeric
+// field table (FieldDescriptor) with this directory's own
+// types, so the shared panel includes no library header: the demo fills these
+// from the field table. The numeric
 // values of the enums are the table's (a backend casts), nothing here depends
 // on them beyond that.
 
@@ -59,7 +59,7 @@ namespace DemoCommon
     /// One leaf of the Config as the panel sees it.
     typedef struct PanelField
     {
-        int id = 0; ///< The table's field id (FieldId / el_field_e)
+        int id = 0; ///< The table's field id (FieldId)
         std::string path;
         PanelType type = PanelType::FLOAT;
         PanelCollectionId collection = PanelCollectionId::NONE;
@@ -117,7 +117,7 @@ namespace DemoCommon
     }
 
     /// The table's field ids the shared compound tools address by number (the
-    /// demos static_assert each against FieldId / el_field_e).
+    /// demo static_asserts each against FieldId).
     namespace PanelFieldId
     {
         constexpr int NEON_ENABLE = 0;

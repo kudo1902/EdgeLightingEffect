@@ -16,7 +16,7 @@ namespace NeonScaleCheck
         EdgeLighting::Config start;                    ///< Written with SetConfig before anything is attached.
         std::vector<EdgeLighting::AnimationPtr> animations; ///< Attached in this order.
         bool playAtStart = true;                       ///< Play() every animation before frame 0.
-        bool captureBaseline = true;                   ///< CaptureBaseline(start) before Play, as the C ABI does.
+        bool captureBaseline = true;                   ///< CaptureBaseline(start) before Play, as a host's attach-and-play does.
         std::vector<float> dts = {1.0f / 60.0f};       ///< Frame deltas, cycled.
         /// Called before each frame's Update: seeks, pauses, stops, detaches.
         std::function<void(int, EdgeLighting::EdgeLightingEffect &, const std::vector<EdgeLighting::AnimationPtr> &)> hook;

@@ -44,7 +44,7 @@ namespace EdgeLighting
 
         // --- Enum value names, pinned ------------------------------------------
         // Display-ready, in value order: what a generic UI puts in a combo and
-        // what el_field_enum_name hands a C host. The size assert beside each
+        // what a field's enumNames hand a host. The size assert beside each
         // list holds its length to the count above (a list SHORTER than the count
         // is otherwise padded with nullptr, which the tests would also catch).
         const char *const WINDING_NAMES[] = {"Clockwise", "Counter-clockwise"};
@@ -71,7 +71,7 @@ namespace EdgeLighting
         // Positions, offsets, angles, perimeter positions, stop positions, rates and
         // durations stay unbounded on purpose: a host may accumulate them (a position
         // that wraps, an angle that keeps turning) and clamping one would change what
-        // it draws. They only have to be finite, which the C ABI already enforces.
+        // it draws. They only have to be finite, which SanitizeConfig already enforces.
 
         /// Width of the baked colour ring in texels. GLES 3.0 guarantees only
         /// GL_MAX_TEXTURE_SIZE >= 2048, so a wider ring may not upload on a conforming

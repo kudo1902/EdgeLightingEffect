@@ -127,7 +127,7 @@ namespace EdgeLighting
         /// and it covers the ghostSize below 2 * FLARE_RING_SHIFT where the
         /// SHADER's `l - FLARE_RING_SHIFT` can itself go negative - pow of a
         /// negative base is undefined in GLSL, and the demos' sliders start at
-        /// 1.0 but the C ABI does not clamp the field. Clamped, the floor
+        /// 1.0 but the field is not clamped. Clamped, the floor
         /// collapses to -FLARE_RING_BIAS, which every sin above that clears, so
         /// the gate simply stays open and nothing new is skipped.
         inline float GetGhostRingFloor(float ghostSize)

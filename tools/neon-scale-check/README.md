@@ -328,7 +328,7 @@ what a host's frame loop does to it.
 It runs N seeded random config sequences (16 by default) of F frames (90),
 each through effects that differ only in `NeonRenderer::SetBypass`
 (`NeonBypass` in `renderer/neon-renderer.h` - a verification hook, not a
-config field, with no C ABI mirror; 0, the default, is the renderer as
+config field, with no mirror anywhere else; 0, the default, is the renderer as
 shipped):
 
 | run | bypassed | bound against `forced` |

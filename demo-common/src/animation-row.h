@@ -11,8 +11,8 @@ namespace DemoCommon
         STOPPED
     };
 
-    /// End actions, in the order of the library's EndAction / el_end_action_e
-    /// (each demo static_asserts its own enum against these).
+    /// End actions, in the order of the library's EndAction
+    /// (the demo static_asserts its own enum against these).
     namespace RowEndAction
     {
         constexpr int HOLD_CURRENT = 0;
@@ -22,7 +22,7 @@ namespace DemoCommon
     } // namespace RowEndAction
 
     /// One animation as the shared row sees it. Each demo adapts its own handle
-    /// type (an Animation, or a C ABI handle) to this.
+    /// type (an Animation) to this.
     class AnimationRowModel
     {
     public:

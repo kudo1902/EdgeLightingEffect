@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
 # Builds as a subdirectory of the root project or on its own (cmake -S lib).
-# Only the library and the C ABI are built on their own, and no install rules
+# Only the library is built on its own, and no install rules
 # exist: the library is consumed in-tree (add_subdirectory).
 # ---------------------------------------------------------------------------
 cmake_minimum_required(VERSION 3.15)

@@ -15,8 +15,7 @@ namespace EdgeLighting
     // the default compositing order, bottom first: the debug overlays go last
     // because they annotate the layers under them. A new built-in layer is one
     // line here (plus its own files, the CMake source list and its
-    // RendererLayer enumerator) - and, only if C hosts need a flag for it, a
-    // constant in lib/capi/el-types.h.
+    // RendererLayer enumerator).
     namespace
     {
         /// A refused built-in (a duplicate id or name written into the table

@@ -8,10 +8,8 @@ namespace EdgeLighting
 
     /// Which of the library's own visual layers a renderer draws.
     ///
-    /// One bit per layer, numbered exactly like the C ABI's
-    /// @c el_renderer_flags_e - a wall of static_asserts in capi-internal.h
-    /// holds the two together, so append a new layer on the next free bit
-    /// below DEBUG (and below bit 31, which @ref RendererId reserves for a
+    /// One bit per layer, so a set of layers is a mask: append a new layer on
+    /// the next free bit below DEBUG (and below bit 31, which @ref RendererId reserves for a
     /// host's own renderers). DEBUG holds bit 30 so no content layer ever
     /// renumbers it.
     ///
@@ -30,10 +28,10 @@ namespace EdgeLighting
     /// layer calls (@ref EdgeLightingEffect::AddRenderer by id,
     /// @ref EdgeLightingEffect::SetLayerOrder, ...).
     ///
-    /// A built-in renderer's id IS its @ref RendererLayer bit, so the C ABI
-    /// converts by a cast. A host's own renderer gets an id with bit 31 set
-    /// (@ref CUSTOM_ID_BIT): the one bit no @c el_renderer_flags_e value can
-    /// carry, so a custom id can never be mistaken for a flag, and a layer
+    /// A built-in renderer's id IS its @ref RendererLayer bit, so one converts
+    /// to the other by a cast. A host's own renderer gets an id with bit 31 set
+    /// (@ref CUSTOM_ID_BIT): the one bit no @ref RendererLayer value carries,
+    /// so a custom id can never be mistaken for a layer bit, and a layer
     /// added later on bits 4..29 can never collide with one.
     typedef enum class RendererId : uint32_t
     {

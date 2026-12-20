@@ -15,7 +15,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 #     clang++ -DPLATFORM_MACOS -I... -g -std=gnu++17 -arch arm64 -fPIC -c ...
 #
 # so every host linking libedge-lighting.a got an unoptimised build of the LUT
-# bakes, the colour conversions, the contour tracer and the whole C ABI.
+# bakes, the colour conversions and the contour tracer.
 # Measured against -O3: the per-frame config path ran 1.5x slower and the
 # static library was 11.6 MB instead of 844 KB.
 #

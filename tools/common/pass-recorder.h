@@ -16,7 +16,7 @@
 // and transform, and - unless told not to - reads back whatever it wrote.
 //
 // That works only for a binary linked against the STATIC library with its
-// own copy of glad (the C ABI dylib carries a private one), and a readback per
+// own copy of glad (a shared build would carry a private one), and a readback per
 // draw costs time - a tool's trade, not a library's.
 
 #include "gl/gl-header.h"

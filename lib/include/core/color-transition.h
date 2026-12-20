@@ -26,7 +26,7 @@ namespace EdgeLighting
     ///
     /// A runtime member of NeonRectConfig outside the field table (it is derived
     /// state, and a vector of floats is no FieldType): not settable by a host,
-    /// not in the C ABI, not animatable. The effect restamps it on every
+    /// not animatable. The effect restamps it on every
     /// refresh, so a host never needs to write it.
     typedef struct ColorTransition
     {

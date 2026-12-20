@@ -109,7 +109,7 @@ TEST(LightIdsTest, AHighestIdOfUint32MaxFallsBackToTheLowestFreeId)
 
 TEST(LightIdsTest, NoIdAboveInt32MaxIsEverHandedOut)
 {
-    // The field table and the C ABI expose ids as int32: INT32_MAX + 1 is out.
+    // The field table exposes ids as int32: INT32_MAX + 1 is out.
     std::vector<SegmentBoost> lights = {Seg(2147483647u), Seg(1)};
     EXPECT_EQ(NextFreeId(lights, CAP), 2u);
     std::vector<SegmentBoost> justBelow = {Seg(2147483646u)};

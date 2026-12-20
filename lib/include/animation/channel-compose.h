@@ -40,7 +40,7 @@ namespace EdgeLighting
     /// and a vector that SHRINKS past it just loses the term (nothing is written).
     ///
     /// An animation applied outside a manager (@ref Animation::Apply on a Config
-    /// directly, as the C ABI's @c el_animation_apply does) has nothing to
+    /// directly) has nothing to
     /// collect into: it applies ADD and MULTIPLY at once to the value it finds.
     /// So does one applied with a nullptr composer to any Config (a scratch
     /// copy inside an animation's own ApplyAt, say).

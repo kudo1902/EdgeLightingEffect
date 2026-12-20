@@ -75,8 +75,7 @@ namespace EdgeLighting
     ///
     /// @ref Animation::OnComplete and @ref Animation::OnStateChanged fire from
     /// inside @ref Update, and attaching the next animation or detaching the
-    /// finished one from there is the obvious way to chain them - the C ABI
-    /// documents its callbacks as firing inside @c el_effect_update. So
+    /// finished one from there is the obvious way to chain them. So
     /// @ref Update walks a snapshot of the list, not the list itself:
     ///   - an animation attached from a callback is first advanced on the
     ///     NEXT Update;

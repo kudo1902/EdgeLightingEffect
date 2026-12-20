@@ -17,8 +17,7 @@ namespace DemoCommon
     ///  - Notes: Opaque Only needs an opaque mode, the overlays need a lit neon,
     ///    and a lamp's tint can be reset to white.
     ///
-    /// @p targetRect names the neon rect those read (the C++ demo's target, 0
-    /// for the C ABI).
+    /// @p targetRect names the neon rect those read (the C++ demo's target).
     void InstallPanelHooks(FieldPanel &panel, const std::function<int()> &targetRect);
 } // namespace DemoCommon
 

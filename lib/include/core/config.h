@@ -566,7 +566,7 @@ namespace EdgeLighting
         // another entry static for a fixed hotspot, etc.
 
         /// The segment boosts, each addressed by its stable @c SegmentBoost::id
-        /// (animations and the C ABI's find-by-id use the id; the index is only
+        /// (animations bind by the id; the index is only
         /// a position and moves when an earlier segment is erased). At most
         /// @c MAX_SEGMENT_BOOSTS reach the shader. Drive an entry's position
         /// with @ref MakeSegmentTravel / @ref MakeSegmentBounce, which take the
@@ -609,7 +609,7 @@ namespace EdgeLighting
         /// base config never holds one) and evaluated by the renderers at the
         /// clock time, so the ring is a function of (config, clock) and a
         /// paused clock freezes it. A runtime member OUTSIDE the field table:
-        /// no C ABI leaf, no panel row, no animation binding, not in a preset
+        /// no panel row, no animation binding, not in a preset
         /// dump, and a host has nothing to set. Compared by hand in
         /// operator== (see config-equality.cpp), so a change reaches the
         /// renderers and the effect's change detection.
@@ -623,7 +623,7 @@ namespace EdgeLighting
     /// The most neon rects one effect draws: @c NeonRectConfig::rects is capped at
     /// this. A limit of the library, not of the shaders - no GLSL reads it - so
     /// it lives here beside the type it caps rather than in neon-tuning.h, and
-    /// the public headers (the C ABI included) can name it. The cost grows
+    /// the public headers can name it. The cost grows
     /// about linearly with the rect count (one reduced buffer, one gather and
     /// the tables per rect), which is what bounds it; see
     /// docs/design/neon-multi-rect-plan.md section 9, D6.
@@ -643,8 +643,7 @@ namespace EdgeLighting
     /// **An EMPTY @c rects is legal (D10) and means "no neon drawn":** no
     /// instance, no buffer, no draw, the shared buffer not ready. Everything
     /// that reads the group is safe on it - the renderers, the animations
-    /// (they write nothing), the C ABI (a setter of a rect field returns
-    /// @c EL_ERROR_INVALID_HANDLE, a getter reads a default rect), and the
+    /// (they write nothing), and the
     /// debug layer's colour strip (it annotates a default rect). The shapes
     /// are separate (@c Config::shapes), so the layers that follow a shape are
     /// unaffected.
@@ -1265,8 +1264,8 @@ namespace EdgeLighting
 
         /// The neon rect at @p index, or nullptr when @p index is negative or
         /// past @c neon.rects (D10: an empty group has none). THE ONE place the
-        /// animations and the C ABI turn a target index into a rect (step 5):
-        /// a writer that gets nullptr does nothing, a setter reports it.
+        /// animations turn a target index into a rect (step 5):
+        /// a writer that gets nullptr does nothing.
         NeonRectConfig *GetNeonRect(int index)
         {
             return (index < 0 || static_cast<size_t>(index) >= neon.rects.size())

@@ -113,7 +113,7 @@ namespace EdgeLighting
         /// measured at ~0.4 ms per frame at 3840x2160, the exact cost the ALL
         /// clear path exists to avoid.
         ///
-        /// Deliberately NOT normalised into the stored config: the C ABI
+        /// Deliberately NOT normalised into the stored config: the config
         /// getters round-trip @c opaqueMode, so a host that sets BOTH must
         /// read BOTH back. This is a render-time question, asked at both the
         /// geometry build and the draw so the two cannot disagree.

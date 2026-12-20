@@ -7,8 +7,7 @@ namespace DemoCommon
 {
     /// What the shared panel needs from a demo: the table, typed access to the
     /// config the demo edits, and collection sizes. The C++ demo implements it
-    /// over the C++ field table, demo-capi over el_field_info and the generic
-    /// el_effect_get_* / set_* calls, so the panel never sees either library.
+    /// over the C++ field table, so the panel itself never sees the library.
     class FieldBackend
     {
     public:

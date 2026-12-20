@@ -384,8 +384,7 @@ namespace EdgeLighting
     /// fresh one would from the same history - and tools/neon-scale-check
     /// `sequence` drives one beside a plain renderer through random config
     /// sequences, so that a skip key missing an input shows up as a stale
-    /// frame. Not in the config, so nothing compares it and no C ABI mirrors
-    /// it; 0 (the default) is the renderer as shipped, unchanged.
+    /// frame. Not in the config, so nothing compares it; 0 (the default) is the renderer as shipped, unchanged.
     ///
     /// The first group are the skips documented EXACT - with only those
     /// active the frame is byte-identical to @c ALL. The second are reuses
