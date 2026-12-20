@@ -867,10 +867,9 @@ namespace EdgeLighting
                 mLoggedDangling = dangling;
             }
         }
-        else
-        {
-            mLoggedDangling = false;
-        }
+        // No else: toggling clipFollowsShape off and on must not re-arm the
+        // log (I130). The latch moves only when the dangling state itself
+        // changes, which is the referenced id or the shapes changing.
 
         if (!UsesScaledBuffer(resolved))
         {
