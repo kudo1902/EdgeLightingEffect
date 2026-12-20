@@ -680,6 +680,86 @@ moved, each now showing the base / host edit instead of the snapshot -
 still-running ArcWipe) and the nine `rv.*.restore` cases; every other case,
 `endaction.*.restore` with an unmoved base included, is identical.
 
+### Items I111 to I130, V39 and V40 (thirty-ninth pass): see the audit report
+
+*From the thirty-ninth pass, the [2026-12-20 deep audit](audit-2026-12-20.md)
+at `a39c30a`.*
+
+Each item has its scenario, its evidence and a proposed fix in the report,
+under its own anchor. They are listed here one line each, so this document
+still holds every open item. All are OPEN.
+
+- **I111** (HIGH, reproduced) - `SetDuration(0)` on a looping recipe makes
+  `Oscillator(1 / 0)` and writes NaN into the config through an OVERRIDE
+  binding, which filters no non-finite value.
+- **I112** (HIGH) - `gradientLutSize` (and `droplets.lanes`) have no upper
+  bound: `BakeRing` asks for tens of GB, and above `GL_MAX_TEXTURE_SIZE` the
+  ring texture is incomplete and samples black.
+- **I113** (HIGH) - `neon-scale-check spotlight-reuse` and `state-calls` return
+  0 whatever they draw, and the tool's `file(STRINGS)` feature probes run
+  in-tree too, so a renamed token compiles a gate mode out silently.
+- **V39** (HIGH, unobserved) - no fragment shader declares
+  `precision highp sampler2D`, so on GLSL ES every half-float table is fetched
+  through the default `lowp` sampler. Needs a device.
+- **I114** - the animation and modulator C entry points lack `try` (or catch
+  only `std::exception`), dereference the inner handle unchecked, and coerce
+  enums through `default:` arms instead of `VALIDATE_ENUM`.
+- **I115** - `el_effect_init` before the host loads glad calls a null
+  `glGenVertexArrays`: built-in renderers' `VertexArray` members generate
+  their names in the constructor, before `Initialize`'s check.
+- **I116** - `SharedBuffer::BeginWrite` and `ResizeInBestFormat` latch the
+  last format tier after a total failure, so one transient failure leaves the
+  buffer 8-bit until a context loss; the coverage table's two buffers share
+  one tier.
+- **I117** - a neon instance whose `Initialize` failed is constructed, fails
+  and is destroyed again on every config change.
+- **I118** - a C++ host's NaN, infinite or negative `Update(dt)` poisons the
+  `Clock`, and a NaN config value defeats every skip; only the C ABI refuses
+  them.
+- **I119** - huge finite `lineWidth`, `glowRadius`, `bloomStrength` or
+  `intensity` reach float-to-int casts in `GetBufferRegion`, `GetSubWindow`
+  and `ComputeRingFieldLayout` (UB).
+- **I120** - `EdgeLightingEffect::Render(fbo, origin, size)` does not call
+  `healIfStale`, so a panel host gets no self-heal after an unreported loss.
+- **I121** - a renderer that calls `AddRenderer`, `SetLayerOrder` or
+  `SetConfig` during a dispatch invalidates the effect's iteration or its
+  active config, and one renderer added to two effects stays registered in
+  both registries.
+- **I122** - `AnimationGroup` ignores its own speed, mode, end action and
+  duration (the C setters report success) and does not forward
+  `CaptureBaseline`; a ONE_SHOT of duration 0 never completes.
+- **I123** - a shape reference to an id no shape has yet resolves to the first
+  shape and is silently retargeted when a later grow hands that id out.
+- **I124** - `DebugRenderer`'s hue phase is one accumulator for whichever rect
+  `debug.rect` names, so switching it leaves the strip out of phase with the
+  glow for good.
+- **I125** - every `make*Key` builds a fresh `PassKey` and `Add` never
+  reserves: about 40 heap allocations per rect per still frame.
+- **I126** - `sequence`'s `normal` run cannot see a stale frame within 2
+  levels, nothing asserts that a skip skips, and the sequences never drive
+  E1's shape inputs or the coverage table's idle release.
+- **I127** - no gate checks the shader rules desktop GL cannot catch (bare
+  uniform arrays, ASCII, `invariant gl_Position`, no derivative in `circle()`,
+  no absolute time); `uniforms` ignores an active uniform's array size.
+- **I128** - ctest gates that miss what they claim: the public-header closure
+  check (`-MM`) cannot see a native GL header, the python gates vanish without
+  Python, `check-exports.py` depends on `nm`'s wording, the CPU-only checks
+  and `check-doc-links.py` are not in ctest, `clock`'s "must move" is
+  aggregate.
+- **V40** - at `filamentFalloff` 0.001 the shader's reach computes
+  `pow(12.55, 500)`, an overflow GLSL leaves undefined; and
+  `GetFilamentExtent` lacks the shader's `1e-3` sigma floor, so below scale
+  0.002 the CPU's extent is tighter than the light.
+- **I129** (LOW) - no `install()`, `lib/CMakeLists.txt` is not standalone
+  though it says so, no warning flags on first-party targets.
+- **I130** (LOW) - twenty small items, listed in the report so they are not
+  found again.
+
+The same pass found I90, I91, I92, I82 and I83 still open, and I83 is wider
+than it says after D4: blend and the fixed-function state are captured now,
+but the pixel-unpack assumption, the active texture unit, the VAO and the
+uniform-buffer binding points 0 to 3 are not.
+
 ## What is left
 
 The second pass's R1 to R6 have all landed, and so have the third pass's V8,
@@ -690,7 +770,7 @@ tenth passes are one item each and all four are fixed, as are the eleventh's one
 the twelfth's four and the fourteenth's V15; its I25 is documented rather than
 fixed, and the fifteenth's V16 is open. The sixteenth pass fixed I26, I27, I29
 and I30, and documented I28 and V17. The seventeenth fixed I31 and I32. The
-eighteenth opened V18, and the nineteenth fixed V19 and V20 and opened V21, since fixed too. The twentieth fixed I33 and I34, the twenty-first I39 to I46 (I39 closing I2), the twenty-second I47, I48 and I49, the twenty-third I50, I51 and I52, the twenty-fourth I53, I54, I55, I56 and I57, the twenty-fifth I58, the twenty-sixth V23 and R7, the twenty-seventh V24, the twenty-eighth I59, I60, I61 and I62, the twenty-ninth V25, the thirtieth V26, the thirty-first I63, and the thirty-second V27. The thirty-third opened V28, V29 and I76, all found by `neon-scale-check sequence`; V28 and I76 are fixed since, V29 open. The thirty-fourth, a full-tree review, fixed V30, V31, I77, I78 and I79 and opened V32 and I80 to I84. The thirty-fifth, a second read the same day, opened V33, V34 and I85 to I89; V33, V34, I85, I87 and I89 are fixed since, as are the thirty-fourth's I80 and I81. The thirty-sixth, a third read, opened I90 to I92 and added a measurement to I13. The thirty-seventh fixed V35, found by `sequence`. The thirty-eighth measured and fixed V32, and found and fixed V36. Three items from the
+eighteenth opened V18, and the nineteenth fixed V19 and V20 and opened V21, since fixed too. The twentieth fixed I33 and I34, the twenty-first I39 to I46 (I39 closing I2), the twenty-second I47, I48 and I49, the twenty-third I50, I51 and I52, the twenty-fourth I53, I54, I55, I56 and I57, the twenty-fifth I58, the twenty-sixth V23 and R7, the twenty-seventh V24, the twenty-eighth I59, I60, I61 and I62, the twenty-ninth V25, the thirtieth V26, the thirty-first I63, and the thirty-second V27. The thirty-third opened V28, V29 and I76, all found by `neon-scale-check sequence`; V28 and I76 are fixed since, V29 open. The thirty-fourth, a full-tree review, fixed V30, V31, I77, I78 and I79 and opened V32 and I80 to I84. The thirty-fifth, a second read the same day, opened V33, V34 and I85 to I89; V33, V34, I85, I87 and I89 are fixed since, as are the thirty-fourth's I80 and I81. The thirty-sixth, a third read, opened I90 to I92 and added a measurement to I13. The thirty-seventh fixed V35, found by `sequence`. The thirty-eighth measured and fixed V32, and found and fixed V36. The thirty-ninth, a deep audit of the tree after phase E ([audit-2026-12-20.md](audit-2026-12-20.md)), opened I111 to I130, V39 and V40, found no stale frame in any skip key, and confirmed I82, I83 and I90 to I92 still open. Three items from the
 first pass - V5, I5 and I8 - remain deliberately open, each with the reasoning recorded next to
 the code rather than only here, plus V9 from the third (I12's remainder closed
 with the 2026-10-09 docs cleanup), I13 from the fourth, and I18 from the sixth:
