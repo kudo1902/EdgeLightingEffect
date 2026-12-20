@@ -93,6 +93,7 @@ add_library(edge-lighting STATIC
     src/animation/field-bound-animation.cpp
     src/core/config-equality.cpp
     src/core/config-fields.cpp
+    src/core/config-sanitize.cpp
     src/core/capacities-check.cpp
     src/core/edge-lighting.cpp
     src/core/shared-buffer-registry.cpp

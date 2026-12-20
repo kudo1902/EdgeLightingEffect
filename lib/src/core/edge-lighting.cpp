@@ -2,6 +2,8 @@
 #include "animation/animation-manager.h"
 #include "renderer/renderer-registry.h"
 #include "util/color-utils.h"
+#include "animation/clock.h"
+#include "core/config-fields.h"
 #include "util/log-util.h"
 #include "util/gl-utils.h"
 #include "gl/framebuffer.h"
@@ -76,6 +78,10 @@ namespace EdgeLighting
             return;
         }
         healIfStale();
+        // A host's NaN or negative step is 0 for everyone: the clock, every
+        // animation, and the wall delta the renderers read (the coverage table's
+        // idle timer would otherwise add NaN and never release).
+        deltaTime = SanitizeFrameDelta(deltaTime);
         mAnimationManager->Update(mClock.Update(deltaTime));
         refreshActiveConfig();
         mLastUpdateClock = mClock.GetTime();
@@ -216,13 +222,18 @@ namespace EdgeLighting
         {
             hasOverlay = hasOverlay || rect.colorTransition != ColorTransition();
         }
-        if (hasOverlay)
+        // The base is always sane (I118): a NaN or out-of-range value is replaced
+        // or clamped here, on a copy, so GetConfig() returns what the renderers
+        // see. A clean config with no overlay is not copied.
+        const bool needsSanitizing = NeedsSanitizing(config);
+        if (hasOverlay || needsSanitizing)
         {
             Config stripped = config;
             for (NeonRectConfig &rect : stripped.neon.rects)
             {
                 rect.colorTransition = ColorTransition();
             }
+            SanitizeConfig(stripped);
             setBaseConfig(stripped);
             return;
         }
@@ -537,6 +548,10 @@ namespace EdgeLighting
         if (mAnimationManager->GetCount() != 0)
         {
             mAnimationManager->Apply(mScratchConfig);
+            // An animation may write a value outside its row (an ADD term, a
+            // modulator past the range): the base is clean already, so only an
+            // animated frame is walked. Allocates nothing.
+            SanitizeConfig(mScratchConfig);
         }
         stampColorTransitions(mScratchConfig);
         if (mScratchConfig == mActiveConfig)

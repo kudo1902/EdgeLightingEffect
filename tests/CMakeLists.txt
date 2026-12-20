@@ -23,6 +23,7 @@ add_executable(edge-lighting-tests
     input-limits-test.cpp
     config-fields-test.cpp
     config-equality-test.cpp
+    config-sanitize-test.cpp
     capi-field-parity-test.cpp
     renderer-registry-test.cpp
     log-util-test.cpp

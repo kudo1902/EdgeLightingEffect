@@ -449,6 +449,19 @@ namespace EdgeLighting
     /// The whole table, in FieldId order. @p count receives its length.
     const FieldDescriptor *GetFieldDescriptors(size_t &count);
 
+    /// Makes every numeric, writable leaf of @p config valid, collections included:
+    /// a float NaN becomes the leaf's default (the default Config's value, or the
+    /// default element a resize seeds for a leaf in a collection), an infinity
+    /// becomes the row's max or min, and any other value outside [min, max] is
+    /// clamped to it. Bools, enums and read-only identity leaves are untouched.
+    /// Returns whether anything changed. Logs at WARN once per field per process;
+    /// allocates nothing after its first call. The effect applies it to every
+    /// config it is given (SetConfig) and to the animated config each frame.
+    bool SanitizeConfig(Config &config);
+
+    /// True when @ref SanitizeConfig would change @p config. Reads only.
+    bool NeedsSanitizing(const Config &config);
+
     /// The descriptor of @p id, or nullptr for a value that names no field.
     const FieldDescriptor *FindField(FieldId id);
 
