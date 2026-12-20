@@ -691,7 +691,8 @@ still holds every open item. All are OPEN except the four gate items fixed
 the same day (I113, I126, I127, I128 - batch 3 of the report's proposals,
 chosen first so the fixes after it run through gates that can fail) and
 batch 1, the input bounds (I111, I112, I118, I119, V40), fixed after it, and
-batch 2's C++ halves (I115, I122, with I90), fixed after that. I114 is not
+batch 2's C++ halves (I115, I122, with I90), fixed after that, then
+batch 4, robustness (I116, I117, I120, I121, I123, I124, I125). I114 is not
 fixed but superseded: the owner deprecated the C ABI on 2026-12-20 and it will
 be removed rather than hardened.
 
@@ -713,11 +714,11 @@ be removed rather than hardened.
 - **I115** - FIXED (4c48e5d, 9d84411: `VertexArray`, `UniformBuffer` and `Texture` generate their names on first use; the flare and the spotlight touch no GL in `OnConfigChanged` before `Initialize`, which was a second route to the same crash; `Initialize` tests the glad pointers it needs before any GL call and refuses with an error naming glad. The glad check itself has no mutation run - removed, the test would crash) - `el_effect_init` before the host loads glad calls a null
   `glGenVertexArrays`: built-in renderers' `VertexArray` members generate
   their names in the constructor, before `Initialize`'s check.
-- **I116** - `SharedBuffer::BeginWrite` and `ResizeInBestFormat` latch the
+- **I116** - FIXED (92f29bc: one pure walk, `WalkFormatTiers`, latches a tier only when it allocates and returns to tier 0 after a total failure; the coverage segment table has its own tier. Only the walk is CPU-tested - a driver refusing allocations is needed for the rest) - `SharedBuffer::BeginWrite` and `ResizeInBestFormat` latch the
   last format tier after a total failure, so one transient failure leaves the
   buffer 8-bit until a context loss; the coverage table's two buffers share
   one tier.
-- **I117** - a neon instance whose `Initialize` failed is constructed, fails
+- **I117** - FIXED (303f4d0: the failed count is remembered until the count changes or the context is lost or restored; only the decision, `ShouldRetryInstances`, is tested - the wiring needs a real instance failure) - a neon instance whose `Initialize` failed is constructed, fails
   and is destroyed again on every config change.
 - **I118** - FIXED (33ba596, 61115c9, 9b4319e: `SanitizeConfig` from the field table - `SetConfig` clamps fully, the animated config replaces only NaN and infinity, since recipes overshoot rows by rounding; a non-finite or negative delta is 0. 33ba596 alone does not build - it calls a function 61115c9 adds) - a C++ host's NaN, infinite or negative `Update(dt)` poisons the
   `Clock`, and a NaN config value defeats every skip; only the C ABI refuses
@@ -725,21 +726,21 @@ be removed rather than hardened.
 - **I119** - FIXED (5b80e0e, 244793c: px lengths capped at 65536 and gains at 1000; every float-to-int cast in `neon-geometry.h` clamps to +/- 2^24 first) - huge finite `lineWidth`, `glowRadius`, `bloomStrength` or
   `intensity` reach float-to-int casts in `GetBufferRegion`, `GetSubWindow`
   and `ComputeRingFieldLayout` (UB).
-- **I120** - `EdgeLightingEffect::Render(fbo, origin, size)` does not call
+- **I120** - FIXED (b23d5aa: the three-argument `Render` heals, and `Render(w, h)` goes through it, so it heals once) - `EdgeLightingEffect::Render(fbo, origin, size)` does not call
   `healIfStale`, so a panel host gets no self-heal after an unreported loss.
-- **I121** - a renderer that calls `AddRenderer`, `SetLayerOrder` or
+- **I121** - FIXED (b23d5aa, 6540bf0: structural calls during a dispatch are refused - the owner chose refusing over queueing; a renderer in one effect is refused by another until its effect is destroyed, and a neon moved to a second effect claims the new registry's slot) - a renderer that calls `AddRenderer`, `SetLayerOrder` or
   `SetConfig` during a dispatch invalidates the effect's iteration or its
   active config, and one renderer added to two effects stays registered in
   both registries.
 - **I122** - FIXED (0764ce8, ade1c53: the group REFUSES its own four settings - the owner's choice over honouring them - through `OwnsPlaybackSettings()`, the setters returning `bool`; it forwards `CaptureBaseline`; a ONE_SHOT of duration 0 completes on its first `Update`. The C setters still return success on a group: the C ABI is deprecated) - `AnimationGroup` ignores its own speed, mode, end action and
   duration (the C setters report success) and does not forward
   `CaptureBaseline`; a ONE_SHOT of duration 0 never completes.
-- **I123** - a shape reference to an id no shape has yet resolves to the first
+- **I123** - FIXED (6ee02fc, b23d5aa: `SetConfig` repoints a reference to an absent id to 0 - the owner's choice over keeping forward references; an animation can still write one. The `shapes` gate's and `sequence --scripted`'s dangling cases now exercise the repoint rather than a renderer's own resolution) - a shape reference to an id no shape has yet resolves to the first
   shape and is silently retargeted when a later grow hands that id out.
-- **I124** - `DebugRenderer`'s hue phase is one accumulator for whichever rect
+- **I124** - FIXED (31d2cc3: one accumulator per rect index) - `DebugRenderer`'s hue phase is one accumulator for whichever rect
   `debug.rect` names, so switching it leaves the strip out of phase with the
   glow for good.
-- **I125** - every `make*Key` builds a fresh `PassKey` and `Add` never
+- **I125** - FIXED for the keys (d81abb1: per-kind scratch keys, the gather key built once; 22 -> 3 `operator new` a still frame, counted in the tool; the 3 left are untraced and may not be the library's) - every `make*Key` builds a fresh `PassKey` and `Add` never
   reserves: about 40 heap allocations per rect per still frame.
 - **I126** - FIXED (a9b3fdf, 62b6735, 6f6e1ac: skip-count assertions, `NeonBypass::FIELD_REBAKE` and a byte-exact field-against-fresh-bake run that shows H1 failing, scripted E1 and idle-release cases) - `sequence`'s `normal` run cannot see a stale frame within 2
   levels, nothing asserts that a skip skips, and the sequences never drive
@@ -776,7 +777,7 @@ tenth passes are one item each and all four are fixed, as are the eleventh's one
 the twelfth's four and the fourteenth's V15; its I25 is documented rather than
 fixed, and the fifteenth's V16 is open. The sixteenth pass fixed I26, I27, I29
 and I30, and documented I28 and V17. The seventeenth fixed I31 and I32. The
-eighteenth opened V18, and the nineteenth fixed V19 and V20 and opened V21, since fixed too. The twentieth fixed I33 and I34, the twenty-first I39 to I46 (I39 closing I2), the twenty-second I47, I48 and I49, the twenty-third I50, I51 and I52, the twenty-fourth I53, I54, I55, I56 and I57, the twenty-fifth I58, the twenty-sixth V23 and R7, the twenty-seventh V24, the twenty-eighth I59, I60, I61 and I62, the twenty-ninth V25, the thirtieth V26, the thirty-first I63, and the thirty-second V27. The thirty-third opened V28, V29 and I76, all found by `neon-scale-check sequence`; V28 and I76 are fixed since, V29 open. The thirty-fourth, a full-tree review, fixed V30, V31, I77, I78 and I79 and opened V32 and I80 to I84. The thirty-fifth, a second read the same day, opened V33, V34 and I85 to I89; V33, V34, I85, I87 and I89 are fixed since, as are the thirty-fourth's I80 and I81. The thirty-sixth, a third read, opened I90 to I92 and added a measurement to I13. The thirty-seventh fixed V35, found by `sequence`. The thirty-eighth measured and fixed V32, and found and fixed V36. The thirty-ninth, a deep audit of the tree after phase E ([audit-2026-12-20.md](audit-2026-12-20.md)), opened I111 to I130, V39 and V40, found no stale frame in any skip key, and confirmed I82, I83 and I90 to I92 still open; I113, I126 to I128 (the gates) and I111, I112, I118, I119 and V40 (the input bounds) were fixed the same day, then I90, I115 and I122 (the C++ halves of batch 2), with I114 superseded by the C ABI's deprecation. Three items from the
+eighteenth opened V18, and the nineteenth fixed V19 and V20 and opened V21, since fixed too. The twentieth fixed I33 and I34, the twenty-first I39 to I46 (I39 closing I2), the twenty-second I47, I48 and I49, the twenty-third I50, I51 and I52, the twenty-fourth I53, I54, I55, I56 and I57, the twenty-fifth I58, the twenty-sixth V23 and R7, the twenty-seventh V24, the twenty-eighth I59, I60, I61 and I62, the twenty-ninth V25, the thirtieth V26, the thirty-first I63, and the thirty-second V27. The thirty-third opened V28, V29 and I76, all found by `neon-scale-check sequence`; V28 and I76 are fixed since, V29 open. The thirty-fourth, a full-tree review, fixed V30, V31, I77, I78 and I79 and opened V32 and I80 to I84. The thirty-fifth, a second read the same day, opened V33, V34 and I85 to I89; V33, V34, I85, I87 and I89 are fixed since, as are the thirty-fourth's I80 and I81. The thirty-sixth, a third read, opened I90 to I92 and added a measurement to I13. The thirty-seventh fixed V35, found by `sequence`. The thirty-eighth measured and fixed V32, and found and fixed V36. The thirty-ninth, a deep audit of the tree after phase E ([audit-2026-12-20.md](audit-2026-12-20.md)), opened I111 to I130, V39 and V40, found no stale frame in any skip key, and confirmed I82, I83 and I90 to I92 still open; I113, I126 to I128 (the gates) and I111, I112, I118, I119 and V40 (the input bounds) were fixed the same day, then I90, I115 and I122 (the C++ halves of batch 2), with I114 superseded by the C ABI's deprecation, then I116, I117, I120, I121, I123, I124 and I125 (batch 4, robustness). Three items from the
 first pass - V5, I5 and I8 - remain deliberately open, each with the reasoning recorded next to
 the code rather than only here, plus V9 from the third (I12's remainder closed
 with the 2026-10-09 docs cleanup), I13 from the fourth, and I18 from the sixth:
