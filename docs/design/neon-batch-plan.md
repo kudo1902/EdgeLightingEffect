@@ -1,0 +1,283 @@
+# Phase F: more neon rects, and glows that add where they cross
+
+Proposed 2026-12-20, nothing built. Phase F of
+[`architecture-redesign-plan.md`](architecture-redesign-plan.md) (finding F9:
+"multi-rect is N copies of a single-rect pipeline"). That plan gives it one
+paragraph and two triggers. This document turns it into steps, and first asks
+whether the work is needed at all, because the full batch is the largest
+rewrite the neon has had and the cheaper options cover each trigger on its
+own.
+
+## 1. Where things stand
+
+Since [`neon-multi-rect-plan.md`](neon-multi-rect-plan.md) (steps 1-5, built;
+measurements in [`neon-multi-rect-implementation.md`](neon-multi-rect-implementation.md))
+a neon of N rects is N `NeonInstance`s sharing one `NeonPrograms`. Each
+instance has its own emission table, glow coverage table, gather buffer,
+reduced buffer (`mScaled`, a window of the viewport's reduced grid once two
+rects draw), two fields, blit and edge ring. When two or more draw,
+`neon-combine.frag` copies their windows into one viewport-wide buffer, the
+shared buffer `SharedBufferId::NEON`. The frame composites each rect's glow
+over the ones behind it, in z-order, fill included (D7).
+
+What that costs, measured on an Apple M2 Pro at 1280 x 720, scale 0.5
+(`instances --time`, step 4):
+
+| rects | still | hue | intensity |
+| ----- | ----- | --- | --------- |
+| 1 | 0.016 ms | 0.123 ms | 0.066 ms |
+| 4 | 0.074 ms | 0.410 ms | 0.195 ms |
+
+Cost is about linear in N, about 0.1 ms per animated rect, much of it CPU (each
+instance uploads its own uniforms). Texture memory at scale 0.5, 1080p: 4.16 MiB
+for one rect, 13.09 MiB for four; at 4K, 16.1 and 38.6 MiB. Nothing has been
+measured on the AMD Radeon Pro 5300M or on the target device with several
+rects.
+
+`MAX_NEON_RECTS` is 4 (`core/config.h`). Nothing in the code needs it to be 4:
+it bounds `NeonRenderer`'s instances and `DebugRenderer::mHuePhases`.
+
+## 2. The two triggers, and what each actually needs
+
+**Trigger 1: more than four rects.** The per-instance design scales linearly
+and has no hard limit. Raising the cap is a constant, a test of the clamp and a
+measurement. What would stop it is cost on the device: at 0.1 ms and ~3 MiB
+(1080p) per animated rect on an M2, eight rects is about 0.8 ms and 25 MiB, and
+a mobile GPU is slower. So trigger 1 needs a batch only if the device's budget
+says so at the rect count the product wants.
+
+**Trigger 2: the notch where glows of different hues cross.** Over in z-order
+halves the lower glow where two hues cross (a red mid under a green mid comes
+out (0.25, 0.51) against the ideal (0.51, 0.51); the table is in section 3 of
+the multi-rect plan). Under a rotating gradient almost every crossing has two
+hues. Fixing it needs the glows ADDED before the tone map, or at least screened.
+Two ways:
+
+- The multi-rect plan's step 6, option 2: each rect's blit and ring screened
+  into a full-resolution intermediate, then one over onto the target. Screen
+  sits between over and the ideal (red tail 0.3 under a green core 3: over
+  (0.06, 0.86), screen (0.39, 0.86), ideal (0.12, 0.86) - screen overshoots
+  there). Costs a buffer over the union of the glow boxes (up to 8 MB at 1080p
+  in RGBA8) and one pass, and forces every fill under every glow (D7 lost).
+- The batch below, which sums emission in one fragment and tone-maps once: the
+  ideal, exactly.
+
+| option | fixes trigger 1 | fixes trigger 2 | size |
+| ------ | --------------- | --------------- | ---- |
+| A. raise `MAX_NEON_RECTS` | yes, at linear cost | no | days |
+| B. screen intermediate (step 6) | no | mostly (screen, not the ideal; fills under glows) | a week or two |
+| C. batched neon (F1) | yes, and memory and draws stop scaling with N | yes, the ideal sum | months, in stages |
+
+**Recommendation.** Run step F0 first. Take the smallest option that covers
+the trigger that holds: A for the count alone, C's stages 1-2 (byte-identical,
+section 4) if A's cost fails the device budget, C in full if the notch is seen
+on the device. B is not recommended. It costs a full-resolution buffer and the
+fill order for an approximation of what C computes exactly, and C's stages do
+not build on it.
+
+## 3. Step F0 - decide on evidence
+
+1. **The notch, offscreen.** A `neon-scale-check` scene of two rects crossing
+   at different hues under a rotating hue, frames dumped at the crossing,
+   beside the same frame with the two glows summed before the tone map. Build
+   the summed reference from two single-rect renders through a tool-only
+   switch that writes the pre-tone-map emission (half float). Measure the
+   notch in levels; put the picture in `docs/images/`.
+2. **The same on the target device**, since the multi-rect plan made the device
+   the judge (D1). This needs a device, like audit batch 5.
+3. **The count the product needs.** An owner's answer, not a measurement.
+4. **Cost at that count**: `instances --time` and `--memory` with the cap
+   raised in a scratch build, on the M2, the AMD 5300M (never measured with
+   several rects), and the device if possible.
+
+The outcome picks A, C1-C2 or C. Record it in the progress log, as each
+D-phase decision was.
+
+## 4. Option C - the batched neon
+
+### 4.1 The idea
+
+One gather, one shading pass and one ring, each over every rect, reading every
+rect's data from per-rect slices of shared tables. A fragment sums the
+pre-tone-map emission of each rect whose glow reaches it, then tone-maps once.
+Where only one rect reaches, that is today's single-rect shading, so the
+arithmetic, and the pixel, can be the same.
+
+### 4.2 What becomes per-rect data
+
+| today, per instance | batched |
+| ------------------- | ------- |
+| 24 shade uniforms (`neon-shade-uniforms.h`) | a `RectBlock` std140 array, one struct per rect |
+| `ArcBlock`, `SegmentBlock` (`MAX_ARCS` = `MAX_SEGMENT_BOOSTS` = 8, ~300 B a rect) | one block each, per-rect ranges (offset + count in `RectBlock`) |
+| `LoopSamplesBlock` (128 vec4, 2 KiB a rect) | 2 KiB x N is 16 KiB, the GLES 3.0 minimum block size, at 8 rects. Move the sample positions into the emission table (one more row per rect) or a texture |
+| gradient ring, segment and arc LUTs | atlases, rows per rect |
+| emission table (`N_SAMPLES x 2`) | one table, two rows per rect |
+| glow coverage table (`GLOW_COVER_HEIGHT` rows, per-rect width) | one atlas, a band of rows per rect, each with its own stored layout and split (they already live with the table, I59) |
+| gather buffer (a region per rect) | one atlas of the rects' gather regions |
+| glow and ring fields | atlases of per-rect regions; the composite sums `col_i * Fa_i + seg_i * Fs_i` over the rects, then tone-maps. The factorisation holds because the sum is still linear in the hues before the one tone map |
+| `mScaled` per rect, plus the combined buffer | one viewport-wide reduced buffer, which IS the shared buffer; the combine pass and its buffer go |
+
+The sizes stay small: about 0.5 KiB of uniforms per rect besides the samples.
+The binding is what changes. `neonShade` (1236 lines in `neon-shade.glsl`)
+reads its uniforms as globals and must read `rects[i].x` instead, so it is
+rewritten throughout, not touched in a few places.
+
+### 4.3 The hard part: per-rect masks after one tone map
+
+Each rect's one-sided cut, cutoffs and fill are COVERAGE applied after the tone
+map, at full resolution, in the blit and the ring
+([`glow-side-comparison.md`](glow-side-comparison.md) is why: masking the linear
+emission instead brought back a staircase and changed the edge's look). With
+one tone map over a sum there is no "after the tone map" per rect. This is why
+the multi-rect plan gave every rect its own buffer (its section 4), and it is
+the first thing option C must settle.
+
+Candidates, for a fragment with rect masks `m_i` and summed emission `S`:
+
+- **(a) masks on the linear emission:** `tonemap(sum m_i E_i)`. Simple and
+  exact in overlaps, but not equal to `m * tonemap(E)` for one rect. Every
+  one-sided or cut config moves, which is the change `glow-side-comparison.md`
+  undid. Not recommended.
+- **(b) positional weights (recommended for the spike):**
+  `tonemap(S) * M`, with `M = sum m_i p_i / sum p_i`, where `p_i` is a cheap
+  POSITIONAL estimate of rect i's glow at the fragment (its halo kernel at the
+  fragment's SDF distance, times its intensity). It needs no per-rect texture,
+  so the blit can compute it from `RectBlock` at full resolution as it computes
+  the masks today. For one rect `M = m`: today's frame. Where only one rect's
+  glow reaches, the same. Error only in overlaps where the rects' masks
+  differ, and the gate measures it.
+- **(c) per-rect channels:** the reduced buffer keeps the top two rects' share
+  per texel beside `tonemap(S)`. Exact weights, more memory and a format
+  question. The fallback if (b)'s overlap error is visible.
+
+The fill keeps D7 (a front rect's fill hides the glow behind it) as one more
+positional mask: rect i's `m_i` is multiplied by `1 - fill_j` for every rect j
+in front of it that has a fill. `OpaqueMode::ALL` stays the backmost rect's
+clear, drawn first.
+
+The shared buffer's contract ("no cut, no cutoffs, no fill") is `tonemap(S)`
+exactly, so it gets simpler: it is the reduced buffer, with no combine.
+
+### 4.4 The other hard parts
+
+- **The blit / ring partition.** Today each rect's blit and ring are disjoint
+  meshes built from the same floats (`PushAnnulus`), checked by `partition`.
+  The batch's ring is the UNION of the rects' annuli, which overlap, and
+  triangle meshes do not union. Proposed: draw every rect's ring annulus, and
+  discard a pixel that a LOWER-index rect's ring also covers. Draw the lit
+  bands' boxes for the blit and discard a pixel inside any ring. Both decide
+  with one analytic predicate on the same `gl_FragCoord`, so each pixel is
+  drawn once. This is a new partition scheme, and `partition` must be
+  rewritten for it before anything else in C3 is trusted.
+- **Skips.** Today a change to rect 1 redraws nothing of rect 0's. A union pass
+  redraws everything when any rect moves, which is the I47 shape of regression
+  for N rects with one animating. Proposed: per-rect `PassKey`s as today, and
+  the union pass redrawn only over the dirty rects' glow windows (scissor, one
+  draw per window). `sequence`'s pass-recorder assertion ("a still rect 0
+  under a moving rect 1 draws none of rect 0's passes") becomes "draws only
+  rect 1's window".
+- **The per-fragment loop.** A fragment loops over the rects whose glow box
+  contains it (a box test from `RectBlock`), so cost grows with the overlap,
+  not with N. A shader loop over `rects[i]` must not unroll, which is the same
+  care the gather and the coverage bake already take.
+- **One program, many targets.** The multi-rect plan's risk (one program
+  drawing several FBOs a frame, measured 93-624x on the AMD driver when the
+  blend state differed) mostly goes away: each pass draws one target once.
+- **The output dither.** One pass dithers once, so the correlated dither of
+  overlapping tails (3-3.8x the grain of one rect, step 2's finding) goes too.
+
+### 4.5 Stages
+
+Each stage ends green on every gate. Stages C1 and C2 change no pixel at all,
+and are worth having for trigger 1 even if C3 never runs.
+
+**C1 - rect data in blocks, one rect.** `RectBlock` replaces the 24 shade
+uniforms. `neonShade` and the gather read `rects[0]`, and each instance still
+draws its own passes, uploading its own slot. Byte-identical on every gate
+(`check`, `sequence --digest`, presets 133/0, the cover set, `instances`).
+`NeonShadeUniforms` becomes the block's field list, so the key and the upload
+still cannot disagree. Risk: Tizen's block-size and register limits. Run the
+shader-rules gate and a device compile.
+
+**C2 - atlased tables, one draw per offscreen pass.** The LUTs, emission table,
+coverage table, gather buffer and fields become atlases with a slice per rect,
+each pass drawing every dirty slice in one draw (a rect index per vertex,
+`flat`). Shading is still per instance. Byte-identical: the same arithmetic per
+texel, on the same grids. `instances` checks each slice against a single-rect
+effect texel for texel, as it checks each rect's buffer today. This is where
+memory and draw counts stop scaling with N. Raise `MAX_NEON_RECTS` here if
+trigger 1 is all there is.
+
+**C3 - the union shading pass, the summed tone map, mask mode (b).** One pass
+1b over the union of the glow quads, writing the one reduced buffer, which is
+now the shared buffer. The combine and the per-rect `mScaled` go. One blit with
+`M`. The ring stays per rect for this stage, composited with the same `M`. New
+gate `batch-reference`: N rects against the summed pre-tone-map reference of
+F0, with `M` from a CPU mirror. Bounds to set from the spike: a single rect and
+disjoint rects byte-identical, overlaps within a stated level count. Today's
+`instances` byte-identity to N single effects is retired for overlapping
+scenes. That is the point of the change, and the owner signs it off with the
+F0 pictures.
+
+**C4 - the union ring and the new partition.** Section 4.4's predicate scheme.
+`partition` is rewritten first and run on random multi-rect configs, then the
+ring moves.
+
+**C5 - skips over dirty windows.** Per-rect keys on the union passes,
+scissored redraw, the `sequence` assertion above, and `NeonBypass` bits for
+each new skip.
+
+**C6 - the cap, the tools, the docs.** `MAX_NEON_RECTS` to the F0 count (the
+block budget allows about 32 rects, the loop does not). `DebugRenderer`'s
+per-rect array, `animation-target`, the demo's rect picker. `CLAUDE.md`'s neon
+section is rewritten, since most of it describes per-instance passes.
+`NeonInstance` either goes or shrinks to the per-rect CPU state (keys,
+`LazyBake`s, layouts).
+
+**C7 - other GPUs.** The AMD 5300M (timer queries are ratios there, about 3.85x
+wall clock) and the device: `time --mode still|hue|intensity|lights` at 1, 4
+and the F0 count, against the C2 tree.
+
+## 5. Gates
+
+Every existing gate keeps its meaning for ONE rect: `check`, `sequence
+--digest` against `seq-default.log`, presets 133/0 (`--legacy-paths`), the
+cover set at max 0, `host`, `uniforms`, `context-loss` (each new atlas is a
+`GLName` wrapper, so a stale name is forgotten, not deleted), `mirrors`
+(`GetGlowInnerReach`, `GetCornerSkip` and the coverage masks per rect).
+Several rects:
+
+| gate | C1-C2 | C3-C5 |
+| ---- | ----- | ----- |
+| `instances` | byte-identical frames and per-rect buffers / slices | disjoint rects byte-identical; overlapping scenes move to `batch-reference` |
+| `batch-reference` (new) | - | the summed reference, mask mode (b) checked against its CPU mirror |
+| `partition` | per rect, unchanged | the union predicate, random multi-rect configs |
+| `shared-buffer` | unchanged | the reduced buffer is the shared buffer; probe readers on multi-rect scenes |
+| `sequence` | unchanged | per-rect dirty windows: a still rect's window is not redrawn |
+
+## 6. Decisions for the owner
+
+| | decision | proposed |
+| - | -------- | -------- |
+| DF1 | which option, after F0 | the smallest that covers the trigger that holds (section 2) |
+| DF2 | the rect count to support | the product's number, from F0 |
+| DF3 | blend between rects (C3) | the ideal sum before one tone map; over and screen retired |
+| DF4 | masks in overlaps | positional weights (b), with (c) as the fallback if `batch-reference` shows (b)'s error |
+| DF5 | fills | keep D7 through positional fill masks; `ALL` stays the backmost rect's |
+| DF6 | one-rect frames | byte-identical through every stage |
+| DF7 | skip granularity | per-rect dirty windows on the union passes (C5), not a full-union redraw |
+| DF8 | stop after C2? | yes, if F0 shows only trigger 1 |
+
+## 7. Risks to measure, not assume
+
+- **`neonShade` reading a struct array** can cost registers and compile time on
+  the device. C1 is the measurement, before anything depends on it.
+- **The union pass's overlap loop** on a layout of many rects in a row (a grid
+  of buttons) where every fragment sees two or three rects: time it at the F0
+  count.
+- **Atlas sizes:** the coverage atlas is up to 1024 x 128 per rect, so a column
+  of 8 slices is 1024 x 1024 (8 MiB RGBA16F); the field atlases follow the
+  rects' windows. Check the GLES maximum texture size on the device; past it,
+  a second atlas page.
+- **Mask mode (b)'s overlap error** where a one-sided rect crosses a two-sided
+  one: the case to picture in the spike.
