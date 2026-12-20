@@ -231,6 +231,11 @@ namespace EdgeLighting
         /// the fallback to the first shape logs once per change.
         bool mLoggedDanglingShape = false;
 
+        /// The instance count whose last build failed, 0 for none: not retried
+        /// until the wanted count changes or the context is lost (I117; see
+        /// ShouldRetryInstances).
+        int mFailedInstanceCount = 0;
+
         /// Bring @c mInstances to @p count, creating or releasing at the end.
         /// A created instance is handed its config first (so its first
         /// @c Initialize builds from it) and initialised if the renderer is.

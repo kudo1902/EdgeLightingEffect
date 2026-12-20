@@ -1,4 +1,5 @@
 #include "renderer/neon-renderer.h"
+#include "renderer/neon-instance-retry.h"
 #include "gl/gl-state-scope.h"
 #include "gl/framebuffer.h"
 #include "util/gl-utils.h"
@@ -91,6 +92,7 @@ namespace EdgeLighting
         mCombineCache.Invalidate();
         mOffscreenDone = false;
         mInitialized = false;
+        mFailedInstanceCount = 0;
     }
 
     bool NeonRenderer::OnContextRestored()
@@ -98,6 +100,7 @@ namespace EdgeLighting
         // Rebuilds the emission program and each instance's fixed buffers and
         // meshes; every other program is built lazily by the first frame that
         // needs it, as on a fresh renderer. The registry slot stays claimed.
+        mFailedInstanceCount = 0;
         return Initialize();
     }
 
@@ -320,7 +323,18 @@ namespace EdgeLighting
             }
             mLoggedRectCount = configured;
         }
-        const int count = config.GetDrawnNeonRectCount();
+        int count = config.GetDrawnNeonRectCount();
+        // A count whose build just failed is not tried again (I117): the rects
+        // past the instances that exist are simply not drawn until the count
+        // changes. Instance 0 always exists, so the floor is 1.
+        if (!ShouldRetryInstances(std::max(count, 1), mFailedInstanceCount))
+        {
+            count = std::min(count, static_cast<int>(mInstances.size()));
+        }
+        else if (std::max(count, 1) != mFailedInstanceCount)
+        {
+            mFailedInstanceCount = 0;
+        }
         // Instance 0 always exists: it owns the reduced buffer registered as the
         // shared buffer, and an empty group (D10) draws nothing by handing it a
         // disabled rect - which releases its buffers and leaves the shared
@@ -400,6 +414,7 @@ namespace EdgeLighting
                 {
                     LOG_E("NeonRenderer: neon rect %d failed to initialise - it and the rects after it are dropped.", i);
                     mInstances.resize(static_cast<size_t>(i));
+                    mFailedInstanceCount = wanted;
                     break;
                 }
             }
