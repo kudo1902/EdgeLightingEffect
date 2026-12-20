@@ -26,6 +26,13 @@ def run(cmd):
     return result.stdout.splitlines()
 
 
+# The dylib calls the host's glad through dozens of glad_gl* pointers. An
+# undefined set holding fewer than this is a parse that found nothing (or a
+# library that lost its GL), and must not read as a pass.
+MIN_GLAD_UNDEFINED = 10
+FROM_LIBRARY = re.compile(r"\(from ([^)]+)\)")
+
+
 def apple():
     return sys.platform == "darwin"
 
@@ -45,12 +52,41 @@ def check_dylib(path, count):
         if GLAD.search(name):
             problems.append(f"exports a glad symbol: {name}")
     if apple():
-        looked_up = re.compile(r"\(undefined\) external (\S+) \(dynamically looked up\)")
-        for line in run(["nm", "-um", path]):
-            match = looked_up.search(line)
-            if match and not GLAD.search(match.group(1)):
-                problems.append(f"undefined, bound by process-wide lookup and not glad's: {match.group(1)}")
+        problems += check_undefined(path)
     return exported, problems
+
+
+def undefined_names(path):
+    """Every undefined symbol, from `nm -u` (names only: no wording to depend on)."""
+    return {line.strip() for line in run(["nm", "-u", path]) if line.strip()}
+
+
+def check_undefined(path):
+    """Apple: each undefined symbol is glad's or is bound to a named library.
+
+    The symbol SET comes from `nm -u`, which prints bare names. `nm -um` only
+    attributes a name to a library ("(from libSystem)"); a name it does not show
+    so, whatever the reason (a process-wide lookup, or nm's wording changing), is
+    reported rather than assumed fine. A floor on the glad symbols catches a
+    parse that found nothing.
+    """
+    problems = []
+    names = undefined_names(path)
+    glad = {n for n in names if GLAD.search(n)}
+    if len(glad) < MIN_GLAD_UNDEFINED:
+        problems.append(
+            f"only {len(glad)} undefined glad symbols (expected at least {MIN_GLAD_UNDEFINED}): "
+            f"the symbol listing came back empty or the library lost its GL calls")
+    attributed = set()
+    for line in run(["nm", "-um", path]):
+        match = re.search(r"\bexternal (\S+)", line)
+        if match and FROM_LIBRARY.search(line):
+            attributed.add(match.group(1))
+    for name in sorted(names - glad - attributed):
+        problems.append(f"undefined, not bound to a named library and not glad's: {name}")
+    if len(attributed) < 10:
+        problems.append(f"only {len(attributed)} undefined symbols attributed to a library: nm's output changed shape")
+    return problems
 
 
 def check_static(path):
