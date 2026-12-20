@@ -4,9 +4,10 @@ An OpenGL 3.3 Core renderer that draws an animated neon-style glow along the
 perimeter of a rounded rectangle. macOS arm64, CMake + GLFW + GLAD + GLM, with
 ImGui for the debug UI.
 
-The library is embeddable - a static C++ library (`libedge-lighting.a`) plus a
-`extern "C"` shared library (`libedge-lighting-c.dylib`) for FFI. The demo app
-under `demo/` drives it with a live ImGui control panel.
+The library is embeddable - a static C++ library (`libedge-lighting.a`). The
+demo app under `demo/` drives it with a live ImGui control panel. (A C ABI
+shared library existed until 2026-12-20; see `docs/guides/upgrade-notes.md`,
+last section.)
 
 ## Build & run
 
@@ -21,9 +22,7 @@ cmake --build build
 Build outputs:
 
 - `build/lib/libedge-lighting.a` - the static library
-- `build/lib/libedge-lighting-c.dylib` - flat C ABI surface for FFI / P/Invoke
-- `build/demo/edge-lighting-demo` - demo driving the C++ library directly
-- `build/demo-capi/edge-lighting-capi-demo` - the same UI driving only the C ABI
+- `build/demo/edge-lighting-demo` - the demo, driving the C++ library
 
 The demo opens two windows sharing a GL context: the main render surface and a
 floating debug panel with all the sliders. `RES_DIR` is baked into the demo
@@ -143,7 +142,6 @@ lib/                        core library
   internal/                 concrete renderers, LUTs, shared buffers, tuning
                             headers - tools and tests only (edge-lighting-internal)
   shaders/*.{vert,frag}     GLSL sources, embedded at configure time
-  capi/                     extern "C" ABI for FFI
 
 demo/
   src/main.cpp              entry point + hotkey handler
@@ -157,9 +155,6 @@ demo-common/src/            what both demos share (ImGui and the standard
                             library only): the table-driven field panel, the
                             animation row, colour picker, background section,
                             layer-order and spotlight tools
-demo-capi/                  the same UI, compiled against only the C ABI
-                            (its include path excludes lib/include/, which is
-                            what proves the ABI is self-sufficient)
 
 docs/                       documentation - see docs/README.md for the index
   guides/                   how it works today, every config field, upgrade notes

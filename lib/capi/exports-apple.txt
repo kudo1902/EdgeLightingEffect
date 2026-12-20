@@ -1,5 +1,0 @@
-# Exported symbols of libedge-lighting-c.dylib (macOS: -exported_symbols_list).
-# Only the C ABI. Everything else - glad, the C++ internals - stays out of the
-# export table, so a host cannot bind to it and the dylib never offers a glad
-# of its own to the process.
-_el_*

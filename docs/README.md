@@ -47,7 +47,7 @@ pass and shader stage, with renders from the library itself.
 
 | page | what it is |
 | ---- | ---------- |
-| [`cpp-design.html`](pages/cpp-design.html) | The C++ side's design and implementation: modules, ownership, one frame through the effect, the renderer contract, change detection, `NeonRenderer`'s anatomy and pass schedule, its skip keys, shared buffers, the GL wrappers and the C ABI. Read before changing the C++. |
+| [`cpp-design.html`](pages/cpp-design.html) | The C++ side's design and implementation: modules, ownership, one frame through the effect, the renderer contract, change detection, `NeonRenderer`'s anatomy and pass schedule, its skip keys, shared buffers and the GL wrappers. Read before changing the C++. |
 | [`neon-renderer-reference.html`](pages/neon-renderer-reference.html) | Full mechanism reference: every uniform, constant, derivation and gating rule, with flow charts of a frame. Read before changing a shader. |
 | [`neon-shader-outputs.html`](pages/neon-shader-outputs.html) | One frame at scale 0.5, pass by pass: what each neon program wrote, and why each is its own program. |
 | [`neon-resolution-scale-comparison.html`](pages/neon-resolution-scale-comparison.html) | Twelve scenes at six resolution scales against their 1.0 renders. Its images are what `neon-scale-check check` diffs against. |
@@ -70,7 +70,7 @@ Proposed, not built yet (the status line at the top says how far each got):
 | -------- | ---------- |
 | [`neon-multi-rect-plan.md`](design/neon-multi-rect-plan.md) | 2-4 rects, each with its own neon, glows overlapping: one `NeonRenderer` with an instance per rect, composited over in z-order, and the shared buffer as every rect combined. Steps, checks, risks and open decisions. |
 | [`neon-multi-rect-implementation.md`](design/neon-multi-rect-implementation.md) | What has been built of that plan and why, one section per step: steps 0-1 (the baseline, and `NeonRenderer` split into `NeonPrograms` + `NeonInstance`, byte-identical). |
-| [`architecture-redesign-plan.md`](design/architecture-redesign-plan.md) | The library's architecture audited (2026-12-05) and a phased redesign with backward compatibility not a constraint: a CPU test target, one field table behind equality / the C ABI / animations / the demo UI, a frame contract with one owner of time, versioned resources keying the neon's passes, one reduced-resolution target, shapes owning geometry, private GL headers. Every step gated, most byte-identical. |
+| [`architecture-redesign-plan.md`](design/architecture-redesign-plan.md) | The library's architecture audited (2026-12-05) and a phased redesign with backward compatibility not a constraint: a CPU test target, one field table behind equality / animations / the demo UI, a frame contract with one owner of time, versioned resources keying the neon's passes, one reduced-resolution target, shapes owning geometry, private GL headers. Every step gated, most byte-identical. |
 | [`render-kit-plan.md`](design/render-kit-plan.md) | Phase D of the redesign in detail (2026-12-14, nothing built): each hand-written skip key, GL-state call, string uniform and scaled buffer as found, the design of versioned resources, `PassKey`, `ScaledTarget`, `PipelineState`, uniform handles and context loss, the commit split with the gates each commit needs, the risks, and the owner's decisions. |
 
 Studies of specific mechanisms:
@@ -101,7 +101,7 @@ is the `time` section of
 | [`progress-log.md`](records/progress-log.md) | Dated entries, newest first. |
 | [`review-findings.md`](records/review-findings.md) | The open defects and rough edges in full, with repros, the state table, and a one-line index of every item ever found (the closed items' full text is in git - see Removed below). Check here before assuming a behaviour is intended. |
 | [`naming-review.md`](records/naming-review.md) | Identifier audit against `AGENTS.md`. Read before renaming anything. |
-| [`audit-2026-12-20.md`](records/audit-2026-12-20.md) | A seven-pass read of the whole tree after phase E: no stale frame in any skip key; the defects are input bounds, the C ABI's animation half and gates that cannot fail (I111 to I130, V39, V40), each with a scenario and a proposed fix. |
+| [`audit-2026-12-20.md`](records/audit-2026-12-20.md) | A seven-pass read of the whole tree after phase E: no stale frame in any skip key; the defects are input bounds, the animation half of the C ABI (since removed) and gates that cannot fail (I111 to I130, V39, V40), each with a scenario and a proposed fix. |
 
 ## Adding a document
 
