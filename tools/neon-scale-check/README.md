@@ -638,7 +638,7 @@ shortcut's own rounding allows.
 ## `instances`
 
 ```bash
-./build/tools/neon-scale-check/neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--dither] [--dump DIR]
+./build/tools/neon-scale-check/neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--dither] [--memory] [--grid N] [--dump DIR]
 ```
 
 The several-rects neon (rects 1.. of `NeonConfig::rects`) against N separate renderers.
@@ -707,6 +707,74 @@ the calls before `glFinish`. `--dither` measures plan section 8's correlated
 output dither: the noise variance of the glow's dark tail for one rect, two
 coincident rects, and one rect at twice the intensity. `--dump DIR` writes a failing frame from each
 side.
+
+`--grid N` (with `--time`, `--time-only` or `--memory`; refused otherwise, and
+above `MAX_NEON_RECTS`, 4 on this branch, with a message naming it) replaces
+the case layout with 1 to N "cards" in a grid that fits 1280 x 720 (scaled up
+for the `--memory` viewports as the case layout is): each card a different
+scene of the page, so the hues differ, a little smaller than its cell so
+neighbours' glows overlap, no fills. The timing table is then 1 to N rects at
+scale 0.5 only; `--memory` prints its usual `MEMCASE` lines and, after them, a
+table of the total MiB per count at 1080p and 4K, still and hue. Without
+`--grid` every output is as before. It reads `MAX_NEON_RECTS` at compile time,
+so the cost of more rects is measured by raising that constant in a scratch
+tree; it was exercised here at 4 only.
+
+## `notch`
+
+```
+neon-scale-check notch [--dump DIR] [--frames F]
+```
+
+Phase F0 of `docs/design/neon-batch-plan.md`: how far the shipped blend of two
+overlapping glows (premultiplied OVER in z-order) is from the ideal, the two
+emissions summed BEFORE the one tone map. It measures in the neon's shared
+buffer (`SharedBufferId::NEON`: viewport-wide at the scale, RGBA16F,
+premultiplied, tone-mapped, undithered, no one-sided cut, no cutoffs, no fill),
+where pass 1b's write is `neonToneMap(E)` and nothing multiplies the colour
+after it (`neon.frag` applies the cut and cutoffs only when `uBlitOwnsCut` is 0;
+the alpha is the peak channel). The inverse of a texel `c` is
+`m = max(c)^(1/GAMMA_EXPONENT)`, `peak = SHOULDER m / (1 - m)`,
+`E = c^(1/GAMMA_EXPONENT) (peak + SHOULDER)`, constants from `neon-tuning.h`
+(`m` held below 0.9999 and the texel counted, if a half float rounded up to 1).
+
+Per scene it renders each rect alone (the machinery of `instances`, shared in
+`instances-common.h`) and computes in double, per texel, `over` (the combine,
+back to front), `screen` (`1 - prod(1 - A_i)` per channel, alpha included) and
+`ideal` (`neonToneMap(sum of the inverses)`, alpha its peak channel), and also
+reads the multi-rect effect's own shared buffer, which must equal `over` within
+the instances check's half-float bound. Scenes, two rects in a plus (a wide
+short one and a tall narrow one, glow radius 20, 1280 x 720, scale 0.5, no
+fill, a full arc): `same-hue`, `red-green`, `rainbow` (the default gradient,
+hue rotating at 0.5 and -0.3 turn/s, `--frames` samples, default 4, over the
+2 s turn of the faster one) and `band` (a one-sided OUTSIDE glow with an
+outside cutoff on one rect, two solid hues). The glow fills the buffer, so
+"lit by two" at one level is every texel; a second row per frame counts only
+texels where both alphas exceed 0.1.
+
+Per row: the texel count, the max and the 99th percentile of
+`|over - ideal|` and `|screen - ideal|` in 8-bit levels (the larger of the
+three colour channels), the largest amount by which `over` is darker than
+`ideal` (levels, its texel with the top row 0, channel, the two values), and
+the per-channel maxima of `|over - ideal|` (r g b a). `--dump DIR` writes
+`<scene>_fNN_over.png`, `_ideal.png`, `_screen.png` (rgb as stored, over black)
+and `_diff.png` (`|over - ideal|` x 8). The one-sided cut and the cutoffs are
+not in the shared buffer, so the `band` row is the buffer's numbers; the frame's
+blit would cut them.
+
+The mode passes when its reference validates (exit non-zero otherwise, and no
+notch numbers are printed); the notch numbers are evidence and are not judged.
+The gate: a round trip `ToneMap(Inverse(c))` over a 21^3 grid of colours
+(< 1e-9), then two coincident identical rects summed through the reference
+against ONE rect at 2x intensity rendered by the library (scenes `default`,
+`soft_wash`, `overdrive`, bloom off), within 4 half-float steps relative plus a
+quarter of an 8-bit level absolute. Bloom is off because the glow's reach is
+`glowRadius * (1 + bloomStrength * intensity)`, so with a bloom 2x intensity is
+not twice the emission (3.3 levels off on `overdrive`); the quarter level is
+because even without one the library's emission is not exactly linear in the
+intensity in the dark tail (up to 0.17 levels measured, texels under ~40
+levels). Under a wrong gamma or shoulder in the inverse the gate fails by
+7 and 4.7 levels.
 
 ## `animation-target`
 

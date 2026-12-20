@@ -130,7 +130,7 @@ namespace NeonScaleCheck
             NeonRectConfig &n = rects[i].neon;
             if (motion == Motion::HUE)
             {
-                n.hueRotationRate = HUE_RATES[i];
+                n.hueRotationRate = HUE_RATES[i % 4];
             }
             else if (motion == Motion::INTENSITY)
             {
@@ -231,6 +231,40 @@ namespace NeonScaleCheck
             spec.glowSide = ToolShapes::Sh(c, 0).glowSide;
             spec.glowSideSoftness = ToolShapes::Sh(c, 0).glowSideSoftness;
             spec.neon = c.neon.rects[0];
+            spec.scale = scale;
+            rects.push_back(spec);
+        }
+        return rects;
+    }
+
+    /// @p count cards in a grid that fits the 1280 x 720 frame, each from another scene of
+    /// the page (so the hues differ), no fills, the cards a little smaller than their cells
+    /// so neighbours' glows overlap without the lines touching (`instances --grid`).
+    inline std::vector<RectSpec> BuildGridRects(int count, float scale)
+    {
+        const int sceneCount = int(sizeof(SCENES) / sizeof(SCENES[0]));
+        const int cols = std::max(1, int(std::ceil(std::sqrt(double(count) * double(FRAME_WIDTH) / double(FRAME_HEIGHT)))));
+        const int rows = (count + cols - 1) / cols;
+        const float cellW = float(FRAME_WIDTH) / float(cols);
+        const float cellH = float(FRAME_HEIGHT) / float(rows);
+        const float CARD_FRACTION = 0.78f;
+        std::vector<RectSpec> rects;
+        for (int i = 0; i < count; ++i)
+        {
+            Config c = BaseConfig();
+            SCENES[(i * 5) % sceneCount].apply(c);
+            RectGeometry &g = ToolShapes::Sh(c, 0).geometry;
+            g.width = cellW * CARD_FRACTION;
+            g.height = cellH * CARD_FRACTION;
+            g.position = glm::vec2(cellW * float(i % cols) + 0.5f * cellW * (1.0f - CARD_FRACTION),
+                                   cellH * float(i / cols) + 0.5f * cellH * (1.0f - CARD_FRACTION));
+            NeonRectConfig &n = c.neon.rects[0];
+            n.opaqueMode = OpaqueMode::NONE;
+            RectSpec spec;
+            spec.geometry = g;
+            spec.glowSide = ToolShapes::Sh(c, 0).glowSide;
+            spec.glowSideSoftness = ToolShapes::Sh(c, 0).glowSideSoftness;
+            spec.neon = n;
             spec.scale = scale;
             rects.push_back(spec);
         }

@@ -18,6 +18,15 @@ namespace NeonScaleCheck
 
     namespace
     {
+        /// `--grid N`: the largest count of the grid layout (0: the case layout of the comparison).
+        int gGridCount = 0;
+
+        /// The rects of a timing or memory case of @p count rects.
+        std::vector<RectSpec> CaseRects(int count, float scale)
+        {
+            return gGridCount > 0 ? BuildGridRects(count, scale) : BuildRects(count, 0, scale);
+        }
+
         // --- The texture memory probe (--memory) -------------------------------
         // Hooks the GL loader's texture entry points to keep, per live texture,
         // its size and format, so the neon's texture memory can be read off for a
@@ -94,7 +103,7 @@ namespace NeonScaleCheck
 
         /// One case's live textures, as "MEMTEX id WxH format-enum bytes" lines (join them to
         /// the "Framebuffer[NAME] sized to" log lines on the id for names) and a total.
-        void MemoryCase(int count, int width, int height, float scale, Motion motion)
+        double MemoryCase(int count, int width, int height, float scale, Motion motion)
         {
             if (gRealBindTexture == nullptr)
             {
@@ -108,9 +117,10 @@ namespace NeonScaleCheck
             OffscreenCapture capture;
             capture.Begin(width, height);
             gLiveTextures.clear();
+            double totalMiB = 0.0;
             {
                 // The rects are laid out for the 1280 x 720 frame; scale them with the viewport.
-                std::vector<RectSpec> base = BuildRects(count, 0, scale);
+                std::vector<RectSpec> base = CaseRects(count, scale);
                 const float k = float(width) / float(FRAME_WIDTH);
                 for (RectSpec &spec : base)
                 {
@@ -139,8 +149,10 @@ namespace NeonScaleCheck
                 std::printf("MEMCASE rects=%d size=%dx%d scale=%.2f motion=%s textures=%zu total_MB=%.3f\n", count, width,
                             height, scale, MotionName(motion), gLiveTextures.size(), total / (1024.0 * 1024.0));
                 std::fflush(stdout);
+                totalMiB = total / (1024.0 * 1024.0);
             }
             capture.End();
+            return totalMiB;
         }
 
         /// Mean frame time of @p count rects as one effect (@p together) or as
@@ -151,7 +163,7 @@ namespace NeonScaleCheck
         /// glFinish: the library's CPU path.
         double TimeFrames(int count, float scale, Motion motion, bool together, double &cpuMs)
         {
-            const std::vector<RectSpec> base = BuildRects(count, 0, scale);
+            const std::vector<RectSpec> base = CaseRects(count, scale);
             double best = 1e30;
             double bestCpu = 1e30;
             for (int run = 0; run < 5; ++run)
@@ -222,17 +234,16 @@ namespace NeonScaleCheck
         /// The `--time` table: one effect holding N rects against N effects
         /// holding one each, drawn in turn. Hue and intensity run every rect's
         /// motion; every frame is a SetConfig on a changed config.
-        void TimeTable()
+        void TimeTable(int maxCount, const std::vector<float> &scales)
         {
             std::printf("\nframe time, ms (min of 5 runs of 300 frames; cpu = the calls' own time before glFinish)\n");
             std::printf("%-5s %-9s %-6s %9s %9s %7s %9s %9s\n", "rects", "motion", "scale", "together", "in turn", "ratio",
                         "cpu tog.", "cpu turn");
-            static const float SCALES_TIMED[] = {0.5f, 1.0f};
-            for (float scale : SCALES_TIMED)
+            for (float scale : scales)
             {
                 for (Motion motion : {Motion::STILL, Motion::HUE, Motion::INTENSITY})
                 {
-                    for (int count = 1; count <= 4; ++count)
+                    for (int count = 1; count <= maxCount; ++count)
                     {
                         double cpuTogether = 0.0;
                         double cpuTurn = 0.0;
@@ -544,7 +555,25 @@ namespace NeonScaleCheck
             {
                 dumpDir = argv[++i];
             }
+            else if (std::strcmp(argv[i], "--grid") == 0 && i + 1 < argc)
+            {
+                gGridCount = std::atoi(argv[++i]);
+                if (gGridCount < 1 || gGridCount > MAX_NEON_RECTS)
+                {
+                    std::fprintf(stderr, "--grid N: N must be 1 to %d (MAX_NEON_RECTS, core/config.h); raise that to go further\n",
+                                 MAX_NEON_RECTS);
+                    return 2;
+                }
+            }
         }
+        if (gGridCount > 0 && !(timed || memory))
+        {
+            std::fprintf(stderr, "--grid N applies to --time, --time-only and --memory only\n");
+            return 2;
+        }
+        // The timing table's counts and scales: 1-4 rects at 0.5 and 1.0 as ever; 1-N at 0.5 with --grid.
+        const int timeMax = gGridCount > 0 ? gGridCount : 4;
+        const std::vector<float> timeScales = gGridCount > 0 ? std::vector<float>{0.5f} : std::vector<float>{0.5f, 1.0f};
 
         const GLSession gl;
         std::printf("%s\n", RendererName().c_str());
@@ -553,23 +582,36 @@ namespace NeonScaleCheck
 
         if (timeOnly)
         {
-            TimeTable();
+            TimeTable(timeMax, timeScales);
             NeonTools::PassRecorder::Release();
             return 0;
         }
 
         if (memory)
         {
-            // Texture memory of 1-4 rects at 1080p and 4K, scale 0.5, still and under a
-            // rotating hue (which allocates the glow's field), and nothing else.
+            // Texture memory of 1-4 rects (1-N with --grid) at 1080p and 4K, scale 0.5, still and
+            // under a rotating hue (which allocates the glow's field), and nothing else.
+            const int maxCount = gGridCount > 0 ? gGridCount : 4;
+            std::vector<double> mib(size_t(maxCount) * 4, 0.0);
             for (int size = 0; size < 2; ++size)
             {
                 for (Motion motion : {Motion::STILL, Motion::HUE})
                 {
-                    for (int count = 1; count <= 4; ++count)
+                    for (int count = 1; count <= maxCount; ++count)
                     {
-                        MemoryCase(count, size == 0 ? 1920 : 3840, size == 0 ? 1080 : 2160, 0.5f, motion);
+                        mib[size_t(count - 1) * 4 + size_t(size) * 2 + (motion == Motion::HUE ? 1 : 0)] =
+                            MemoryCase(count, size == 0 ? 1920 : 3840, size == 0 ? 1080 : 2160, 0.5f, motion);
                     }
+                }
+            }
+            if (gGridCount > 0)
+            {
+                std::printf("\ntexture memory, MiB (scale 0.5, grid layout)\n%-5s %10s %10s %10s %10s\n", "rects",
+                            "1080p still", "1080p hue", "4K still", "4K hue");
+                for (int count = 1; count <= maxCount; ++count)
+                {
+                    const double *row = &mib[size_t(count - 1) * 4];
+                    std::printf("%-5d %10.2f %10.2f %10.2f %10.2f\n", count, row[0], row[1], row[2], row[3]);
                 }
             }
             NeonTools::PassRecorder::Release();
@@ -796,7 +838,7 @@ namespace NeonScaleCheck
         }
         if (timed)
         {
-            TimeTable();
+            TimeTable(timeMax, timeScales);
         }
         NeonTools::PassRecorder::Release();
         if (failedCases)

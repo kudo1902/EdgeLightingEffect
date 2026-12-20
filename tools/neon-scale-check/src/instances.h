@@ -21,7 +21,8 @@ namespace NeonScaleCheck
     /// CPU time of the calls. --time-only skips the comparison and prints only the table of --time (the builds interleaved by a script). --memory prints, instead of the comparison, the neon's
     /// live textures (size and format, MEMTEX lines to join to the library's
     /// "Framebuffer[NAME] sized to" log lines by id) and their total for 1-4 rects at 1080p and 4K, scale
-    /// 0.5, still and under a rotating hue. --bypass tells a difference of the skips from one of the rects.
+    /// 0.5, still and under a rotating hue. --grid N (with --time, --time-only or --memory) swaps the
+    /// case layout for 1 to N cards in a grid, N up to MAX_NEON_RECTS. --bypass tells a difference of the skips from one of the rects.
     int InstancesCheck(int argc, char **argv);
 }
 
