@@ -9,7 +9,7 @@ Related docs:
 
 * `effect-reference.md` - neon visual model and recipes (neon-focused).
 * `spotlight-renderer.md` - spotlight layer reference, cost measurements.
-* `implementation.md` - orchestrator, per-frame flow, C ABI staging.
+* `implementation.md` - orchestrator and per-frame flow.
 * `renderer/*-tuning.h` - shared CPU/GPU constants (caps, array sizes).
 
 ## Conventions used in this document
@@ -52,8 +52,7 @@ Related docs:
   for the lens flare colour, the ghost colour and a lamp's tint, `APP_POSITION` for a position in
   app pixels, whose x and y a UI ranges over the viewport separately) and, for an
   enum, the display `enumNames` ("Clockwise", "Keep inside"). A generic UI draws
-  its controls and tooltips from them; the C ABI hands them out through
-  `el_field_info` (`help`, `hint`) and `el_field_enum_name`. They are
+  its controls and tooltips from them (the demo's field panel does). They are
   descriptions only: nothing here changes what a value does.
 * **Neon field paths**: the neon is a group. A field named `neon.X` or
   `NeonConfig::X` below is a per-rect field at `neon.rects[i].X`
@@ -211,7 +210,7 @@ Travelling additive light. Composites additively, independent of
 | `boost` | absolute brightness | `>= 0`, no cap | Peak amplitude added on top of base arc. Default `0.0`. Negatives render as `0`; unclamped upward, so overlapping segments sum past `1` |
 | `colorStops` | head-to-tail stops | - | Across the segment span. Empty = inherit base gradient at touched samples |
 | `blendSpace` | enum | - | For `colorStops`. Ignored when empty |
-| `id` | `uint32`, `1 .. INT32_MAX` | read-only in the C ABI | Stable identity (B6): animations, the host and the C ABI name the light by it, not by slot. `0` = anonymous (never matched). A resize assigns it: one past the highest live id (past `INT32_MAX`, the lowest free), so an id freed at the top is reused. Part of equality; copying a light copies its id (uniqueness is not enforced) |
+| `id` | `uint32`, `1 .. INT32_MAX` | read-only | Stable identity (B6): animations and the host name the light by it, not by slot. `0` = anonymous (never matched). A resize assigns it: one past the highest live id (past `INT32_MAX`, the lowest free), so an id freed at the top is reused. Part of equality; copying a light copies its id (uniqueness is not enforced) |
 
 ### Arc
 
@@ -225,7 +224,7 @@ Lit slice of the perimeter. Overlap resolves winner-take-all
 | `intensity` | multiplier | `>= 0`, no cap | Per-arc brightness, independent of `NeonConfig.intensity`. Negatives render as `0` (the slice goes dark) |
 | `colorStops` | head-to-tail stops | - | Across the arc span. Empty = inherit base gradient |
 | `blendSpace` | enum | - | For `colorStops`. Ignored when empty |
-| `id` | `uint32`, `1 .. INT32_MAX` | read-only in the C ABI | Stable identity (B6): animations, the host and the C ABI name the light by it, not by slot. `0` = anonymous (never matched). A resize assigns it: one past the highest live id (past `INT32_MAX`, the lowest free), so an id freed at the top is reused. Part of equality; copying a light copies its id (uniqueness is not enforced) |
+| `id` | `uint32`, `1 .. INT32_MAX` | read-only | Stable identity (B6): animations and the host name the light by it, not by slot. `0` = anonymous (never matched). A resize assigns it: one past the highest live id (past `INT32_MAX`, the lowest free), so an id freed at the top is reused. Part of equality; copying a light copies its id (uniqueness is not enforced) |
 
 Examples: `{0, 1, 1}` full ring (default `arcs = {Arc{}}`), `{0, 0.5, 1}`
 first half, `{0.8, 0.4, 1}` wraps `0.8 -> 0.2`.
@@ -240,7 +239,7 @@ generic collection surface). A neon rect names the shape it is drawn on by
 not "the first rect's geometry": a layer can follow any outline, one outline can
 be drawn by two rects, and only the neon reads neon config. Field paths are
 `shapes[item].<field>`, addressed by `FieldIndex::item` (the slot) through the
-C ABI and by shape id from an animation.
+generic field calls and by shape id from an animation.
 
 **Resolving an id** (`Config::ResolveShape`, `GetShapeOf(rect)`): `0` means the
 first shape; an id no shape carries also gives the first shape (the layer logs it
@@ -253,7 +252,7 @@ reuses the id cannot retarget them. Erasing the FIRST shape therefore moves ever
 
 | Field | Unit | Default | Range | Effect |
 |---|---|---|---|---|
-| `id` | uint | `1` for the default shape; one past the highest live id for a grown one | `1 ..` | Identity, read-only (B6 pattern: a resize assigns it, every generic set is `EL_ERROR_NOT_SUPPORTED`). 0 is anonymous and never matched |
+| `id` | uint | `1` for the default shape; one past the highest live id for a grown one | `1 ..` | Identity, read-only (B6 pattern: a resize assigns it, a generic set is refused). 0 is anonymous and never matched |
 | `enable` | bool | `true` | - | **Hides every follower while false**: the neon rects on it, the droplets, the flare and the debug box. A spotlight clip that follows the shape is NOT hidden (a lamp must never be suddenly unclipped). The neon's effective switch is layer AND rect AND shape |
 | `geometry` | `RectGeometry` | see below | - | Place and shape of the outline (moved here from `NeonRectConfig::geometry`) |
 | `glowSide` | enum | `BOTH` | - | Which side the glow AND the droplets' band live on (moved here from `NeonRectConfig`; two sides of one outline need two shapes) |
@@ -288,7 +287,7 @@ typedef struct NeonConfig {
 | Field | Unit | Default | Range | Effect |
 |---|---|---|---|---|
 | `NeonConfig::enable` | bool | `false` | - | Layer master switch. Nothing draws when false. The layer is on while this is set AND some rect is enabled (`Config::IsAnyNeonEnabled()`) |
-| `NeonConfig::rects` | `vector<NeonRectConfig>` | one default rect | `0 .. MAX_NEON_RECTS` (4) drawn | Back to front: `rects[0]` first, each later rect over the ones behind. Entries past the cap are ignored and logged once per change of the count. **Empty is legal (D10) and draws nothing**; every consumer is safe on it (renderers read a default rect, animations do nothing, a C rect setter returns `EL_ERROR_INVALID_HANDLE`, a C getter reads a default rect) |
+| `NeonConfig::rects` | `vector<NeonRectConfig>` | one default rect | `0 .. MAX_NEON_RECTS` (4) drawn | Back to front: `rects[0]` first, each later rect over the ones behind. Entries past the cap are ignored and logged once per change of the count. **Empty is legal (D10) and draws nothing**; every consumer is safe on it (renderers read a default rect, animations do nothing) |
 | `NeonConfig::resolutionScale` | fraction `(0, 1]` | `0.5` | `[0.001, 1.0]`, useful `0.25-1.0` | One path at every scale (the direct path at `1.0` was removed in I57; `1.0` is the same passes with a full-size buffer). The gather runs alone into a small buffer at its own coarse scale (about 2 texels per colour kernel, `GetGatherScale`), the glow is shaded from it into an offscreen buffer at that fraction, then bilinear-blitted (`neon-blit.frag`) everywhere except a thin ring around the edge, which is re-shaded at full res from the same gather result (`neon.frag`, second program object). Buys the gather loop (~95% of the cost) almost entirely, and the rest of the shading on (1 - scale^2) of the glow. Clamped at draw time; `>= 1.0` all identical, `<= 0.001` all identical (a 1 px buffer). Within 2/255 of `1.0` down to `0.125` on the comparison page's scenes, except a 160 x 96 rect (4 at `0.25`, 10 at `0.125`) - the error grows as the rect shrinks (20 x 17: 18 / 53 / 93 at `0.5` / `0.25` / `0.125`), so keep small rects at `1.0`; before the edge ring the defaults sat 7/255 away at `0.5` and 25 at `0.25`. NOT a guaranteed saving: the ring and the blit are a fixed cost, so a tight cutoff band rendered ~2x SLOWER below `1.0` on an AMD 5300M (before the ring and blit were bounded to the lit band, which took 44% off that scene at `0.25` on llvmpipe), and a soft filament (`filamentFalloff` < ~0.3) widens the ring. Memory below `1.0`: an RGBA8 buffer over what the blit reads, never more than the whole viewport at that fraction, plus an RGBA16F gather buffer (two attachments with segments) over the glow - at 1920 x 1080 and `0.5`, 2.15 MB for a full-screen rect, 1.8 MB for a 900 x 540 one, against 4.1 MB before `neon-resolution-scale-plan.md` section 13. See `neon-resolution-scale-comparison.html` |
 
 
@@ -397,7 +396,7 @@ the four coverage terms:
 | `wireframeColor` | linear `vec4` | `(0,1,0,1)` | Box color |
 | `shape` | uint | `0` | The `Shape` the bounding box is drawn around; `0` = the first shape. A disabled shape hides the box |
 | `rect` | int | `0` | Index of the neon rect (into `neon.rects`, `[0, MAX_NEON_RECTS - 1]`, clamped to the group) the colour strip, stop dots and hue annotate. The debug layer is the one layer that reads a neon rect, because it needs the rect's colour stops, blend space and hue rate |
-| `opaqueOnly` | bool | `false` | Neon debug mode (read by `NeonRenderer`, not the overlay): fill only, skip filament/halo/bloom. Suppresses strip + markers (no glow to annotate), box survives. No-op when `opaqueMode == NONE`. Not in C API. Safe to toggle per-frame (no rebuild) |
+| `opaqueOnly` | bool | `false` | Neon debug mode (read by `NeonRenderer`, not the overlay): fill only, skip filament/halo/bloom. Suppresses strip + markers (no glow to annotate), box survives. No-op when `opaqueMode == NONE`. Safe to toggle per-frame (no rebuild) |
 
 Strip + markers annotate the glow of `debug.rect`: they show only while THAT rect is drawn (layer on, the rect on, its shape on, not `opaqueOnly`); before E1 any rect being on was enough, which drew the strip for a rect that was off.
 Box annotates the geometry of `debug.shape`: survives `opaqueOnly` and a disabled neon, hidden by a disabled shape. Always full-res.
@@ -696,7 +695,7 @@ typedef struct Config {
 `Config::geometry`, `Config::extraNeons` and `NeonRect` of the first several-rects
 build are gone (step 2b); since E1 the geometry is a field of each `Shape` in `Config::shapes`, which a rect names by `shapeId`.
 Accessors: `GetNeonRect(i)` (rect `i`, or `nullptr` for an index that is negative or
-past the group - the ONE place the animations and the C ABI turn a target index
+past the group - the ONE place the animations turn a target index
 into a rect), `GetNeonRectOrDefault(i)`, `GetPrimaryRect()` (`GetNeonRect(0)`),
 `GetPrimaryRectOrDefault()`, `GetShape(id)` (exact, never 0), `ResolveShape(id)`
 and `GetShapeOf(rect)` (what the droplets, lens flare, spotlight clip and debug
@@ -730,11 +729,6 @@ Rules for several rects:
   (`neon-combine.frag`, only on frames where one of them changed). It is not
   ready while no rect draws: the layer off, `debug.opaqueOnly`, every rect
   disabled or `rects` empty.
-- The C ABI addresses the first rect only: every neon and geometry setter,
-  getter and read addresses `rects[0]` of the staging config, and
-  `EL_CFG_NEON_ENABLE` and `EL_CFG_NEON_RESOLUTION_SCALE` (the generic
-  field surface) address the group. It has no way to add a rect or pick another one yet (the
-  step 5 calls were removed on 2026-12-05). See `upgrade-notes.md` section 10.
 - An animation writes the rect `Animation::GetNeonTarget()` names (default 0);
   one whose rect does not exist writes nothing. `AnimationGroup::SetNeonTarget`
   forwards to the children it holds.

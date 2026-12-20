@@ -399,8 +399,7 @@ Typical animation patterns:
 
 Drawn by `DebugRenderer`, a separate layer registered after the neon one, so
 these live on `Config::debug` rather than `Config::neon`. Nothing is drawn
-unless that renderer is registered - through the C ABI that means
-`EL_RENDERER_DEBUG` in the mask, which `EL_RENDERER_ALL` includes.
+unless that renderer is registered (it is in `GetDefaultLayerOrder()`).
 
 **`debug.enable`** (default `true`)
 Master switch for the overlay layer. Defaults on because both flags below
@@ -448,9 +447,8 @@ buffer is simply full size (the separate direct path at `1.0` was removed in
 I57). The scale changes how the glow looks only within a couple of levels.
 
 (Before the unification these fields lived on a second renderer,
-`NeonOptimizedRenderer`, under `Config::optimizedNeon`. A C host reaches these
-fields through the generic field surface in `el-field.h`; the old
-`el_effect_*_optimized_*` functions are gone.)
+`NeonOptimizedRenderer`, under `Config::optimizedNeon`. These fields are
+now on `Config::neon`.)
 
 **What a frame costs depends on what moved in it, more than on any knob.**
 Measured between 2026-10-02 and 2026-10-09 on an Apple M2 Pro and an AMD
