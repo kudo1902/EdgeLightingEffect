@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <random>
 #include <string>
@@ -937,6 +938,8 @@ namespace NeonScaleCheck
             NORMAL, ///< NORMAL_TOLERANCE, INTENSITY_TOLERANCE where the intensity moved.
         } Bound;
 
+        const int PASS_KIND_SLOTS = 16;
+
         /// One effect of the comparison.
         typedef struct Run
         {
@@ -953,6 +956,22 @@ namespace NeonScaleCheck
             int worstBuffer = 0;
             int worstStillFrame = 0; ///< worstFrame over the frames whose intensity held.
             int failures = 0;
+            /// The run this one is held to: 0 (forced) for all but `field-rebake`,
+            /// which is held to `normal` (see FIELD_REBAKE below).
+            size_t against = 0;
+            /// Frames whose intensity moved are not compared (the reused field's
+            /// gain I / I0 is not a fresh bake's, by design).
+            bool skipIntensityMoved = false;
+            /// Takes the scripted `Step::shortcutBypass` on top of its own bypass.
+            bool takesShortcuts = false;
+            /// Draws are recorded and counted (PassRecorder) for the skip checks.
+            bool record = false;
+            int passCounts[PASS_KIND_SLOTS] = {};  ///< This frame's draws by PassKind.
+            long zeroChecked = 0;                   ///< Frames held to "nothing offscreen".
+            long coverChecked = 0;                  ///< Frames held to "no coverage bake".
+            long hueCoverChecked = 0;               ///< ... of them with a hue rotating.
+            long changedWithDraws = 0;              ///< Changed frames that drew something: the counter sees draws.
+            int skipFailures = 0;
         } Run;
 
         /// Folds the run's frame and its shared buffer (ready flag, size, every
@@ -1067,6 +1086,10 @@ namespace NeonScaleCheck
                 {
                     return "ring-field";
                 }
+                case NeonBypass::FIELD_REBAKE:
+                {
+                    return "field-rebake";
+                }
                 default:
                 {
                     return "?";
@@ -1114,6 +1137,138 @@ namespace NeonScaleCheck
                                       steps.back().config.neon.rects[0].intensity != config.neon.rects[0].intensity;
                 steps.push_back(step);
             }
+        }
+
+        /// Scripted cases for inputs no random sequence drives (I126):
+        /// the E1 shape inputs, which only a config with several shapes
+        /// reaches, and the glow coverage table's idle release, which needs
+        /// 300 frames of frame time (GLOW_COVER_RELEASE_SECONDS, 5 s, at the
+        /// harness's 1/60 step). Appended AFTER every other scripted case, and
+        /// only under --scripted, so the random sequences and their digests
+        /// are unchanged.
+        void AppendE1AndReleaseCases(std::vector<ScriptedCase> &cases, const std::function<Config(int, float)> &scene,
+                                     const glm::ivec2 &VP)
+        {
+#ifndef EL_TOOLS_PRE_SHAPES
+            for (const float scale : {0.5f, 1.0f})
+            {
+                const std::string tag = std::string("@") + (scale == 1.0f ? "1.0" : "0.5");
+                // The arcs scene (partly lit ring, tables, gather, field all in play).
+                // Under a rotating hue for the second half, so the fields serve it.
+                // (a) Shape::enable off and on under a held rect: the rect, its
+                // shape and the layer must each decide the drawn count.
+                {
+                    ScriptedCase c;
+                    c.name = "shape-enable-toggle" + tag;
+                    Config a = scene(9, scale);
+                    Push(c.steps, a, VP, 6, "held");
+                    Config off = a;
+                    ToolShapes::Sh(off, 0).enable = false;
+                    Push(c.steps, off, VP, 6, "shape disabled");
+                    Push(c.steps, a, VP, 6, "shape enabled again, same config");
+                    Config hue = a;
+                    hue.neon.rects[0].hueRotationRate = 0.5f;
+                    Push(c.steps, hue, VP, 8, "hue rotating");
+                    Config hueOff = hue;
+                    ToolShapes::Sh(hueOff, 0).enable = false;
+                    Push(c.steps, hueOff, VP, 6, "shape disabled under a rotating hue");
+                    Push(c.steps, hue, VP, 8, "shape enabled again");
+                    cases.push_back(std::move(c));
+                }
+                // (b) A rect's shapeId rebound to another shape and back.
+                {
+                    ScriptedCase c;
+                    c.name = "shape-rebind" + tag;
+                    Config a = scene(9, scale);
+                    Shape other = a.shapes[0];
+                    other.id = a.shapes[0].id + 1;
+                    other.geometry.position = glm::vec2(520.0f, 260.0f);
+                    other.geometry.width = 520.0f;
+                    other.geometry.height = 280.0f;
+                    other.geometry.cornerRadius = 40.0f;
+                    other.glowSide = GlowSide::OUTSIDE;
+                    a.shapes.push_back(other);
+                    Push(c.steps, a, VP, 6, "rect on shape 1, shape 2 unused");
+                    Config b = a;
+                    b.neon.rects[0].shapeId = other.id;
+                    Push(c.steps, b, VP, 6, "rect rebound to shape 2");
+                    Push(c.steps, a, VP, 6, "rebound to shape 1");
+                    Config moved = a;
+                    moved.shapes[1].geometry.position += glm::vec2(80.0f, 40.0f);
+                    Push(c.steps, moved, VP, 6, "the unused shape moved: nothing drawn changes");
+                    cases.push_back(std::move(c));
+                }
+                // (c) A dangling shapeId (and 0): both resolve to the first shape.
+                {
+                    ScriptedCase c;
+                    c.name = "shape-dangling" + tag;
+                    Config a = scene(9, scale);
+                    Push(c.steps, a, VP, 6, "shape id 1");
+                    Config dangling = a;
+                    dangling.neon.rects[0].shapeId = 4242;
+                    Push(c.steps, dangling, VP, 6, "dangling shape id");
+                    Config zero = a;
+                    zero.neon.rects[0].shapeId = 0;
+                    Push(c.steps, zero, VP, 6, "shape id 0");
+                    Push(c.steps, a, VP, 6, "shape id 1 again");
+                    cases.push_back(std::move(c));
+                }
+                // (d) Two rects on ONE shape, moved together: both instances see
+                // the same outline change on the same frame.
+                {
+                    ScriptedCase c;
+                    c.name = "two-rects-one-shape" + tag;
+                    Config a = scene(9, scale);
+                    NeonRectConfig second = scene(10, scale).neon.rects[0];
+                    second.shapeId = a.shapes[0].id;
+                    a.neon.rects.push_back(second);
+                    Push(c.steps, a, VP, 6, "two rects, one shape");
+                    Config m = a;
+                    for (int f = 0; f < 8; ++f)
+                    {
+                        m.shapes[0].geometry.position += glm::vec2(6.0f, 3.5f);
+                        Push(c.steps, m, VP, 1, "the shared shape moves");
+                    }
+                    Push(c.steps, m, VP, 6, "held after the move");
+                    Config disabled = m;
+                    disabled.shapes[0].enable = false;
+                    Push(c.steps, disabled, VP, 4, "the shared shape disabled: both rects hidden");
+                    Push(c.steps, m, VP, 6, "enabled again");
+                    cases.push_back(std::move(c));
+                }
+            }
+            // The coverage table's idle release. A partly lit ring bakes the
+            // table; a uniformly lit one (one full arc, no segments) never reads
+            // it, so 320 held frames (5.33 s) pass GLOW_COVER_RELEASE_SECONDS and
+            // release it; a partly lit ring then reallocates it and re-bakes
+            // every piece. Under a rotating hue during the uniform stretch the
+            // field and emission run as well.
+            {
+                ScriptedCase c;
+                c.name = "coverage-release-320";
+                Config partial = scene(9, 0.5f);
+                partial.neon.rects[0].segmentBoosts.clear();
+                partial.neon.rects[0].arcs.assign(1, Arc{});
+                partial.neon.rects[0].arcs[0].start = 0.1f;
+                partial.neon.rects[0].arcs[0].length = 0.35f;
+                Push(c.steps, partial, VP, 4, "partly lit ring: the table is baked");
+                Config uniform = partial;
+                uniform.neon.rects[0].arcs[0].start = 0.0f;
+                uniform.neon.rects[0].arcs[0].length = 1.0f;
+                Push(c.steps, uniform, VP, 320, "uniformly lit ring, held past the idle release");
+                Config again = partial;
+                again.neon.rects[0].arcs[0].start = 0.55f;
+                Push(c.steps, again, VP, 8, "partly lit again: the table is reallocated and re-baked");
+                Config hue = again;
+                hue.neon.rects[0].hueRotationRate = 0.5f;
+                Push(c.steps, hue, VP, 6, "hue rotating over the new table");
+                cases.push_back(std::move(c));
+            }
+#else
+            (void)cases;
+            (void)scene;
+            (void)VP;
+#endif
         }
 
         /// The scripted cases: five shapes of change the reuse keys have to
@@ -1448,7 +1603,135 @@ namespace NeonScaleCheck
                     cases.push_back(std::move(c));
                 }
             }
+            AppendE1AndReleaseCases(cases, scene, VP);
             return cases;
+        }
+
+        using NeonTools::PassKind;
+
+        /// One frame of @p effect with every draw recorded (readback off), as
+        /// RenderOnce draws it; @p counts gets the draws by PassKind.
+        RGBA RenderOnceCounted(EdgeLightingEffect &effect, int width, int height, int (&counts)[PASS_KIND_SLOTS])
+        {
+            OffscreenCapture capture;
+            capture.Begin(width, height);
+            glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            NeonTools::PassRecorder::Begin();
+            effect.Render(width, height);
+            NeonTools::PassRecorder::End();
+            for (int &c : counts)
+            {
+                c = 0;
+            }
+            for (const NeonTools::DrawRecord &d : NeonTools::PassRecorder::GetDraws())
+            {
+                const int slot = int(d.kind);
+                if (slot >= 0 && slot < PASS_KIND_SLOTS)
+                {
+                    ++counts[slot];
+                }
+            }
+            CaptureUtil::Image image;
+            capture.Read(image);
+            capture.End();
+            CheckFootprint("RenderOnceCounted");
+            return image.pixels;
+        }
+
+        int Count(const int (&counts)[PASS_KIND_SLOTS], PassKind kind)
+        {
+            return counts[int(kind)];
+        }
+
+        /// The offscreen draws of a frame: every pass that writes a buffer of
+        /// the neon's own. @p withGather false leaves the gather out (the
+        /// `exact` run bypasses the gather's reuse, by design).
+        int OffscreenTotal(const int (&counts)[PASS_KIND_SLOTS], bool withGather)
+        {
+            int n = 0;
+            for (const PassKind kind : {PassKind::P0, PassKind::P0B, PassKind::P0S, PassKind::P0F, PassKind::P1B,
+                                        PassKind::P1F, PassKind::P1C, PassKind::PCOMBINE})
+            {
+                n += Count(counts, kind);
+            }
+            return n + (withGather ? Count(counts, PassKind::P1A) : 0);
+        }
+
+        int CoverBakes(const int (&counts)[PASS_KIND_SLOTS])
+        {
+            return Count(counts, PassKind::P0B) + Count(counts, PassKind::P0S) + Count(counts, PassKind::P0F);
+        }
+
+        std::string DescribeCounts(const int (&counts)[PASS_KIND_SLOTS])
+        {
+            std::string out;
+            for (int k = 0; k < PASS_KIND_SLOTS; ++k)
+            {
+                if (counts[k] > 0)
+                {
+                    out += std::string(out.empty() ? "" : " ") + NeonTools::PassKindName(PassKind(k)) + "x" +
+                           std::to_string(counts[k]);
+                }
+            }
+            return out.empty() ? "none" : out;
+        }
+
+        /// Whether rect @p rect draws at all: the layer, the rect and (E1) the
+        /// shape it is drawn on all enabled, and the neon not in opaque-only.
+        bool RectDrawn(const Config &config, const NeonRectConfig &rect)
+        {
+            if (!config.neon.enable || config.debug.opaqueOnly || !rect.enable)
+            {
+                return false;
+            }
+#ifndef EL_TOOLS_PRE_SHAPES
+            return ToolShapes::ShapeOf(config, rect).enable;
+#else
+            return true;
+#endif
+        }
+
+        bool AnyRect(const Config &config, bool (*test)(const NeonRectConfig &))
+        {
+            for (const NeonRectConfig &rect : config.neon.rects)
+            {
+                if (RectDrawn(config, rect) && test(rect))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool NeonDrawn(const Config &config)
+        {
+            return AnyRect(config, [](const NeonRectConfig &) { return true; });
+        }
+
+        bool HueRotating(const Config &config)
+        {
+            return AnyRect(config, [](const NeonRectConfig &r) { return r.hueRotationRate != 0.0f; });
+        }
+
+        /// The longest colour cross-fade @p config can START, seconds (0: none).
+        /// A fade re-bakes the gradient ring on every frame it runs, on a config
+        /// that holds - and it outlives the config that began it (a duration set
+        /// back to 0 does not end a fade in flight), so a held frame is free of
+        /// the fade only that long after the last config that could start one.
+        float LongestFade(const Config &config)
+        {
+            float longest = 0.0f;
+            for (const NeonRectConfig &rect : config.neon.rects)
+            {
+                longest = std::max(longest, rect.colorTransitionDuration);
+            }
+            return longest;
+        }
+
+        bool SameFrame(const Step &a, const Step &b)
+        {
+            return a.viewport == b.viewport && a.shortcutBypass == b.shortcutBypass && a.config == b.config;
         }
 
 #ifdef NEON_SCALE_CHECK_INSTANCES
@@ -1651,6 +1934,8 @@ namespace NeonScaleCheck
 
         const GLSession gl;
         std::printf("%s\n", RendererName().c_str());
+        NeonTools::PassRecorder::Install();
+        NeonTools::PassRecorder::SetReadback(false);
 
         // --scripted: the hand-written cases in place of the random ones.
         std::vector<ScriptedCase> scriptedCases;
@@ -1673,13 +1958,29 @@ namespace NeonScaleCheck
         addRun("forced", uint32_t(NeonBypass::ALL), Bound::EXACT);
         addRun("exact", uint32_t(NeonBypass::APPROXIMATE), Bound::EXACT);
         addRun("normal", uint32_t(NeonBypass::NONE), Bound::NORMAL);
+        // `field-rebake`: the shipped renderer with every reused field baked
+        // afresh before its composite (NeonBypass::FIELD_REBAKE, in none of the
+        // bypass groups, so the other runs and their digests are untouched).
+        // Held to `normal` BYTE FOR BYTE, not to `forced` within 2 levels: a
+        // field key missing an input is a stale field, and that is exactly a
+        // frame where the reused bake and a fresh one differ. Frames whose
+        // intensity moved are skipped - the reused field is composited with
+        // gain I / I0 there (I56), which a fresh bake at I does not equal by
+        // design; every other frame of the reused field has gain 1.
+        addRun("field-rebake", uint32_t(NeonBypass::FIELD_REBAKE), Bound::EXACT);
+        runs.back().against = 2;
+        runs.back().skipIntensityMoved = true;
+        runs.back().takesShortcuts = true;
+        runs[1].record = true; // `exact`: the exact skips active
+        runs[2].record = true; // `normal`: as shipped
+        runs[2].takesShortcuts = true;
         // The isolating runs: `normal` and `exact` each with ONE more skip
         // bypassed. A failure of either main run that one of these does not
         // share names its skip. Not "only that skip active": the skips depend
         // on each other - the gather's key holds the emission table's
         // version, and the offscreen reuse needs that table current - so a
         // skip alone among bypassed ones is never reached.
-        const size_t firstIsolating = 3;
+        const size_t firstIsolating = 4;
         if (isolate)
         {
             for (uint32_t bit = 1; bit <= uint32_t(NeonBypass::ALL); bit <<= 1)
@@ -1707,6 +2008,78 @@ namespace NeonScaleCheck
         }
         std::printf("\n");
 
+        // The skip checks (I126): a key that always misses draws a correct
+        // frame, so no pixel comparison sees it. Asserted from the draws of
+        // `exact` and `normal` (PassRecorder, readback off):
+        //  - NOTHING MOVED: the config, the viewport and the shortcut bypass are
+        //    those of the two frames before (held >= 2), no drawn rect rotates
+        //    its hue or can run a colour fade (the two time inputs) - then the
+        //    frame draws NO offscreen pass. The allowance is exactly one frame:
+        //    the frame after a change is the LazyBake settle frame (the
+        //    schedule's `settled` is set by that frame's Decide, so the ring's
+        //    field is baked - P1F, and composited, P2r - on the NEXT frame,
+        //    held == 1), which is why held >= 2 and not 1. `exact` leaves the
+        //    gather out of the count: its GATHER skip is bypassed by design.
+        //    A colour cross-fade is a time input too (it re-bakes the gradient
+        //    ring, and with it the emission table, every frame it runs, and
+        //    outlives the config that began it): frames up to the longest
+        //    duration after any config that could start one are not counted.
+        //    (The first version of this check read the config's own duration
+        //    alone and tripped on a fade left running after the duration was
+        //    set back to 0.)
+        //  - COVERAGE: on any held frame (held >= 1), hue or not, the three
+        //    coverage bakes (P0b, P0s, P0f) draw nothing: the table is a
+        //    function of the arcs, segments and shape, never of time. The frames
+        //    under a rotating hue are counted apart (the emission table and the
+        //    gather may redraw there).
+        // Control: frames where the config CHANGED must draw something, or the
+        // counter would be blind. All three counts are required above 0.
+        auto skipChecks = [&](int sequenceIndex, int frameIndex, int heldFrames, bool fading, const Step &step)
+        {
+            if (!NeonDrawn(step.config))
+            {
+                return;
+            }
+            const bool hue = HueRotating(step.config);
+            for (size_t r = 1; r <= 2; ++r)
+            {
+                Run &run = runs[r];
+                const bool shipped = r == 2;
+                auto fail = [&](const char *what, int total)
+                {
+                    ++run.skipFailures;
+                    if (run.skipFailures <= REPORT_LIMIT)
+                    {
+                        std::printf("  %-18s seq %d frame %3d: %s (%d); held %d frame(s); draws: %s\n      events: %s\n"
+                                    "      config: %s\n",
+                                    run.name.c_str(), sequenceIndex, frameIndex, what, total, heldFrames,
+                                    DescribeCounts(run.passCounts).c_str(), step.events.c_str(),
+                                    Describe(step).c_str());
+                    }
+                };
+                if (heldFrames == 0)
+                {
+                    run.changedWithDraws += OffscreenTotal(run.passCounts, true) > 0;
+                    continue;
+                }
+                ++run.coverChecked;
+                run.hueCoverChecked += hue;
+                if (CoverBakes(run.passCounts) > 0)
+                {
+                    fail("a held frame re-baked the glow coverage table", CoverBakes(run.passCounts));
+                }
+                if (heldFrames >= 2 && !hue && !fading)
+                {
+                    ++run.zeroChecked;
+                    const int total = OffscreenTotal(run.passCounts, shipped);
+                    if (total > 0)
+                    {
+                        fail("a frame where nothing moved drew offscreen passes", total);
+                    }
+                }
+            }
+        };
+
         long framesDrawn = 0;
         long intensityFrames = 0;
         long extraFrames = 0;
@@ -1725,6 +2098,10 @@ namespace NeonScaleCheck
                 run.digest = FNV_OFFSET;
             }
             SequenceGenerator generator(seed + uint32_t(k), extras, k % (extras + 1));
+            Step previous;
+            bool havePrevious = false;
+            int held = 0; ///< Frames immediately before this one that drew this very config.
+            int fadeUntil = -1; ///< The last frame a colour fade started so far can still run on.
             const int sequenceFrames = scripted ? int(scriptedCases[size_t(k)].steps.size()) : frames;
             if (scripted)
             {
@@ -1733,37 +2110,53 @@ namespace NeonScaleCheck
             for (int f = 0; f < sequenceFrames; ++f)
             {
                 const Step step = scripted ? scriptedCases[size_t(k)].steps[size_t(f)] : generator.Next();
+                held = havePrevious && SameFrame(step, previous) ? held + 1 : 0;
+                previous = step;
+                havePrevious = true;
+                // A fade begun on this frame can run for its duration (and the
+                // frame it lands on): no held frame up to then is "nothing moved".
+                if (LongestFade(step.config) > 0.0f)
+                {
+                    fadeUntil = std::max(fadeUntil, f + int(std::ceil(LongestFade(step.config) / DT)) + 2);
+                }
                 ++framesDrawn;
                 intensityFrames += step.intensityMoved;
                 extraFrames += ExtraCount(step.config) > 0;
                 mostRects = std::max(mostRects, ExtraCount(step.config) + 1);
                 for (Run &run : runs)
                 {
-                    if (scripted && run.bypass == 0)
+                    if (scripted && run.takesShortcuts)
                     {
                         for (const std::shared_ptr<BaseRenderer> &r : run.effect->GetRenderers())
                         {
                             if (const std::shared_ptr<NeonRenderer> neon = std::dynamic_pointer_cast<NeonRenderer>(r))
                             {
-                                neon->SetBypass(step.shortcutBypass);
+                                neon->SetBypass(step.shortcutBypass | run.bypass);
                             }
                         }
                     }
                     run.effect->SetConfig(step.config);
                     run.effect->Update(DT);
-                    run.frame = RenderOnce(*run.effect, step.viewport.x, step.viewport.y);
+                    run.frame = run.record
+                                    ? RenderOnceCounted(*run.effect, step.viewport.x, step.viewport.y, run.passCounts)
+                                    : RenderOnce(*run.effect, step.viewport.x, step.viewport.y);
                     if (digest)
                     {
                         HashRunFrame(run);
                     }
                 }
 
-                const Run &reference = runs[0];
+                skipChecks(k, f, held, f <= fadeUntil, step);
                 // Which runs are out of bounds on this frame.
                 std::vector<bool> failed(runs.size(), false);
                 for (size_t r = 1; r < runs.size(); ++r)
                 {
                     Run &run = runs[r];
+                    const Run &reference = runs[run.against];
+                    if (run.skipIntensityMoved && step.intensityMoved)
+                    {
+                        continue;
+                    }
                     long framePixels = 0;
                     long bufferTexels = 0;
                     const int frameDiff = FrameDifference(run.frame, reference.frame, framePixels);
@@ -1800,7 +2193,7 @@ namespace NeonScaleCheck
                         std::snprintf(name, sizeof(name), "%s/seq%02d_f%03d_", dumpDir.c_str(), k, f);
                         WritePNG4(std::string(name) + run.name + ".png", run.frame, step.viewport.x,
                                   step.viewport.y);
-                        WritePNG4(std::string(name) + "forced.png", reference.frame, step.viewport.x,
+                        WritePNG4(std::string(name) + reference.name + ".png", reference.frame, step.viewport.x,
                                   step.viewport.y);
                         // And both shared buffers, over transparent black.
                         if (run.probe->IsReady())
@@ -1810,7 +2203,7 @@ namespace NeonScaleCheck
                         }
                         if (reference.probe->IsReady())
                         {
-                            WritePNG4(std::string(name) + "forced_buffer.png", BufferPixels(*reference.probe),
+                            WritePNG4(std::string(name) + reference.name + "_buffer.png", BufferPixels(*reference.probe),
                                       reference.probe->GetTexels().x, reference.probe->GetTexels().y);
                         }
                     }
@@ -1871,6 +2264,27 @@ namespace NeonScaleCheck
                 failures += run.failures;
             }
         }
+        // The skip checks' account. Vacuity: with a whole run to judge (not a
+        // replay of a few frames) each count must be above 0.
+        int skipFailures = 0;
+        for (size_t r = 1; r <= 2; ++r)
+        {
+            const Run &run = runs[r];
+            std::printf("skip checks, %-6s: %ld frame(s) with nothing moved checked for offscreen draws, %ld held frame(s) "
+                        "(%ld under a rotating hue) checked for coverage bakes, %ld changed frame(s) drew passes (the "
+                        "counter's control); %d failure(s)\n",
+                        run.name.c_str(), run.zeroChecked, run.coverChecked, run.hueCoverChecked, run.changedWithDraws,
+                        run.skipFailures);
+            skipFailures += run.skipFailures;
+            if (framesDrawn >= 50 && (run.zeroChecked == 0 || run.coverChecked == 0 || run.hueCoverChecked == 0 ||
+                                       run.changedWithDraws == 0))
+            {
+                std::printf("  %s: a skip check judged nothing - the assertion would pass vacuously\n", run.name.c_str());
+                ++skipFailures;
+            }
+        }
+        failures += skipFailures;
+        NeonTools::PassRecorder::Release();
         int isolationFailures = 0;
 #ifdef NEON_SCALE_CHECK_INSTANCES
         if (only < 0)
