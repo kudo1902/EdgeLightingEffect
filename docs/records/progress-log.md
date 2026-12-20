@@ -5,6 +5,39 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-20 - Audit batch 1: input bounds
+
+No NaN, infinity or value a cast or an allocation cannot take reaches a
+renderer any more, and no valid config moved a pixel: `check`, the cover set
+(max 0), the presets (133/0 through `--legacy-paths`), the `sequence` digests,
+`partition` and `mirrors` all match (5b80e0e..a8b074e; I111, I112, I118, I119,
+V40).
+
+- **Finite maxima** where size matters: the colour ring 2048 (the GLES 3.0
+  texture minimum; it used to accept 2^31 and allocate 32 GB), lanes 64, px
+  lengths 65536, gains 1000, `filamentFalloff` 32. Positions, angles, rates and
+  durations stay unbounded: a host may accumulate them, and clamping a finite
+  one would change what it draws.
+- **Casts** in `neon-geometry.h` clamp to +/- 2^24 in float first, since even
+  bounded inputs multiply to 4e11 px.
+- **One sanitiser** from the field table, `SanitizeConfig`. `SetConfig` clamps
+  fully; the animated config only replaces NaN and infinity. The first version
+  clamped the animated config too and moved 7 recorded presets: the outline
+  tracer overshoots an arc length to 1.0033 by rounding, which draws (slightly)
+  differently from 1.0. Rounding overshoot is the recipes' behaviour, not a bug,
+  so animation output is held to finiteness only.
+- **Durations**: `SetDuration(0)` on a looping recipe built `Oscillator(1 / 0)`
+  and wrote NaN; it is refused now (`SetDuration` returns `bool`), a recipe
+  built with 0 takes its default, and an OVERRIDE binding drops a non-finite
+  value. A NaN or negative frame delta is 0.
+- **The filament**: both reach exponents are capped at 8, exact by
+  construction (the reach clamps at 64 sigmas long before 12.55^8), so no GPU
+  can overflow them into NaN at the minimum falloff; the CPU extent floors
+  sigma at 1e-3 as the shader does.
+
+Commit 33ba596 does not build on its own (it calls a helper the next commit
+adds); the history was not rewritten. ctest 585/585.
+
 ## 2026-12-20 - Audit batch 3: gates that can fail
 
 The owner chose the gates first, so every later fix runs through checks that
