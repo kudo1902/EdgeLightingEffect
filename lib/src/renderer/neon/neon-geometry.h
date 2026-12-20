@@ -425,9 +425,13 @@ namespace EdgeLighting
                                   std::pow(std::log2(1.0f / static_cast<float>(FILAMENT_NYQUIST_MIN_SHARE)),
                                            filExp))
                                : 0.0f;
-            const float filamentSigma = std::max(
-                std::max(config.neon.lineWidth * 0.5f, float(FILAMENT_MIN_HALF_WIDTH)) * scale,
-                filamentNyquist);
+            // The shader's sigma, term for term: max(max(halfWidth, max(minHalf,
+            // 1e-3)), nyquist). The 1e-3 floor matters below scale 0.002, where
+            // minHalf falls under it and a quad without it is half as wide as
+            // the line the shader draws (V40).
+            const float halfWidth = config.neon.lineWidth * 0.5f * scale;
+            const float minHalf = static_cast<float>(FILAMENT_MIN_HALF_WIDTH) * scale;
+            const float filamentSigma = std::max(std::max(halfWidth, std::max(minHalf, 1e-3f)), filamentNyquist);
             return {filamentSigma, filamentSigma * filSigmas};
         }
 

@@ -76,6 +76,26 @@ namespace
         EXPECT_GE(layout.atlas.y, layout.rows.y);
         EXPECT_LT(layout.atlas.y, INT_MAX / 4);
     }
+
+    // The shader's sigma and reach, ported from neon-shade.glsl in double with
+    // NO exponent cap - the ground truth the capped CPU mirror has to cover.
+    // `float N = 2.0 * max(uFilamentFalloff, 1e-3);`
+    // `float nyquist = (uResolutionScale < 1.0) ? FILAMENT_NYQUIST_SAMPLE_PX / pow(log2(1.0 / FILAMENT_NYQUIST_MIN_SHARE), 1.0 / N) : 0.0;`
+    // `float sigma = max(max(halfWidth, max(minHalf, 1e-3)), nyquist);`
+    // `float reachSigmas = clamp(pow(log2(FILAMENT_GAIN / FILAMENT_CUTOFF), 1.0 / N), 2.0, 64.0);`
+    double ShaderReach(float falloff, float scale, float lineWidth)
+    {
+        const double n = 2.0 * std::max(static_cast<double>(falloff), 1e-3);
+        const double minHalf = FILAMENT_MIN_HALF_WIDTH * static_cast<double>(scale);
+        const double halfWidth = static_cast<double>(lineWidth) * 0.5 * static_cast<double>(scale);
+        const double nyquist =
+            (scale < 1.0f) ? FILAMENT_NYQUIST_SAMPLE_PX / std::pow(std::log2(1.0 / FILAMENT_NYQUIST_MIN_SHARE), 1.0 / n)
+                           : 0.0;
+        const double sigma = std::max(std::max(halfWidth, std::max(minHalf, 1e-3)), nyquist);
+        const double reachSigmas = std::clamp(std::pow(std::log2(FILAMENT_GAIN / FILAMENT_CUTOFF), 1.0 / n),
+                                              FILAMENT_REACH_MIN_SIGMAS, FILAMENT_REACH_MAX_SIGMAS);
+        return sigma * reachSigmas;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -175,4 +195,37 @@ TEST(NeonGeometryLimitsTest, ScaledExtentIsAtLeastOneAndNeverOverflows)
     EXPECT_EQ(GetScaledExtent(1920, 0.0f), 1);
     EXPECT_EQ(GetScaledExtent(INT_MAX, 1.0f), static_cast<int>(ClampToIntRange(static_cast<float>(INT_MAX))));
     EXPECT_EQ(GetScaledExtent(1920, 0.5f), 960);
+}
+
+// ---------------------------------------------------------------------------
+// V40: the filament's CPU extent against the shader's expression
+// ---------------------------------------------------------------------------
+
+TEST(NeonGeometryLimitsTest, FilamentExtentCoversTheShadersReachAcrossItsRanges)
+{
+    const float falloffs[] = {0.001f, 0.01f, 0.5f, 1.0f, 5.0f, 32.0f};
+    const float scales[] = {0.001f, 0.002f, 0.01f, 0.5f, 1.0f};
+    const float lineWidths[] = {0.0f, 0.5f, 4.0f, 20.0f};
+    for (const float falloff : falloffs)
+    {
+        for (const float scale : scales)
+        {
+            for (const float lineWidth : lineWidths)
+            {
+                // Arrange
+                InstanceConfig config = MakeConfig(400, 300, 20, scale);
+                config.neon.filamentFalloff = falloff;
+                config.neon.lineWidth = lineWidth;
+
+                // Act
+                const FilamentExtent extent = GetFilamentExtent(config, scale);
+                const double shader = ShaderReach(falloff, scale, lineWidth);
+
+                // Assert: never tighter than the shader (a float rounding of slack)
+                EXPECT_TRUE(std::isfinite(extent.reach)) << falloff << " " << scale << " " << lineWidth;
+                EXPECT_GE(static_cast<double>(extent.reach), shader * (1.0 - 1e-5))
+                    << "falloff " << falloff << " scale " << scale << " lineWidth " << lineWidth;
+            }
+        }
+    }
 }
