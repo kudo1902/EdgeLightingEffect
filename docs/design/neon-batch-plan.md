@@ -1,6 +1,7 @@
 # Phase F: more neon rects, and glows that add where they cross
 
-Proposed 2026-12-20, nothing built. Phase F of
+Proposed 2026-12-20. Step F0's desktop evidence is in (section 3.1); nothing of
+option C is built. Phase F of
 [`architecture-redesign-plan.md`](architecture-redesign-plan.md) (finding F9:
 "multi-rect is N copies of a single-rect pipeline"). That plan gives it one
 paragraph and two triggers. This document turns it into steps, and first asks
@@ -92,6 +93,91 @@ not build on it.
 
 The outcome picks A, C1-C2 or C. Record it in the progress log, as each
 D-phase decision was.
+
+### 3.1 F0 results (2026-12-20, Apple M2 Pro)
+
+Built: `neon-scale-check notch` and `instances --grid N` (tools only, commits
+2a1eed6, 0d73815, 5b52978; `tools/neon-scale-check/README.md`). Items 2 (the
+device) and 3 (the count) are still open.
+
+**The reference is checked before it is used.** `notch` reads each rect's
+shared buffer (RGBA16F, undithered, no cut: `neonToneMap(E)`), inverts the
+tone map per texel, sums the emission and tone-maps it again. It validates
+that against the library: two coincident rects summed must match one rect
+drawn at twice the intensity, with bloom off (bloom's reach grows with
+intensity, so 2x intensity is not 2x emission). The worst error was 0.17 of an
+8-bit level, against a bound of 4 half-float steps plus 0.25 of a level. A
+wrong inverse (gamma or shoulder) fails the check by 5-17x the bound.
+
+**The notch is large, and it is not only at the crossings.** Shared buffer,
+scale 0.5, 1280 x 720, two rects in a plus, |over - ideal| in 8-bit levels
+over the texels both glows light above alpha 0.1:
+
+| scene | max | 99th percentile | over darker than ideal, worst |
+| ----- | --- | --------------- | ----------------------------- |
+| same hue | 24 | 24 | 0 (over is brighter: a tone map of a sum is below the sum of tone maps) |
+| red under green | 233 | 106 | 233 (red 0.04 where the ideal is 0.96) |
+| rainbow, rotating, 4 frames | 122-204 | 33-68 | 21-204 |
+| one-sided band with a cutoff | 183 | 132 | 183 |
+
+Screen, option B, is off from the ideal by up to 146 levels too (it overshoots
+where a core meets a tail), which confirms dropping B.
+
+| today (over in z-order) | the summed ideal |
+| ----------------------- | ---------------- |
+| ![red under green, over](../images/neon-batch/red-green_f00_over.png) | ![red under green, ideal](../images/neon-batch/red-green_f00_ideal.png) |
+| ![rainbow, over](../images/neon-batch/rainbow_f01_over.png) | ![rainbow, ideal](../images/neon-batch/rainbow_f01_ideal.png) |
+
+What the pictures show that the table does not:
+
+- **The front glow fogs the back line.** Over takes the front glow's alpha (its
+  brightest channel) out of everything behind it, so the red line dims wherever
+  the green rect's glow lies over it, not only at the four crossings. In the
+  ideal the red line keeps its colour through the green glow. This is the
+  defect the multi-rect plan called the notch, and it covers a large area.
+- **At the cores the two looks differ by intent.** Over draws the front tube
+  in front of the back one (the "solid tube" the multi-rect plan chose it for).
+  The ideal merges the two cores into a bright star. Which is wanted is the
+  owner's call (DF3), not a measurement.
+
+**Cost past four rects.** In a scratch tree with `MAX_NEON_RECTS` raised to 16,
+`instances --grid 16`: N cards splitting a 1280 x 720 frame (total card area
+about constant, so the growth is the per-rect overhead), scale 0.5, ms, min of
+5 runs of 300 frames:
+
+| rects | still | hue | intensity | hue, CPU of the calls |
+| ----- | ----- | --- | --------- | --------------------- |
+| 1 | 0.038 | 0.124 | 0.068 | 0.117 |
+| 4 | 0.106 | 0.589 | 0.276 | 0.577 |
+| 8 | 0.126 | 1.103 | 0.466 | 1.091 |
+| 12 | 0.173 | 2.005 | 0.701 | 1.988 |
+| 16 | 0.211 | 2.779 | 0.972 | 2.761 |
+
+Texture memory, MiB, same layout scaled to the viewport:
+
+| rects | 1080p still | 1080p hue | 4K still | 4K hue |
+| ----- | ----------- | --------- | -------- | ------ |
+| 1 | 4.2 | 4.8 | 16.4 | 18.5 |
+| 4 | 16.1 | 16.8 | 51.0 | 52.9 |
+| 8 | 24.1 | 25.1 | 71.7 | 74.2 |
+| 16 | 41.9 | 44.6 | 110.4 | 115.8 |
+
+- Cost is linear, about 0.17 ms per rect under a rotating hue and 0.06 ms
+  under an intensity animation. A still frame costs almost nothing.
+- **The animated frames are CPU-bound**: the CPU time of the calls is within 1%
+  of the frame time. A rotating hue at 16 rects is 2.8 ms of CPU on an M2 Pro,
+  a sixth of a 60 Hz frame. On an embedded CPU several times slower, that is
+  most of the frame. Stages C1-C2 (one block upload, one draw per pass) attack
+  exactly this cost. Where the CPU goes per rect is unprofiled: a `sample` of
+  the run caught the per-case shader compiles, not steady frames.
+- Memory is about 2.5 MiB per rect at 1080p and 6 MiB at 4K. That would matter
+  on a device with a tight GPU budget, not on a desktop.
+
+**What F0 says so far.** Trigger 2 holds on the desktop: the difference is not
+a few levels, and it is visible as fog over every back line. Whether that is a
+defect or the chosen look is DF3. Trigger 1 has no hard limit: 16 rects work
+with today's design. The cost is CPU, and whether 2.8 ms (M2) is affordable
+depends on the device and the count (items 2-4).
 
 ## 4. Option C - the batched neon
 
