@@ -809,8 +809,17 @@ namespace EdgeLighting
                 fade.overlay = std::move(overlay);
                 fade.valid = true;
             }
-            else if (fade.overlay.Active() && EvaluateRing(fade.overlay, fade.to, mClock.GetTime(), mFadeScratch))
+            else if (fade.overlay.Active() &&
+                     (mClock.GetTime() < fade.overlay.startTime ||
+                      EvaluateRing(fade.overlay, fade.to, mClock.GetTime(), mFadeScratch)))
             {
+                // Also dropped when the clock now stands BEFORE the fade's
+                // start (SetTime, Stop, Reset moved it back) with the fade
+                // still in flight (I130): left in place it would show the old
+                // colours until the clock came round to the start again,
+                // replaying a change nobody is making now. An edit made later
+                // seeds its own chase from the ring last drawn, as before.
+
                 // Landed: clear it. A landed overlay left in place would show
                 // its `from` again whenever the clock goes back before the
                 // fade's start (Stop, Reset, SetTime), replaying a colour

@@ -322,6 +322,29 @@ TEST(ColorTransitionEffectTest, ALandedFadeIsClearedSoASeekBackShowsTheTargetNot
     EXPECT_EQ(ShownRing(effect, 0.0), RingOf(0.5f));
 }
 
+TEST(ColorTransitionEffectTest, AFadeInFlightIsDroppedWhenTheClockIsSoughtBackBeforeItsStart)
+{
+    // Arrange: a fade in flight, started at the first frame's clock time
+    EdgeLightingEffect effect;
+    effect.SetConfig(WithStops(1.0f));
+    effect.Update(STEP);
+    effect.SetConfig(WithStops(0.5f));
+    for (int i = 0; i < 10; ++i)
+    {
+        effect.Update(STEP);
+    }
+    ASSERT_TRUE(Overlay(effect).Active());
+    ASSERT_GT(Overlay(effect).startTime, 0.0);
+
+    // Act: the clock goes back before the fade's start
+    effect.GetClock().SetTime(0.0);
+    effect.Update(0.0f);
+
+    // Assert: it shows the target, not the old colours until the start comes round
+    EXPECT_FALSE(Overlay(effect).Active());
+    EXPECT_EQ(ShownRing(effect, 0.0), RingOf(0.5f));
+}
+
 TEST(ColorTransitionEffectTest, TheLandingCostsOneConfigChangeAndNoMore)
 {
     // Arrange
