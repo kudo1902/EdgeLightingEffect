@@ -88,7 +88,10 @@ el_result_e el_modulator_sequence_append(el_modulator_handle_t seq,
         LOG_E("el_modulator_sequence_append: seq is not a Sequence");
         return EL_ERROR_INVALID_PARAMETER;
     }
-    s->Append(stage->ptr, duration);
+    if (!s->Append(stage->ptr, duration))
+    {
+        return EL_ERROR_INVALID_PARAMETER;
+    }
     return EL_SUCCESS;
 }
 

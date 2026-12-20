@@ -3,6 +3,7 @@
 
 #include "animation/easing-function.h"
 #include "util/constants.h"
+#include "util/log-util.h"
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -57,6 +58,15 @@ namespace EdgeLighting
         /// @note Implementations should be pure (no side effects, no state
         ///       advanced by this call).
         virtual float Evaluate(double time) const = 0;
+
+        /// @brief Whether this modulator is @p target or depends on it through
+        ///        any input it holds.
+        /// @details Walks the inputs, so @ref Sequence::Append can refuse a
+        ///          stage that would close a loop (evaluating one never
+        ///          returns). The default is right for a leaf, which holds no
+        ///          other modulator; a modulator that holds others overrides it
+        ///          to ask each of them.
+        virtual bool Reaches(const Modulator *target) const { return this == target; }
     };
 
     /// @brief Shared owning reference to a Modulator.
@@ -225,10 +235,46 @@ namespace EdgeLighting
         /// @brief Append a modulator segment.
         /// @param mod      The modulator to run during this segment.
         /// @param duration How long the segment lasts in seconds.
-        void Append(ModulatorPtr mod, float duration)
+        /// @return false, appending nothing and logging an error, for a null
+        ///         @p mod, a @p mod that reaches this sequence (itself, or a
+        ///         mutual pair, also through a Multiplier / Adder / Remap) or a
+        ///         non-finite or negative @p duration.
+        bool Append(ModulatorPtr mod, float duration)
         {
+            if (!mod)
+            {
+                LOG_E("Sequence::Append: null stage refused");
+                return false;
+            }
+            if (!std::isfinite(duration) || duration < 0.0f)
+            {
+                LOG_E("Sequence::Append: duration %f refused (must be finite and not negative)", static_cast<double>(duration));
+                return false;
+            }
+            if (mod->Reaches(this))
+            {
+                LOG_E("Sequence::Append: stage refused, it contains this sequence (a loop would never finish evaluating)");
+                return false;
+            }
             mTotalDuration += duration;
             mSegments.push_back({std::move(mod), duration});
+            return true;
+        }
+
+        bool Reaches(const Modulator *target) const override
+        {
+            if (this == target)
+            {
+                return true;
+            }
+            for (const auto &seg : mSegments)
+            {
+                if (seg.first->Reaches(target))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// @brief Enable or disable looping.
@@ -272,6 +318,7 @@ namespace EdgeLighting
         /// @param b Second modulator.
         Multiplier(ModulatorPtr a, ModulatorPtr b) : mA(std::move(a)), mB(std::move(b)) {}
         float Evaluate(double time) const override { return mA->Evaluate(time) * mB->Evaluate(time); }
+        bool Reaches(const Modulator *target) const override { return this == target || mA->Reaches(target) || mB->Reaches(target); }
 
     private:
         ModulatorPtr mA, mB;
@@ -286,6 +333,7 @@ namespace EdgeLighting
         /// @param b Second modulator.
         Adder(ModulatorPtr a, ModulatorPtr b) : mA(std::move(a)), mB(std::move(b)) {}
         float Evaluate(double time) const override { return mA->Evaluate(time) + mB->Evaluate(time); }
+        bool Reaches(const Modulator *target) const override { return this == target || mA->Reaches(target) || mB->Reaches(target); }
 
     private:
         ModulatorPtr mA, mB;
@@ -307,6 +355,7 @@ namespace EdgeLighting
             float v = mInner->Evaluate(time);
             return mMin + (mMax - mMin) * v;
         }
+        bool Reaches(const Modulator *target) const override { return this == target || mInner->Reaches(target); }
 
     private:
         ModulatorPtr mInner;
