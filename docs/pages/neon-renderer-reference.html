@@ -1245,7 +1245,7 @@ RestoreTarget(ctx);                          // the caller's FBO and viewport, f
       :              sd + bandWidth * 0.5 - uBandOffset;   // BOTH: straddle
 across = depth / bandWidth;                                // 0 inner, 1 outer</code></pre>
 
-      <p>Everything the droplet field does is parameterised on <code>across</code>. Which side the band occupies is taken from <code>NeonConfig::glowSide</code>, not its own setting, so rain and glow always share a side without being kept in sync by hand.</p>
+      <p>Everything the droplet field does is parameterised on <code>across</code>. Which side the band occupies is taken from the followed <code>Shape::glowSide</code> (the same shape the neon rect draws on), not its own setting, so rain and glow always share a side without being kept in sync by hand.</p>
 
       <p>Two early exits carry most of this pass's savings: <code>across &lt; -0.25 || across &gt; 1.25</code> discards before any droplet work, and a zero <code>bandMask</code> discards after the boundary feather. A thin band is a small slice of the viewport.</p>
 

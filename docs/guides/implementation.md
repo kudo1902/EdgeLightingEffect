@@ -40,7 +40,7 @@ animations ────┘
 
 Concretely it holds:
 
-- a **base** `Config` - geometry plus one sub-config per renderer. What
+- a **base** `Config` - the shapes (`Config::shapes`, the outlines every layer follows by id, E1) plus one sub-config per renderer. What
   `SetConfig` writes and `GetConfig` reads.
 - an **active** `Config` - base with animation overlays composited on top. What
   renderers actually see, readable via `GetActiveConfig()`.
@@ -356,7 +356,8 @@ surface. `edge-lighting-capi.h` is the single public include, aggregating
   re-syncs staging from the effect's base.
 - No C++ exception crosses the boundary; everything maps to `el_result_e`.
 - **Neon rects**: the C ABI addresses the first rect only (`rects[0]`); every
-  per-rect field goes there (a `rect` index other than 0 is
+  per-rect field goes there (the shapes are not under this rule: `EL_COLLECTION_SHAPES`
+  is addressed by `index.item` and is resizable) (a `rect` index other than 0 is
   `EL_ERROR_NOT_SUPPORTED`), and the group's fields (`EL_CFG_NEON_ENABLE`,
   `EL_CFG_NEON_RESOLUTION_SCALE`) address the group. A C host draws
   one rect. The rect count and target calls were taken out on 2026-12-05 until
