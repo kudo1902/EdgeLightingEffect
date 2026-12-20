@@ -5,6 +5,25 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-20 - Phase F planned; F0's desktop evidence
+
+Phase F (F9, more than four rects or the notch where hues cross) is planned in
+`docs/design/neon-batch-plan.md` (eb218bc): a step F0 that decides on evidence,
+the cheaper option per trigger, and the batched neon in stages. F0's desktop
+half is built (tools only: `neon-scale-check notch`, `instances --grid N`;
+2a1eed6, 0d73815, 5b52978) and its results are the plan's section 3.1.
+
+- The notch: today's over-compositing differs from the summed ideal by up to
+  233 levels (red under green), 99th percentile 33-132 levels over the overlap
+  on the four scenes. The visible effect is the front glow fogging every back
+  line it covers, not only the crossings. At the cores over keeps the front
+  tube in front, which the ideal does not: a choice of look (DF3).
+- Past four rects (scratch tree with the cap at 16, M2 Pro, 0.5): linear, 0.17
+  ms a rect under a rotating hue, CPU-bound (2.8 ms of CPU at 16 rects);
+  memory about 2.5 MiB a rect at 1080p, 6 MiB at 4K. 16 rects work with today's
+  design; the cost is the question.
+- Open: the device run, the AMD 5300M, and the rect count the product needs.
+
 ## 2026-12-20 - The C ABI is removed
 
 The owner deprecated the C ABI during audit batch 2 and asked for it to be
