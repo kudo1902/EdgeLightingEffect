@@ -13,7 +13,7 @@ legitimately speak of the neon, listed in ALLOWED below with the reason for each
 Scanning everything (not three name prefixes) means a new file - a renderer, a
 helper under util/ - is held to the rule by default, and a layer file renamed
 off its prefix cannot slip out. Comments and string literals are ignored. A
-source that mentions NeonRectConfig, NeonConfig, GetNeonRect*, GetPrimaryRect*,
+source that mentions NeonRectConfig, NeonConfig, GetNeonRect*,
 `.neon`, `::neon` (a member pointer such as `&Config::neon`) or `rects` in code
 fails. lib/include is scanned with the rest.
 
@@ -46,7 +46,7 @@ ALLOWED = [
 # comments.
 # `config.neon`, `.neon.`, `neon.rects`: the neon group as a member access.
 FORBIDDEN = re.compile(
-    r"\b(GetNeonRect\w*|GetPrimaryRect\w*|GetDrawnNeonRectCount|IsAnyNeonEnabled|NeonRectConfig|NeonConfig)\b"
+    r"\b(GetNeonRect\w*|GetDrawnNeonRectCount|IsAnyNeonEnabled|NeonRectConfig|NeonConfig)\b"
     r"|\.neon\b|\bneon\.|\brects\b|::neon\b"
 )
 

@@ -304,7 +304,7 @@ namespace NeonScaleCheck
         {
             std::printf("Config::GetNeonRect\n");
             Config c = ThreeRects();
-            Expect(c.GetNeonRect(0) == c.GetPrimaryRect() && c.GetNeonRect(2) == &c.neon.rects[2], "indices map to rects");
+            Expect(c.GetNeonRect(0) == &c.neon.rects[0] && c.GetNeonRect(2) == &c.neon.rects[2], "indices map to rects");
             Expect(c.GetNeonRect(3) == nullptr && c.GetNeonRect(-1) == nullptr, "past the count and negative are nullptr");
             Expect(c.GetNeonRectOrDefault(9) == NeonRectConfig(), "OrDefault reads a default rect past the count");
         }

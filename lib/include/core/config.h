@@ -1288,14 +1288,6 @@ namespace EdgeLighting
             return rect ? *rect : DEFAULT_RECT;
         }
 
-        /// The first neon rect, or nullptr when @c neon.rects is empty (D10):
-        /// @c GetNeonRect(0). What the layers that follow "the rect" address.
-        NeonRectConfig *GetPrimaryRect() { return GetNeonRect(0); }
-        const NeonRectConfig *GetPrimaryRect() const { return GetNeonRect(0); }
-
-        /// The first neon rect, or a default-constructed one when there is none.
-        const NeonRectConfig &GetPrimaryRectOrDefault() const { return GetNeonRectOrDefault(0); }
-
         /// The shape with id @p id, or nullptr when none carries it. 0 is never
         /// found (an id of 0 is anonymous); for "0 means the first shape" use
         /// @ref ResolveShape.

@@ -60,7 +60,7 @@ TEST(ConfigTest, EmptyRectsGroupIsSafeToRead)
     config.neon.rects.clear();
 
     // Act / Assert
-    EXPECT_EQ(config.GetPrimaryRect(), nullptr);
+    EXPECT_EQ(config.GetNeonRect(0), nullptr);
     EXPECT_EQ(config.GetShapeOf(NeonRectConfig()).geometry, RectGeometry());
     EXPECT_EQ(config.GetDrawnNeonRectCount(), 0);
 }
