@@ -23,6 +23,9 @@ half is built (tools only: `neon-scale-check notch`, `instances --grid N`;
   memory about 2.5 MiB a rect at 1080p, 6 MiB at 4K. 16 rects work with today's
   design; the cost is the question.
 - Open: the device run, the AMD 5300M, and the rect count the product needs.
+- Decided (owner, same day, DF3): the glows ADD - the summed ideal, so the
+  batched neon goes ahead through C3 whatever the count; the count only sets
+  the cap in C6.
 
 ## 2026-12-20 - The C ABI is removed
 

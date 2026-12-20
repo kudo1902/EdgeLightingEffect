@@ -173,7 +173,12 @@ Texture memory, MiB, same layout scaled to the viewport:
 - Memory is about 2.5 MiB per rect at 1080p and 6 MiB at 4K. That would matter
   on a device with a tight GPU budget, not on a desktop.
 
-**What F0 says so far.** Trigger 2 holds on the desktop: the difference is not
+**Decision (owner, 2026-12-20): the glows add (DF3).** That needs option C
+through C3 whatever the rect count, so the device run (item 2) no longer
+decides between options; it is still the measurement for C7. The count (item 3)
+now only sets the cap in C6.
+
+**What F0 said before the decision.** Trigger 2 holds on the desktop: the difference is not
 a few levels, and it is visible as fog over every back line. Whether that is a
 defect or the chosen look is DF3. Trigger 1 has no hard limit: 16 rects work
 with today's design. The cost is CPU, and whether 2.8 ms (M2) is affordable
@@ -347,7 +352,7 @@ Several rects:
 | - | -------- | -------- |
 | DF1 | which option, after F0 | the smallest that covers the trigger that holds (section 2) |
 | DF2 | the rect count to support | the product's number, from F0 |
-| DF3 | blend between rects (C3) | the ideal sum before one tone map; over and screen retired |
+| DF3 | blend between rects (C3) | **Decided 2026-12-20 (owner): the glows add** - the ideal sum before one tone map, over and screen retired. Seen on F0's pictures: no fog over the back lines, and crossing lines merge into one bright spot rather than one tube passing in front |
 | DF4 | masks in overlaps | positional weights (b), with (c) as the fallback if `batch-reference` shows (b)'s error |
 | DF5 | fills | keep D7 through positional fill masks; `ALL` stays the backmost rect's |
 | DF6 | one-rect frames | byte-identical through every stage |
