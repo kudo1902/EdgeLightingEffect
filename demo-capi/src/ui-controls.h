@@ -39,7 +39,7 @@ namespace EdgeLightingCapiDemo
         const float glowR = GetFloat(effect, EL_CFG_NEON_RECT_GLOW_RADIUS);
         const float bloom = GetFloat(effect, EL_CFG_NEON_RECT_BLOOM_STRENGTH);
         const float hueRate = GetFloat(effect, EL_CFG_NEON_RECT_HUE_ROTATION_RATE);
-        const int32_t winding = GetInt(effect, EL_CFG_SHAPE_GEOMETRY_WINDING);
+        const int32_t winding = GetInt(effect, EL_CFG_SHAPE_GEOMETRY_WINDING, ShapeIdx(effect));
         const bool neonOn = GetBool(effect, EL_CFG_NEON_ENABLE);
         const bool wireOn = GetBool(effect, EL_CFG_DEBUG_SHOW_WIREFRAME);
         el_bool_t playing = 0;

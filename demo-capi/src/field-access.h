@@ -63,6 +63,23 @@ namespace EdgeLightingCapiDemo
             return el_effect_get_f32(e, field, &idx, out) == EL_SUCCESS;
         }
 
+        /// The index of the shape neon rect 0 is drawn on: shapes are a collection
+        /// (E1) addressed by SLOT in `item`, and the rect names its shape by id
+        /// (0, or an id no shape has, being the first shape). Every geometry and
+        /// glow-side access of the demo goes through it, so it follows the rect
+        /// whichever shape that is.
+        inline el_field_index_t ShapeIdx(el_effect_handle_t e)
+        {
+            int32_t slot = 0;
+            const int32_t id = GetInt(e, EL_CFG_NEON_RECT_SHAPE_ID);
+            const el_field_index_t rect0 = At();
+            if (id <= 0 || el_effect_find_by_id(e, EL_COLLECTION_SHAPES, &rect0, id, &slot) != EL_SUCCESS)
+            {
+                slot = 0;
+            }
+            return el_field_index_t{0, slot, 0};
+        }
+
         // --- Vectors ------------------------------------------------------
 
         inline void SetVec4(el_effect_handle_t e, int32_t field, const float *v, el_field_index_t idx = At())
@@ -70,7 +87,7 @@ namespace EdgeLightingCapiDemo
             el_effect_set_vec4(e, field, &idx, v);
         }
 
-        // --- Geometry (the neon rect) --------------------------------------
+        // --- Geometry (the shape of neon rect 0) --------------------------------------
 
         struct Geometry
         {
@@ -85,24 +102,24 @@ namespace EdgeLightingCapiDemo
         {
             Geometry g;
             float pos[2] = {0.0f, 0.0f};
-            g.width = GetFloat(e, EL_CFG_SHAPE_GEOMETRY_WIDTH);
-            g.height = GetFloat(e, EL_CFG_SHAPE_GEOMETRY_HEIGHT);
-            const el_field_index_t idx = At();
+            const el_field_index_t idx = ShapeIdx(e);
+            g.width = GetFloat(e, EL_CFG_SHAPE_GEOMETRY_WIDTH, idx);
+            g.height = GetFloat(e, EL_CFG_SHAPE_GEOMETRY_HEIGHT, idx);
             el_effect_get_vec2(e, EL_CFG_SHAPE_GEOMETRY_POSITION, &idx, pos);
             g.x = pos[0];
             g.y = pos[1];
-            g.cornerRadius = GetFloat(e, EL_CFG_SHAPE_GEOMETRY_CORNER_RADIUS);
+            g.cornerRadius = GetFloat(e, EL_CFG_SHAPE_GEOMETRY_CORNER_RADIUS, idx);
             return g;
         }
 
         inline void SetGeometry(el_effect_handle_t e, const Geometry &g)
         {
             const float pos[2] = {g.x, g.y};
-            SetFloat(e, EL_CFG_SHAPE_GEOMETRY_WIDTH, g.width);
-            SetFloat(e, EL_CFG_SHAPE_GEOMETRY_HEIGHT, g.height);
-            const el_field_index_t idx = At();
+            const el_field_index_t idx = ShapeIdx(e);
+            SetFloat(e, EL_CFG_SHAPE_GEOMETRY_WIDTH, g.width, idx);
+            SetFloat(e, EL_CFG_SHAPE_GEOMETRY_HEIGHT, g.height, idx);
             el_effect_set_vec2(e, EL_CFG_SHAPE_GEOMETRY_POSITION, &idx, pos);
-            SetFloat(e, EL_CFG_SHAPE_GEOMETRY_CORNER_RADIUS, g.cornerRadius);
+            SetFloat(e, EL_CFG_SHAPE_GEOMETRY_CORNER_RADIUS, g.cornerRadius, idx);
         }
 
         // --- The rect's own colour stops (what the colour picker applies) ----

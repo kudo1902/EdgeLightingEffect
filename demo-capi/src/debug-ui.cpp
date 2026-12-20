@@ -392,7 +392,7 @@ namespace
         {
             const F::Geometry geo = F::GetGeometry(mEffect);
             const el_winding_e winding =
-                static_cast<el_winding_e>(F::GetInt(mEffect, EL_CFG_SHAPE_GEOMETRY_WINDING));
+                static_cast<el_winding_e>(F::GetInt(mEffect, EL_CFG_SHAPE_GEOMETRY_WINDING, F::ShapeIdx(mEffect)));
             const auto sampled = mPicker.SampleBorder(count, winding, static_cast<int>(geo.width),
                                                       static_cast<int>(geo.height));
             std::vector<DemoCommon::PickerStop> out;

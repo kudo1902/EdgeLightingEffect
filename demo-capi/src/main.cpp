@@ -156,9 +156,10 @@ namespace
         case GLFW_KEY_W:
         {
             using namespace EdgeLightingCapiDemo::Field;
-            const int32_t w = GetInt(gEffect, EL_CFG_SHAPE_GEOMETRY_WINDING);
+            const el_field_index_t shape = ShapeIdx(gEffect);
+            const int32_t w = GetInt(gEffect, EL_CFG_SHAPE_GEOMETRY_WINDING, shape);
             SetInt(gEffect, EL_CFG_SHAPE_GEOMETRY_WINDING,
-                   w == EL_WINDING_CLOCKWISE ? EL_WINDING_COUNTER_CLOCKWISE : EL_WINDING_CLOCKWISE);
+                   w == EL_WINDING_CLOCKWISE ? EL_WINDING_COUNTER_CLOCKWISE : EL_WINDING_CLOCKWISE, shape);
             break;
         }
         default:

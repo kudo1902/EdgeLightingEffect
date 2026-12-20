@@ -13,6 +13,16 @@
 namespace EdgeLightingDemo
 {
 
+    /// The shape rect @p rect is drawn on, writable (E1: the outline and the
+    /// glow side are the shape's, so a tool that edits "the rect's geometry"
+    /// edits this). The first shape when the rect names none or a missing id.
+    inline EdgeLighting::Shape &ShapeOfRect(EdgeLighting::Config &config, size_t rect = 0)
+    {
+        EdgeLighting::Shape *shape = config.GetShape(config.neon.rects[rect].shapeId);
+        return shape ? *shape : config.shapes.front();
+    }
+
+
     inline void PrintControls()
     {
         std::cout << "\n=========================================\n";
@@ -38,7 +48,7 @@ namespace EdgeLightingDemo
     inline void PrintCurrentConfig(const EdgeLighting::Config &config, bool isPlaying)
     {
         std::string neonStr = config.neon.enable ? "ON " : "OFF";
-        std::string windingStr = (config.shapes[0].geometry.winding == EdgeLighting::Winding::CLOCKWISE) ? "CW" : "CCW";
+        std::string windingStr = (config.GetShapeOf(config.neon.rects[0]).geometry.winding == EdgeLighting::Winding::CLOCKWISE) ? "CW" : "CCW";
         const char *blendItems[] = {"RGB", "HSV", "HSL"};
         std::string blendStr = blendItems[static_cast<int>(config.neon.rects[0].blendSpace)];
 
@@ -95,12 +105,12 @@ namespace EdgeLightingDemo
             const float bw = std::max(config.droplets.bandWidth, 1.0f);
             const float offset = config.droplets.bandOffset;
 
-            if (config.shapes[0].glowSide == EdgeLighting::GlowSide::INSIDE)
+            if (config.GetShapeOf(config.neon.rects[0]).glowSide == EdgeLighting::GlowSide::INSIDE)
             {
                 lo = -(offset + bw);
                 hi = -offset;
             }
-            else if (config.shapes[0].glowSide == EdgeLighting::GlowSide::OUTSIDE)
+            else if (config.GetShapeOf(config.neon.rects[0]).glowSide == EdgeLighting::GlowSide::OUTSIDE)
             {
                 lo = offset;
                 hi = offset + bw;
@@ -149,7 +159,7 @@ namespace EdgeLightingDemo
         const char *opaqueItems[] = {"NONE", "OUTSIDE", "INSIDE", "BOTH", "ALL"};
         char buf[96];
 
-        const auto &g = config.shapes[0].geometry;
+        const auto &g = config.GetShapeOf(config.neon.rects[0]).geometry;
         const auto &n = config.neon.rects[0];
         const auto &side = config.GetShapeOf(n); // the one-sided cut is the shape's (E1)
 
