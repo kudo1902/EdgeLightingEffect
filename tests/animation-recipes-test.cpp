@@ -686,3 +686,45 @@ TEST(AnimationUpdateTest, ANonFiniteOrNegativeDeltaLeavesTheElapsedTimeUnchanged
     // Assert
     EXPECT_DOUBLE_EQ(a->GetElapsed(), 0.5);
 }
+
+// I111: a fresh recipe is never built with a duration it divides by.
+TEST(RecipeDurationTest, ARecipeBuiltWithANonPositiveOrNonFiniteDurationTakesItsDefault)
+{
+    // Arrange: each recipe with each bad duration, against the same recipe built with its default.
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    for (const float bad : {0.0f, -2.0f, nan, std::numeric_limits<float>::infinity()})
+    {
+        const struct
+        {
+            AnimationPtr made;
+            float expected;
+        } cases[] = {{MakeIntensityPulse(bad), 1.0f},          {MakeIntensityStrobe(bad), 0.25f},
+                     {MakeIntensityFadeIn(1.0f, bad), 0.4f},    {MakeIntensityFadeOut(1.0f, bad), 0.4f},
+                     {MakeGlowRadiusBreath(bad), 2.0f},         {MakeBloomPulse(bad), 1.5f},
+                     {MakeHueRotationReverse(0.5f, bad), 8.0f}, {MakeHueRotationEaseReverse(0.5f, bad), 6.0f},
+                     {MakeSegmentTravel(bad), 3.0f},            {MakeSegmentBounce(bad), 4.0f},
+                     {MakeOutlineTracer(bad), 2.0f},            {MakeOutlineCollapse(bad), 2.0f},
+                     {MakeArcWipe(bad), 2.0f}};
+
+        // Act / Assert
+        for (const auto &c : cases)
+        {
+            EXPECT_EQ(c.made->GetDuration(), c.expected) << "duration " << bad;
+        }
+    }
+}
+
+TEST(RecipeDurationTest, AnIntensityPulseBuiltWithZeroWritesAFiniteIntensity)
+{
+    // Arrange: before the fix its oscillator had frequency 1 / 0.
+    auto pulse = MakeIntensityPulse(0.0f);
+    pulse->Play();
+    pulse->Update(0.3f);
+
+    // Act
+    const Config c = Applied(pulse, Empty());
+
+    // Assert
+    EXPECT_TRUE(std::isfinite(c.neon.rects[0].intensity));
+    EXPECT_EQ(c.neon.rects[0].intensity, Applied(At(MakeIntensityPulse(), 0.3f), Empty()).neon.rects[0].intensity);
+}

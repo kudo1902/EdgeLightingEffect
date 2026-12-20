@@ -2,10 +2,42 @@
 #include "animation/recipe-modulators.h"
 #include "util/log-util.h"
 
+#include <cmath>
+
 namespace EdgeLighting
 {
     namespace
     {
+        // The default durations of the public recipes (the defaults in
+        // animation-recipes.h), used when a caller passes one that cannot be a
+        // cycle length.
+        constexpr float PULSE_DURATION = 1.0f;
+        constexpr float STROBE_DURATION = 0.25f;
+        constexpr float FADE_DURATION = 0.4f;
+        constexpr float BREATH_DURATION = 2.0f;
+        constexpr float BLOOM_PULSE_DURATION = 1.5f;
+        constexpr float HUE_REVERSE_DURATION = 8.0f;
+        constexpr float HUE_EASE_REVERSE_DURATION = 6.0f;
+        constexpr float SEGMENT_TRAVEL_DURATION = 3.0f;
+        constexpr float SEGMENT_BOUNCE_DURATION = 4.0f;
+        constexpr float ARC_DURATION = 2.0f;
+
+        /// @p duration when it is a positive finite number; else @p fallback, with an
+        /// error logged. Every recipe built here installs a rebuild hook that divides
+        /// by its duration (an oscillator's frequency is 1 / duration), so a fresh
+        /// recipe must never be built with 0, a negative or a non-finite one: that
+        /// is an infinite frequency and a NaN in the config (I111).
+        float positiveDuration(float duration, float fallback, const char *recipe)
+        {
+            if (std::isfinite(duration) && duration > 0.0f)
+            {
+                return duration;
+            }
+            LOG_E("%s: duration %f is not a positive finite number; using the default %f", recipe,
+                  static_cast<double>(duration), static_cast<double>(fallback));
+            return fallback;
+        }
+
         // The looping recipes: one channel on an oscillator whose frequency is
         // 1 / duration, retimed by SetDuration.
         FieldBoundAnimationPtr oscillating(FieldId field, float duration, float min, float max,
@@ -90,36 +122,43 @@ namespace EdgeLighting
 
     FieldBoundAnimationPtr MakeIntensityPulse(float duration, float min, float max)
     {
+        duration = positiveDuration(duration, PULSE_DURATION, "MakeIntensityPulse");
         return oscillating(FieldId::NEON_RECT_INTENSITY, duration, min, max, Waveform::SINE);
     }
 
     FieldBoundAnimationPtr MakeIntensityStrobe(float duration, float offIntensity, float onIntensity)
     {
+        duration = positiveDuration(duration, STROBE_DURATION, "MakeIntensityStrobe");
         return oscillating(FieldId::NEON_RECT_INTENSITY, duration, offIntensity, onIntensity, Waveform::SQUARE);
     }
 
     FieldBoundAnimationPtr MakeIntensityFadeIn(float targetIntensity, float duration, EasingFunction::Curve curve)
     {
+        duration = positiveDuration(duration, FADE_DURATION, "MakeIntensityFadeIn");
         return easing(FieldId::NEON_RECT_INTENSITY, FieldIndex(), 0.0f, targetIntensity, duration, curve);
     }
 
     FieldBoundAnimationPtr MakeIntensityFadeOut(float startIntensity, float duration, EasingFunction::Curve curve)
     {
+        duration = positiveDuration(duration, FADE_DURATION, "MakeIntensityFadeOut");
         return easing(FieldId::NEON_RECT_INTENSITY, FieldIndex(), startIntensity, 0.0f, duration, curve);
     }
 
     FieldBoundAnimationPtr MakeGlowRadiusBreath(float duration, float minRadius, float maxRadius)
     {
+        duration = positiveDuration(duration, BREATH_DURATION, "MakeGlowRadiusBreath");
         return oscillating(FieldId::NEON_RECT_GLOW_RADIUS, duration, minRadius, maxRadius, Waveform::SINE);
     }
 
     FieldBoundAnimationPtr MakeBloomPulse(float duration, float min, float max)
     {
+        duration = positiveDuration(duration, BLOOM_PULSE_DURATION, "MakeBloomPulse");
         return oscillating(FieldId::NEON_RECT_BLOOM_STRENGTH, duration, min, max, Waveform::SINE);
     }
 
     FieldBoundAnimationPtr MakeHueRotationReverse(float baseRate, float duration)
     {
+        duration = positiveDuration(duration, HUE_REVERSE_DURATION, "MakeHueRotationReverse");
         auto animation = std::make_shared<FieldBoundAnimation>();
         animation->Bind(FieldId::NEON_RECT_HUE_ROTATION_RATE,
                         std::make_shared<AlternatingSign>(baseRate, duration * 0.5f));
@@ -131,32 +170,38 @@ namespace EdgeLighting
 
     FieldBoundAnimationPtr MakeHueRotationEaseReverse(float maxRate, float duration)
     {
+        duration = positiveDuration(duration, HUE_EASE_REVERSE_DURATION, "MakeHueRotationEaseReverse");
         return oscillating(FieldId::NEON_RECT_HUE_ROTATION_RATE, duration, -maxRate, maxRate, Waveform::TRIANGLE);
     }
 
     FieldBoundAnimationPtr MakeSegmentTravel(float duration, float length, float boost, uint32_t id)
     {
+        duration = positiveDuration(duration, SEGMENT_TRAVEL_DURATION, "MakeSegmentTravel");
         return segmentRecipe(duration, length, boost, id, Waveform::SAWTOOTH);
     }
 
     FieldBoundAnimationPtr MakeSegmentBounce(float duration, float length, float boost, uint32_t id)
     {
+        duration = positiveDuration(duration, SEGMENT_BOUNCE_DURATION, "MakeSegmentBounce");
         return segmentRecipe(duration, length, boost, id, Waveform::TRIANGLE);
     }
 
     FieldBoundAnimationPtr MakeOutlineTracer(float duration, EasingFunction::Curve curve, float maxLength, uint32_t arcId)
     {
+        duration = positiveDuration(duration, ARC_DURATION, "MakeOutlineTracer");
         return arcLengthSweep(duration, 0.0f, maxLength, curve, arcId);
     }
 
     FieldBoundAnimationPtr MakeOutlineCollapse(float duration, EasingFunction::Curve curve, uint32_t arcId)
     {
+        duration = positiveDuration(duration, ARC_DURATION, "MakeOutlineCollapse");
         return arcLengthSweep(duration, 1.0f, 0.0f, curve, arcId);
     }
 
     FieldBoundAnimationPtr MakeArcWipe(float duration, float startPos, float endPos, float maxLength,
                                        EasingFunction::Curve curve, uint32_t arcId)
     {
+        duration = positiveDuration(duration, ARC_DURATION, "MakeArcWipe");
         auto animation = std::make_shared<FieldBoundAnimation>(duration, PlaybackMode::ONE_SHOT);
         if (arcId == 0)
         {
