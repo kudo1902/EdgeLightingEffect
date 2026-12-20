@@ -120,6 +120,34 @@ namespace EdgeLighting
         return true;
     }
 
+    void DebugRenderer::advanceHuePhases(double time, const Config &config)
+    {
+        // The neon keeps max(drawn, 1) instances; an empty group's instance 0
+        // integrates a default rect's rate.
+        const size_t drawn = std::min(config.neon.rects.size(), static_cast<size_t>(MAX_NEON_RECTS));
+        const size_t live = std::max<size_t>(drawn, 1);
+        for (size_t i = 0; i < mHuePhases.size(); ++i)
+        {
+            if (i < live)
+            {
+                mHuePhases[i].AdvanceCyclePhase(time, config.GetNeonRectOrDefault(static_cast<int>(i)).hueRotationRate);
+            }
+            else
+            {
+                mHuePhases[i] = PhaseAccumulator();
+            }
+        }
+    }
+
+    float DebugRenderer::GetStripHuePhase(double time)
+    {
+        const Config &config = mCurrentConfig;
+        const size_t drawn = std::min(config.neon.rects.size(), static_cast<size_t>(MAX_NEON_RECTS));
+        const size_t live = std::max<size_t>(drawn, 1);
+        const size_t index = std::min(static_cast<size_t>(std::max(config.debug.rect, 0)), live - 1);
+        return mHuePhases[index].AdvanceCyclePhase(time, GetAnnotatedRect(config).hueRotationRate);
+    }
+
     void DebugRenderer::Update(const FrameContext &ctx)
     {
         // Settings arrive through OnConfigChanged only (see BaseRenderer).
@@ -127,7 +155,7 @@ namespace EdgeLighting
         // The strip's hue phase, every frame whether or not it is shown: the
         // neon advances its own the same way, so a rate that moves while the
         // strip is hidden still leaves the two agreeing when it comes back.
-        mHuePhase.AdvanceCyclePhase(ctx.clockTime, GetAnnotatedRect(config).hueRotationRate);
+        advanceHuePhases(ctx.clockTime, config);
 
         // Shows this renderer's own copy of the ring at the clock's time. The
         // cross-fade is the config's overlay, the same one the neon reads, and
@@ -404,7 +432,7 @@ namespace EdgeLighting
         mLUTDebug.stripHalfSize.Set(mLUTStripHalfSize);
         // The same phase the neon integrates the hue rate to (uHuePhase), so
         // the strip scrolls with the ring it previews.
-        mLUTDebug.huePhase.Set(mHuePhase.AdvanceCyclePhase(time, GetAnnotatedRect(config).hueRotationRate));
+        mLUTDebug.huePhase.Set(GetStripHuePhase(time));
         mGradientLUT.Bind(0);
         mLUTDebug.gradientLUT.Set(0);
         mLUTStripVertexArray.DrawArrays(GL_TRIANGLES, 6);

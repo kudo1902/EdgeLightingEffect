@@ -6,7 +6,9 @@
 #include "gl/shader-program.h"
 #include "gl/vertex-array.h"
 #include "renderer/gradient-ring-lut.h"
+#include "core/config.h"
 #include <glm/glm.hpp>
+#include <array>
 
 namespace EdgeLighting
 {
@@ -60,6 +62,12 @@ namespace EdgeLighting
         virtual void Update(const FrameContext &ctx) override;
         virtual void Render(const FrameContext &ctx) override;
         virtual void OnConfigChanged(const Config &config) override;
+
+        /// The hue phase of the rect @c debug.rect annotates at @p time, in
+        /// [0, 1): what the strip scrolls by. The accumulators advance in
+        /// @ref Update; asking again for the same time moves nothing. Public so
+        /// a CPU test reads what the strip is handed without drawing it.
+        float GetStripHuePhase(double time);
         virtual RendererId GetRendererId() const override { return ToId(RendererLayer::DEBUG); }
 
     private:
@@ -85,6 +93,9 @@ namespace EdgeLighting
         /// The baked gradient LUT as a strip at the geometry centre.
         /// Caller guards on @c showGradientLUT.
         /// @pre Blending disabled - the strip overwrites the glow beneath it.
+        /// Advance every rect index's hue phase to @p time (see @c mHuePhases).
+        void advanceHuePhases(double time, const Config &config);
+
         void renderGradientLUTStrip(const glm::mat4 &mvp, double time, const Config &config);
 
         /// One filled disc per colour stop at its perimeter position.
@@ -173,11 +184,16 @@ namespace EdgeLighting
         /// change (not a frame) triggers: it displays the ring the last frame did.
         double mClockTime = 0.0;
 
-        /// The strip's hue phase: NeonRectConfig::hueRotationRate integrated over
-        /// the clock's time, exactly as NeonRenderer's own (PhaseAccumulator).
-        /// Fed the same times and rates - advanced in @ref Update every frame,
-        /// shown or not - so the strip scrolls with the ring it previews.
-        PhaseAccumulator mHuePhase;
+        /// One hue phase per neon rect index, each integrating THAT rect's
+        /// NeonRectConfig::hueRotationRate over the clock's time exactly as the
+        /// neon instance of that index does (PhaseAccumulator), all advanced in
+        /// @ref Update every frame, shown or not. The strip reads the one of
+        /// @c debug.rect, so switching rects shows the phase that rect's glow
+        /// has (I124); a single shared accumulator carried the previous rect's
+        /// history at the new rect's rate. An index with no instance (past the
+        /// drawn rects) is reset: the neon builds a fresh accumulator when it
+        /// creates that instance, so the two agree from then on.
+        std::array<PhaseAccumulator, MAX_NEON_RECTS> mHuePhases;
     };
 
 } // namespace EdgeLighting
