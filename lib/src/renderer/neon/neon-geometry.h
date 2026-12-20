@@ -1124,12 +1124,37 @@ namespace EdgeLighting
             return std::clamp(static_cast<float>(GATHER_TEXELS_PER_KERNEL) / kc, floorScale, ceilScale);
         }
 
+        /// The magnitude a float may have and still convert to int exactly: 2^24,
+        /// the last power of two below which every integer is a float. Far beyond
+        /// any texture, so on a valid config the clamp below never engages; a
+        /// value past it (a 1e10 px glow, I119) would be undefined behaviour in
+        /// the conversion, which saturates on arm64 and wraps elsewhere.
+        inline constexpr float INT_CONVERT_LIMIT = 16777216.0f;
+
+        /// @p value clamped to +/- INT_CONVERT_LIMIT in FLOAT, before any cast to
+        /// int (NaN becomes 0). Every float-to-int conversion in this file goes
+        /// through it.
+        inline float ClampToIntRange(float value)
+        {
+            if (value != value)
+            {
+                return 0.0f;
+            }
+            return std::clamp(value, -INT_CONVERT_LIMIT, INT_CONVERT_LIMIT);
+        }
+
+        /// ClampToIntRange per component.
+        inline glm::vec2 ClampToIntRange(const glm::vec2 &value)
+        {
+            return glm::vec2(ClampToIntRange(value.x), ClampToIntRange(value.y));
+        }
+
         /// A buffer's size in texels at @p scale of a @p viewport px axis:
         /// truncated, and at least one - what a buffer covering the whole
         /// viewport at @p scale holds: the reduced buffer (GetViewportRegion).
         inline int GetScaledExtent(int viewport, float scale)
         {
-            return std::max(static_cast<int>(static_cast<float>(viewport) * scale), 1);
+            return std::max(static_cast<int>(ClampToIntRange(static_cast<float>(viewport) * scale)), 1);
         }
 
         /// An offscreen buffer bounded to a region is sized per axis to a
@@ -1221,7 +1246,7 @@ namespace EdgeLighting
                 // At least one texel even when the box misses the viewport
                 // entirely: nothing reads it then, but the passes still bind it.
                 const float span = std::max(hi[axis] - lo[axis], 0.0f);
-                const int wanted = static_cast<int>(std::ceil(span / pitch)) + 1;
+                const int wanted = static_cast<int>(ClampToIntRange(std::ceil(span / pitch))) + 1;
                 const int rounded = (wanted + REGION_ALLOC_STEP - 1) / REGION_ALLOC_STEP * REGION_ALLOC_STEP;
                 region.origin[axis] = std::floor(lo[axis] / pitch) * pitch - centerFull[axis];
                 region.size[axis] = static_cast<float>(rounded) * pitch;
@@ -1295,9 +1320,9 @@ namespace EdgeLighting
                 }
                 const float pitch = whole.size[axis] / static_cast<float>(total);
                 const int lo = std::clamp(
-                    static_cast<int>(std::floor((-outer[axis] - whole.origin[axis]) / pitch)) - 1, 0, total);
+                    static_cast<int>(ClampToIntRange(std::floor((-outer[axis] - whole.origin[axis]) / pitch))) - 1, 0, total);
                 const int hi = std::clamp(
-                    static_cast<int>(std::ceil((outer[axis] - whole.origin[axis]) / pitch)) + 1, 0, total);
+                    static_cast<int>(ClampToIntRange(std::ceil((outer[axis] - whole.origin[axis]) / pitch))) + 1, 0, total);
                 const int wanted = std::max(hi - lo, 1);
                 const int count =
                     std::min((wanted + REGION_ALLOC_STEP - 1) / REGION_ALLOC_STEP * REGION_ALLOC_STEP, total);
@@ -1399,9 +1424,9 @@ namespace EdgeLighting
             // The box, in viewport px: every pixel whose centre the ring's outer
             // box can reach, with a pixel of slack each side, clipped to the
             // viewport - the ring is never rasterised past it.
-            const glm::ivec2 lo = glm::max(glm::ivec2(glm::floor(centerFull - ring.outer)) - 1, glm::ivec2(0));
+            const glm::ivec2 lo = glm::max(glm::ivec2(ClampToIntRange(glm::floor(centerFull - ring.outer))) - 1, glm::ivec2(0));
             const glm::ivec2 hi =
-                glm::min(glm::ivec2(glm::ceil(centerFull + ring.outer)) + 1, glm::ivec2(viewportWidth, viewportHeight));
+                glm::min(glm::ivec2(ClampToIntRange(glm::ceil(centerFull + ring.outer))) + 1, glm::ivec2(viewportWidth, viewportHeight));
             layout.size = glm::max(hi - lo, glm::ivec2(0));
             layout.origin = glm::vec2(lo) - centerFull;
 
@@ -1413,9 +1438,9 @@ namespace EdgeLighting
             if (ring.hole.x > 1.0f && ring.hole.y > 1.0f)
             {
                 const glm::ivec2 a =
-                    glm::clamp(glm::ivec2(glm::ceil(centerFull - ring.hole + 0.5f)) - lo, glm::ivec2(0), layout.size);
+                    glm::clamp(glm::ivec2(ClampToIntRange(glm::ceil(centerFull - ring.hole + 0.5f))) - lo, glm::ivec2(0), layout.size);
                 const glm::ivec2 b =
-                    glm::clamp(glm::ivec2(glm::floor(centerFull + ring.hole - 1.5f)) + 1 - lo, glm::ivec2(0), layout.size);
+                    glm::clamp(glm::ivec2(ClampToIntRange(glm::floor(centerFull + ring.hole - 1.5f))) + 1 - lo, glm::ivec2(0), layout.size);
                 if (b.x > a.x && b.y > a.y)
                 {
                     h0 = a;
