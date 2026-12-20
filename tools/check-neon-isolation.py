@@ -14,7 +14,8 @@ Scanning everything (not three name prefixes) means a new file - a renderer, a
 helper under util/ - is held to the rule by default, and a layer file renamed
 off its prefix cannot slip out. Comments and string literals are ignored. A
 source that mentions NeonRectConfig, NeonConfig, GetNeonRect*, GetPrimaryRect*,
-`.neon` or `rects` in code fails.
+`.neon`, `::neon` (a member pointer such as `&Config::neon`) or `rects` in code
+fails. lib/include and lib/capi are scanned with the rest.
 
 `--self-test` runs the checker on a scratch file that reads `config.neon.rects`
 (it must fail), one whose only mention is in a comment or a string (it must
@@ -26,7 +27,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DIRS = ["lib/src", "lib/internal"]
+DIRS = ["lib/src", "lib/internal", "lib/include", "lib/capi"]
 # Path prefixes (relative to the root) and the reason each may read neon config.
 # Kept to files that actually need it: a prefix with no hit is removed, so a new
 # mention anywhere else fails. (The debug header names no neon config in code.)
@@ -37,11 +38,17 @@ ALLOWED = [
     ("lib/src/core/config", "the config's own field table and equality: they describe every field"),
     ("lib/src/core/edge-lighting.cpp", "the effect: stamps colour transitions per rect and counts drawn rects"),
     ("lib/src/animation/", "animations write the neon rect their target names"),
+    ("lib/include/core/config.h", "defines NeonConfig and NeonRectConfig, the config's own types"),
 ]
+# The public and C ABI roots (lib/include, lib/capi) are scanned too: they name
+# the neon in comments and documentation only, which this check ignores, so
+# config.h is the one entry they need. The C ABI reaches a rect through the
+# field table (lib/capi/el-field.cpp resolves ids, never a member), and the
+# animation headers and config-fields.h speak of "neon.rects" in comments.
 # `config.neon`, `.neon.`, `neon.rects`: the neon group as a member access.
 FORBIDDEN = re.compile(
     r"\b(GetNeonRect\w*|GetPrimaryRect\w*|GetDrawnNeonRectCount|IsAnyNeonEnabled|NeonRectConfig|NeonConfig)\b"
-    r"|\.neon\b|\bneon\.|\brects\b"
+    r"|\.neon\b|\bneon\.|\brects\b|::neon\b"
 )
 
 
@@ -83,6 +90,9 @@ def self_test():
         ("comment and string only", '// config.neon.rects\nconst char* s = "neon.rects";\n', False),
         ("// inside a string then a violation", 'const char* u = "http://x"; auto n = c.neon.rects;\n', True),
         ("block comment", "/* NeonConfig */ int x;\n", False),
+        ("member pointer", "auto p = &Config::neon;\n", True),
+        ("member pointer to a rect list", "auto p = &NeonConfig::rects;\n", True),
+        ("::neon in a comment", "// &Config::neon\nint x;\n", False),
     ]
     bad = 0
     for name, text, expect_fail in cases:
@@ -90,6 +100,19 @@ def self_test():
         if failed != expect_fail:
             print(f"self-test FAILED: {name}: expected {'a violation' if expect_fail else 'none'}")
             bad += 1
+    # The allow-list: the public and C ABI roots are held, config.h alone is let through.
+    for rel, expect in (
+        ("lib/include/core/config.h", True),
+        ("lib/include/animation/animation.h", False),
+        ("lib/capi/el-field.cpp", False),
+        ("lib/include/core/config-fields.h", False),
+    ):
+        if is_allowed(rel) != expect:
+            print(f"self-test FAILED: is_allowed({rel}) is not {expect}")
+            bad += 1
+    if not {"lib/include", "lib/capi"} <= set(DIRS):
+        print("self-test FAILED: lib/include and lib/capi are not scanned")
+        bad += 1
     print("neon-isolation self-test: " + ("ok" if not bad else f"{bad} failure(s)"))
     return 1 if bad else 0
 
