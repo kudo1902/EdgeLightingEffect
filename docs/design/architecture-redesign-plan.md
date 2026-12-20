@@ -907,6 +907,70 @@ property the droplets may read. Done when no renderer outside the neon
 includes the neon's config and the gates are byte-identical on single-shape
 scenes.
 
+Built (2026-12-20), `66303e3`..`985e6f7`, with owner decisions the paragraph
+above did not have. `Config` keeps its name (no `Scene`), and `Config::shapes`
+is `std::vector<Shape>` (default one shape of id 1, `MAX_SHAPES` = 8). A `Shape`
+is `{ id, geometry, enable, glowSide, glowSideSoftness }`: the side moved with
+the geometry, not "to a property the droplets may read", because the droplets'
+band and the glow must read the same side of the same outline (two rects with
+different sides on one outline now need two shapes; two rects may share one).
+`NeonRectConfig` lost `geometry`, `glowSide` and `glowSideSoftness` and gained
+`shapeId`; `droplets.followShape`, `lensFlare.followShape` and `debug.shape` name
+the shape a layer follows, `spotlight.clipFollowsShape` (default off) and
+`clipShape` let the clip take a shape's position, size and corner radius while
+keeping its own softness and mode. 0 is "the first shape", a dangling id
+resolves to it and is logged once per change, an empty list resolves to a
+default shape (`Config::ResolveShape`, `GetShapeOf`; `GetPrimaryGeometry` is
+gone). `Shape::enable` false hides every follower (neon rects, droplets, flare,
+debug box) EXCEPT a spotlight clip that follows it, so lamps never suddenly
+unclip; the neon's effective enable is layer AND rect AND shape and feeds the
+drawn count, the `OpaqueMode::ALL` owner and `IsAnyNeonEnabled`. Ids are
+identity as for lights (B6): an erase or a shrinking resize repoints every
+reference to a dropped id to 0, so erasing the first shape moves every
+0-reference to the new first shape. The one named exception to "no layer
+outside the neon reads neon config" is the debug layer (owner decision): its
+colour strip, stop dots and hue need a rect's stops, blend space and hue rate,
+so `debug.rect` names the rect it annotates and they show only while that rect
+is drawn - the one place a frame moves (the old gate, any rect on, drew the
+strip for a rect that was off). Animations bind a shape field with the shape id
+in `index.item` (0 = the shape of the animation's neon-target rect, nothing
+written when that rect does not exist; a negative id refused at `Bind`), channel
+keys are canonicalised to the real id so two routes to one shape share a
+channel, and RESTORE writes back through the channel it captured. Field table:
+`SHAPE_*` 50-58, `NEON_RECT_SHAPE_ID` 132, `DEBUG_SHAPE` 608, `DEBUG_RECT` 609,
+`DROPLETS_FOLLOW_SHAPE` 707, `LENS_FLARE_FOLLOW_SHAPE` 816,
+`SPOTLIGHT_CLIP_FOLLOWS_SHAPE` 902, `SPOTLIGHT_CLIP_SHAPE` 903, a `SHAPES`
+collection (resizable and erasable through the generic calls, addressed by
+`index.item`); 100-104, 121 and 122 are retired. The C ABI is still 89 exports.
+Gates: ctest `neon-isolation` (`tools/check-neon-isolation.py`: every source
+under `lib/src` and `lib/internal` outside an allow-list - the neon files,
+`debug-renderer.cpp`, `config*`, `edge-lighting.cpp`, `lib/src/animation/` -
+fails if it names neon config in code) and its `--self-test`;
+`tests/shapes-test.cpp`; `neon-scale-check shapes` and a shape case in
+`animation-target`; `presets diff --legacy-paths`, which maps the old rect
+geometry and side paths onto `shapes[]` and requires the keys E1 added to hold
+their defaults (frame hashes are never rewritten). Every existing frame is
+byte-identical: sequence digests, the cover set at max 0, presets 133 cases at
+0 differences through `--legacy-paths`, flare and spotlight digests against the
+parent; 524 ctests pass. Review: one HIGH - a shrinking resize left references
+dangling and a later grow reused the id and retargeted them (`61f61ac`: one
+`BeforeResize` repoint shared with the erase). Medium, all fixed: a shape
+binding with no neon-target rect fell back to the first shape instead of
+writing nothing, and RESTORE re-resolved the key it wrote through
+(`f2b3253`); the debug strip gate (`a95fdd6`); the isolation check scanned only
+three name prefixes and its allow-list had unused entries (`7ded50b`, now every
+source plus a self-test); the standalone tool build broke against a pre-E1
+checkout (`8d0264b`, `tools/common/config-shapes.h` with a CMake probe and
+`EL_TOOLS_PRE_SHAPES`); `--legacy-paths` first dropped the new keys unseen
+(`daf7cf0`, now checked at their defaults); both demos still read the first
+shape for the rect's geometry (`985e6f7`). Not bisectable: `c7540a1` is one
+large commit, and `66303e3` alone does not enumerate the `SHAPES` collection.
+Limits: no `Scene` rename; the C ABI still addresses only `rects[0]` of the
+neon (shapes are addressed by item); a shape no rect names draws nothing in the
+neon but is followed by other layers; and `neon-isolation` is a text scan, so it
+catches a named type or member, not a value smuggled through a template.
+This closes phase E; phase F is unscheduled.
+
 **E2. Public and private headers.** `lib/include/edge-lighting/` holds the
 public API only (effect, scene, fields, animation, modulator, renderer base
 for custom layers, shared-buffer reader interface); everything else moves to
@@ -994,6 +1058,7 @@ Every step runs, before and after, on the same build type:
 | `generate --set cover` + `diff --max 0` against the step's parent | byte-identical frames; a step that may move pixels says so and uses the plan's 2-level criterion instead |
 | `capi-check` (brought back in B3) | the C ABI, linking only the shared library |
 | `neon-scale-check host` (new in C1, extended in D4) and `context-loss` (D6) | sub-viewport, hostile host state; context loss |
+| ctest `neon-isolation`, `neon-scale-check shapes`, `presets diff --legacy-paths` (E1) | no layer outside the neon and debug reads neon config; the layers following a shape; a post-E1 run held to a pre-E1 baseline |
 | `python3 tools/check-doc-links.py` | after any doc move |
 
 New gates this plan adds: `mirrors` (A3), `presets` (B5), the field-coverage

@@ -5,6 +5,43 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-20 - E1: shapes own geometry
+
+The outline moved out of the neon rect into `Config::shapes`
+(`Shape { id, geometry, enable, glowSide, glowSideSoftness }`, one default shape
+of id 1, at most 8); a neon rect names its shape by `shapeId`, and the droplets,
+the lens flare, the debug box and (opt in) the spotlight clip name theirs
+(66303e3..985e6f7). Why: every layer used to follow the FIRST rect, so none
+could follow another outline and `renderer/` outside the neon read neon config;
+now only the neon and the debug annotations do. Owner decisions: the side and
+its softness live on the shape (two sides of one outline need two shapes); the
+debug layer is the one exception, naming the rect it annotates with `debug.rect`
+(its strip and dots show only while that rect is drawn, the one frame that moves);
+the clip follows a shape only when asked (`clipFollowsShape`, default off) and is
+not hidden by a disabled shape; a disabled shape hides every other follower.
+An id of 0 or a dangling one resolves to the first shape, and an erase or a
+shrinking resize repoints references to 0. Animations bind a shape field by id
+(item 0 = the target rect's shape). Field ids 50-58, 132, 608, 609, 707, 816, 902
+and 903 are new; 100-104, 121 and 122 are retired; the C ABI is still 89
+exports. What a host changes: [upgrade notes section 21](../guides/upgrade-notes.md#21-shapes-own-geometry-e1).
+Design, review and limits: the "Built (2026-12-20)" note under E1 in
+[`docs/design/architecture-redesign-plan.md`](../design/architecture-redesign-plan.md).
+
+**Gates:** every existing frame byte-identical (sequence digests, cover max 0,
+presets 133 cases through `--legacy-paths`, flare and spotlight digests against
+the parent); 524 ctests pass, new ones `neon-isolation`, its self-test and
+`shapes-test`; `neon-scale-check shapes` and a shape case in `animation-target`.
+**Review:** one HIGH - a shrinking resize left references dangling and a later
+grow retargeted them (61f61ac). Medium, fixed: the D10 fallback and the RESTORE
+channel (f2b3253), the debug strip gate (a95fdd6), the isolation check's holes
+(7ded50b), the standalone tool build against a pre-E1 checkout (8d0264b),
+`--legacy-paths` dropping keys unseen (daf7cf0) and the demos' geometry controls
+(985e6f7). c7540a1 is one large commit and 66303e3 alone does not enumerate the
+`SHAPES` collection, so the range is not bisectable.
+
+**State:** this completes phase E (E3, E2, E1). Phase F (batched neon) is not
+scheduled. Open: no `Scene` rename; the isolation gate is a text scan.
+
 ## 2026-12-19 - E2: public, GL kit and internal headers; the host owns glad
 
 The library's headers are split into three roots with unchanged include names:
