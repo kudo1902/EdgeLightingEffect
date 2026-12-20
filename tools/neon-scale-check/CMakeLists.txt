@@ -113,7 +113,7 @@ add_executable(neon-scale-check
 # pre-E1 form.
 if(NOT _el_standalone)
     target_sources(neon-scale-check PRIVATE
-        src/sequence.cpp src/mirrors.cpp src/shapes-check.cpp src/instances.cpp
+        src/sequence.cpp src/mirrors.cpp src/shapes-check.cpp src/instances.cpp src/notch.cpp
         src/animation-target.cpp
         src/presets.cpp src/presets-cases.cpp src/presets-cases-common.cpp src/presets-cases-restore.cpp
         src/flare-reuse.cpp src/host.cpp src/host-state.cpp
@@ -171,7 +171,7 @@ else()
     el_find_header(_el_config_header core/config.h)
     file(STRINGS "${_el_config_header}" _el_has_extra_neons REGEX "NeonRectConfig")
     if(_el_has_extra_neons)
-        target_sources(neon-scale-check PRIVATE src/instances.cpp)
+        target_sources(neon-scale-check PRIVATE src/instances.cpp src/notch.cpp)
         target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_INSTANCES=1)
     endif()
 

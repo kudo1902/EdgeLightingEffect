@@ -58,6 +58,9 @@
 //       in turn onto one target: 2-4 overlapping rects at scales 1.0 and 0.5,
 //       still, hue and intensity, with rects switched off and on; every frame
 //       must be byte-identical. See instances.h.
+//   neon-scale-check notch [--dump DIR] [--frames F]
+//       How far over, screen and the ideal sum-then-tone-map differ where two rects'
+//       glows cross, in the shared buffer (phase F0). See notch.h.
 //
 //   neon-scale-check clock [--frames K] [--dump DIR]
 //       The effect's clock and the shader phases it feeds at a ~10-day start
@@ -117,6 +120,7 @@
 #endif
 #ifdef NEON_SCALE_CHECK_INSTANCES
 #include "instances.h"
+#include "notch.h"
 #include "animation-target.h"
 #ifndef EL_TOOLS_PRE_SHAPES
 #include "shapes-check.h"
@@ -1114,6 +1118,10 @@ int main(int argc, char **argv)
     {
         return InstancesCheck(argc, argv);
     }
+    if (argc >= 2 && std::strcmp(argv[1], "notch") == 0)
+    {
+        return NotchCheck(argc, argv);
+    }
 #endif
 #ifndef EL_TOOLS_PRE_SHAPES
     if (argc >= 2 && std::strcmp(argv[1], "shapes") == 0)
@@ -1174,7 +1182,8 @@ int main(int argc, char **argv)
                  "  neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K] [--isolate] [--digest]\n"
                  "                            [--dump DIR] [--verbose]\n"
                  "  neon-scale-check mirrors [--only SHORTCUT] [--verbose]\n"
-                 "  neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--dither] [--memory] [--dump DIR] [--verbose]\n"
+                 "  neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--dither] [--memory] [--grid N] [--dump DIR] [--verbose]\n"
+                 "  neon-scale-check notch [--dump DIR] [--frames F]\n"
                  "  neon-scale-check clock [--frames K] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check host [--only CASE] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check context-loss [--only SCENE] [--verbose] [--max-footprint-mb N]\n"
