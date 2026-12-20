@@ -5,6 +5,28 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-20 - The C ABI is removed
+
+The owner deprecated the C ABI during audit batch 2 and asked for it to be
+removed once the C++-side batches were done. Gone: `lib/capi` (89 `el_*`
+exports), `libedge-lighting-c.dylib` with its export lists and
+`-undefined dynamic_lookup`, `demo-capi`, `tools/capi-check`,
+`tests/capi-field-parity-test.cpp` and the `exports-dylib` gate (a40bb28);
+the gate scripts no longer scan `lib/capi`. The C++ library is the one host
+surface. `e366b58` is the last commit with the C ABI, for an FFI host that
+needs it; `docs/guides/upgrade-notes.md` section 23 says what a C host does
+now. Comments, READMEs and the living docs were rewritten to say what is true
+without it (9ce95ce and the docs commits from 1f52236); design, perf and
+records docs keep their C text as history. I114 is closed by the removal.
+
+ctest 645 -> 638 (the parity tests, `capi-check`, `exports-dylib`); a fresh
+configure and build with tests, tools and `-Werror` has 0 warnings and passes
+638/638; `check`, `host`, `uniforms`, `context-loss` and presets (133/0) pass.
+
+Left for the owner: `Config::GetPrimaryRect()` / `GetPrimaryRectOrDefault()`
+have no library caller any more (kept as public API), and nothing enforces
+`demo-common`'s "no `lib/include`" rule now that its second demo is gone.
+
 ## 2026-12-20 - Audit batch 6: warnings, a standalone lib/, the small items
 
 The tree builds warning-free under `-Wall -Wextra` (428f59a..62f51af, I129):
