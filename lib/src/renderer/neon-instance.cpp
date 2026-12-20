@@ -777,6 +777,27 @@ namespace EdgeLighting
             }
         }
 
+        // NeonBypass::FIELD_REBAKE: a field that would be composited from what
+        // it already holds is baked again first, at this frame's intensity, so
+        // its composite carries gain 1 and `sequence` can hold the reused
+        // field to a fresh bake byte for byte (a missing input in a field key
+        // is then a stale field the comparison sees). The schedule's other
+        // decisions are untouched.
+        if (bypasses(NeonBypass::FIELD_REBAKE))
+        {
+            if (field.use && !field.bake)
+            {
+                field.bake = true;
+                field.gain = 1.0f;
+            }
+            if (ringField.use && !ringField.bake)
+            {
+                ringField.bake = true;
+                ringField.gain = 1.0f;
+                mRingField.layout = ringLayout;
+            }
+        }
+
         // ===== Offscreen phase ===============================================
         if (glowReady)
         {

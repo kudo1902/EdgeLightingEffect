@@ -419,6 +419,7 @@ namespace EdgeLighting
         CORNER_SKIP = 1u << 10,        ///< No corner arc is skipped whole (GetCornerSkip, uCornerSkip).
         PERIMETER_UNREAD = 1u << 11,   ///< uPerimeterUnread always 0 (IsPerimeterUnread).
         GLOW_COVER_UNREAD = 1u << 12,  ///< The coverage table always baked and read (IsGlowCoverUnread).
+        FIELD_REBAKE = 1u << 13,       ///< A held field is baked afresh before its composite, on every frame it would be reused (gain 1); not in EXACT / APPROXIMATE / ALL / SHORTCUTS. `sequence`'s field-key check.
         SHORTCUTS = 0x1e00u,           ///< GLOW_HOLE | CORNER_SKIP | PERIMETER_UNREAD | GLOW_COVER_UNREAD; not in ALL.
         EXACT = 0x11fu,       ///< EMISSION | GLOW_COVER | OFFSCREEN | CLEAR | REBUILD | COMBINE.
         APPROXIMATE = 0xe0u,  ///< GATHER | GLOW_FIELD | RING_FIELD.
