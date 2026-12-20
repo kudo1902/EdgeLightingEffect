@@ -1044,7 +1044,9 @@ the multi-rect plan's D1 (screen between rects) shows the notch on the
 target device: per-rect data in uniform blocks, one gather over every rect's
 perimeter, one shading pass over the union of the rects' glow quads, the
 combine and the per-rect buffers gone. A plan of its own when it is wanted;
-it depends on D2 and D3.
+it depends on D2 and D3. Planned 2026-12-20 in
+[`neon-batch-plan.md`](neon-batch-plan.md): a step F0 that decides on
+evidence, the cheaper options for each trigger, and the batch in stages.
 
 ## 6. Verification
 
