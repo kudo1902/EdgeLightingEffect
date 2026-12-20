@@ -689,12 +689,13 @@ Each item has its scenario, its evidence and a proposed fix in the report,
 under its own anchor. They are listed here one line each, so this document
 still holds every open item. All are OPEN except the four gate items fixed
 the same day (I113, I126, I127, I128 - batch 3 of the report's proposals,
-chosen first so the fixes after it run through gates that can fail).
+chosen first so the fixes after it run through gates that can fail) and
+batch 1, the input bounds (I111, I112, I118, I119, V40), fixed after it.
 
-- **I111** (HIGH, reproduced) - `SetDuration(0)` on a looping recipe makes
+- **I111** (HIGH, reproduced) - FIXED (ee7573e, a8b074e: `SetDuration` returns `bool` and a hooked recipe refuses 0; a recipe built with a duration <= 0 takes its default; an OVERRIDE binding drops a non-finite value; `AlternatingSign` takes its parity without an int cast; `el_animation_set_duration` refuses what the C++ refuses) - `SetDuration(0)` on a looping recipe makes
   `Oscillator(1 / 0)` and writes NaN into the config through an OVERRIDE
   binding, which filters no non-finite value.
-- **I112** (HIGH) - `gradientLutSize` (and `droplets.lanes`) have no upper
+- **I112** (HIGH) - FIXED (5b80e0e: the ring is capped at 2048, the GLES 3.0 texture minimum, in the row, `BakeRing`, `Show` and the fade; lanes at 64) - `gradientLutSize` (and `droplets.lanes`) have no upper
   bound: `BakeRing` asks for tens of GB, and above `GL_MAX_TEXTURE_SIZE` the
   ring texture is incomplete and samples black.
 - **I113** (HIGH) - FIXED (25707a9, 420f8c2, 42e5f34: in-tree builds compile every mode, `state-calls` fails above its ceilings, `spotlight-reuse` compares its scales, the clip pin and the 8-bit path; the strip bound still has no automatic check - it needs a library hook) - `neon-scale-check spotlight-reuse` and `state-calls` return
@@ -715,10 +716,10 @@ chosen first so the fixes after it run through gates that can fail).
   one tier.
 - **I117** - a neon instance whose `Initialize` failed is constructed, fails
   and is destroyed again on every config change.
-- **I118** - a C++ host's NaN, infinite or negative `Update(dt)` poisons the
+- **I118** - FIXED (33ba596, 61115c9, 9b4319e: `SanitizeConfig` from the field table - `SetConfig` clamps fully, the animated config replaces only NaN and infinity, since recipes overshoot rows by rounding; a non-finite or negative delta is 0. 33ba596 alone does not build - it calls a function 61115c9 adds) - a C++ host's NaN, infinite or negative `Update(dt)` poisons the
   `Clock`, and a NaN config value defeats every skip; only the C ABI refuses
   them.
-- **I119** - huge finite `lineWidth`, `glowRadius`, `bloomStrength` or
+- **I119** - FIXED (5b80e0e, 244793c: px lengths capped at 65536 and gains at 1000; every float-to-int cast in `neon-geometry.h` clamps to +/- 2^24 first) - huge finite `lineWidth`, `glowRadius`, `bloomStrength` or
   `intensity` reach float-to-int casts in `GetBufferRegion`, `GetSubWindow`
   and `ComputeRingFieldLayout` (UB).
 - **I120** - `EdgeLightingEffect::Render(fbo, origin, size)` does not call
@@ -748,7 +749,7 @@ chosen first so the fixes after it run through gates that can fail).
   Python, `check-exports.py` depends on `nm`'s wording, the CPU-only checks
   and `check-doc-links.py` are not in ctest, `clock`'s "must move" is
   aggregate.
-- **V40** - at `filamentFalloff` 0.001 the shader's reach computes
+- **V40** - FIXED (526e589, a98084b: both reach exponents capped at `FILAMENT_EXP_MAX`, exact by construction; `GetFilamentExtent` floors sigma at 1e-3 like the shader; `filamentFalloff` capped at 32) - at `filamentFalloff` 0.001 the shader's reach computes
   `pow(12.55, 500)`, an overflow GLSL leaves undefined; and
   `GetFilamentExtent` lacks the shader's `1e-3` sigma floor, so below scale
   0.002 the CPU's extent is tighter than the light.
@@ -772,7 +773,7 @@ tenth passes are one item each and all four are fixed, as are the eleventh's one
 the twelfth's four and the fourteenth's V15; its I25 is documented rather than
 fixed, and the fifteenth's V16 is open. The sixteenth pass fixed I26, I27, I29
 and I30, and documented I28 and V17. The seventeenth fixed I31 and I32. The
-eighteenth opened V18, and the nineteenth fixed V19 and V20 and opened V21, since fixed too. The twentieth fixed I33 and I34, the twenty-first I39 to I46 (I39 closing I2), the twenty-second I47, I48 and I49, the twenty-third I50, I51 and I52, the twenty-fourth I53, I54, I55, I56 and I57, the twenty-fifth I58, the twenty-sixth V23 and R7, the twenty-seventh V24, the twenty-eighth I59, I60, I61 and I62, the twenty-ninth V25, the thirtieth V26, the thirty-first I63, and the thirty-second V27. The thirty-third opened V28, V29 and I76, all found by `neon-scale-check sequence`; V28 and I76 are fixed since, V29 open. The thirty-fourth, a full-tree review, fixed V30, V31, I77, I78 and I79 and opened V32 and I80 to I84. The thirty-fifth, a second read the same day, opened V33, V34 and I85 to I89; V33, V34, I85, I87 and I89 are fixed since, as are the thirty-fourth's I80 and I81. The thirty-sixth, a third read, opened I90 to I92 and added a measurement to I13. The thirty-seventh fixed V35, found by `sequence`. The thirty-eighth measured and fixed V32, and found and fixed V36. The thirty-ninth, a deep audit of the tree after phase E ([audit-2026-12-20.md](audit-2026-12-20.md)), opened I111 to I130, V39 and V40, found no stale frame in any skip key, and confirmed I82, I83 and I90 to I92 still open; I113 and I126 to I128 were fixed the same day. Three items from the
+eighteenth opened V18, and the nineteenth fixed V19 and V20 and opened V21, since fixed too. The twentieth fixed I33 and I34, the twenty-first I39 to I46 (I39 closing I2), the twenty-second I47, I48 and I49, the twenty-third I50, I51 and I52, the twenty-fourth I53, I54, I55, I56 and I57, the twenty-fifth I58, the twenty-sixth V23 and R7, the twenty-seventh V24, the twenty-eighth I59, I60, I61 and I62, the twenty-ninth V25, the thirtieth V26, the thirty-first I63, and the thirty-second V27. The thirty-third opened V28, V29 and I76, all found by `neon-scale-check sequence`; V28 and I76 are fixed since, V29 open. The thirty-fourth, a full-tree review, fixed V30, V31, I77, I78 and I79 and opened V32 and I80 to I84. The thirty-fifth, a second read the same day, opened V33, V34 and I85 to I89; V33, V34, I85, I87 and I89 are fixed since, as are the thirty-fourth's I80 and I81. The thirty-sixth, a third read, opened I90 to I92 and added a measurement to I13. The thirty-seventh fixed V35, found by `sequence`. The thirty-eighth measured and fixed V32, and found and fixed V36. The thirty-ninth, a deep audit of the tree after phase E ([audit-2026-12-20.md](audit-2026-12-20.md)), opened I111 to I130, V39 and V40, found no stale frame in any skip key, and confirmed I82, I83 and I90 to I92 still open; I113, I126 to I128 (the gates) and I111, I112, I118, I119 and V40 (the input bounds) were fixed the same day. Three items from the
 first pass - V5, I5 and I8 - remain deliberately open, each with the reasoning recorded next to
 the code rather than only here, plus V9 from the third (I12's remainder closed
 with the 2026-10-09 docs cleanup), I13 from the fourth, and I18 from the sixth:
