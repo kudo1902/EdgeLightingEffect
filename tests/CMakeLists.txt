@@ -44,18 +44,35 @@ gtest_discover_tests(edge-lighting-tests)
 
 # The completeness check of the Config field table: clang's record layouts of
 # config.h against the table (tools/check-config-fields.py). Needs Python 3 and
-# a clang; without either the check is skipped with a message, and the sizeof
-# tripwires in config-fields-test.cpp remain as the first line of defence.
+# a clang. Without either, configuring fails (see the gate requirements below),
+# unless EDGE_LIGHTING_ALLOW_SKIPPED_GATES is on; the sizeof tripwires in
+# config-fields-test.cpp are then the first line of defence.
 add_executable(config-field-paths config-field-paths.cpp)
 target_link_libraries(config-field-paths PRIVATE edge-lighting-internal)
 
 find_package(Python3 COMPONENTS Interpreter)
-add_subdirectory(public-headers)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set(EDGE_LIGHTING_CLANG "${CMAKE_CXX_COMPILER}")
 else()
     find_program(EDGE_LIGHTING_CLANG NAMES clang++)
 endif()
+
+# A gate that is not registered reports nothing, which reads as a pass. So a
+# missing interpreter or clang is an error, naming what it would drop.
+set(_python_gates "core-renderer-free, neon-isolation (+ self-test), shader-rules (+ self-test), no-emdash (+ self-test), exports-dylib, exports-static, public-headers-closure, doc-links, core-renderer-free-self-test")
+if(NOT Python3_FOUND)
+    set(_gate_message "Python 3 not found: these ctest gates would not exist: ${_python_gates}, config-fields-completeness.")
+elseif(NOT EDGE_LIGHTING_CLANG)
+    set(_gate_message "no clang++ found: the ctest gate config-fields-completeness would not exist.")
+endif()
+if(_gate_message)
+    if(EDGE_LIGHTING_ALLOW_SKIPPED_GATES)
+        message(WARNING "${_gate_message} (EDGE_LIGHTING_ALLOW_SKIPPED_GATES is on.)")
+    else()
+        message(FATAL_ERROR "${_gate_message} Install it, or set -DEDGE_LIGHTING_ALLOW_SKIPPED_GATES=ON on a box that cannot have it.")
+    endif()
+endif()
+add_subdirectory(public-headers)
 if(Python3_FOUND AND EDGE_LIGHTING_CLANG)
     set(_fields_check_args
         --clang "${EDGE_LIGHTING_CLANG}"
@@ -68,8 +85,6 @@ if(Python3_FOUND AND EDGE_LIGHTING_CLANG)
     endif()
     add_test(NAME config-fields-completeness
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-config-fields.py" ${_fields_check_args})
-else()
-    message(STATUS "config-fields-completeness skipped: needs Python 3 and clang")
 endif()
 
 # Core (lib/src/core, lib/include/core, lib/capi) must not name a concrete
@@ -77,8 +92,11 @@ endif()
 if(Python3_FOUND)
     add_test(NAME core-renderer-free
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-core-renderer-free.py")
-else()
-    message(STATUS "core-renderer-free skipped: needs Python 3")
+    add_test(NAME core-renderer-free-self-test
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-core-renderer-free.py" --self-test)
+    # Every relative link, anchor and docs/ path in docs/ and the code comments.
+    add_test(NAME doc-links
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-doc-links.py")
 endif()
 
 # Only the neon and the debug annotations read neon config (E1): the droplets,
@@ -97,8 +115,6 @@ if(Python3_FOUND)
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-no-emdash.py")
     add_test(NAME no-emdash-self-test
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-no-emdash.py" --self-test)
-else()
-    message(STATUS "neon-isolation skipped: needs Python 3")
 endif()
 
 # The shader preprocessor's failure modes (E3): plain CMake, no Python.

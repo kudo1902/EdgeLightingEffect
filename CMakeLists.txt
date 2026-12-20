@@ -167,6 +167,12 @@ endif()
 # see external/googletest/VENDORED.md). They never need a GL context. Run with
 # `ctest --test-dir build --output-on-failure`. See tests/README.md.
 option(EDGE_LIGHTING_BUILD_TESTS "Build the GoogleTest CPU unit tests under tests/" OFF)
+# The Python and clang gates (symbol tables, header closure, isolation, shader
+# rules, field completeness, doc links) need Python 3 and a clang. With tests on
+# and either missing, configuring FAILS, since a gate that is not registered
+# reports nothing and looks like a pass. Turn this on only for a box that cannot
+# have them: the same gates are then dropped with a warning.
+option(EDGE_LIGHTING_ALLOW_SKIPPED_GATES "With tests on, warn instead of failing when Python 3 or clang is missing" OFF)
 if(EDGE_LIGHTING_BUILD_TESTS)
     enable_testing()
     set(INSTALL_GTEST OFF CACHE BOOL "" FORCE)

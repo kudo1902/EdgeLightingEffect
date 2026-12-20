@@ -33,28 +33,76 @@ CONCRETE = re.compile(r"\b(Neon|NeonInstance|NeonPrograms|Droplets|LensFlare|Spo
 INCLUDE = re.compile(r'#\s*include\s*[<"]([^>"]*\brenderer/([^>"]+))[>"]')
 
 
+# A comment or a string/char literal, whichever comes first, so a `//` or `/*`
+# inside a string does not start a comment and a quote inside a comment does not
+# start a string (the approach of check-neon-isolation.py). String literals are
+# KEPT here: an include's path is one, and a renderer's name in a log string is
+# still a dependency worth seeing.
+TOKEN = re.compile(
+    r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'""",
+    re.S,
+)
+
+
 def strip_comments(text):
-    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
-    return re.sub(r"//[^\n]*", "", text)
+    def blank(match):
+        token = match.group(0)
+        if token.startswith(("//", "/*")):
+            return "\n" * token.count("\n")
+        return token
+
+    return TOKEN.sub(blank, text)
+
+
+def scan(code, rel):
+    """Problems in one source's text, as (line, message)."""
+    found = []
+    for number, line in enumerate(strip_comments(code).split("\n"), 1):
+        inc = INCLUDE.search(line)
+        if inc:
+            name = inc.group(2)
+            tuning_ok = name.endswith("-tuning.h") and rel in TUNING_ALLOWED_IN
+            if name not in ALLOWED_INCLUDES and not tuning_ok:
+                found.append((number, f"includes renderer/{name}"))
+        if CONCRETE.search(line):
+            found.append((number, f"names a concrete renderer: {line.strip()}"))
+    return found
+
+
+def self_test():
+    cases = [
+        ("concrete name", "NeonRenderer r;\n", True),
+        ("concrete include", '#include "renderer/neon-renderer.h"\n', True),
+        ("allowed include", '#include "renderer/base-renderer.h"\n', False),
+        ("comment only", "// NeonRenderer\n/* DropletsRenderer */\nint x;\n", False),
+        ("// inside a string, then a violation",
+         'const char* u = "http://x"; NeonRenderer r;\n', True),
+        ("/* inside a string, then a violation",
+         'const char* u = "/*"; NeonRenderer r; const char* v = "*/";\n', True),
+        ("quote inside a comment hides nothing", '// it\'s\nNeonRenderer r;\n', True),
+        ("string holding a name is seen", 'const char* n = "SpotlightRenderer";\n', True),
+    ]
+    bad = 0
+    for name, text, expect_fail in cases:
+        failed = bool(scan(text, "lib/src/core/x.cpp"))
+        if failed != expect_fail:
+            print(f"self-test FAILED: {name}: expected {'a violation' if expect_fail else 'none'}")
+            bad += 1
+    print("core-renderer-free self-test: " + ("ok" if not bad else f"{bad} failure(s)"))
+    return 1 if bad else 0
 
 
 def main():
+    if "--self-test" in sys.argv:
+        return self_test()
     problems = []
     for d in CORE_DIRS:
         for path in sorted((ROOT / d).rglob("*")):
             if path.suffix not in (".h", ".cpp", ".hpp", ".cc"):
                 continue
-            code = strip_comments(path.read_text(encoding="utf-8"))
-            for number, line in enumerate(code.split("\n"), 1):
-                inc = INCLUDE.search(line)
-                if inc:
-                    name = inc.group(2)
-                    rel = str(path.relative_to(ROOT))
-                    tuning_ok = name.endswith("-tuning.h") and rel in TUNING_ALLOWED_IN
-                    if name not in ALLOWED_INCLUDES and not tuning_ok:
-                        problems.append(f"{path.relative_to(ROOT)}:{number}: includes renderer/{name}")
-                if CONCRETE.search(line):
-                    problems.append(f"{path.relative_to(ROOT)}:{number}: names a concrete renderer: {line.strip()}")
+            rel = str(path.relative_to(ROOT))
+            for number, message in scan(path.read_text(encoding="utf-8"), rel):
+                problems.append(f"{rel}:{number}: {message}")
     for p in problems:
         print(p)
     if problems:
