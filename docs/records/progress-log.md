@@ -5,6 +5,40 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-20 - Audit batch 2: the C++ halves, and the C ABI deprecated
+
+**Decided:** the C ABI is deprecated and will be removed (the owner, asked how
+batch 2 should treat the C animation setters). So batch 2 fixed only the C++
+halves, and I114 - the C animation and modulator entry points' missing
+`catch (...)`, unchecked inner handles and coerced enums - is superseded rather
+than fixed. CLAUDE.md no longer claims every C enum goes through
+`VALIDATE_ENUM`. Removing `lib/capi`, `demo-capi` and `capi-check` is a later
+step, not scheduled. Commits 0764ce8..4a8ae74; no pixel or recorded preset moved
+(`check`, cover max 0, presets 133/0 through `--legacy-paths`, `host`,
+`clock`, `context-loss`, `animation-target`); ctest 602/602.
+
+- **I122, the group's own settings:** `AnimationGroup` refuses its speed,
+  playback mode, end action and duration (the owner chose refusing over
+  honouring them: its mode, duration and state are derived from the children,
+  and honouring a group-level LOOP or RESTORE over children with their own
+  needed rules nobody had asked for). The four setters return `bool`, through
+  one hook, `OwnsPlaybackSettings()`. The group now forwards `CaptureBaseline`,
+  and a ONE_SHOT of duration 0, which never completed, completes on its first
+  `Update`.
+- **I90, a sequence containing itself:** `Sequence::Append` refuses a stage
+  that reaches the sequence, through a new `Modulator::Reaches` walk, so a
+  self, mutual or wrapped cycle can no longer hang every evaluation and leak.
+  It also refuses a null stage and a negative or non-finite duration. The one
+  C edit: `el_modulator_sequence_append` maps the refusal to an error.
+- **I115, a renderer built before glad is loaded:** a built-in's constructor
+  called `glGenVertexArrays` through glad's null pointer, before
+  `Initialize`'s check - which itself called `glGetString` through another.
+  The wrappers now generate names on first use, and the flare and the
+  spotlight no longer touch GL in `OnConfigChanged` before `Initialize` (a
+  second route to the same crash, found while fixing the first). `Initialize`
+  tests the glad pointers first and refuses with an error naming glad. That
+  check is the one part with no mutation run: without it the test crashes.
+
 ## 2026-12-20 - Audit batch 1: input bounds
 
 No NaN, infinity or value a cast or an allocation cannot take reaches a
