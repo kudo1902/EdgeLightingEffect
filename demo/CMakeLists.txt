@@ -28,3 +28,9 @@ target_link_libraries(edge-lighting-demo PRIVATE
     glad # the host owns glad; the kit links none
     glfw
 )
+
+# First-party warnings (I129): cmake/edge-lighting-warnings.cmake. The guard is for
+# the tool built standalone, outside this tree.
+if(COMMAND edge_lighting_set_warnings)
+    edge_lighting_set_warnings(edge-lighting-demo)
+endif()

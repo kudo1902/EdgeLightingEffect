@@ -61,3 +61,11 @@ if(Python3_FOUND)
     add_test(NAME public-headers-closure
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-public-headers-closure.py" ${_closure_args})
 endif()
+
+# First-party warnings (I129): cmake/edge-lighting-warnings.cmake. The guard is for
+# the tool built standalone, outside this tree.
+if(COMMAND edge_lighting_set_warnings)
+    edge_lighting_set_warnings(public-headers-host-objects)
+    edge_lighting_set_warnings(public-headers-host)
+    edge_lighting_set_warnings(gl-kit-host)
+endif()

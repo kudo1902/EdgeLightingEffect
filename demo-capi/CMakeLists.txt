@@ -36,3 +36,9 @@ target_link_libraries(edge-lighting-capi-demo PRIVATE
     glfw
     glad
 )
+
+# First-party warnings (I129): cmake/edge-lighting-warnings.cmake. The guard is for
+# the tool built standalone, outside this tree.
+if(COMMAND edge_lighting_set_warnings)
+    edge_lighting_set_warnings(edge-lighting-capi-demo)
+endif()

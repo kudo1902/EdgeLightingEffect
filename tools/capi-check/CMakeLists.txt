@@ -14,3 +14,9 @@ target_include_directories(capi-check PRIVATE ${CMAKE_SOURCE_DIR}/lib/capi)
 # symbols have to exist at load time.)
 target_link_libraries(capi-check PRIVATE edge-lighting-c glad)
 add_test(NAME capi-check COMMAND capi-check)
+
+# First-party warnings (I129): cmake/edge-lighting-warnings.cmake. The guard is for
+# the tool built standalone, outside this tree.
+if(COMMAND edge_lighting_set_warnings)
+    edge_lighting_set_warnings(capi-check)
+endif()

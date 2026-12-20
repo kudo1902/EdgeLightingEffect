@@ -1,36 +1,18 @@
 # ---------------------------------------------------------------------------
-# Make this file buildable standalone or as a subdirectory of the root project.
+# Builds as a subdirectory of the root project or on its own (cmake -S lib).
+# Only the library and the C ABI are built on their own, and no install rules
+# exist: the library is consumed in-tree (add_subdirectory).
 # ---------------------------------------------------------------------------
 cmake_minimum_required(VERSION 3.15)
 project(edge-lighting C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# ---------------------------------------------------------------------------
-# Platform / GL profile auto-detection
-# ---------------------------------------------------------------------------
-# macOS  → desktop OpenGL Core 3.3 (GLAD loader)
-# Windows → OpenGL ES 3.0 (GLAD-GLES2 loader, typically against ANGLE)
-# Linux  → OpenGL ES 3.0 (native <GLES3/gl3.h>, link-time symbols)
-#
-# Each platform contributes:
-#  - one compile-def consumed by gl-header.h and main.cpp
-#  - the GLSL version line handed to the shader preprocessor (see below)
-if(APPLE)
-    set(PLATFORM_DEFINE "PLATFORM_MACOS")
-    set(GLSL_VERSION "#version 330 core")
-elseif(WIN32)
-    set(PLATFORM_DEFINE "PLATFORM_WINDOWS")
-    set(GLSL_VERSION "#version 300 es")
-elseif(UNIX)
-    set(PLATFORM_DEFINE "PLATFORM_LINUX")
-    set(GLSL_VERSION "#version 300 es")
-else()
-    message(FATAL_ERROR "Unsupported platform")
-endif()
-
-add_compile_definitions(${PLATFORM_DEFINE})
-message(STATUS "EdgeLightingEffect: ${PLATFORM_DEFINE} (${GLSL_VERSION})")
+# Platform, GLSL version, log threshold and external/ paths: shared with the root
+# (the include guard makes it a no-op when the root already ran it), with a
+# default for each so this file configures on its own.
+include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/edge-lighting-platform.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/edge-lighting-warnings.cmake")
 
 # ---------------------------------------------------------------------------
 # Shaders are embedded at BUILD time (E3)
@@ -137,7 +119,9 @@ if(NOT EXISTS "${EDGE_LIGHTING_GLM_DIR}/glm/glm.hpp")
     message(FATAL_ERROR "EdgeLightingEffect: could not stage glm in ${EDGE_LIGHTING_GLM_DIR}")
 endif()
 # The gates under tests/ compile with exactly this directory and lib/include.
-set(EDGE_LIGHTING_GLM_DIR "${EDGE_LIGHTING_GLM_DIR}" PARENT_SCOPE)
+if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(EDGE_LIGHTING_GLM_DIR "${EDGE_LIGHTING_GLM_DIR}" PARENT_SCOPE)
+endif()
 
 # The three header roots (E2):
 #   include/         PUBLIC. Core headers a host includes. They include no GL
@@ -156,7 +140,6 @@ target_include_directories(edge-lighting
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<BUILD_INTERFACE:${EDGE_LIGHTING_GLM_DIR}>
-        $<INSTALL_INTERFACE:include>
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/internal
         ${CMAKE_CURRENT_SOURCE_DIR}/gl-kit/include
@@ -186,7 +169,12 @@ target_include_directories(edge-lighting-internal INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
     $<BUILD_INTERFACE:${SHADER_GEN_DIR}>
 )
-target_link_libraries(edge-lighting-internal INTERFACE edge-lighting-gl-kit glad) # in-tree only: tools and tests are hosts that own this glad
+target_link_libraries(edge-lighting-internal INTERFACE edge-lighting-gl-kit)
+# In-tree only: tools and tests are hosts that own this glad. Configured alone
+# there is no glad target, and a host links its own.
+if(TARGET glad)
+    target_link_libraries(edge-lighting-internal INTERFACE glad)
+endif()
 
 # ---------------------------------------------------------------------------
 # C ABI shared library for FFI / C# interop.
@@ -204,7 +192,6 @@ add_library(edge-lighting-c SHARED
 
 target_include_directories(edge-lighting-c PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/capi>
-    $<INSTALL_INTERFACE:include>
 )
 
 # The C ABI's sources read the library's internals; only include paths are
@@ -249,3 +236,6 @@ set_target_properties(edge-lighting-c PROPERTIES
     VISIBILITY_INLINES_HIDDEN ON
     OUTPUT_NAME edge-lighting-c
 )
+
+edge_lighting_set_warnings(edge-lighting)
+edge_lighting_set_warnings(edge-lighting-c)
