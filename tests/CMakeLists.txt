@@ -7,6 +7,7 @@ add_executable(edge-lighting-tests
     animation-recipes-test.cpp
     animation-light-ids-test.cpp
     animation-restore-test.cpp
+    animation-group-settings-test.cpp
     clock-test.cpp
     droplets-band-test.cpp
     light-ids-test.cpp
