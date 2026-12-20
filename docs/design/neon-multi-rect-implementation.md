@@ -1,5 +1,7 @@
 # Several neon rects: what was built
 
+> Since E1 (2026-12-20) a rect no longer owns its geometry or `glowSide`, and the other layers no longer follow rect 0: both live on a `Shape` in `Config::shapes`, `GetPrimaryGeometry()` is removed, and layers name the shape they follow. This document is kept as written; see [`architecture-redesign-plan.md`](architecture-redesign-plan.md) (E1) and [upgrade notes section 21](../guides/upgrade-notes.md#21-shapes-own-geometry-e1).
+
 The record of [`neon-multi-rect-plan.md`](neon-multi-rect-plan.md) as it is
 built, one section per step: what was done, the structural choices and why,
 and what each step's gate measured. The plan says what is intended; this says
