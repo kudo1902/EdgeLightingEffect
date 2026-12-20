@@ -88,6 +88,15 @@ if(Python3_FOUND)
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-neon-isolation.py")
     add_test(NAME neon-isolation-self-test
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-neon-isolation.py" --self-test)
+    # The shader rules desktop GL cannot catch (I127), and the em-dash ban.
+    add_test(NAME shader-rules
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-shader-rules.py")
+    add_test(NAME shader-rules-self-test
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-shader-rules.py" --self-test)
+    add_test(NAME no-emdash
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-no-emdash.py")
+    add_test(NAME no-emdash-self-test
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-no-emdash.py" --self-test)
 else()
     message(STATUS "neon-isolation skipped: needs Python 3")
 endif()

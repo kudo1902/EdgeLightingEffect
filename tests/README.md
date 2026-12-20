@@ -44,3 +44,24 @@ function's own comment, `CLAUDE.md` or a hand computation written beside it -
 never from the formula re-implemented - and the dirty-piece masks are tested
 exactly on hand-derived cases, not only as a subset of the supports, since a
 mask that drops a piece passes every subset check.
+
+## Source-rule gates (Python, no GL)
+
+Registered in `tests/CMakeLists.txt` when Python 3 is found, each with a
+`-self-test` twin that runs the checker on crafted snippets (every rule failing,
+every rule passing) so a checker that stopped checking fails too:
+
+- `shader-rules` / `shader-rules-self-test` - `tools/check-shader-rules.py` over
+  `lib/shaders/*.{vert,frag,glsl}` and the four `*-tuning.h`: no bare uniform
+  array (desktop GL accepts one, the restricted targets do not; block members are
+  fine), ASCII only, `invariant gl_Position` in `neon.vert` (the blit and the edge
+  ring tile the frame only if their positions agree), no derivative inside the
+  flare's `circle()` (its gates make the control flow non-uniform), and no
+  absolute-time uniform (`uTime`, or any `...Time` name outside the allow-list in
+  the script, each entry with its reason). Comments are stripped first. It fails
+  if it finds fewer than 30 files. `neon-scale-check uniforms` is the runtime
+  twin for the array rule (it fails on an active uniform of size above 1).
+- `no-emdash` / `no-emdash-self-test` - `tools/check-no-emdash.py`: no U+2014 in
+  any text file `git ls-files` lists (`external/`, `.codegraph/` and binaries
+  skipped; its `ALLOWED` map is empty today). It fails, rather than passing,
+  when git cannot list the files, and when fewer than 200 text files are checked.
