@@ -96,7 +96,7 @@ namespace EdgeLighting
         /// Advance every rect index's hue phase to @p time (see @c mHuePhases).
         void advanceHuePhases(double time, const Config &config);
 
-        void renderGradientLUTStrip(const glm::mat4 &mvp, double time, const Config &config);
+        void renderGradientLUTStrip(const glm::mat4 &mvp, double time);
 
         /// One filled disc per colour stop at its perimeter position.
         /// Caller guards on @c showColorStops + a non-empty list.

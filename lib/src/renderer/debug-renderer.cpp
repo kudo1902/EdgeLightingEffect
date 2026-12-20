@@ -270,7 +270,7 @@ namespace EdgeLighting
         {
             // Unblended: the strip overwrites the glow so it stays readable.
             gl.Apply(gl.OnCaller(PipelineState::Opaque()));
-            renderGradientLUTStrip(mvp, time, config);
+            renderGradientLUTStrip(mvp, time);
         }
         if (wantMarkers)
         {
@@ -422,7 +422,7 @@ namespace EdgeLighting
         mWireframeVertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
     }
 
-    void DebugRenderer::renderGradientLUTStrip(const glm::mat4 &mvp, double time, const Config &config)
+    void DebugRenderer::renderGradientLUTStrip(const glm::mat4 &mvp, double time)
     {
         // Overwrites the neon output within the strip rect so the baked ring is
         // readable regardless of the glow's tone-mapped brightness, which is

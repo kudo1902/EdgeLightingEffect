@@ -16,8 +16,8 @@ namespace EdgeLighting
 
     EdgeLightingEffect::EdgeLightingEffect()
         : mAnimationManager(std::make_unique<AnimationManager>()),
-          mGLState(std::make_unique<GLState>()),
           mSharedBufferRegistry(std::make_shared<SharedBufferRegistry>()),
+          mGLState(std::make_unique<GLState>()),
           mSeenGeneration(GLContext::Generation())
     {
     }

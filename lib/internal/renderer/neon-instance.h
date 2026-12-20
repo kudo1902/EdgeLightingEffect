@@ -1973,10 +1973,6 @@ namespace EdgeLighting
         /// never outlives it; released when the layer is disabled.
         ScaledTarget mScaled;
 
-        /// The effect's registry accepted @c mScaled as SharedBufferId::NEON,
-        /// so the destructor gives the slot back.
-        bool mScaledShared = false;
-
         /// What this frame's @ref RenderOffscreen left for @ref Render - see
         /// @ref FrameState.
         FrameState mFrame;
