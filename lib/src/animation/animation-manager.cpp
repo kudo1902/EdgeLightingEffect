@@ -37,6 +37,7 @@ namespace EdgeLighting
         {
             return;
         }
+        dt = SanitizeFrameDelta(dt);
         // Reset even if a callback throws, or every later Update would no-op.
         typedef struct WalkScope
         {

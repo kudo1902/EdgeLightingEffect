@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 using namespace EdgeLighting;
 
@@ -415,4 +416,21 @@ TEST(ClockPhaseTest, DropletTimeStaysInThePeriodAndMovesEveryFrame)
         EXPECT_NEAR(now - previous, DROPLET_TIME_SCALE * static_cast<double>(FRAME_DT), 1e-9);
         previous = now;
     }
+}
+
+TEST(ClockTest, ANonFiniteOrNegativeDeltaAdvancesNothingAndReturnsZero)
+{
+    // Arrange
+    Clock clock;
+    clock.Update(0.5f);
+
+    // Act / Assert
+    EXPECT_EQ(clock.Update(std::numeric_limits<float>::quiet_NaN()), 0.0f);
+    EXPECT_EQ(clock.Update(std::numeric_limits<float>::infinity()), 0.0f);
+    EXPECT_EQ(clock.Update(-std::numeric_limits<float>::infinity()), 0.0f);
+    EXPECT_EQ(clock.Update(-0.1f), 0.0f);
+    EXPECT_DOUBLE_EQ(clock.GetTime(), 0.5);
+    // and the clock recovers: the next good step still advances it
+    EXPECT_EQ(clock.Update(0.25f), 0.25f);
+    EXPECT_DOUBLE_EQ(clock.GetTime(), 0.75);
 }

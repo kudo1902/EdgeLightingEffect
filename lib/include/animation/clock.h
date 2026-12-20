@@ -1,10 +1,35 @@
 #ifndef _EDGE_LIGHTING_CLOCK_H_
 #define _EDGE_LIGHTING_CLOCK_H_
 
+#include "util/log-util.h"
+
 #include <cmath>
 
 namespace EdgeLighting
 {
+    /// @brief A frame delta every consumer can add: @p deltaTime when it is finite
+    ///        and not negative, else 0 (logged once per process at WARN).
+    /// @details A NaN would make the clock NaN for good (`+=` never recovers), a
+    ///          negative step runs animations backwards (an arc wipe's length goes
+    ///          negative). Both come only from a host's bad arithmetic, so the frame
+    ///          simply does not advance. The effect applies it once at entry and
+    ///          every public `Update` of the animation layer applies it again, so a
+    ///          host driving them directly is covered too.
+    inline float SanitizeFrameDelta(float deltaTime)
+    {
+        if (std::isfinite(deltaTime) && deltaTime >= 0.0f)
+        {
+            return deltaTime;
+        }
+        static bool sLogged = false;
+        if (!sLogged)
+        {
+            sLogged = true;
+            LOG_W("frame delta %f is not a finite, non-negative step: treated as 0 (logged once)", static_cast<double>(deltaTime));
+        }
+        return 0.0f;
+    }
+
     /// @brief Play/pause time accumulator.
     ///
     /// Owned by @ref EdgeLightingEffect. Each frame, @ref Update returns the
@@ -50,7 +75,7 @@ namespace EdgeLighting
         void Reset() { mTime = 0.0; }
 
         /// @brief Advance the clock by @p deltaTime.
-        /// @param deltaTime Frame delta in seconds.
+        /// @param deltaTime Frame delta in seconds; a non-finite or negative one advances nothing.
         /// @return How far the clock advanced this call - @p deltaTime while
         ///         playing, 0 while paused. Lets callers drive animations in
         ///         lockstep with the clock's play state.
@@ -60,8 +85,9 @@ namespace EdgeLighting
             {
                 return 0.0f;
             }
-            mTime += static_cast<double>(deltaTime);
-            return deltaTime;
+            const float step = SanitizeFrameDelta(deltaTime);
+            mTime += static_cast<double>(step);
+            return step;
         }
 
         /// @brief Jump to an explicit time value.
