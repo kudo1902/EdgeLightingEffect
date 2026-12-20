@@ -154,14 +154,17 @@ void main() {
             rel       -= floor(rel);                          // wrap to [0, 1)
             if (rel > 0.5 * (1.0 + winner.y)) { rel -= 1.0; } // behind the start, not past the head
             float uArc = rel / max(winner.y, 1e-4);
-            baseColI   = texture(uArcLUT, vec2(uArc, rowY)).rgb;
+            // textureLod, not texture: these reads sit in non-uniform control
+            // flow (I130), where an implicit derivative is undefined. The LUTs
+            // have no mips, so level 0 is what texture() read.
+            baseColI   = textureLod(uArcLUT, vec2(uArc, rowY), 0.0).rgb;
         } else {
-            baseColI = texture(uGradientLUT, vec2(ti, 0.5)).rgb;
+            baseColI = textureLod(uGradientLUT, vec2(ti, 0.5), 0.0).rgb;
         }
         segFallback = baseColI;
     } else {
         baseColI    = vec3(0.0);
-        segFallback = texture(uGradientLUT, vec2(ti, 0.5)).rgb;
+        segFallback = textureLod(uGradientLUT, vec2(ti, 0.5), 0.0).rgb;
     }
 
     // --- Row 0: the arc term, premultiplied by its own gather weight -------
@@ -187,7 +190,7 @@ void main() {
         if (seg.w > 0.5) {
             float tLocal = clamp(0.5 + e * 0.5, 0.0, 1.0);
             float rowY   = (float(s) + 0.5) / float(MAX_SEGMENT_BOOSTS);
-            segColor     = texture(uSegmentLUT, vec2(tLocal, rowY)).rgb;
+            segColor     = textureLod(uSegmentLUT, vec2(tLocal, rowY), 0.0).rgb;
         } else {
             segColor = segFallback;
         }
