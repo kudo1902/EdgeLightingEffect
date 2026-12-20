@@ -170,6 +170,171 @@ namespace NeonScaleCheck
         }
     }
 
+
+    namespace
+    {
+        // Bounds, in 8-bit levels, on the largest channel difference between two renders of
+        // a rig. MEASURED 2026-12-20 on an Apple M2 Pro over the three rigs below:
+        //   reduced scale against 1.0: 0.5 -> 4, 0.25 -> 7, 0.125 -> 13
+        //   RGBA8 buffer against RGBA16F at the same scale: 3 (0.5 and 0.25)
+        // Each bound is 2x the measurement, so a real change in a reduced path fails and
+        // driver rounding does not. (CLAUDE.md's 11/255 for 0.5 -> 1.0 is a different,
+        // brighter on-device scene.) Raising one needs a reason written beside it.
+        constexpr int SCALE_BOUND_0_5 = 8;
+        constexpr int SCALE_BOUND_0_25 = 14;
+        constexpr int SCALE_BOUND_0_125 = 26;
+        constexpr int EIGHT_BIT_BOUND = 6;
+
+        int ScaleBound(float scale)
+        {
+            if (scale >= 0.5f)
+            {
+                return SCALE_BOUND_0_5;
+            }
+            return scale >= 0.25f ? SCALE_BOUND_0_25 : SCALE_BOUND_0_125;
+        }
+
+        struct RigCase
+        {
+            const char *name;
+            Config config;
+        };
+
+        std::vector<RigCase> BuildRigs()
+        {
+            std::vector<RigCase> rigs;
+            Config fan = SpotBaseConfig();
+            rigs.push_back({"fan5", fan});
+            Config one = SpotBaseConfig();
+            one.spotlight.lamps.resize(1);
+            rigs.push_back({"lamp1", one});
+            Config many = SpotBaseConfig();
+            for (int i = 0; i < 3; ++i)
+            {
+                SpotLight lamp;
+                lamp.position = glm::vec2(150.0f + 300.0f * float(i), 700.0f);
+                lamp.angle = 250.0f + 20.0f * float(i);
+                many.spotlight.lamps.push_back(lamp);
+            }
+            rigs.push_back({"lamp8", many});
+            return rigs;
+        }
+
+        /// A fresh effect, the spotlight alone, three frames at 1280x720; the last one.
+        RGBA RenderRig(Config config, float scale)
+        {
+            config.spotlight.resolutionScale = scale;
+            EdgeLightingEffect effect;
+            effect.Initialize();
+            if (!effect.AddRenderer(RendererLayer::SPOTLIGHT))
+            {
+                std::fprintf(stderr, "neon-scale-check: the spotlight failed to initialise\n");
+                std::exit(2);
+            }
+            effect.SetConfig(config);
+            RGBA frame;
+            for (int i = 0; i < 3; ++i)
+            {
+                effect.Update(DT);
+                frame = RenderOnce(effect, 1280, 720);
+            }
+            return frame;
+        }
+
+        int LitPixels(const RGBA &frame)
+        {
+            int lit = 0;
+            for (size_t i = 0; i + 3 < frame.size(); i += 4)
+            {
+                if (frame[i] != 0 || frame[i + 1] != 0 || frame[i + 2] != 0)
+                {
+                    ++lit;
+                }
+            }
+            return lit;
+        }
+
+        int MaxChannelDiff(const RGBA &a, const RGBA &b)
+        {
+            int worst = 0;
+            const size_t n = std::min(a.size(), b.size());
+            for (size_t i = 0; i < n; ++i)
+            {
+                worst = std::max(worst, std::abs(int(a[i]) - int(b[i])));
+            }
+            return worst;
+        }
+
+        /// What a comparison counted: it failed if it did not compare, drew nothing, or differs.
+        bool Judge(const char *what, const RGBA &a, const RGBA &b, int bound)
+        {
+            const int litA = LitPixels(a);
+            const int litB = LitPixels(b);
+            const bool compared = !a.empty() && a.size() == b.size();
+            const int diff = compared ? MaxChannelDiff(a, b) : -1;
+            const bool ok = compared && litA > 0 && litB > 0 && diff <= bound;
+            std::printf("  %-34s lit %7d / %7d  max diff %3d (bound %d)  %s\n", what, litA, litB, diff, bound,
+                        ok ? "ok" : "FAIL");
+            return ok;
+        }
+
+        /// The self-comparing checks. @p runIs8bit: the run was started with --force-8bit, so
+        /// the format filter is put back to that between cases.
+        bool RunChecks(bool runIs8bit)
+        {
+            bool ok = true;
+            const std::vector<RigCase> rigs = BuildRigs();
+            auto setRefuser = [](bool on)
+            {
+                SharedBuffer::SetFormatRefuser(on ? [](GLint f) { return f == GL_RGBA16F; } : nullptr);
+            };
+            std::printf("\nchecks (levels of 255, 1280x720, spotlight alone):\n");
+            for (const RigCase &rig : rigs)
+            {
+                setRefuser(runIs8bit);
+                const RGBA full = RenderRig(rig.config, 1.0f);
+                for (float scale : {0.5f, 0.25f, 0.125f})
+                {
+                    char what[96];
+                    std::snprintf(what, sizeof(what), "%s scale %.3f vs 1.0", rig.name, scale);
+                    ok = Judge(what, RenderRig(rig.config, scale), full, ScaleBound(scale)) && ok;
+                }
+            }
+            // The clip pin: an enabled clipped lamp holds the scale at 1.0.
+            {
+                setRefuser(runIs8bit);
+                Config clipped = SpotBaseConfig();
+                clipped.spotlight.lamps[0].clipped = true;
+                const RGBA pinned = RenderRig(clipped, 0.5f);
+                const RGBA full = RenderRig(clipped, 1.0f);
+                ok = Judge("clipped lamp, 0.5 requested vs 1.0", pinned, full, 0) && ok;
+                // The clip must matter, or the pin would hold trivially.
+                const RGBA unclipped = RenderRig(SpotBaseConfig(), 1.0f);
+                if (MaxChannelDiff(full, unclipped) == 0)
+                {
+                    std::printf("  clip changes nothing in this rig: the pin check is vacuous  FAIL\n");
+                    ok = false;
+                }
+            }
+            // The 8-bit path against half float, same scale (the dither moves to the blit).
+            for (const RigCase &rig : rigs)
+            {
+                for (float scale : {0.5f, 0.25f})
+                {
+                    setRefuser(false);
+                    const RGBA half = RenderRig(rig.config, scale);
+                    setRefuser(true);
+                    const RGBA eight = RenderRig(rig.config, scale);
+                    char what[96];
+                    std::snprintf(what, sizeof(what), "%s %.2f RGBA8 vs RGBA16F", rig.name, scale);
+                    ok = Judge(what, eight, half, EIGHT_BIT_BOUND) && ok;
+                }
+            }
+            setRefuser(runIs8bit);
+            return ok;
+        }
+    }
+
     int SpotlightReuseCheck(int argc, char **argv)
     {
         bool digest = false;
@@ -250,7 +415,13 @@ namespace NeonScaleCheck
                 }
             }
         }
-        std::printf("PASS\n");
-        return 0;
+        if (digest)
+        {
+            std::printf("PASS\n");
+            return 0;
+        }
+        const bool ok = RunChecks(force8bit);
+        std::printf("%s\n", ok ? "PASS" : "FAIL");
+        return ok ? 0 : 1;
     }
 }

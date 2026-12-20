@@ -90,7 +90,8 @@
 //       The spotlight at 1.0, 0.5, 0.25 and 0.125 through a scripted sequence
 //       (lamps moving, viewport change, a clipped lamp pinning the scale, the
 //       layer off and on); --digest prints a per-frame hash so two builds can
-//       be diffed. See spotlight-reuse.h.
+//       be diffed. Without it, self-comparing checks that can fail. See
+//       spotlight-reuse.h.
 //
 //   --verbose on any of them passes the library's INFO log through; without it
 //   only the library's WARN and ERROR lines are shown, on stderr.

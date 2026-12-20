@@ -51,6 +51,16 @@ share is "rect i sits on shape i", which is what lets an old rect stand in for
 its shape. A new scene writes through the shim, never `rect.geometry` or
 `config.shapes` directly, or the standalone build breaks again.
 
+**Which modes are built.** In-tree, EVERY mode's source is added and its
+`NEON_SCALE_CHECK_*` macro defined unconditionally, and `EL_TOOLS_PRE_SHAPES`
+is never defined: a library symbol a mode needs that was renamed or moved is a
+compile error, not a mode that quietly vanishes (it used to be decided by
+`file(STRINGS)` probes of the library headers, which ran in-tree too, I113).
+The probes now run only with `EL_ROOT`, where an old checkout cannot support
+every mode. `tools/neon-guide-figures` is in-tree only and has no probes.
+Verified against commit e1b9297 (a scratch worktree, tools off): the standalone
+build configures, defines `EL_TOOLS_PRE_SHAPES` and builds.
+
 ## `check`
 
 ```bash
@@ -867,9 +877,22 @@ Counts the fixed-function state calls (`glEnable` / `glDisable`, the blend
 funcs and equations, `glColorMask`, `glDepthMask`, cull, front face, scissor)
 and state queries of a still and a hue frame at scale 0.5, the neon alone and
 all layers, by wrapping the glad function pointers as `PassRecorder` wraps
-`glDrawArrays`. D4 measured 2 -> 0 calls for the neon alone and 21 -> 10 for
-all layers (the cache issues only what differs), plus the 16 queries of the
-capture of the host's state. Informational: it judges nothing.
+`glDrawArrays`, and **fails** (exit 1, naming the scene) above a ceiling per
+scene. Measured 2026-12-20 on an Apple M2 Pro, and the ceilings:
+
+| scene | still | hue |
+| --- | --- | --- |
+| neon alone | 4 | 8 |
+| all layers | 10 | 14 |
+
+plus 16 queries (the capture of the host's state). These are GLState's
+unavoidable transitions (blend off for the offscreen passes, on for the
+composites, the scissor pair on a hue frame), not 0: the "2 -> 0 for the neon
+alone" D4 reported was measured with `NeonConfig::enable` at its default,
+false, so the neon drew nothing; this mode now switches it on. A raw
+`glEnable` / `glDisable` pair added before the blit pass raised every scene by
+2 and failed all four. The ceilings are constants at the top of
+`state-calls.cpp`; raising one needs a reason beside it.
 
 ## `uniforms`
 
@@ -937,12 +960,38 @@ The spotlight at its reduced scales, as one scripted 54-frame sequence: a
 five-lamp rig at 1.0, 0.5, 0.25 and 0.125, a lamp moving, intensity and tint
 changes, a viewport change and back, a clipped lamp (which pins the scale to
 1.0) and unclipped, the layer off and on, a lamp added, and the scale changing
-between frames. Nothing here judges a frame; with `--digest` each line ends in
-a 64-bit FNV-1a hash of the frame's RGBA bytes, so the output of two builds can
-be diffed. It is the byte gate for a change that moves the spotlight's buffer
+between frames. With `--digest` each line ends in a 64-bit FNV-1a hash of the frame's RGBA
+bytes, so the output of two builds can be diffed (and nothing else runs, so the
+output is what it always was). It is the byte gate for a change that moves the spotlight's buffer
 or its reuse without meaning to move a pixel (D3 of the render-kit plan put
 the spotlight on `ScaledTarget` and compared this mode's output before and
 after). `host` renders the spotlight at 1.0 and 0.5 only, against itself.
+
+Without `--digest` the mode then runs **self-comparing checks** (1280x720, fresh
+effect per render, three frames, the spotlight alone) and exits 1 on failure.
+Every comparison also requires lit pixels on both sides and equal sizes, so none
+can pass by drawing nothing or not comparing:
+
+1. Three rigs with no clipped lamp (five-lamp fan, one lamp, eight lamps): each
+   of 0.5, 0.25, 0.125 against 1.0, max channel difference. Measured: 4 / 7 / 13
+   levels at worst; bounds 8 / 14 / 26 (2x).
+2. The clip pin: a rig with an enabled clipped lamp at a requested 0.5 is
+   byte-identical to 1.0 (bound 0), and the clip must visibly change that rig
+   against its unclipped render (else the pin would hold trivially).
+3. The 8-bit fallback (the `--force-8bit` refuser, installed per case) against
+   half float at 0.5 and 0.25 on the three rigs: measured 3 at worst; bound 6.
+   Under `--force-8bit` the checks restore that filter between cases.
+
+Mutations: `HasClippedLamp` returning false fails check 2 (12 levels, 3551
+lit pixels apart); the blit's dither amplitude x16 fails checks 1 (0.5, 9-11
+levels over 8) and 3 (8-9 over 6). The 8-bit fallback prints the library's
+"RGBA16F unavailable" ERROR line per effect; that is expected.
+
+The strip bound (`SolveConeAcross`, the grid check in `buildStrips`'s widening
+note) is NOT checked here: it needs the shader's term stack evaluated per
+fragment against the strip geometry, and the strip VBO is private to
+`SpotlightRenderer`. It would take a library hook (a test seam that returns the
+strips, or a debug switch widening them to the viewport to diff against).
 `--time` times still frames of the rig alone (1 and 5 lamps, scales 1.0, 0.5 and
 0.25, 1080p and 4K; `Update` + `Render` + `glFinish`, min of 5 runs of the mean of
 40): the measurement behind D3 not giving the spotlight a reuse key - skipping

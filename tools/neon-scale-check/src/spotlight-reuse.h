@@ -21,7 +21,9 @@ namespace NeonScaleCheck
     /// bytes, so the output of two builds can be diffed: the gate for a change
     /// that must not move a pixel (D3 moved the spotlight's buffer onto
     /// ScaledTarget and compared the digests before and after). Without it the
-    /// mode prints the frame list only. Returns 0.
+    /// mode prints the frame list, then runs the self-comparing checks (reduced
+    /// scales against 1.0, the clip pin, RGBA8 against half float) and returns 1
+    /// if any fails. With it, only the digests: returns 0.
     int SpotlightReuseCheck(int argc, char **argv);
 }
 
