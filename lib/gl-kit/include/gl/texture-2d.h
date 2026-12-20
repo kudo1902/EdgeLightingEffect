@@ -55,17 +55,30 @@ namespace EdgeLighting
         }
 
         void SetParams(GLint minFilter = GL_LINEAR, GLint magFilter = GL_LINEAR,
-                       GLint wrapS = GL_CLAMP_TO_EDGE, GLint wrapT = GL_CLAMP_TO_EDGE) const
+                       GLint wrapS = GL_CLAMP_TO_EDGE, GLint wrapT = GL_CLAMP_TO_EDGE)
         {
             Bind();
+            // Sampling is part of what a pass reads: a parameter that really
+            // changes moves the stamp (I130), one that is set again does not.
+            const bool changed = !mParamsSet || mMinFilter != minFilter || mMagFilter != magFilter ||
+                                 mWrapS != wrapS || mWrapT != wrapT;
+            mParamsSet = true;
+            mMinFilter = minFilter;
+            mMagFilter = magFilter;
+            mWrapS = wrapS;
+            mWrapT = wrapT;
+            if (changed)
+            {
+                mStamp.Bump();
+            }
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magFilter);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapS);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapT);
         }
 
-        /// Which texture and which content: bumped by every @ref SetData and
-        /// @ref SetSubData, so a key naming it misses exactly when the pixels
+        /// Which texture and which content: bumped by every @ref SetData,
+        /// @ref SetSubData and @ref SetParams that changes a parameter, so a key naming it misses exactly when the pixels
         /// were rewritten. The stamp travels with the texture on a move, and a
         /// move-assignment that deletes this texture's GL name replaces the
         /// stamp with the source's, so the old identity ends with the storage.
@@ -90,6 +103,11 @@ namespace EdgeLighting
 
     private:
         Stamp mStamp;
+        bool mParamsSet = false;
+        GLint mMinFilter = 0;
+        GLint mMagFilter = 0;
+        GLint mWrapS = 0;
+        GLint mWrapT = 0;
     };
 
 } // namespace EdgeLighting
