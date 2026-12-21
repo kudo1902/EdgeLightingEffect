@@ -532,7 +532,20 @@ namespace EdgeLighting
 
     void NeonInstance::RenderOffscreen(const FrameContext &ctx)
     {
+        // One rect's frame: the stages in order. NeonRenderer calls the same
+        // stages on every rect, one stage at a time, instead.
+        PrepareOffscreen(ctx);
+        RenderEmissionStage(ctx);
+        RenderCoverStage(ctx);
+        RenderGatherStage(ctx);
+        RenderShadeStage(ctx);
+        FinishOffscreen(ctx);
+    }
+
+    void NeonInstance::PrepareOffscreen(const FrameContext &ctx)
+    {
         mGL = ctx.glState;
+        mPlan = OffscreenPlan{};
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
         const double time = ctx.clockTime;
@@ -613,6 +626,11 @@ namespace EdgeLighting
             mScaled->MarkNotReady();
             return;
         }
+        mPlan.active = true;
+        mPlan.scale = scale;
+        mPlan.huePhase = huePhase;
+        mPlan.centerFull = centerFull;
+        mPlan.viewport = glm::ivec2(viewportWidth, viewportHeight);
 
         // The programs the glow draws with, compiled on the first frame -
         // see ensureGlowPrograms. A failure is logged once and the
@@ -633,17 +651,6 @@ namespace EdgeLighting
         // The restore is only needed on a frame whose offscreen phase draws
         // anything: one that reuses its offscreen buffers (mOffscreen.cache hit)
         // and bakes no field never leaves the caller's framebuffer.
-        // Scaled rect-local px -> gather buffer uv, for pass 1b. Set with the
-        // gather's region below.
-        UVMap gatherUV;
-        // Full-res rect-local px -> buffer uv, for the passes on the caller's
-        // framebuffer: the edge ring's onto the gather buffer and the blit's
-        // onto the reduced one. Set with the regions below.
-        UVMap gatherUVFull;
-        UVMap scaledUV;
-        // The reduced buffer's region this frame - the whole viewport: what
-        // the blit reads it through, and where the shared buffer lies.
-        BufferRegion scaledRegion;
 
         // What the offscreen phase has to draw this frame. The light blocks
         // are packed first, because the emission table's staleness reads
@@ -685,7 +692,7 @@ namespace EdgeLighting
         // centre is where the whole one has it. Either way the glow quad
         // writes only the window, which is both the field's region and what a
         // write has to clear (SharedBuffer::BeginWrite).
-        scaledRegion = GetViewportRegion(centerFull, viewportWidth, viewportHeight, scale);
+        const BufferRegion scaledRegion = GetViewportRegion(centerFull, viewportWidth, viewportHeight, scale);
         const glm::ivec4 glowWindow = GetSubWindow(scaledRegion, mGlowBounds.outer);
         const BufferRegion fieldRegion = GetWindowRegion(scaledRegion, glowWindow);
         ReducedLayout layout;
@@ -809,138 +816,196 @@ namespace EdgeLighting
             }
         }
 
-        // ===== Offscreen phase ===============================================
-        if (glowReady)
+        mPlan.glowReady = glowReady;
+        mPlan.enteredGlow = glowReady;
+        mPlan.emissionStale = emissionStale;
+        mPlan.glowCoverStale = glowCoverStale;
+        mPlan.gatherKeyBuilt = gatherKeyBuilt;
+        mPlan.reuseOffscreen = reuseOffscreen;
+        mPlan.scaledProj = scaledProj;
+        mPlan.scaledRegion = scaledRegion;
+        mPlan.fieldRegion = fieldRegion;
+        mPlan.glowWindow = glowWindow;
+        mPlan.layout = layout;
+        mPlan.field = field;
+        mPlan.ringField = ringField;
+    }
+
+    // ===== The offscreen phase, one method per stage ===========================
+    // The passes below ran in this order inside one function, over locals; the
+    // locals are mPlan now. Each stage is the rect's own, so NeonRenderer can
+    // run a stage on every rect before the next.
+
+    void NeonInstance::RenderEmissionStage(const FrameContext &ctx)
+    {
+        // --- Pass 0: per-sample emission table ------------------------------
+        if (mPlan.active && mPlan.glowReady && mPlan.emissionStale)
         {
-            // --- Pass 0: per-sample emission table --------------------------
-            if (emissionStale)
-            {
-                // A table write is not a composite: blending would mix this
-                // frame's emission into last frame's. The pass applies
-                // PipelineState::Opaque itself.
-                renderEmissionPass(ctx, huePhase, config);
-            }
+            // A table write is not a composite: blending would mix this
+            // frame's emission into last frame's. The pass applies
+            // PipelineState::Opaque itself. The light blocks are rebound: the
+            // binding points are the context's, and another rect's stage ran
+            // since this rect's PrepareOffscreen bound them.
+            bindLightBlocks();
+            renderEmissionPass(ctx, mPlan.huePhase, mCurrentConfig);
+        }
+    }
 
-            // --- Pass 0b: the glow coverage table, when glowCoverStale says.
-            if (glowCoverStale)
-            {
-                renderGlowCoverPass(ctx, config);
-            }
+    void NeonInstance::RenderCoverStage(const FrameContext &ctx)
+    {
+        // --- Pass 0b: the glow coverage table, when glowCoverStale says.
+        if (mPlan.active && mPlan.glowReady && mPlan.glowCoverStale)
+        {
+            // The bake reads the arc and segment blocks: rebound, as above.
+            bindLightBlocks();
+            renderGlowCoverPass(ctx, mCurrentConfig);
+        }
+    }
 
-            // How pass 1f runs: bake the field over @p region - its own, a
-            // window of the reduced buffer's grid (GetFieldRegion) - through
-            // that region's projection at
-            // this frame's scale, after the gather it reads. Unblended: the
-            // buffer is data. Records how pass 1c finds a fragment's texel: the
-            // region's origin and its texels per px, both in the composite's
-            // vPos space (scaled px). A failed bake composites nothing: the
-            // frame shades directly.
-            auto bakeFieldPass = [&](const BufferRegion &region, const UVMap &uv)
-            {
-                const bool baked =
-                    renderFieldPass(GetRegionProjection(region, scale), region.texels, uv, scale, huePhase, config);
-                field.use = field.use && baked;
-                mGlowField.schedule.OnBaked(baked, config.neon.intensity);
-                mGlowField.origin = region.origin * scale;
-                mGlowField.texelScale = glm::vec2(region.texels) / (region.size * scale);
-            };
+    void NeonInstance::RenderGatherStage(const FrameContext &)
+    {
+        if (!mPlan.active || !mPlan.glowReady)
+        {
+            return;
+        }
+        const InstanceConfig &config = mCurrentConfig;
+        const float scale = mPlan.scale;
+        const int viewportWidth = mPlan.viewport.x;
+        const int viewportHeight = mPlan.viewport.y;
+        // The offscreen buffers cover a REGION of the frame, not the
+        // viewport (GetBufferRegion): each pass draws through an ortho
+        // onto its region, in pass 1's scaled rect-local space - where
+        // every scaled quad lives - and each reader maps its own
+        // rect-local px onto the buffer's uv.
+        //
+        // --- Pass 1a: the gather, at its own coarse scale, into the
+        // gather buffer. Unblended: the buffer is data. Read by pass 1b
+        // from scaled px and by the ring from full-res px.
+        //
+        // Not when what it last drew still answers this frame: the same
+        // key (makeGatherKey - the table's stamp among them, so pass 0
+        // above has had its say) over a quad covering this frame's. Then
+        // every reader reads the buffer through the region it was drawn
+        // over (mGather.cache). A config change that moves only the glow's
+        // reach - an intensity or bloom pulse - moves the quad every frame
+        // and no texel of it: the quad settles on the widest one the
+        // animation reaches, and the gather stops running.
+        const PassKey &gatherKey = (mPlan.gatherKeyBuilt && !mPlan.emissionStale && !mPlan.glowCoverStale)
+                                       ? mKeyScratch.gather
+                                       : makeGatherKey(config, viewportWidth, viewportHeight);
+        const bool gatherCurrent = mGather.buffer.IsValid() &&
+                                   mGather.cache.key.Hit(gatherKey, bypasses(NeonBypass::GATHER)) &&
+                                   AnnulusCovers(mGather.cache.bounds, mGatherBounds);
+        const BufferRegion gatherRegion =
+            gatherCurrent ? mGather.cache.region
+                          : GetBufferRegion(mGatherBounds.outer, mPlan.centerFull, viewportWidth, viewportHeight,
+                                            GetGatherScale(config, scale));
+        // Scaled rect-local px -> gather buffer uv, for pass 1b; and the
+        // full-res map for the passes on the caller's framebuffer (the ring's
+        // onto the gather buffer). Computed either way: they read through it.
+        mPlan.gatherUV = GetRegionUVMap(gatherRegion, scale);
+        mPlan.gatherUVFull = GetRegionUVMap(gatherRegion, 1.0f);
+        if (!mPlan.reuseOffscreen && !gatherCurrent)
+        {
+            bindLightBlocks();
+            mPlan.glowReady =
+                renderGatherPass(GetRegionProjection(gatherRegion, scale), gatherRegion.texels, scale, config);
+            mGather.cache.key.Commit(gatherKey, mPlan.glowReady);
+            mGather.cache.bounds = mGatherBounds;
+            mGather.cache.region = gatherRegion;
+        }
+    }
 
-            // The offscreen buffers cover a REGION of the frame, not the
-            // viewport (GetBufferRegion): each pass draws through an ortho
-            // onto its region, in pass 1's scaled rect-local space - where
-            // every scaled quad lives - and each reader maps its own
-            // rect-local px onto the buffer's uv.
-            //
-            // --- Pass 1a: the gather, at its own coarse scale, into the
-            // gather buffer. Unblended: the buffer is data. Read by pass 1b
-            // from scaled px and by the ring from full-res px.
-            //
-            // Not when what it last drew still answers this frame: the same
-            // key (makeGatherKey - the table's stamp among them, so pass 0
-            // above has had its say) over a quad covering this frame's. Then
-            // every reader reads the buffer through the region it was drawn
-            // over (mGather.cache). A config change that moves only the glow's
-            // reach - an intensity or bloom pulse - moves the quad every frame
-            // and no texel of it: the quad settles on the widest one the
-            // animation reaches, and the gather stops running.
-            const PassKey &gatherKey = (gatherKeyBuilt && !emissionStale && !glowCoverStale)
-                                           ? mKeyScratch.gather
-                                           : makeGatherKey(config, viewportWidth, viewportHeight);
-            const bool gatherCurrent = mGather.buffer.IsValid() &&
-                                       mGather.cache.key.Hit(gatherKey, bypasses(NeonBypass::GATHER)) &&
-                                       AnnulusCovers(mGather.cache.bounds, mGatherBounds);
-            const BufferRegion gatherRegion =
-                gatherCurrent ? mGather.cache.region
-                              : GetBufferRegion(mGatherBounds.outer, centerFull, viewportWidth, viewportHeight,
-                                                GetGatherScale(config, scale));
-            gatherUV = GetRegionUVMap(gatherRegion, scale);
-            gatherUVFull = GetRegionUVMap(gatherRegion, 1.0f);
-            // The region and its maps are computed either way: the passes
-            // on the caller's framebuffer read through them.
-            if (!reuseOffscreen && !gatherCurrent)
-            {
-                glowReady =
-                    renderGatherPass(GetRegionProjection(gatherRegion, scale), gatherRegion.texels, scale, config);
-                mGather.cache.key.Commit(gatherKey, glowReady);
-                mGather.cache.bounds = mGatherBounds;
-                mGather.cache.region = gatherRegion;
-            }
+    void NeonInstance::RenderShadeStage(const FrameContext &)
+    {
+        if (!mPlan.active || !mPlan.glowReady)
+        {
+            return;
+        }
+        const InstanceConfig &config = mCurrentConfig;
+        const float scale = mPlan.scale;
+        // --- Pass 1b: the shading, at the reduced scale, into the
+        // reduced buffer, from that gather. Still unblended: the buffer
+        // was just cleared and the quad covers each texel once, so
+        // premultiplied-over would only add zero, at the price of a
+        // destination read per texel. A failed allocation in either
+        // pass skips both composites below, so a failed frame degrades
+        // to the fill rather than compositing a stale buffer from an
+        // earlier frame. Read by the blit, from full-res px.
+        //
+        // Or, where the field holds - under a rotating hue or a moving
+        // intensity, once the config has held for a frame - pass 1c in its
+        // place, into the same buffer: the field times this frame's gathered hue, with
+        // pass 1f baking the field first on the frame that needs it.
+        // The field's region is a window of this buffer's texel grid
+        // (GetFieldRegion) holding the whole glow quad, so each composite
+        // fragment reads the field texel under it. The buffer itself is
+        // the whole viewport (GetViewportRegion): it is the neon's shared
+        // buffer, read wherever a reader's pixel falls.
+        //
+        // The blit reads the buffer through its own region: the grid,
+        // or the window of it the buffer holds.
+        mPlan.scaledUV = GetRegionUVMap(
+            mRegionBuffers ? GetWindowRegion(mPlan.scaledRegion, glm::ivec4(mPlan.layout.origin,
+                                                                           mPlan.layout.origin + mPlan.layout.texels))
+                           : mPlan.scaledRegion,
+            1.0f);
+        if (mPlan.reuseOffscreen)
+        {
+            return;
+        }
+        // Unblended: each of these passes applies PipelineState::Opaque
+        // itself, so none depends on pass 1a having run - it is skipped on a
+        // frame its inputs held.
+        bindLightBlocks();
+        if (mPlan.field.bake)
+        {
+            // How pass 1f runs: bake the field over the field's own region - a
+            // window of the reduced buffer's grid - through that region's
+            // projection at this frame's scale, after the gather it reads.
+            // Unblended: the buffer is data. Records how pass 1c finds a
+            // fragment's texel: the region's origin and its texels per px,
+            // both in the composite's vPos space (scaled px). A failed bake
+            // composites nothing: the frame shades directly.
+            const BufferRegion &region = mPlan.fieldRegion;
+            const bool baked = renderFieldPass(GetRegionProjection(region, scale), region.texels, mPlan.gatherUV,
+                                               scale, mPlan.huePhase, config);
+            mPlan.field.use = mPlan.field.use && baked;
+            mGlowField.schedule.OnBaked(baked, config.neon.intensity);
+            mGlowField.origin = region.origin * scale;
+            mGlowField.texelScale = glm::vec2(region.texels) / (region.size * scale);
+        }
+        if (mPlan.field.use)
+        {
+            mPlan.glowReady = renderFieldCompositePass(mPlan.scaledProj, mPlan.layout, mPlan.glowWindow,
+                                                       mPlan.gatherUV, mPlan.field.gain, scale, config);
+        }
+        else
+        {
+            mPlan.glowReady = renderShadePass(mPlan.scaledProj, mPlan.layout, mPlan.glowWindow, mPlan.gatherUV,
+                                              mPlan.huePhase, config);
+        }
+    }
 
-            // --- Pass 1b: the shading, at the reduced scale, into the
-            // reduced buffer, from that gather. Still unblended: the buffer
-            // was just cleared and the quad covers each texel once, so
-            // premultiplied-over would only add zero, at the price of a
-            // destination read per texel. A failed allocation in either
-            // pass skips both composites below, so a failed frame degrades
-            // to the fill rather than compositing a stale buffer from an
-            // earlier frame. Read by the blit, from full-res px.
-            //
-            // Or, where the field holds - under a rotating hue or a moving
-            // intensity, once the config has held for a frame - pass 1c in its
-            // place, into the same buffer: the field times this frame's gathered hue, with
-            // pass 1f baking the field first on the frame that needs it.
-            // The field's region is a window of this buffer's texel grid
-            // (GetFieldRegion) holding the whole glow quad, so each composite
-            // fragment reads the field texel under it. The buffer itself is
-            // the whole viewport (GetViewportRegion): it is the neon's shared
-            // buffer, read wherever a reader's pixel falls.
-            if (glowReady)
-            {
-                // The blit reads the buffer through its own region: the grid,
-                // or the window of it the buffer holds.
-                scaledUV = GetRegionUVMap(mRegionBuffers ? GetWindowRegion(scaledRegion, glm::ivec4(layout.origin, layout.origin + layout.texels)) : scaledRegion, 1.0f);
-                if (!reuseOffscreen)
-                {
-                    // Unblended: each of these passes applies
-                    // PipelineState::Opaque itself, so none depends on pass
-                    // 1a above having run - it is skipped on a frame its
-                    // inputs held.
-                    if (field.bake)
-                    {
-                        bakeFieldPass(fieldRegion, gatherUV);
-                    }
-                    if (field.use)
-                    {
-                        glowReady = renderFieldCompositePass(scaledProj, layout, glowWindow, gatherUV,
-                                                             field.gain, scale, config);
-                    }
-                    else
-                    {
-                        glowReady =
-                            renderShadePass(scaledProj, layout, glowWindow, gatherUV, huePhase, config);
-                    }
-                }
-            }
-
+    void NeonInstance::FinishOffscreen(const FrameContext &ctx)
+    {
+        if (!mPlan.active)
+        {
+            return;
+        }
+        const InstanceConfig &config = mCurrentConfig;
+        if (mPlan.enteredGlow)
+        {
             // --- Pass 1r: the edge ring's field, after the gather it reads.
-            if (ringField.bake && glowReady)
+            if (mPlan.ringField.bake && mPlan.glowReady)
             {
-                const bool baked = renderRingFieldPass(gatherUVFull, huePhase, config);
+                bindLightBlocks();
+                const bool baked = renderRingFieldPass(mPlan.gatherUVFull, mPlan.huePhase, config);
                 mRingField.schedule.OnBaked(baked, config.neon.intensity);
-                ringField.use = ringField.use && baked;
+                mPlan.ringField.use = mPlan.ringField.use && baked;
             }
 
-            if (!reuseOffscreen || field.bake || ringField.bake)
+            if (!mPlan.reuseOffscreen || mPlan.field.bake || mPlan.ringField.bake)
             {
                 // Back to the caller's target and viewport, both at once.
                 // Unconditional: the pass may have bound its target before
@@ -956,12 +1021,13 @@ namespace EdgeLighting
         // there only because the intensity moved (I56) - scaled, or within a
         // level of the shading - and the frame it settles on redraws pass 1b
         // exactly.
-        if (!reuseOffscreen)
+        if (!mPlan.reuseOffscreen)
         {
-            if (glowReady && !field.use)
+            if (mPlan.glowReady && !mPlan.field.use)
             {
-                mOffscreen.cache.Commit(
-                    makeShadeKey(scaledProj, scale, huePhase, layout, glowWindow, gatherUV, viewport, config), true);
+                mOffscreen.cache.Commit(makeShadeKey(mPlan.scaledProj, mPlan.scale, mPlan.huePhase, mPlan.layout,
+                                                     mPlan.glowWindow, mPlan.gatherUV, mPlan.viewport, config),
+                                        true);
             }
             else
             {
@@ -973,9 +1039,9 @@ namespace EdgeLighting
         // which keeps its version - unless a pass failed. Every frame that has
         // it, read or not; the composites, this layer's blit and any other
         // renderer's, only READ it.
-        if (glowReady)
+        if (mPlan.glowReady)
         {
-            mScaled->MarkReady(viewport);
+            mScaled->MarkReady(mPlan.viewport);
         }
         else
         {
@@ -983,10 +1049,11 @@ namespace EdgeLighting
         }
 
         // What Render needs of this phase.
-        mFrame.glowReady = glowReady;
-        mFrame.scaledUV = scaledUV;
-        mFrame.gatherUVFull = gatherUVFull;
-        mFrame.ringField = ringField;
+        mFrame.glowReady = mPlan.glowReady;
+        mFrame.scaledUV = mPlan.scaledUV;
+        mFrame.gatherUVFull = mPlan.gatherUVFull;
+        mFrame.ringField = mPlan.ringField;
+        mPlan.active = false;
     }
 
     void NeonInstance::Render(const FrameContext &ctx)

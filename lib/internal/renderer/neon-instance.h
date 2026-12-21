@@ -626,6 +626,38 @@ namespace EdgeLighting
         /// @pre As @ref Render's.
         void RenderOffscreen(const FrameContext &ctx);
 
+        /// @name The offscreen phase as stages (C2a)
+        /// @ref RenderOffscreen is these in order for ONE rect. A layer of
+        /// several rects (NeonRenderer) calls each stage on every rect before
+        /// the next, so a pass kind's draws sit together instead of each rect
+        /// running all its passes in turn. Every decision, key and pass is
+        /// the rect's own and unchanged; passes of different rects are
+        /// independent, so the frame is byte-identical. Binding points and
+        /// texture units are global to the context and another rect's stage ran
+        /// in between, so each stage rebinds what its draws read. A stage
+        /// after a stage that decided nothing to draw does nothing.
+        /// @{
+
+        /// Stage 0, CPU only: the decisions - which passes are stale, the
+        /// regions, the fields' schedules - and the light blocks packed. Draws
+        /// nothing and changes no framebuffer.
+        void PrepareOffscreen(const FrameContext &ctx);
+
+        /// Stage 1: the emission table (P0), if stale.
+        void RenderEmissionStage(const FrameContext &ctx);
+        /// Stage 2: the glow coverage table (P0b, P0s, P0f), if stale.
+        void RenderCoverStage(const FrameContext &ctx);
+        /// Stage 3: the gather (P1a), if stale.
+        void RenderGatherStage(const FrameContext &ctx);
+        /// Stage 4: the reduced buffer (P1b), or the field's bake and
+        /// composite (P1f, P1c), if stale.
+        void RenderShadeStage(const FrameContext &ctx);
+        /// Stage 5: the edge ring's field bake (P1r), then the target back
+        /// from @p ctx, the skip records and the shared buffer's readiness,
+        /// and what @ref Render needs in @c mFrame.
+        void FinishOffscreen(const FrameContext &ctx);
+        /// @}
+
         /// Phase 2 of the neon's frame, onto the caller's framebuffer,
         /// premultiplied over: the opaque fill (P2a), the blit (P2b), the edge
         /// ring - shaded (P2c) or from its field (P2r) - from what
@@ -2005,6 +2037,36 @@ namespace EdgeLighting
         /// What this frame's @ref RenderOffscreen left for @ref Render - see
         /// @ref FrameState.
         FrameState mFrame;
+
+        /// What @ref PrepareOffscreen decided and the later stages carry out:
+        /// the locals the offscreen phase used to hold across its passes. Reset
+        /// by every PrepareOffscreen; @c active false (the layer off, or
+        /// opaqueOnly) makes every later stage do nothing.
+        typedef struct OffscreenPlan
+        {
+            bool active = false;
+            bool glowReady = false;      ///< Still true while every pass so far succeeded.
+            bool enteredGlow = false;    ///< glowReady when the passes began: the target restore's condition.
+            bool emissionStale = false;
+            bool glowCoverStale = false;
+            bool gatherKeyBuilt = false;
+            bool reuseOffscreen = false;
+            float scale = 1.0f;
+            float huePhase = 0.0f;
+            glm::ivec2 viewport{0, 0};
+            glm::vec2 centerFull{0.0f, 0.0f};
+            glm::mat4 scaledProj{1.0f};
+            BufferRegion scaledRegion;
+            BufferRegion fieldRegion;
+            glm::ivec4 glowWindow{0, 0, 0, 0};
+            ReducedLayout layout;
+            LazyBake::Decision field;
+            LazyBake::Decision ringField;
+            UVMap gatherUV;
+            UVMap gatherUVFull;
+            UVMap scaledUV;
+        } OffscreenPlan;
+        OffscreenPlan mPlan;
 
         /// The frame's state cache (FrameContext::glState), set at the top of
         /// each phase; never null while a pass runs.

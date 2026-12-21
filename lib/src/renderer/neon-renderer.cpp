@@ -122,9 +122,37 @@ namespace EdgeLighting
         const FrameContext &ctx = glScope.Context();
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
+        // PASS-MAJOR (C2a): every rect's stage 0 (the decisions), then every
+        // rect's emission, every rect's coverage tables, every rect's gather,
+        // every rect's shading, then each rect's closing. A rect's passes keep
+        // their order and every decision is its own; passes of different rects
+        // read and write nothing of each other's, so the frame is the one the
+        // rect-by-rect order drew. What changes is that the draws of one pass
+        // kind sit together, so the driver sees the same bound target and
+        // program across them.
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
-            instance->RenderOffscreen(ctx);
+            instance->PrepareOffscreen(ctx);
+        }
+        for (const std::unique_ptr<NeonInstance> &instance : mInstances)
+        {
+            instance->RenderEmissionStage(ctx);
+        }
+        for (const std::unique_ptr<NeonInstance> &instance : mInstances)
+        {
+            instance->RenderCoverStage(ctx);
+        }
+        for (const std::unique_ptr<NeonInstance> &instance : mInstances)
+        {
+            instance->RenderGatherStage(ctx);
+        }
+        for (const std::unique_ptr<NeonInstance> &instance : mInstances)
+        {
+            instance->RenderShadeStage(ctx);
+        }
+        for (const std::unique_ptr<NeonInstance> &instance : mInstances)
+        {
+            instance->FinishOffscreen(ctx);
         }
         updateSharedBuffer(ctx);
         mOffscreenDone = true;
