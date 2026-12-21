@@ -6,6 +6,10 @@
 
 #include "gl/shader-program.h"
 #include "renderer/renderer-id.h"
+#if __has_include("renderer/neon-rect-block.h")
+#include "renderer/neon-rect-block.h"
+#define EL_HAS_RECT_BLOCK 1
+#endif
 
 #include <cstdio>
 #include <cstring>
@@ -258,6 +262,75 @@ void main()
                    active == GL_SAMPLER_CUBE || active == GL_SAMPLER_3D;
         }
 
+#ifdef EL_HAS_RECT_BLOCK
+        /// The rect block's layout as the DRIVER has it against the C++ struct
+        /// that fills it: a std140 struct that disagrees with its GLSL twin is
+        /// silent garbage. For every live program that declares RectBlock, the
+        /// block's data size and the offset of every member the compiler kept
+        /// (a member nothing reads is not active and reports no offset) must
+        /// equal NeonRectData's. Returns how many programs declared the block.
+        size_t CheckRectBlockLayout(const std::set<GLuint> &ids, bool verbose)
+        {
+            size_t programs = 0;
+            for (const GLuint id : ids)
+            {
+                if (glIsProgram(id) == GL_FALSE)
+                {
+                    continue;
+                }
+                const GLuint block = glGetUniformBlockIndex(id, "RectBlock");
+                if (block == GL_INVALID_INDEX)
+                {
+                    continue;
+                }
+                ++programs;
+                GLint size = 0;
+                glGetActiveUniformBlockiv(id, block, GL_UNIFORM_BLOCK_DATA_SIZE, &size);
+                if (size != static_cast<GLint>(sizeof(NeonRectBlockData)))
+                {
+                    std::fprintf(stderr, "FAIL: program %u: RectBlock is %d bytes in the driver, %zu in NeonRectBlockData\n",
+                                 id, static_cast<int>(size), sizeof(NeonRectBlockData));
+                    ++gFailures;
+                }
+                size_t checked = 0;
+#define EL_CHECK_RECT_MEMBER(member, expected)                                                                 \
+    {                                                                                                          \
+        const std::string full = std::string("uRects[0].") + #member;                                          \
+        const char *names[1] = {full.c_str()};                                                                 \
+        GLuint index = GL_INVALID_INDEX;                                                                       \
+        glGetUniformIndices(id, 1, names, &index);                                                             \
+        if (index != GL_INVALID_INDEX)                                                                         \
+        {                                                                                                      \
+            GLint offset = -1;                                                                                 \
+            glGetActiveUniformsiv(id, 1, &index, GL_UNIFORM_OFFSET, &offset);                                  \
+            ++checked;                                                                                         \
+            if (offset != static_cast<GLint>(offsetof(NeonRectData, member)))                                  \
+            {                                                                                                  \
+                std::fprintf(stderr, "FAIL: program %u: RectBlock member %s is at byte %d in the driver, %zu in NeonRectData\n", \
+                             id, #member, static_cast<int>(offset), offsetof(NeonRectData, member));           \
+                ++gFailures;                                                                                   \
+            }                                                                                                  \
+        }                                                                                                      \
+    }
+                NEON_RECT_BLOCK_MEMBERS(EL_CHECK_RECT_MEMBER)
+#undef EL_CHECK_RECT_MEMBER
+                // The shading programs read most members; a layout check that
+                // found almost none would pass vacuously.
+                if (checked == 0)
+                {
+                    std::fprintf(stderr, "FAIL: program %u declares RectBlock but no member is active\n", id);
+                    ++gFailures;
+                }
+                if (verbose)
+                {
+                    std::printf("RectBlock: program %u, %d bytes, %zu active member(s) checked\n", id,
+                                static_cast<int>(size), checked);
+                }
+            }
+            return programs;
+        }
+#endif
+
         /// The other half of the check, which names alone cannot make: walk
         /// each live program's ACTIVE uniforms and compare them to the handles
         /// resolved on it. Fails on a handle whose C++ type is not the
@@ -356,6 +429,15 @@ void main()
             {
                 std::printf("walked %zu active uniforms in %zu programs\n", walked, ids.size());
             }
+#ifdef EL_HAS_RECT_BLOCK
+            // Gather, pass 1b, the ring and the field bake: four programs.
+            const size_t blocks = CheckRectBlockLayout(ids, verbose);
+            if (blocks < 4)
+            {
+                std::fprintf(stderr, "FAIL: %zu program(s) declare RectBlock, expected at least 4\n", blocks);
+                ++gFailures;
+            }
+#endif
         }
 
         Config AllLayersConfig(float neonScale)

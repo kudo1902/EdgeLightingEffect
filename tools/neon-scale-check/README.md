@@ -1097,7 +1097,17 @@ It also fails on any active uniform outside a block whose size is above 1
 and runs on desktop GL but is not available on the restricted targets, so
 nothing else would catch it (I127; `tools/check-shader-rules.py` catches the
 same thing in the source). Block members are exempt.
-Run it after adding, renaming or removing a uniform. A misspelt `uHuePhase`
+The neon's per-rect shade values are not plain uniforms but one std140 block,
+`RectBlock` (`neon-common.glsl`, C++ twin `NeonRectData` in
+`renderer/neon-rect-block.h`; C1 of the batch plan). A layout that disagrees
+with its GLSL is silent garbage, so for every live program that declares the
+block (the gather, pass 1b, the edge ring, the field bake - it fails below
+four) the mode asks the driver for `GL_UNIFORM_BLOCK_DATA_SIZE` and each active
+member's `GL_UNIFORM_OFFSET` (`uRects[0].<name>`) and fails if any differs from
+`sizeof` / `offsetof` of the C++ struct, naming the program and member. Swap
+two members on either side and it fails (mutation-tested).
+Run it after adding, renaming or removing a uniform, or a member of the block.
+A misspelt `uHuePhase`
 fails it, naming the three programs that read it.
 
 ## `flare-reuse`
