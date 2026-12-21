@@ -5,6 +5,19 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-21 - Phase F, C2a: pass-major offscreen frame, one emission atlas
+
+Built (470a2ba, 48cf85d, with `neon-scale-check render-passes` in 950fb64,
+5d313b4, 83b348f): the instances' offscreen work runs pass by pass across the
+rects, and the emission tables share one atlas bound once. Byte-identical on
+every gate. A profile first put the per-rect CPU in the driver's draws and
+render passes; the measurement after shows the render passes are not it (16
+rects under hue 2.655 -> 2.642 ms, 83 -> 53 target binds). Decided by the
+numbers: the gather / coverage / field atlases (C2b-C2d) are not built for
+render passes alone; the open choice is one draw per pass kind versus going
+straight to C3. Also fixed: the shader-outputs page drew the coverage table
+stretched 3x (4c4cfea); the onboarding figures were regenerated (4b69643).
+
 ## 2026-12-21 - Phase F, C1: the per-rect shade values in a uniform block
 
 Built (96dd62c, 76ea31e, 53fc28e; the plan's C1 note has the detail): 21

@@ -343,6 +343,24 @@ allow it. Sub-steps, each byte-identical and measured at 1, 4 and 16 rects:
   common width. Decided after C2a's measurement shows whether the draws or the
   render passes are the cost.
 
+*C2a built 2026-12-21 (470a2ba, 48cf85d; the `render-passes` mode 950fb64,
+5d313b4, 83b348f).* The instance's offscreen frame is split into
+`PrepareOffscreen` (every decision and key, kept in a per-frame `mPlan`), one
+stage per pass kind (emission, cover, gather, shade) and `FinishOffscreen`
+(ring field bake, target restore, commits, `MarkReady`), and `NeonRenderer`
+runs each stage on every instance before the next. The emission tables are two
+rows each of one atlas bound once for the stage. Byte-identical on every gate
+(re-run by the orchestrator: ctest, `check`, cover max 0, presets 133/0,
+`instances`, `shared-buffer`, `host`; the implementer also `sequence --digest`
+and the rest). Target binds on a hue frame, before / after: 23 / 17 at 4 rects,
+83 / 53 at 16. **Time barely moved**: hue at 16 rects 2.655 -> 2.642 ms, the
+slope per rect 0.169 -> 0.168 ms under hue, 0.061 -> 0.055 under intensity.
+So render-pass switches are not the per-rect cost; the draws' own dispatch is.
+That makes C2b-C2d as planned (atlases that only save render passes) not worth
+their risk. What can cut the cost is fewer DRAWS: one draw per pass kind for
+every rect, which needs the per-rect LUTs and light blocks indexed by rect, or
+C3's union pass, which draws the shading once for all rects anyway.
+
 **C2 - atlased tables, one draw per offscreen pass.** The LUTs, emission table,
 coverage table, gather buffer and fields become atlases with a slice per rect,
 each pass drawing every dirty slice in one draw (a rect index per vertex,
