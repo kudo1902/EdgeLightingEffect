@@ -221,6 +221,30 @@ void main() { fragColor = uColor; }
             {
                 glGetUniformfv(GLuint(program), rectSize, glm::value_ptr(record.rectSize));
             }
+            else
+            {
+                // The neon keeps the rect's size in the RectBlock (its first
+                // member, slot 0, at byte 0 - `neon-scale-check uniforms`
+                // holds that to the driver): read it from the buffer the
+                // block is bound to, through the copy-read target so the
+                // uniform buffer bindings are not disturbed.
+                const GLuint block = glGetUniformBlockIndex(GLuint(program), "RectBlock");
+                if (block != GL_INVALID_INDEX)
+                {
+                    GLint binding = 0;
+                    glGetActiveUniformBlockiv(GLuint(program), block, GL_UNIFORM_BLOCK_BINDING, &binding);
+                    GLint buffer = 0;
+                    glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, GLuint(binding), &buffer);
+                    if (buffer != 0)
+                    {
+                        GLint previous = 0;
+                        glGetIntegerv(GL_COPY_READ_BUFFER_BINDING, &previous);
+                        glBindBuffer(GL_COPY_READ_BUFFER, GLuint(buffer));
+                        glGetBufferSubData(GL_COPY_READ_BUFFER, 0, sizeof(glm::vec2), glm::value_ptr(record.rectSize));
+                        glBindBuffer(GL_COPY_READ_BUFFER, GLuint(previous));
+                    }
+                }
+            }
             if (record.kind == PassKind::P2B)
             {
                 glGetUniformfv(GLuint(program), glGetUniformLocation(GLuint(program), "uUVScale"),
