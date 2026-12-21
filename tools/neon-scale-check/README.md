@@ -1074,7 +1074,7 @@ false, so the neon drew nothing; this mode now switches it on. A raw
 ./build/tools/neon-scale-check/neon-scale-check render-passes
 ```
 
-Counts, for one frame at 1, 2 and 4 rects (still and hue, scale 0.5, after 6
+Counts, for one frame at 1, 2 and 4 rects (and 16 where `MAX_NEON_RECTS` allows it) (still and hue, scale 0.5, after 6
 warm-up frames), the `glBindFramebuffer` calls, the binds that name a target
 other than the one bound before (each a render pass on a tiler or a Metal
 driver) and the `glDrawArrays` calls, by wrapping the glad pointers as

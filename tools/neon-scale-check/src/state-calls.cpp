@@ -278,8 +278,14 @@ namespace NeonScaleCheck
         std::printf("render passes in one frame (scale 0.5, after 6 warm-up frames)\n");
         std::printf("  rects motion  binds switches draws | emission draws, binds between them\n");
         bool ok = true;
-        for (const int rects : {1, 2, 4})
+        for (const int rects : {1, 2, 4, 16})
         {
+            // A build with the cap raised (a scratch one) shows 16; the shipped
+            // cap draws no more than MAX_NEON_RECTS.
+            if (rects > MAX_NEON_RECTS)
+            {
+                continue;
+            }
             for (const bool hue : {false, true})
             {
                 std::unique_ptr<EdgeLightingEffect> effect = std::make_unique<EdgeLightingEffect>();
