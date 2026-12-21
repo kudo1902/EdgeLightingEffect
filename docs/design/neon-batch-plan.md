@@ -290,6 +290,34 @@ draws its own passes, uploading its own slot. Byte-identical on every gate
 still cannot disagree. Risk: Tizen's block-size and register limits. Run the
 shader-rules gate and a device compile.
 
+*Built 2026-12-21 (96dd62c, 76ea31e, 53fc28e).* 21 of the 24 values are the
+members of `NeonRect` (`neon-common.glsl`) and its C++ twin `NeonRectData`
+(`renderer/neon-rect-block.h`, `PackNeonRect` fills it from `NeonShadeUniforms`,
+so an uploaded value is still a keyed value). `uMVP`, `uResolutionScale` and
+`uBlitOwnsCut` stay plain uniforms: they belong to the pass, and C3's union
+pass has one of each. The block is `RectBlock { NeonRect uRects[NEON_RECT_SLOTS]; }`
+at binding 4, `NEON_RECT_SLOTS` 1 (`neon-tuning.h`). The shading reads it
+through one accessor, `NEON_RECT`, with each old uniform name defined onto a
+member, so `neon-shade.glsl` lost only its declarations and C3 changes one
+place. The values are per (rect, pass), so each instance keeps three buffers:
+glow (pass 1b and its field bake, which take identical values), ring (the ring
+and its field bake, scale 1.0, the ring's limits) and gather (the shape at the
+gather scale). Each is uploaded only when its bytes change. The blit, the field
+composites, the fill and `UploadEdgeMaskUniforms` keep plain uniforms until C3.
+A std140 struct that disagrees with the GLSL is silent garbage, so
+`neon-scale-check uniforms` compares the driver's member offsets and the
+block's size (112 bytes) with the C++ struct on every program that declares
+it. A member swapped on either side fails it. `static_assert`s and
+`tests/neon-rect-block-test.cpp` pin the layout on the CPU.
+
+Byte-identical: `check`, the cover set (max 0), presets 133/0, `sequence
+--digest`, `instances`, `notch`, `partition`, `mirrors`, `shared-buffer`,
+`host`, `context-loss`, `state-calls`, the guide figures against the parent
+build, ctest 641/641, Debug with `-Werror`. Timing on the M2 is unchanged
+within noise (0.98-1.04): the CPU cost per rect that F0 found is not in the
+uniform calls, so C1 did not remove it. Not done: a device compile, which is
+C1's real risk (block size, registers), and the AMD run.
+
 **C2 - atlased tables, one draw per offscreen pass.** The LUTs, emission table,
 coverage table, gather buffer and fields become atlases with a slice per rect,
 each pass drawing every dirty slice in one draw (a rect index per vertex,

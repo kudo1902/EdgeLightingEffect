@@ -5,6 +5,21 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-21 - Phase F, C1: the per-rect shade values in a uniform block
+
+Built (96dd62c, 76ea31e, 53fc28e; the plan's C1 note has the detail): 21
+per-rect values in a std140 `RectBlock` read through one accessor, three
+buffers per instance (glow, ring, gather), the pass-level `uMVP`,
+`uResolutionScale` and `uBlitOwnsCut` left plain. `uniforms` now checks the
+block's layout against the driver; `PassRecorder` reads a rect's size from the
+block. Byte-identical on every gate, including `sequence --digest`, cover,
+presets and the guide figures against the parent build. Timing unchanged on the
+M2, so F0's per-rect CPU cost lives elsewhere. Not done: a device compile, AMD.
+
+Found on the way: the committed `docs/images/neon-onboarding` figures differ
+from a fresh `neon-guide-figures` run in 37 files, in the parent build too, so
+some earlier change was never followed by a figure regeneration.
+
 ## 2026-12-20 - Phase F planned; F0's desktop evidence
 
 Phase F (F9, more than four rects or the notch where hues cross) is planned in
