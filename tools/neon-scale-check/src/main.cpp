@@ -62,6 +62,7 @@
 //       How far over, screen and the ideal sum-then-tone-map differ where two rects'
 //       glows cross, in the shared buffer (phase F0). See notch.h.
 //
+//   neon-scale-check render-passes
 //   neon-scale-check clock [--frames K] [--dump DIR]
 //       The effect's clock and the shader phases it feeds at a ~10-day start
 //       time: the clock advances by its frame deltas, and K frames of every
@@ -1109,6 +1110,10 @@ int main(int argc, char **argv)
     {
         return StateCallsCheck(argc, argv);
     }
+    if (argc >= 2 && std::strcmp(argv[1], "render-passes") == 0)
+    {
+        return RenderPassesReport(argc, argv);
+    }
     if (argc >= 2 && std::strcmp(argv[1], "clock") == 0)
     {
         return ClockCheck(argc, argv);
@@ -1184,6 +1189,7 @@ int main(int argc, char **argv)
                  "  neon-scale-check mirrors [--only SHORTCUT] [--verbose]\n"
                  "  neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--dither] [--memory] [--grid N] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check notch [--dump DIR] [--frames F]\n"
+                 "  neon-scale-check render-passes\n"
                  "  neon-scale-check clock [--frames K] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check host [--only CASE] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check context-loss [--only SCENE] [--verbose] [--max-footprint-mb N]\n"

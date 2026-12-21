@@ -1068,6 +1068,22 @@ false, so the neon drew nothing; this mode now switches it on. A raw
 2 and failed all four. The ceilings are constants at the top of
 `state-calls.cpp`; raising one needs a reason beside it.
 
+## `render-passes`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check render-passes
+```
+
+Counts, for one frame at 1, 2 and 4 rects (still and hue, scale 0.5, after 6
+warm-up frames), the `glBindFramebuffer` calls, the binds that name a target
+other than the one bound before (each a render pass on a tiler or a Metal
+driver) and the `glDrawArrays` calls, by wrapping the glad pointers as
+`state-calls` does, and **fails** if a framebuffer bind falls between two draws
+of the emission program (the one declaring `uSliceRow`): the emission stage,
+every rect's table, is ONE render pass into the atlas (C2a). It builds against
+a tree without the atlas too, where it fails on the per-rect binds, so the same
+command gives the "before" counts.
+
 ## `uniforms`
 
 ```bash

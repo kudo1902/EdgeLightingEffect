@@ -201,4 +201,120 @@ namespace NeonScaleCheck
         std::printf("%s\n", ok ? "PASS" : "FAIL");
         return ok ? 0 : 1;
     }
+
+    // ===== render-passes ======================================================
+    // How many times a frame changes its bound target, and whether the emission
+    // stage stays on ONE target (C2a): glBindFramebuffer and glDrawArrays are
+    // wrapped the way the state calls above are, and the draws of the emission
+    // program (the one declaring uSliceRow) are checked for a bind between them.
+
+    namespace
+    {
+        struct PassLog
+        {
+            long binds = 0;           ///< glBindFramebuffer calls.
+            long switches = 0;        ///< Binds that name a different target than the one bound before.
+            long draws = 0;
+            long emissionDraws = 0;
+            long bindsInEmission = 0; ///< Binds between the first and the last emission draw.
+            long firstEmissionBinds = -1;
+            long lastEmissionBinds = -1;
+            GLuint bound = 0;
+        };
+        PassLog gPass;
+        decltype(glad_glBindFramebuffer) gRealBind = nullptr;
+        decltype(glad_glDrawArrays) gRealDraw = nullptr;
+
+        void APIENTRY ThunkBind(GLenum target, GLuint fbo)
+        {
+            ++gPass.binds;
+            if (fbo != gPass.bound)
+            {
+                ++gPass.switches;
+                gPass.bound = fbo;
+            }
+            gRealBind(target, fbo);
+        }
+
+        void APIENTRY ThunkDraw(GLenum mode, GLint first, GLsizei count)
+        {
+            ++gPass.draws;
+            GLint program = 0;
+            glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+            if (glGetUniformLocation(GLuint(program), "uSliceRow") >= 0)
+            {
+                ++gPass.emissionDraws;
+                if (gPass.firstEmissionBinds < 0)
+                {
+                    gPass.firstEmissionBinds = gPass.binds;
+                }
+                gPass.lastEmissionBinds = gPass.binds;
+            }
+            gRealDraw(mode, first, count);
+        }
+
+        Config RectsConfig(int rects, bool hue)
+        {
+            Config c;
+            c.neon.enable = true;
+            c.neon.resolutionScale = 0.5f;
+            c.neon.rects.assign(size_t(rects), NeonRectConfig());
+            c.shapes.assign(size_t(rects), Shape());
+            for (int i = 0; i < rects; ++i)
+            {
+                NeonRectConfig &r = c.neon.rects[size_t(i)];
+                r.hueRotationRate = hue ? 0.5f : 0.0f;
+                c.shapes[size_t(i)].geometry.position = glm::vec2(60.0f + 40.0f * float(i), 60.0f + 30.0f * float(i));
+                c.shapes[size_t(i)].geometry.width = 700.0f;
+                c.shapes[size_t(i)].geometry.height = 400.0f;
+            }
+            return c;
+        }
+    }
+
+    int RenderPassesReport(int, char **)
+    {
+        GLSession gl;
+        std::printf("render passes in one frame (scale 0.5, after 6 warm-up frames)\n");
+        std::printf("  rects motion  binds switches draws | emission draws, binds between them\n");
+        bool ok = true;
+        for (const int rects : {1, 2, 4})
+        {
+            for (const bool hue : {false, true})
+            {
+                std::unique_ptr<EdgeLightingEffect> effect = std::make_unique<EdgeLightingEffect>();
+                effect->Initialize();
+                effect->AddRenderer(ToId(RendererLayer::NEON));
+                effect->SetConfig(RectsConfig(rects, hue));
+                HostTarget target;
+                for (int i = 0; i < 6; ++i)
+                {
+                    effect->Update(STEP);
+                    effect->Render(target.GetId(), glm::ivec2(0), glm::ivec2(FRAME_WIDTH, FRAME_HEIGHT));
+                }
+                gPass = PassLog();
+                gRealBind = glad_glBindFramebuffer;
+                gRealDraw = glad_glDrawArrays;
+                glad_glBindFramebuffer = &ThunkBind;
+                glad_glDrawArrays = &ThunkDraw;
+                effect->Update(STEP);
+                effect->Render(target.GetId(), glm::ivec2(0), glm::ivec2(FRAME_WIDTH, FRAME_HEIGHT));
+                glad_glBindFramebuffer = gRealBind;
+                glad_glDrawArrays = gRealDraw;
+                const long between =
+                    gPass.emissionDraws > 1 ? gPass.lastEmissionBinds - gPass.firstEmissionBinds : 0;
+                std::printf("  %5d %-6s %5ld %8ld %5ld | %ld, %ld\n", rects, hue ? "hue" : "still", gPass.binds,
+                            gPass.switches, gPass.draws, gPass.emissionDraws, between);
+                // Informational on the counts; a bind between two emission
+                // draws is a render pass per rect, which C2a removed.
+                if (between != 0)
+                {
+                    std::printf("  FAIL: the emission draws are not one render pass\n");
+                    ok = false;
+                }
+            }
+        }
+        std::printf("%s\n", ok ? "PASS" : "FAIL");
+        return ok ? 0 : 1;
+    }
 }
