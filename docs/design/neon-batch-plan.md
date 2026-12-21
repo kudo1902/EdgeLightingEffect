@@ -318,6 +318,31 @@ within noise (0.98-1.04): the CPU cost per rect that F0 found is not in the
 uniform calls, so C1 did not remove it. Not done: a device compile, which is
 C1's real risk (block size, registers), and the AMD run.
 
+**Where the per-rect CPU goes (profiled 2026-12-21, before C2).** A `sample`
+of `time --mode hue` on the M2: outside the shader compiles, nearly all the
+frame's CPU time is inside `glDrawArrays`, in the driver's per-draw dispatch
+(`gleDoDrawDispatchCoreGL3`, `gldUpdateDispatch`) and its
+`GLDContextRec::beginRenderPass`, which starts a Metal render pass each time
+the bound target changes. Each rect today draws its own emission table, gather
+buffer and field into textures of its own, one rect after another, so it pays
+for its own draws and its own render passes. C2 therefore splits in two
+measured parts: first one render pass per pass KIND (the instances' offscreen
+passes run pass by pass across the rects, each kind writing slices of one
+atlas, the target bound once), then one draw per pass kind where the inputs
+allow it. Sub-steps, each byte-identical and measured at 1, 4 and 16 rects:
+
+- **C2a** - the offscreen frame runs pass-major across the instances, and the
+  emission table is one atlas (two rows a rect) bound once for every rect's
+  draw. Measures what one render pass instead of N saves.
+- **C2b** - the gather buffers in one atlas.
+- **C2c** - the glow coverage tables in one atlas.
+- **C2d** - the two fields in atlases.
+- One draw per pass kind (rather than one per rect into one target) needs the
+  per-rect LUTs and light blocks indexed by rect. The gradient ring's width is
+  per rect (`ringSize`), so its atlas cannot be byte-identical without a
+  common width. Decided after C2a's measurement shows whether the draws or the
+  render passes are the cost.
+
 **C2 - atlased tables, one draw per offscreen pass.** The LUTs, emission table,
 coverage table, gather buffer and fields become atlases with a slice per rect,
 each pass drawing every dirty slice in one draw (a rect index per vertex,
