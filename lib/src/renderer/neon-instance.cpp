@@ -204,6 +204,11 @@ namespace EdgeLighting
         /// meaningless.
         constexpr GLint EMISSION_FILTER = GL_NEAREST;
 
+        /// The emission table's two rows (arc term, segment term): a rect's
+        /// slice of the atlas is this many rows tall, starting at this times
+        /// its index.
+        constexpr int EMISSION_ROWS_PER_RECT = 2;
+
         /// Width of each segment's row in the segment gradient atlas. Half
         /// the base LUT is enough - a segment's visible span is short so
         /// higher resolution wouldn't be visible; segments also don't wrap
@@ -312,10 +317,11 @@ namespace EdgeLighting
     // -------------------------------------------------------------------------
     // -------------------------------------------------------------------------
 
-    NeonInstance::NeonInstance(NeonPrograms &programs, int index)
+    NeonInstance::NeonInstance(NeonPrograms &programs, NeonDetail::EmissionAtlas &atlas, int index)
         : mIndex(index),
           mLabel(index == 0 ? "NeonRenderer" : "NeonRenderer#" + std::to_string(index)),
           mPrograms(programs),
+          mAtlas(atlas),
           mScaled((index == 0 ? std::string("NeonRenderer.Scaled")
                               : "NeonRenderer.Scaled#" + std::to_string(index)).c_str(),
                   ScaledTarget::DefaultFormats(), SCALED_CONSEQUENCE)
@@ -343,7 +349,6 @@ namespace EdgeLighting
         mRectBlocks.glow.SetName(name("NeonRenderer.RectBlock.Glow").c_str());
         mRectBlocks.ring.SetName(name("NeonRenderer.RectBlock.Ring").c_str());
         mRectBlocks.gather.SetName(name("NeonRenderer.RectBlock.Gather").c_str());
-        mEmission.buffer.SetName(name("NeonRenderer.Emission").c_str());
         mGlowCover.buffer.SetName(name("NeonRenderer.GlowCover").c_str());
         mGlowCover.segBuffer.SetName(name("NeonRenderer.GlowCoverSegments").c_str());
         mGather.buffer.SetName(name("NeonRenderer.Gather").c_str());
@@ -369,24 +374,11 @@ namespace EdgeLighting
 
     bool NeonInstance::Initialize()
     {
-        // The emission pre-pass's program is NeonRenderer's to build (it is
-        // shared, and its failure fails Initialize). Every other program is
+        // The emission pre-pass's program and its table - this rect's two rows
+        // of the atlas - are NeonRenderer's to build (the program is shared, and
+        // a failure of either fails its Initialize). Every other program is
         // built the first time a frame needs it - see NeonPrograms.
         //
-        // Allocated ONCE, here, and never touched again: the emission table's
-        // dimensions are compile-time constants, so unlike every other buffer
-        // in the renderer it has no reason to be revisited per frame. Its
-        // format is settled here too. The walk starts at the top: this is the
-        // only allocation the buffer ever gets, so there is no refused format
-        // to resume past and nothing to keep the tier for.
-        size_t emissionTier = 0;
-        if (!ResizeInBestFormat(mEmission.buffer, EMISSION_FORMATS, std::size(EMISSION_FORMATS), emissionTier,
-                                NEON_MAX_LOOP_SAMPLES, 2, EMISSION_FILTER, 1, "emission",
-                                "Arc intensities and stacked segment boosts above 1.0 will clamp."))
-        {
-            LOG_E("Failed to allocate the %s emission table in any supported format.", mLabel.c_str());
-            return false;
-        }
         // NOT the glow coverage table, although its size is also a pair of
         // compile-time constants: at 1 MB it is most of what this renderer
         // allocates, and a ring lit uniformly - the default - never reads it.
@@ -839,15 +831,13 @@ namespace EdgeLighting
     void NeonInstance::RenderEmissionStage(const FrameContext &ctx)
     {
         // --- Pass 0: per-sample emission table ------------------------------
-        if (mPlan.active && mPlan.glowReady && mPlan.emissionStale)
+        // This rect alone; NeonRenderer runs one Begin and End around every
+        // rect's DrawEmissionSlice instead.
+        if (WantsEmission())
         {
-            // A table write is not a composite: blending would mix this
-            // frame's emission into last frame's. The pass applies
-            // PipelineState::Opaque itself. The light blocks are rebound: the
-            // binding points are the context's, and another rect's stage ran
-            // since this rect's PrepareOffscreen bound them.
-            bindLightBlocks();
-            renderEmissionPass(ctx, mPlan.huePhase, mCurrentConfig);
+            BeginEmissionStage(*mGL, mPrograms, mAtlas);
+            DrawEmissionSlice();
+            EndEmissionStage(ctx, mPrograms);
         }
     }
 
@@ -2269,7 +2259,7 @@ namespace EdgeLighting
 
     const PassKey &NeonInstance::makeEmissionKey(float huePhase, const InstanceConfig &config) const
     {
-        // Exactly what renderEmissionPass uploads and binds. Add an input to
+        // Exactly what DrawEmissionSlice uploads and binds. Add an input to
         // that pass and it belongs here, or the table goes stale whenever that
         // input alone moves.
         //
@@ -2601,8 +2591,9 @@ namespace EdgeLighting
         u.numSamples.Set(GetClampedNumSamples(config));
         // Emission table from pass 0 on unit 3; the gather texelFetches both
         // of its rows per sample.
-        mEmission.buffer.BindTexture(3);
+        mAtlas.buffer.BindTexture(3);
         u.emission.Set(3);
+        u.emissionRow.Set(EMISSION_ROWS_PER_RECT * mIndex);
     }
 
     void NeonInstance::bindGatherBuffer(NeonUniforms::GatherRead &u, const UVMap &gatherUV)
@@ -2622,15 +2613,8 @@ namespace EdgeLighting
         u.uvOffset.Set(gatherUV.offset);
     }
 
-    void NeonInstance::renderEmissionPass(const FrameContext &ctx, float huePhase, const InstanceConfig &config)
+    void NeonInstance::BeginEmissionStage(GLState &state, NeonPrograms &programs, NeonDetail::EmissionAtlas &atlas)
     {
-        // The target handed to this pass (@p ctx) - framebuffer AND viewport,
-        // both of which the bind below replaces - is put back from the
-        // context on the way out. NOT necessarily the window's framebuffer:
-        // an offscreen frame capture (@ref OffscreenCapture) or a host's own
-        // target is a real FBO, and the gather that follows has no bind of its
-        // own, so returning to 0 here would redirect the whole neon pass.
-
         // The emission table's axes are sample index and row, not pixels, so a
         // host scissor box - which is in the CALLER's window coordinates -
         // means nothing here and would discard most of the bake. The table is
@@ -2638,24 +2622,43 @@ namespace EdgeLighting
         // it and the gather reads whatever the buffer held last frame.
         // PipelineState::Opaque has the scissor off; the host's clip still
         // applies to the draws on the caller's framebuffer, which is where it
-        // belongs.
-        mGL->Apply(PipelineState::Opaque());
+        // belongs. A table write is not a composite either: blending would mix
+        // this frame's emission into last frame's.
+        state.Apply(PipelineState::Opaque());
 
-        // Binds the FBO and sets the viewport to NEON_MAX_LOOP_SAMPLES x 2. No
-        // clear: the NDC quad covers every texel, so each one is written.
+        // Binds the atlas FBO ONCE for every rect's slice (the viewport is the
+        // whole atlas until a slice narrows it). No clear, ever: the NDC quad
+        // covers every texel of a slice it draws, and a slice it does not draw
+        // keeps the table its rect baked.
+        atlas.buffer.Bind();
+
+        programs.emission.Use();
+        programs.emissionUniforms.mvp.Set(glm::mat4(1.0f));
+    }
+
+    void NeonInstance::DrawEmissionSlice()
+    {
+        const InstanceConfig &config = mCurrentConfig;
         // Marked before the draw, not after: the texels may change from here on,
         // and a failure partway must not leave the old stamp on new texels.
         mEmission.produced.MarkDrawn();
-        mEmission.buffer.Bind();
 
-        mPrograms.emission.Use();
-        mPrograms.emissionUniforms.mvp.Set(glm::mat4(1.0f));
-        mPrograms.emissionUniforms.huePhase.Set(huePhase);
-        // The SAME count the gather is given below - texel i here has to be
+        // This rect's two rows: the viewport clips the quad to them, so the
+        // fragments' gl_FragCoord.y runs from the slice's first row (uSliceRow
+        // subtracts it) and no other rect's texels are touched.
+        const int firstRow = EMISSION_ROWS_PER_RECT * mIndex;
+        glViewport(0, firstRow, NEON_MAX_LOOP_SAMPLES, EMISSION_ROWS_PER_RECT);
+        // The light blocks' binding points are the context's, and another
+        // rect's draw (or its PrepareOffscreen) may have repointed them.
+        bindLightBlocks();
+
+        mPrograms.emissionUniforms.huePhase.Set(mPlan.huePhase);
+        // The SAME count the gather is given - texel i here has to be
         // sample i there, or every fragment reads emission belonging to a
         // different perimeter position. Both go through GetClampedNumSamples
         // for exactly that reason.
         mPrograms.emissionUniforms.numSamples.Set(GetClampedNumSamples(config));
+        mPrograms.emissionUniforms.sliceRow.Set(firstRow);
         mGradientLUT.Bind(0);
         mPrograms.emissionUniforms.gradientLUT.Set(0);
         mSegmentLUT.Bind(1);
@@ -2663,24 +2666,42 @@ namespace EdgeLighting
         mArcLUT.Bind(2);
         mPrograms.emissionUniforms.arcLUT.Set(2);
         mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
-        mPrograms.emission.Unuse();
 
-        // Hand the framebuffer and viewport back from the context. Blend mode
-        // is untouched here - it is a phase property owned by Render. (The
-        // pass restores itself rather than leaving it to RenderOffscreen's
-        // final restore, which a failure path before it would skip.)
-        RestoreTarget(ctx);
-
-        // What the buffer now holds. Recorded by the only writer of it, so the
+        // What the slice now holds. Recorded by the only writer of it, so the
         // staleness test upstream can never describe a bake that did not run.
-        mEmission.cache.Commit(makeEmissionKey(huePhase, config), true);
+        mEmission.cache.Commit(makeEmissionKey(mPlan.huePhase, config), true);
+    }
+
+    void NeonInstance::EndEmissionStage(const FrameContext &ctx, NeonPrograms &programs)
+    {
+        programs.emission.Unuse();
+        // Hand the framebuffer and viewport back from the context: NOT
+        // necessarily the window's framebuffer (an offscreen frame capture or
+        // a host's own target is a real FBO), and the gather that follows
+        // has no bind of its own.
+        RestoreTarget(ctx);
+    }
+
+    bool NeonInstance::AllocateEmissionAtlas(NeonDetail::EmissionAtlas &atlas)
+    {
+        // Allocated ONCE, in NeonRenderer::Initialize, and never touched
+        // again: the table's dimensions are compile-time constants, so unlike
+        // every other buffer in the renderer it has no reason to be revisited
+        // per frame. Its format is settled here too, one tier for every rect.
+        // The walk starts at the top: this is the only allocation the buffer
+        // ever gets, so there is no refused format to resume past and nothing
+        // to keep the tier for.
+        size_t emissionTier = 0;
+        return ResizeInBestFormat(atlas.buffer, EMISSION_FORMATS, std::size(EMISSION_FORMATS), emissionTier,
+                                  NEON_MAX_LOOP_SAMPLES, EMISSION_ROWS_PER_RECT * MAX_NEON_RECTS, EMISSION_FILTER, 1,
+                                  "emission", "Arc intensities and stacked segment boosts above 1.0 will clamp.");
     }
 
     void NeonInstance::renderGlowCoverPass(const FrameContext &ctx, const InstanceConfig &config)
     {
         // Hand back the framebuffer and viewport from @p ctx, and keep a
         // host scissor off the table's texels - both for the reasons
-        // renderEmissionPass gives. Each group below applies its own colour
+        // DrawEmissionSlice gives. Each group below applies its own colour
         // mask, so the host's is neither read nor put back.
         mGL->Apply(PipelineState::Opaque());
 

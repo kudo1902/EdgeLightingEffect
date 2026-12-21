@@ -11,7 +11,7 @@ namespace EdgeLighting
 {
     NeonRenderer::NeonRenderer()
     {
-        mInstances.push_back(std::make_unique<NeonInstance>(mPrograms, 0));
+        mInstances.push_back(std::make_unique<NeonInstance>(mPrograms, mEmissionAtlas, 0));
         // Creates no GL object: the buffer allocates on the first combine.
         mCombined = NeonInstance::MakeSharedBuffer("NeonRenderer.Combined");
     }
@@ -30,6 +30,13 @@ namespace EdgeLighting
         if (!mPrograms.EnsureEmissionProgram())
         {
             LOG_E("Failed to compile/link NeonRenderer shaders.");
+            return false;
+        }
+        // Every rect's emission table, once: the atlas is allocated here and
+        // never revisited, as each rect's own table was in its Initialize.
+        if (!NeonInstance::AllocateEmissionAtlas(mEmissionAtlas))
+        {
+            LOG_E("Failed to allocate the emission table in any supported format.");
             return false;
         }
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
@@ -134,9 +141,27 @@ namespace EdgeLighting
         {
             instance->PrepareOffscreen(ctx);
         }
+        // The emission stage is ONE render pass for every rect's table: the
+        // atlas is bound once and each rect draws its two rows through a
+        // viewport of them. Binding it when no rect has a table to draw would
+        // cost a pass for nothing, so it waits for the first that does.
+        bool emissionBegun = false;
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
-            instance->RenderEmissionStage(ctx);
+            if (!instance->WantsEmission())
+            {
+                continue;
+            }
+            if (!emissionBegun)
+            {
+                NeonInstance::BeginEmissionStage(*ctx.glState, mPrograms, mEmissionAtlas);
+                emissionBegun = true;
+            }
+            instance->DrawEmissionSlice();
+        }
+        if (emissionBegun)
+        {
+            NeonInstance::EndEmissionStage(ctx, mPrograms);
         }
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
@@ -332,7 +357,7 @@ namespace EdgeLighting
         }
         for (int i = old; i < count; ++i)
         {
-            mInstances.push_back(std::make_unique<NeonInstance>(mPrograms, i));
+            mInstances.push_back(std::make_unique<NeonInstance>(mPrograms, mEmissionAtlas, i));
             mInstances.back()->SetBypass(mBypass);
         }
     }

@@ -70,6 +70,11 @@ out vec4 fragColor;
 /// pass in no other form.
 uniform float uHuePhase;
 uniform int   uNumSamples; ///< Samples in use; 1..NEON_MAX_LOOP_SAMPLES. Texels past it are written but never read.
+/// First row of this rect's slice of the emission atlas (two rows a rect, drawn
+/// through a viewport that clips to them): gl_FragCoord.y is in the ATLAS, and
+/// the row 0 / row 1 test below is made against the slice. An integer, so the
+/// difference is exact.
+uniform int   uSliceRow;
 
 // Same three LUT atlases the gather used to sample, bound to the same units.
 // Reading them here rather than re-deriving the colours on the CPU is what
@@ -168,7 +173,7 @@ void main() {
     }
 
     // --- Row 0: the arc term, premultiplied by its own gather weight -------
-    if (gl_FragCoord.y < 1.0) {
+    if (gl_FragCoord.y - float(uSliceRow) < 1.0) {
         fragColor = vec4(baseColI * arcW, arcW);
         return;
     }

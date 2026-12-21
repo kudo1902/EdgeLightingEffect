@@ -28,6 +28,20 @@ namespace EdgeLighting
     /// .cpp. Not part of the library's API.
     namespace NeonDetail
     {
+        /// The emission table of every rect, in one texture (C2a): two rows a
+        /// rect, rect i's at rows 2i and 2i + 1, NEON_MAX_LOOP_SAMPLES wide and
+        /// two rows for each of MAX_NEON_RECTS rects. Owned by NeonRenderer and
+        /// allocated once, in its Initialize, in one format tier for all of
+        /// them; each instance draws its own two rows through a viewport and
+        /// reads them with an integer row offset (neon-emission.frag's
+        /// uSliceRow, neon-gather.frag's uEmissionRow). The atlas is never
+        /// cleared: a slice an instance does not redraw keeps its texels,
+        /// exactly as its own table did.
+        typedef struct EmissionAtlas
+        {
+            Framebuffer buffer{"NeonRenderer.EmissionAtlas"};
+        } EmissionAtlas;
+
         /// A rectangular annulus: an axis-aligned box with a smaller box cut out
         /// of its middle, both centred on the rect.
         ///
@@ -565,7 +579,7 @@ namespace EdgeLighting
         /// @p index is the rect's place in the layer (0 is the backmost, and
         /// the one whose GL objects and log lines keep their historical names:
         /// every other index suffixes them with "#index").
-        NeonInstance(NeonPrograms &programs, int index);
+        NeonInstance(NeonPrograms &programs, NeonDetail::EmissionAtlas &atlas, int index);
         NeonInstance(const NeonInstance &) = delete;
         NeonInstance &operator=(const NeonInstance &) = delete;
         /// Releases every GL object it holds, through their RAII wrappers; the
@@ -575,7 +589,8 @@ namespace EdgeLighting
         /// @ref NeonRenderer's to give back.
         ~NeonInstance();
 
-        /// Allocates the emission table, declares the meshes' vertex format,
+        /// Allocates nothing for the emission table (its two rows are the
+        /// renderer's atlas, @ref AllocateEmissionAtlas), declares the meshes' vertex format,
         /// and builds the CPU-side inputs and the geometry from the config the
         /// last @ref OnConfigChanged stored - the loop samples, the glow quad,
         /// the fill's band, the ring / blit / gather meshes, the LUTs.
@@ -586,8 +601,14 @@ namespace EdgeLighting
         /// emission pre-pass's program is the one exception, built by
         /// @ref NeonRenderer::Initialize before this runs, and the NDC quad is
         /// uploaded there too.
-        /// @return false if no format for the emission table allocates.
+        /// @return true; a bool for the renderer's failure path.
         bool Initialize();
+
+        /// Allocates the emission atlas @p atlas in the best format the driver
+        /// gives (RGBA16F, then RGBA8), once, for every rect: the format list
+        /// and the walk are this file's. Called by NeonRenderer::Initialize.
+        /// @return false if no format allocates.
+        static bool AllocateEmissionAtlas(NeonDetail::EmissionAtlas &atlas);
 
         /// The context was lost: forget everything this rect remembers having
         /// built, drawn or uploaded, so the frames after the restore take the
@@ -643,7 +664,21 @@ namespace EdgeLighting
         /// nothing and changes no framebuffer.
         void PrepareOffscreen(const FrameContext &ctx);
 
-        /// Stage 1: the emission table (P0), if stale.
+        /// Whether stage 1 has a slice to draw for this rect.
+        bool WantsEmission() const { return mPlan.active && mPlan.glowReady && mPlan.emissionStale; }
+
+        /// Stage 1, the emission table (P0), is a run of calls: the atlas
+        /// bound as the target, and the emission program in use, ONCE
+        /// (@ref BeginEmissionStage) - PipelineState::Opaque applied, no clear -
+        /// then @ref DrawEmissionSlice on each rect that wants one, a viewport
+        /// of its two rows and its uniforms and a draw, then
+        /// @ref EndEmissionStage, which hands the target back from the
+        /// context. One render pass for every rect's table.
+        static void BeginEmissionStage(GLState &state, NeonPrograms &programs, NeonDetail::EmissionAtlas &atlas);
+        /// Draws this rect's two rows of the atlas. Between Begin and End.
+        void DrawEmissionSlice();
+        static void EndEmissionStage(const FrameContext &ctx, NeonPrograms &programs);
+        /// Stage 1 for this rect alone: Begin, the slice if wanted, End.
         void RenderEmissionStage(const FrameContext &ctx);
         /// Stage 2: the glow coverage table (P0b, P0s, P0f), if stale.
         void RenderCoverStage(const FrameContext &ctx);
@@ -821,7 +856,7 @@ namespace EdgeLighting
             std::vector<float> last; ///< The last upload's floats, for @ref Upload's identical-vertices skip.
         } Mesh;
 
-        // What pass 0 last wrote into mEmission.buffer: the record that lets
+        // What pass 0 last wrote into the emission atlas: the record that lets
         // a frame skip the pass when nothing it reads has moved.
         //
         // The key
@@ -836,11 +871,11 @@ namespace EdgeLighting
         // geometry or other-layer animation moves none of these.
         //
         // Written
-        // Only by NeonInstance::renderEmissionPass, on its way out, after
-        // the draw - the only thing that ever writes the buffer, which is
-        // allocated once in NeonInstance::Initialize and never released.
+        // Only by NeonInstance::DrawEmissionSlice, on its way out, after
+        // the draw - the only thing that ever writes the slice, in an atlas
+        // allocated once in NeonRenderer::Initialize and never released.
         //
-        // WARNING: Add an input to renderEmissionPass and it belongs in
+        // WARNING: Add an input to DrawEmissionSlice and it belongs in
         // NeonInstance::makeEmissionKey, or the table goes stale
         // whenever that input alone moves.
 
@@ -1044,20 +1079,15 @@ namespace EdgeLighting
         /// the record that lets a frame skip re-baking it.
         typedef struct EmissionTable
         {
-            /// Perimeter emission table, NEON_MAX_LOOP_SAMPLES x 2 (see
-            /// neon-emission.frag for the row packing). Written by
-            /// @ref renderEmissionPass and read by the gather with texelFetch.
-            /// Rebuilt only when @ref isEmissionTableStale says its inputs moved -
-            /// the buffer is allocated once and nothing else writes it, so its
-            /// contents survive between frames.
-            ///
-            /// Also remembers, on the renderer's behalf, whether the driver would
-            /// give it RGBA16F: @ref renderEmissionPass asks a live buffer for the
-            /// format it already holds, so the RGBA8 fallback sticks without a flag
-            /// here to say so.
-            Framebuffer buffer{"NeonRenderer.Emission"};
-            PassCache cache; ///< The key the table was baked under (@ref makeEmissionKey). Invalid until the first bake.
-            ProducedImage produced; ///< Marked drawn by @ref renderEmissionPass: the table's version, which the gather's key names.
+            /// The perimeter emission table, NEON_MAX_LOOP_SAMPLES x 2 (see
+            /// neon-emission.frag for the row packing), is this rect's two rows
+            /// of the renderer's atlas (@c mAtlas, rows 2 * index and one on).
+            /// Written by @ref DrawEmissionSlice and read by the gather with
+            /// texelFetch. Rebuilt only when @ref isEmissionTableStale says its
+            /// inputs moved - the atlas is allocated once and nothing else
+            /// writes the slice, so its contents survive between frames.
+            PassCache cache; ///< The key the slice was baked under (@ref makeEmissionKey). Invalid until the first bake.
+            ProducedImage produced; ///< Marked drawn by @ref DrawEmissionSlice: the slice's version, which the gather's key names.
         } EmissionTable;
 
         /// Pass 0b's target and its state: the glow coverage table, the format
@@ -1511,17 +1541,17 @@ namespace EdgeLighting
         // and returns it: the vector keeps its capacity, so a key rebuilt every
         // frame allocates only on the first (I125). The reference is valid
         // until the SAME function is called again, so use or copy it before.
-        /// Every input of pass 0 as @ref renderEmissionPass would upload and
+        /// Every input of pass 0 as @ref DrawEmissionSlice would upload and
         /// bind it now, the hue phase included: compared against the last
         /// bake's by @ref isEmissionTableStale, and recorded by the bake.
         /// @pre @ref packLightBlocks has run this frame: the blocks' versions
         ///      are part of the key.
         const PassKey &makeEmissionKey(float huePhase, const InstanceConfig &config) const;
 
-        /// Whether @c mEmission.buffer's contents still describe this frame,
+        /// Whether the rect's emission slice's contents still describe this frame,
         /// i.e. whether pass 0 has to run at all.
         ///
-        /// The table is a pure function of what @ref renderEmissionPass hands
+        /// The table is a pure function of what @ref DrawEmissionSlice hands
         /// neon-emission.frag - the same invariant the pre-pass itself rests on
         /// - and the buffer is allocated once for the renderer's lifetime and
         /// written by nothing else, so a frame whose inputs all match the last
@@ -1633,8 +1663,8 @@ namespace EdgeLighting
         /// Bind the gather loop's own inputs - the sample block, the count and
         /// the emission table - for @p shader, which is in use. Only the
         /// gather pass runs the loop, so only it has them: @c mLoopSamplesBlock
-        /// at its binding, @c uNumSamples (clamped), and @c mEmission.buffer on
-        /// texture unit 3 as @c uEmission.
+        /// at its binding, @c uNumSamples (clamped), and the emission atlas on
+        /// texture unit 3 as @c uEmission, with @c uEmissionRow the rect's first row.
         void bindGatherInputs(NeonUniforms::Gather &u, const InstanceConfig &config);
 
         /// Bind @c mGather.buffer's attachments for @p shader (a neon.frag
@@ -1671,19 +1701,13 @@ namespace EdgeLighting
         // takes the viewport height, since it always draws at full resolution
         // on the caller's framebuffer.
 
-        /// Pass 0: bake the fragment-invariant half of the gather into
-        /// @c mEmission.buffer, at the clamped sample count so texel i here is
-        /// sample i in the gather. Retargets the framebuffer and viewport, so
-        /// it restores both before returning - see docs/design/emission-prepass.md.
-        ///
-        /// Records what it baked (@c mEmission.cache) on the way out, so
-        /// @ref isEmissionTableStale reads a snapshot written by the only
-        /// thing that ever writes the buffer.
-        /// @pre Blending disabled - a table write is not a composite.
-        /// @pre @c mEmission.buffer is allocated, which @ref Initialize
-        ///      guarantees for the renderer's lifetime - hence no failure to
-        ///      report and nothing to allocate here.
-        void renderEmissionPass(const FrameContext &ctx, float huePhase, const InstanceConfig &config);
+        /// Pass 0 is @ref DrawEmissionSlice: it bakes the fragment-invariant
+        /// half of the gather into this rect's rows of the atlas, at the clamped
+        /// sample count so texel i here is sample i in the gather - see
+        /// docs/design/emission-prepass.md. It records what it baked
+        /// (@c mEmission.cache) on the way out, so @ref isEmissionTableStale
+        /// reads a snapshot written by the only thing that ever writes the
+        /// slice.
 
         /// Pass 0b: bake the glow coverage table into @c mGlowCover.buffer -
         /// for each piece of the emitter, the arcs' and the segments' coverage
@@ -1929,6 +1953,10 @@ namespace EdgeLighting
         /// The programs and the fullscreen quad, owned by @ref NeonInstance. Held
         /// by reference: every rect draws with the one set.
         NeonPrograms &mPrograms;
+
+        /// The renderer's emission atlas, which holds this rect's table; held by
+        /// reference and outliving the instance, as @c mPrograms does.
+        NeonDetail::EmissionAtlas &mAtlas;
 
         // --- CPU-side inputs: uniform blocks and colour LUTs -----------------
         LightBlocks mLightBlocks; ///< The segment and arc uniform blocks; see @ref LightBlocks.

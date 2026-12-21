@@ -159,6 +159,12 @@ namespace EdgeLighting
         /// destroyed first.
         NeonPrograms mPrograms;
 
+        /// Every rect's emission table, two rows each, in one texture; see
+        /// NeonDetail::EmissionAtlas. Allocated in Initialize, released with
+        /// the renderer, and declared BEFORE the instances, which hold a
+        /// reference to it.
+        NeonDetail::EmissionAtlas mEmissionAtlas;
+
         /// The skips and reuses to bypass - see @ref NeonBypass. 0 outside
         /// tools/neon-scale-check. Kept here for @ref GetBypass; each instance
         /// holds the same value.

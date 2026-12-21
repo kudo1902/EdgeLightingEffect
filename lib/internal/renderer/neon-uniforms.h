@@ -83,11 +83,12 @@ namespace EdgeLighting
             Uniform<glm::mat4> mvp; ///< The shape is in the rect block (neon-common.glsl).
             Uniform<int> numSamples;
             Uniform<int> emission;
+            Uniform<int> emissionRow; ///< First row of the rect's slice of the emission atlas.
 
             static Gather Link(ShaderProgram &p)
             {
                 return Gather{p.Resolve<glm::mat4>("uMVP"), p.Resolve<int>("uNumSamples"),
-                              p.Resolve<int>("uEmission")};
+                              p.Resolve<int>("uEmission"), p.Resolve<int>("uEmissionRow")};
             }
         } Gather;
 
@@ -245,6 +246,7 @@ namespace EdgeLighting
             Uniform<glm::mat4> mvp;
             Uniform<float> huePhase;
             Uniform<int> numSamples;
+            Uniform<int> sliceRow; ///< First row of the rect's slice of the emission atlas.
             Uniform<int> gradientLUT;
             Uniform<int> segmentLUT;
             Uniform<int> arcLUT;
@@ -254,6 +256,7 @@ namespace EdgeLighting
                 return Emission{p.Resolve<glm::mat4>("uMVP"),
                                 p.Resolve<float>("uHuePhase"),
                                 p.Resolve<int>("uNumSamples"),
+                                p.Resolve<int>("uSliceRow"),
                                 p.Resolve<int>("uGradientLUT"),
                                 p.Resolve<int>("uSegmentLUT"),
                                 p.Resolve<int>("uArcLUT")};

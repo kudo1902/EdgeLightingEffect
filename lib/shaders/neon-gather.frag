@@ -62,6 +62,9 @@ uniform int uNumSamples;
 // neighbouring texels are unrelated perimeter samples. See the gather loop
 // and docs/design/emission-prepass.md.
 uniform sampler2D uEmission;
+/// First row of this rect's slice of the emission atlas: row 0 of its table is
+/// here, row 1 the next (neon-emission.frag's uSliceRow).
+uniform int uEmissionRow;
 
 // The gather's four results - its ONLY outputs, and all four smooth across
 // the screen (Lorentzian-weighted means over the whole perimeter), which is
@@ -175,8 +178,8 @@ PerimeterGather gatherPerimeter(vec2 p) {
             // arcW, plus arcW itself for the denominator; row 1 does the same
             // for the summed segment term. texelFetch (not texture): integer
             // sample index, no filtering, no wrap math, no LOD derivatives.
-            vec4 e0 = texelFetch(uEmission, ivec2(i, 0), 0);
-            vec4 e1 = texelFetch(uEmission, ivec2(i, 1), 0);
+            vec4 e0 = texelFetch(uEmission, ivec2(i, uEmissionRow), 0);
+            vec4 e1 = texelFetch(uEmission, ivec2(i, uEmissionRow + 1), 0);
 
             // GATED normalisation, and it is the point. Dividing by the same
             // weight the numerator was gathered with makes `hue` a pure hue of
@@ -217,7 +220,7 @@ PerimeterGather gatherPerimeter(vec2 p) {
 
             float g   = 1.0 / (dd + kc2);
 
-            vec4 e0 = texelFetch(uEmission, ivec2(i, 0), 0);
+            vec4 e0 = texelFetch(uEmission, ivec2(i, uEmissionRow), 0);
 
             acc      += e0.rgb * g;
             wsumLit  += e0.a   * g;
