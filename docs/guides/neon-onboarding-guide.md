@@ -1211,8 +1211,9 @@ On `main` the fill was bounded by the glow's cutoffs; read
 *Red at 0 and green at 0.5, in each blend space, with the debug layer's ring
 strip (the baked LUT, left to right from `t = 0`) and a disc at each stop.
 `RGB` passes through a dull olive; `HSV` and `HSL` go round the hue circle
-through yellow, and for these two fully saturated stops they come out
-identical. A white, grey or black stop has no hue, so in `HSV` and `HSL` it
+through yellow, and for these two fully saturated stops they bake
+the same colours (the two renders differ by at most one 8-bit level). A white,
+grey or black stop has no hue, so in `HSV` and `HSL` it
 borrows the other stop's: a blend into white only loses saturation (V33).*
 
 **`ColorStop`** is `{ position, color }`. `color.rgb` is in 0..1 (the RGBA8
