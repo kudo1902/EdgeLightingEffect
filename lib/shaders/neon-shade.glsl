@@ -45,42 +45,16 @@
 // grade; see neon-field-common.glsl.
 out vec4 fragColor;
 
-uniform float uLineWidth;
-uniform float uFilamentFalloff; ///< Generalized-Gaussian exponent (N = value * 2); 1.0 = pure Gaussian, lower = smoother (Laplace-like), higher = flatter top.
-uniform float uIntensity;
-uniform float uHuePhase; ///< hueRotationRate integrated over the clock, in double on the CPU (PhaseAccumulator).
-uniform float uGlowRadius;
-uniform float uBloomStrength;
-uniform int   uGlowSide;
-uniform float uGlowSideSoftness;
-uniform float uInsideCutoff;          ///< Cutoff::size of the inside cutoff: positive px distance INSIDE the rect edge where its fade STARTS. Disabled sides collapse to a huge sentinel CPU-side so this branch no-ops.
-uniform float uInsideCutoffSoftness;  ///< Feather width in px, running on from uInsideCutoff toward the centre.
-uniform float uOutsideCutoff;         ///< Cutoff::size of the outside cutoff: positive px distance OUTSIDE the rect edge where its fade STARTS. Disabled sides collapse to a huge sentinel CPU-side.
-uniform float uOutsideCutoffSoftness; ///< Feather width in px, running on from uOutsideCutoff away from the rect.
-uniform int   uWinding;               ///< 0 = CLOCKWISE, 1 = COUNTER_CLOCKWISE (matches Winding enum).
-// Non-zero when nothing below reads the fragment's perimeter position: no
-// segments, every lit arc over the whole ring with no stops of its own, and a
-// gradient ring whose alpha is 255 at every texel. Then the filament's walk
-// over the outline's pieces and the gradient's alpha read are skipped - the
-// nearest-point map that walk replaced was ~9% of a default frame on its own
-// - and the alpha is the 1.0 the read would have returned. Set by the CPU
-// (IsPerimeterUnread), which tests
-// the arcs' length a hair more strictly than arcCoverContinuous does, so it
-// can never claim this where a read would happen.
-uniform int   uPerimeterUnread;
-// Non-zero on a ring lit uniformly - one arc over the whole ring, no segments
-// - where every piece's own coverage IS the gathered one and the per-piece glow
-// fix adds nothing (uniformCover in neonShade). Set by the CPU from
-// IsGlowCoverUnread, the same test that skips baking the coverage table, so the
-// two can never disagree about whether the table is current.
-uniform int   uUniformCover;
+// The per-rect values (line width, intensity, hue phase, glow radius, the cut
+// and cutoffs, winding, the two CPU predicates, the quad margin, the corner
+// skip and the coverage table's layout) are in neon-common.glsl's RectBlock.
 
 // Ratio between the buffer this pass is drawing into and the viewport the
 // caller sees: 1.0 when the gather runs at full resolution straight onto the
 // caller's framebuffer, NeonConfig::resolutionScale when it runs into the
 // scaled offscreen buffer that gets blitted back.
 //
-// Every pixel-valued uniform above ALREADY arrives pre-multiplied by it - the
+// Every pixel-valued per-rect value ALREADY arrives pre-multiplied by it - the
 // renderer scales them once on the CPU. This exists for the other direction:
 // the px constants baked in from neon-tuning.h (FILAMENT_MIN_HALF_WIDTH,
 // HEAD/TAIL_FEATHER_PX, GLOW_GATE_FADE_PX) are written in full-res px, so each
@@ -145,14 +119,6 @@ uniform sampler2D uGradientLUT;
 // glowCoverAt, one linear fetch per piece; laid out in neon-pieces.glsl.
 uniform sampler2D uGlowCover;
 
-// How each band of that table shares its columns between its straight and its
-// corner - the same numbers the bake was given. See glowCoverInner.
-uniform vec2 uGlowCoverSplit;
-
-// The table's layout - its width, its overhangs, the columns its bands share -
-// as it was baked (neon-pieces.glsl, NeonRenderer::GlowCoverLayout).
-uniform vec4 uGlowCoverLayout;
-
 // The gather's own inputs - the sample block, uNumSamples and the emission
 // table uEmission - are neon-gather.frag's alone: this file reads the gather's
 // RESULT instead of running it, so it has no loop to feed.
@@ -173,16 +139,6 @@ uniform sampler2D uGather;
 uniform sampler2D uGatherSeg;
 uniform vec2      uGatherUVScale;
 uniform vec2      uGatherUVOffset;
-
-// Distance (in pixels, from the rect edge) to the draw quad's edge. The whole
-// emission is faded to zero just before this, so the bloom never shows a hard
-// rectangular cutoff where the quad clips it - independent of bloom strength.
-uniform float uQuadMargin;
-
-// Distance (in pixels, from a corner arc's circle, outward) past which that
-// arc's halo and bloom are skipped: provably under a quarter of half an 8-bit
-// level each. See addCornerPiece and NeonRenderer::GetCornerSkip.
-uniform float uCornerSkip;
 
 // ---------------------------------------------------------------------------
 // Helpers

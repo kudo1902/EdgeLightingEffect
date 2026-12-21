@@ -359,6 +359,12 @@
 //     Overlap resolves winner-take-all (max mask*intensity wins). ---
 #define MAX_ARCS                  8
 
+// --- Slots of the per-rect shade block (RectBlock in neon-common.glsl, one
+//     NeonRect per slot). One while every rect still draws its own passes;
+//     the batched pass grows it. The shading reads its slot through
+//     NEON_RECT_SLOT, defined in neon-common.glsl. ---
+#define NEON_RECT_SLOTS           1
+
 // --- Perimeter gather-loop upper bound. Sizes the LoopSamplesBlock UBO and
 //     the shader's array. The gather iterates only uNumSamples of them
 //     (NeonRectConfig::numSamples, which defaults to this), so it is a ceiling,

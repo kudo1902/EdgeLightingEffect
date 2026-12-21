@@ -80,41 +80,31 @@ namespace EdgeLighting
         /// neon-gather.frag (pass 1a).
         typedef struct Gather
         {
-            Shape shape;
+            Uniform<glm::mat4> mvp; ///< The shape is in the rect block (neon-common.glsl).
             Uniform<int> numSamples;
             Uniform<int> emission;
 
             static Gather Link(ShaderProgram &p)
             {
-                return Gather{Shape::Link(p), p.Resolve<int>("uNumSamples"), p.Resolve<int>("uEmission")};
+                return Gather{p.Resolve<glm::mat4>("uMVP"), p.Resolve<int>("uNumSamples"),
+                              p.Resolve<int>("uEmission")};
             }
         } Gather;
 
         /// neon.frag (the reduced pass 1b and the edge ring, two program
-        /// objects) and neon-field-bake.frag: everything neonShade reads.
+        /// objects) and neon-field-bake.frag: what neonShade reads as a plain
+        /// uniform. Its per-RECT values (line width, the cut and cutoffs, the
+        /// two CPU predicates, the coverage table's layout, ...) are in the
+        /// rect block, neon-rect-block.h; what stays here differs per pass.
         typedef struct Shade
         {
-            Shape shape;
+            Uniform<glm::mat4> mvp;
             Uniform<float> resolutionScale;
             Uniform<int> blitOwnsCut;
-            Uniform<float> lineWidth;
-            Uniform<float> filamentFalloff;
-            Uniform<float> intensity;
-            Uniform<float> huePhase;
-            Uniform<float> glowRadius;
-            Uniform<float> bloomStrength;
-            EdgeMask edge;
-            Uniform<int> winding;
-            Uniform<int> perimeterUnread;
-            Uniform<int> uniformCover;
             Uniform<int> gradientLUT;
             Uniform<int> segmentLUT;
             Uniform<int> arcLUT;
             Uniform<int> glowCover;
-            Uniform<glm::vec4> glowCoverLayout;
-            Uniform<glm::vec2> glowCoverSplit;
-            Uniform<float> quadMargin;
-            Uniform<float> cornerSkip;
             GatherRead gather;
             /// Only the edge ring draws the caller's target through neon.frag
             /// (pass 1b is undithered), so only its link resolves this; null
@@ -123,27 +113,13 @@ namespace EdgeLighting
 
             static Shade Link(ShaderProgram &p, bool readsViewportOrigin)
             {
-                return Shade{Shape::Link(p),
+                return Shade{p.Resolve<glm::mat4>("uMVP"),
                              p.Resolve<float>("uResolutionScale"),
                              p.Resolve<int>("uBlitOwnsCut"),
-                             p.Resolve<float>("uLineWidth"),
-                             p.Resolve<float>("uFilamentFalloff"),
-                             p.Resolve<float>("uIntensity"),
-                             p.Resolve<float>("uHuePhase"),
-                             p.Resolve<float>("uGlowRadius"),
-                             p.Resolve<float>("uBloomStrength"),
-                             EdgeMask::Link(p),
-                             p.Resolve<int>("uWinding"),
-                             p.Resolve<int>("uPerimeterUnread"),
-                             p.Resolve<int>("uUniformCover"),
                              p.Resolve<int>("uGradientLUT"),
                              p.Resolve<int>("uSegmentLUT"),
                              p.Resolve<int>("uArcLUT"),
                              p.Resolve<int>("uGlowCover"),
-                             p.Resolve<glm::vec4>("uGlowCoverLayout"),
-                             p.Resolve<glm::vec2>("uGlowCoverSplit"),
-                             p.Resolve<float>("uQuadMargin"),
-                             p.Resolve<float>("uCornerSkip"),
                              GatherRead::Link(p),
                              readsViewportOrigin ? p.Resolve<glm::vec2>("uViewportOrigin") : Uniform<glm::vec2>()};
             }

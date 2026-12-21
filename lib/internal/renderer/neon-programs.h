@@ -19,6 +19,7 @@ namespace EdgeLighting
         constexpr GLuint SEGMENT_BLOCK_BINDING = 0;      ///< SegmentBlock: the gather, neon.frag and both bakes.
         constexpr GLuint LOOP_SAMPLES_BLOCK_BINDING = 1; ///< LoopSamplesBlock: the gather only.
         constexpr GLuint ARC_BLOCK_BINDING = 2;          ///< ArcBlock: neon.frag and both bakes.
+        constexpr GLuint RECT_BLOCK_BINDING = 4;         ///< RectBlock: the gather, neon.frag and the field bake (3 is the flare's ghosts).
     }
 
     /// The GL objects every neon rect draws with, which depend on no rect:
@@ -174,6 +175,7 @@ namespace EdgeLighting
         static constexpr unsigned int BLOCK_SEGMENT = 1u << 0; ///< SegmentBlock
         static constexpr unsigned int BLOCK_ARC = 1u << 1;     ///< ArcBlock
         static constexpr unsigned int BLOCK_SAMPLES = 1u << 2; ///< LoopSamplesBlock
+        static constexpr unsigned int BLOCK_RECT = 1u << 3;    ///< RectBlock
 
         /// Build @p program from @p fragSrc over neon.vert, once - every
         /// program goes through here. Returns true if it is ready. A failed

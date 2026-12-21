@@ -1,4 +1,5 @@
 #include "renderer/neon-instance.h"
+#include "renderer/neon-rect-block.h"
 #include "renderer/neon-tuning.h"
 #include "renderer/mesh-upload.h"
 #include "neon/neon-geometry.h"
@@ -42,6 +43,7 @@ namespace EdgeLighting
         using NeonDetail::ARC_BLOCK_BINDING;
 
         using NeonDetail::LOOP_SAMPLES_BLOCK_BINDING;
+    using NeonDetail::RECT_BLOCK_BINDING;
 
         using NeonDetail::SEGMENT_BLOCK_BINDING;
 
@@ -338,6 +340,9 @@ namespace EdgeLighting
         mLightBlocks.segment.SetName(name("NeonRenderer.SegmentBlock").c_str());
         mLightBlocks.arc.SetName(name("NeonRenderer.ArcBlock").c_str());
         mLoopSamplesBlock.SetName(name("NeonRenderer.LoopSamplesBlock").c_str());
+        mRectBlocks.glow.SetName(name("NeonRenderer.RectBlock.Glow").c_str());
+        mRectBlocks.ring.SetName(name("NeonRenderer.RectBlock.Ring").c_str());
+        mRectBlocks.gather.SetName(name("NeonRenderer.RectBlock.Gather").c_str());
         mEmission.buffer.SetName(name("NeonRenderer.Emission").c_str());
         mGlowCover.buffer.SetName(name("NeonRenderer.GlowCover").c_str());
         mGlowCover.segBuffer.SetName(name("NeonRenderer.GlowCoverSegments").c_str());
@@ -2317,33 +2322,33 @@ namespace EdgeLighting
         return u;
     }
 
-    void NeonInstance::uploadNeonUniforms(NeonUniforms::Shade &u, const glm::mat4 &mvp, float scale,
-                                          float huePhase, const ShadeLimits &limits, bool blitOwnsCut,
+    void NeonInstance::uploadGatherRect(UniformBuffer &rectBlock, float scale, const InstanceConfig &config)
+    {
+        // The gather reads the rect's size and corner radius, in the same
+        // scaled space as every other pass (see makeShadeUniforms).
+        NeonShadeUniforms u;
+        u.rectSize = glm::vec2(config.geometry.width * scale, config.geometry.height * scale);
+        u.cornerRadius = GeometryUtils::GetEffectiveCornerRadius(config.geometry) * scale;
+        const NeonRectBlockData block = PackNeonRect(u);
+        rectBlock.SetData(&block, sizeof(block));
+        rectBlock.BindBase(RECT_BLOCK_BINDING);
+    }
+
+    void NeonInstance::uploadNeonUniforms(NeonUniforms::Shade &u, UniformBuffer &rectBlock, const glm::mat4 &mvp,
+                                          float scale, float huePhase, const ShadeLimits &limits, bool blitOwnsCut,
                                           const InstanceConfig &config)
     {
         const NeonShadeUniforms v = makeShadeUniforms(mvp, scale, huePhase, limits, blitOwnsCut, config);
-        u.shape.mvp.Set(v.mvp);
-        u.shape.rectSize.Set(v.rectSize);
-        u.shape.cornerRadius.Set(v.cornerRadius);
+        u.mvp.Set(v.mvp);
         u.resolutionScale.Set(v.resolutionScale);
         u.blitOwnsCut.Set(v.blitOwnsCut);
-        u.lineWidth.Set(v.lineWidth);
-        u.filamentFalloff.Set(v.filamentFalloff);
-        u.intensity.Set(v.intensity);
-        u.huePhase.Set(v.huePhase);
-        u.glowRadius.Set(v.glowRadius);
-        u.bloomStrength.Set(v.bloomStrength);
-        // The field bake ends at the grade, before the cut, and culls nothing -
-        // see UploadEdgeMaskUniforms: its two cut handles may be null.
-        u.edge.glowSide.Set(v.glowSide);
-        u.edge.glowSideSoftness.Set(v.glowSideSoftness);
-        u.edge.insideCutoff.Set(v.insideCutoff);
-        u.edge.insideCutoffSoftness.Set(v.insideCutoffSoftness);
-        u.edge.outsideCutoff.Set(v.outsideCutoff);
-        u.edge.outsideCutoffSoftness.Set(v.outsideCutoffSoftness);
-        u.winding.Set(v.winding);
-        u.perimeterUnread.Set(v.perimeterUnread);
-        u.uniformCover.Set(v.uniformCover);
+        // Every other value is the rect's: one block, one upload, skipped when
+        // its bytes are the ones already there. The field bake's cut handles
+        // used to be null on a compiler that drops dead code; a block member
+        // read by nothing costs nothing, so there is nothing to guard.
+        const NeonRectBlockData block = PackNeonRect(v);
+        rectBlock.SetData(&block, sizeof(block));
+        rectBlock.BindBase(RECT_BLOCK_BINDING);
 
         // The three LUT atlases are no longer read by the gather (the emission
         // pre-pass consumes them instead), but the pointwise path still samples
@@ -2375,10 +2380,6 @@ namespace EdgeLighting
             mGradientLUT.Bind(5);
         }
         u.glowCover.Set(5);
-        u.glowCoverLayout.Set(v.glowCoverLayout);
-        u.glowCoverSplit.Set(v.glowCoverSplit);
-        u.quadMargin.Set(v.quadMargin);
-        u.cornerSkip.Set(v.cornerSkip);
     }
 
     const PassKey &NeonInstance::makeShadeKey(const glm::mat4 &mvp, float scale, float huePhase, const ReducedLayout &layout,
@@ -2823,7 +2824,8 @@ namespace EdgeLighting
         // shading, which neon-gather.frag does not have: the gather's handles
         // (NeonUniforms::Gather) hold only what its source declares.
         mPrograms.gather.Use();
-        uploadShapeUniforms(mPrograms.gatherUniforms.shape, mvp, scale, config);
+        mPrograms.gatherUniforms.mvp.Set(mvp);
+        uploadGatherRect(mRectBlocks.gather, scale, config);
         bindGatherInputs(mPrograms.gatherUniforms, config);
         mGatherMesh.Draw();
         mPrograms.gather.Unuse();
@@ -2859,7 +2861,8 @@ namespace EdgeLighting
         // Every uniform pass 1b takes, from the same upload, so the bake shades
         // exactly what that pass would, with the hue at 1.
         mPrograms.fieldBake.Use();
-        uploadNeonUniforms(mPrograms.fieldBakeUniforms, mvp, scale, huePhase, mGlowLimits, true, config);
+        uploadNeonUniforms(mPrograms.fieldBakeUniforms, mRectBlocks.glow, mvp, scale, huePhase, mGlowLimits, true,
+                           config);
         bindGatherBuffer(mPrograms.fieldBakeUniforms.gather, gatherUV);
         mGlowMesh.Draw();
         mPrograms.fieldBake.Unuse();
@@ -2893,7 +2896,7 @@ namespace EdgeLighting
         // draws the caller's framebuffer blended (see ensureGlowPrograms).
         // The blit applies the cut and the cutoffs to what this writes.
         mPrograms.shade.Use();
-        uploadNeonUniforms(mPrograms.shadeUniforms, mvp, scale, huePhase, mGlowLimits, true, config);
+        uploadNeonUniforms(mPrograms.shadeUniforms, mRectBlocks.glow, mvp, scale, huePhase, mGlowLimits, true, config);
         bindGatherBuffer(mPrograms.shadeUniforms.gather, gatherUV);
 
         // Tight glow quad - opaque's far region is covered by the fill pass,
@@ -2970,8 +2973,8 @@ namespace EdgeLighting
         // exactly what pass 2c would - with the hue at 1. Only the transform
         // changes per strip.
         mPrograms.fieldBake.Use();
-        uploadNeonUniforms(mPrograms.fieldBakeUniforms, glm::mat4(1.0f), 1.0f, huePhase, mRingLimits, false,
-                           config);
+        uploadNeonUniforms(mPrograms.fieldBakeUniforms, mRectBlocks.ring, glm::mat4(1.0f), 1.0f, huePhase,
+                           mRingLimits, false, config);
         bindGatherBuffer(mPrograms.fieldBakeUniforms.gather, gatherUV);
 
         // One draw per strip: the strip's atlas rows as the viewport, and a
@@ -3015,7 +3018,7 @@ namespace EdgeLighting
                 return;
             }
             glViewport(0, row, width, height);
-            mPrograms.fieldBakeUniforms.shape.mvp.Set(
+            mPrograms.fieldBakeUniforms.mvp.Set(
                 glm::ortho(0.0f, static_cast<float>(width), 0.0f, static_cast<float>(height), -1.0f, 1.0f) *
                 toStrip);
             mRingField.box.Draw();
@@ -3297,7 +3300,7 @@ namespace EdgeLighting
         // rect's packLightBlocks. The LUTs are bound by the upload.
         bindLightBlocks();
         mPrograms.ring.Use();
-        uploadNeonUniforms(mPrograms.ringUniforms, mvp, 1.0f, huePhase, mRingLimits, false, config);
+        uploadNeonUniforms(mPrograms.ringUniforms, mRectBlocks.ring, mvp, 1.0f, huePhase, mRingLimits, false, config);
         // Only this draw writes the caller's target through neon.frag (pass 1b
         // is undithered, so it never reads the origin): set here, not in the
         // shared upload.

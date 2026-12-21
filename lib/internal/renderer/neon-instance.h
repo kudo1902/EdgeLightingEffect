@@ -1530,10 +1530,9 @@ namespace EdgeLighting
 
         // --- Uniform uploads the passes share --------------------------------
         /// The transform and the rect's shape - uMVP, uRectSize,
-        /// uCornerRadius - for @p shader at @p scale: everything the gather
-        /// pass (neon-gather.frag) reads besides its own inputs, and the first
-        /// thing @ref uploadNeonUniforms uploads for every other program.
-        /// @pre @p shader is in use.
+        /// uCornerRadius - for a program that has them as plain uniforms (the
+        /// two field composites) at @p scale.
+        /// @pre The program is in use.
         void uploadShapeUniforms(NeonUniforms::Shape &shape, const glm::mat4 &mvp, float scale, const InstanceConfig &config);
 
         /// Every SHADING uniform the neon programs read, through the handles @p u of
@@ -1554,8 +1553,18 @@ namespace EdgeLighting
         /// one-sided cut and the cutoffs to it, false for the edge ring and its
         /// field bake, which apply both after the grade (uBlitOwnsCut).
         /// @pre @p shader is in use.
-        void uploadNeonUniforms(NeonUniforms::Shade &u, const glm::mat4 &mvp, float scale, float huePhase,
-                                const ShadeLimits &limits, bool blitOwnsCut, const InstanceConfig &config);
+        ///
+        /// The per-rect values go into @p rectBlock (the RectBlock, packed from
+        /// the same @ref NeonShadeUniforms and bound at its binding point
+        /// here, so each instance rebinds it before each pass); the pass-level
+        /// ones (uMVP, uResolutionScale, uBlitOwnsCut) are plain uniforms.
+        void uploadNeonUniforms(NeonUniforms::Shade &u, UniformBuffer &rectBlock, const glm::mat4 &mvp, float scale,
+                                float huePhase, const ShadeLimits &limits, bool blitOwnsCut,
+                                const InstanceConfig &config);
+
+        /// The gather's block: the shape at @p scale and zeros for the rest of
+        /// the rect, which neon-gather.frag never reads. Bound here.
+        void uploadGatherRect(UniformBuffer &rectBlock, float scale, const InstanceConfig &config);
 
         /// The values @ref uploadNeonUniforms sends, as one @ref NeonShadeUniforms:
         /// the upload sets its handles from this, and @ref makeShadeKey keys it,
@@ -1897,6 +1906,21 @@ namespace EdgeLighting
         /// Always allocated at full size; only the first @c uNumSamples entries
         /// are filled, and the shader stops there.
         UniformBuffer mLoopSamplesBlock{"NeonRenderer.LoopSamplesBlock"};
+
+        /// The RectBlock, one buffer per kind of pass that fills it with
+        /// different bytes (each is uploaded only when its bytes change, and
+        /// rebound before every pass that reads it, since the binding point
+        /// is shared by every rect): @c glow for pass 1b and the glow field's
+        /// bake (identical values - same scale, hue, limits), @c ring for the
+        /// edge ring and the ring field's bake (scale 1.0, the ring's limits),
+        /// @c gather for the gather (only the shape).
+        struct RectBlocks
+        {
+            UniformBuffer glow{"NeonRenderer.RectBlock.Glow"};
+            UniformBuffer ring{"NeonRenderer.RectBlock.Ring"};
+            UniformBuffer gather{"NeonRenderer.RectBlock.Gather"};
+        };
+        RectBlocks mRectBlocks;
 
         /// Baked colour ring (@c NeonRectConfig::gradientLutSize x 1 RGBA8, sampled
         /// at v = 0.5). The wrapper owns the bake, the cross-fade and the guard

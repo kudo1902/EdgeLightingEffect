@@ -6,6 +6,7 @@ namespace EdgeLighting
 {
     using NeonDetail::ARC_BLOCK_BINDING;
     using NeonDetail::LOOP_SAMPLES_BLOCK_BINDING;
+    using NeonDetail::RECT_BLOCK_BINDING;
     using NeonDetail::SEGMENT_BLOCK_BINDING;
 
     bool NeonPrograms::EnsureEmissionProgram()
@@ -62,6 +63,10 @@ namespace EdgeLighting
         {
             program.SetUniformBlockBinding("LoopSamplesBlock", LOOP_SAMPLES_BLOCK_BINDING);
         }
+        if ((blocks & BLOCK_RECT) != 0)
+        {
+            program.SetUniformBlockBinding("RectBlock", RECT_BLOCK_BINDING);
+        }
         if (link)
         {
             link(program);
@@ -86,13 +91,13 @@ namespace EdgeLighting
         // which half of that difference the driver keys on.
         const char *noGlow = "the glow is not drawn";
         return ensureProgram(gather, ShaderSource::NEON_GATHER_FRAG_SRC, "NeonRenderer.Gather",
-                             PROGRAM_GATHER, BLOCK_SEGMENT | BLOCK_SAMPLES, noGlow,
+                             PROGRAM_GATHER, BLOCK_SEGMENT | BLOCK_SAMPLES | BLOCK_RECT, noGlow,
                              [this](ShaderProgram &p) { gatherUniforms = NeonUniforms::Gather::Link(p); }) &&
                ensureProgram(shade, ShaderSource::NEON_FRAG_SRC, "NeonRenderer.Shade",
-                             PROGRAM_SHADE, BLOCK_SEGMENT | BLOCK_ARC, noGlow,
+                             PROGRAM_SHADE, BLOCK_SEGMENT | BLOCK_ARC | BLOCK_RECT, noGlow,
                              [this](ShaderProgram &p) { shadeUniforms = NeonUniforms::Shade::Link(p, false); }) &&
                ensureProgram(ring, ShaderSource::NEON_FRAG_SRC, "NeonRenderer.Ring",
-                             PROGRAM_RING, BLOCK_SEGMENT | BLOCK_ARC, noGlow,
+                             PROGRAM_RING, BLOCK_SEGMENT | BLOCK_ARC | BLOCK_RECT, noGlow,
                              [this](ShaderProgram &p) { ringUniforms = NeonUniforms::Shade::Link(p, true); }) &&
                ensureProgram(blit, ShaderSource::NEON_BLIT_FRAG_SRC, "NeonRenderer.Blit",
                              PROGRAM_BLIT, 0, noGlow,
@@ -140,7 +145,7 @@ namespace EdgeLighting
         // buffer, unblended, and the composite draws one target per frame.
         const char *direct = "the glow is shaded directly";
         if (!ensureProgram(fieldBake, ShaderSource::NEON_FIELD_BAKE_FRAG_SRC, "NeonRenderer.Field",
-                           PROGRAM_FIELD_BAKE, BLOCK_SEGMENT | BLOCK_ARC, direct,
+                           PROGRAM_FIELD_BAKE, BLOCK_SEGMENT | BLOCK_ARC | BLOCK_RECT, direct,
                            [this](ShaderProgram &p) { fieldBakeUniforms = NeonUniforms::Shade::Link(p, false); }) ||
             !ensureProgram(fieldComposite, ShaderSource::NEON_FIELD_FRAG_SRC, "NeonRenderer.FieldComposite",
                            PROGRAM_FIELD_COMPOSITE, 0, direct,
