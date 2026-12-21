@@ -1079,7 +1079,7 @@ warm-up frames), the `glBindFramebuffer` calls, the binds that name a target
 other than the one bound before (each a render pass on a tiler or a Metal
 driver) and the `glDrawArrays` calls, by wrapping the glad pointers as
 `state-calls` does, and **fails** if a framebuffer bind falls between two draws
-of the emission program (the one declaring `uSliceRow`): the emission stage,
+of the emission program: the emission stage,
 every rect's table, is ONE render pass into the atlas (C2a). It builds against
 a tree without the atlas too, where it fails on the per-rect binds, so the same
 command gives the "before" counts.

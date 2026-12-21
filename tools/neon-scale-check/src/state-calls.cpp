@@ -206,7 +206,7 @@ namespace NeonScaleCheck
     // How many times a frame changes its bound target, and whether the emission
     // stage stays on ONE target (C2a): glBindFramebuffer and glDrawArrays are
     // wrapped the way the state calls above are, and the draws of the emission
-    // program (the one declaring uSliceRow) are checked for a bind between them.
+    // program are checked for a bind between them.
 
     namespace
     {
@@ -241,7 +241,11 @@ namespace NeonScaleCheck
             ++gPass.draws;
             GLint program = 0;
             glGetIntegerv(GL_CURRENT_PROGRAM, &program);
-            if (glGetUniformLocation(GLuint(program), "uSliceRow") >= 0)
+            // The emission program: declares uArcLUT and uNumSamples and none of the
+            // gather's or shading's inputs (so it is found in a tree without the
+            // atlas too, where it has no uSliceRow).
+            auto has = [program](const char *name) { return glGetUniformLocation(GLuint(program), name) >= 0; };
+            if (has("uArcLUT") && has("uNumSamples") && !has("uEmission") && !has("uGather") && !has("uHaloWidth"))
             {
                 ++gPass.emissionDraws;
                 if (gPass.firstEmissionBinds < 0)
