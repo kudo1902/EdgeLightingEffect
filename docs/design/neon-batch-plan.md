@@ -436,6 +436,66 @@ atlases buy no time. So C3 sums the rects in the buffers they already have:
   each rect's linear window texel for texel against a single-rect effect's
   pass 1b with the flag on.
 
+*C3 built 2026-12-22 (7517080, 3b0c5bb, d2e3713, 895b879, 3f4261c).* As the
+note above designed it, with three changes the first build forced:
+
+- **The masks are an expectation, not a ratio.** The designed weights `M = sum
+  m_k e_k / sum e_k` scaled the tone-mapped total by LINEAR shares, so a rect
+  cut away next to its line (m = 0, e large) still took most of the share and
+  dimmed the other rect's light: a black outline along every cut and cutoff
+  edge that crossed another glow (the band scene read (9,5,1) where cyan
+  (19,108,130) belonged). A corrected ratio, `T(sum m E) * sum m t(e) / sum
+  t(m e)`, removed it but dipped across a soft edge (t has an infinite slope at
+  0): a dark column at a front fill's edge, 176 -> 108 -> 143. What shipped
+  (`batchAdd` in `neon-batch.glsl`, mirrored in `batch-reference`) treats each
+  mask as the chance its rect is there and writes the expected tone-mapped
+  colour: `sum over subsets A of the partly masked rects of prod m (in A) *
+  prod (1 - m) (out of A) * tonemap(sum of the fully-on rects' E + sum over A
+  of E)`. One rect gives exactly `m * tonemap(E)`, a rect at 0 leaves the tone
+  map, all on gives `tonemap(sum E)`, and it is monotone in every mask, so no
+  edge can draw darker than either side. 2^(partly masked rects) tone maps,
+  usually one or two.
+- **The blit is cells, not one box.** One draw over the box of every lit band
+  cost 3.6-4.4x on still frames (profiled by ablation: the blit, its per-pixel
+  branches and fetches, not the tone map). The CPU cuts the bands into
+  rectangles (`neon-batch-cells.h`, tested in `neon-batch-cells-test.cpp`):
+  where no mask meets another rect's light, that rect's ordinary blit reads the
+  summed shared buffer T; only the cells where one does run the formula, from
+  the linear windows. The two orders (tone map before or after the bilinear
+  fetch) differ by up to 2.6 levels at scale 0.35, which `batch-reference`
+  allows at unmasked pixels only.
+- **A derivative moved past a discard.** The compiler hoisted `fwidth` past a
+  `discard` in the new composites and a ring's corner pixel read 4 px, softening
+  its cut by up to 78 levels; the batch composites take a one-pixel width.
+
+The frames, over-compositing (left) against the sum (right): a one-sided
+orange band crossing a cyan rect, and a rainbow rect with an opaque fill in
+front of another.
+
+| over (before C3) | add (C3) |
+| ---------------- | -------- |
+| ![band, over](../images/neon-batch/c3-band-over.png) | ![band, add](../images/neon-batch/c3-band-add.png) |
+| ![front fill, over](../images/neon-batch/c3-front-fill-over.png) | ![front fill, add](../images/neon-batch/c3-front-fill-add.png) |
+
+Gates: one rect byte-identical on all of them (cover max 0, `check`,
+`sequence --digest --extras 0` equal to its baseline, `host`, `uniforms`,
+`context-loss`, guide figures, ...). Several rects: `batch-reference` (shared
+buffer within 2.5 levels of F0's summed reference, frame within 2 of the CPU
+mirror, disjoint rects within 1 of single effects, the band notch check - every
+pixel the one-sided rect cuts to 0 within 2 of the other rect alone - and a
+soft-edge check that each channel stays between its whole-rect in / out
+extremes; both fail by 24-173 levels with the earlier formulas planted back);
+`partition` with 1000 random multi-rect configs, 0 drawn twice, 0 lit missing;
+`instances` compares each rect's linear window to a single effect's pass 1b;
+the five two-rect presets and the default `sequence` digests move, as the blend
+change means them to. Timing at 2-4 rects, scale 0.5, against the
+over-compositing build: still 1.6-1.9x, hue 1.02-1.16x, intensity 1.26-1.4x
+(0.088 / 0.245 / 0.161 ms at two rects). Open: more than four drawing rects fall
+back to over-compositing (four window samplers); half-float blending is
+unverified on the device; the 16-tone-map worst case (four crossing soft
+edges) is untimed; where two rings cross, the other rect's line is its
+reduced window (C4).
+
 **C4 - the union ring and the new partition.** Section 4.4's predicate scheme.
 `partition` is rewritten first and run on random multi-rect configs, then the
 ring moves.
@@ -479,7 +539,7 @@ Several rects:
 | DF1 | which option, after F0 | the smallest that covers the trigger that holds (section 2) |
 | DF2 | the rect count to support | the product's number, from F0 |
 | DF3 | blend between rects (C3) | **Decided 2026-12-20 (owner): the glows add** - the ideal sum before one tone map, over and screen retired. Seen on F0's pictures: no fog over the back lines, and crossing lines merge into one bright spot rather than one tube passing in front |
-| DF4 | masks in overlaps | positional weights (b), with (c) as the fallback if `batch-reference` shows (b)'s error |
+| DF4 | masks in overlaps | **Built 2026-12-22:** each mask the chance its rect is there, the expected tone-mapped colour over the partly masked rects (section 4.5, C3's built note), from the rects' linear windows |
 | DF5 | fills | keep D7 through positional fill masks; `ALL` stays the backmost rect's |
 | DF6 | one-rect frames | byte-identical through every stage |
 | DF7 | skip granularity | per-rect dirty windows on the union passes (C5), not a full-union redraw |
