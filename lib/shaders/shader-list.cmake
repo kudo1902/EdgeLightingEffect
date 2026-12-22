@@ -23,6 +23,10 @@ set(EDGE_LIGHTING_SHADERS
     neon-glow-cover-fill.frag
     neon-blit.frag
     neon-combine.frag
+    neon-resolve.frag
+    neon-batch-blit.frag
+    neon-batch-ring.frag
+    neon-batch-ring-field.frag
     neon-field.frag
     neon-ring-field.frag
     black-rect.frag

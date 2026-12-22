@@ -5,6 +5,7 @@
 namespace EdgeLighting
 {
     using NeonDetail::ARC_BLOCK_BINDING;
+    using NeonDetail::BATCH_BLOCK_BINDING;
     using NeonDetail::LOOP_SAMPLES_BLOCK_BINDING;
     using NeonDetail::RECT_BLOCK_BINDING;
     using NeonDetail::SEGMENT_BLOCK_BINDING;
@@ -67,6 +68,10 @@ namespace EdgeLighting
         {
             program.SetUniformBlockBinding("RectBlock", RECT_BLOCK_BINDING);
         }
+        if ((blocks & BLOCK_BATCH) != 0)
+        {
+            program.SetUniformBlockBinding("BatchBlock", BATCH_BLOCK_BINDING);
+        }
         if (link)
         {
             link(program);
@@ -95,10 +100,10 @@ namespace EdgeLighting
                              [this](ShaderProgram &p) { gatherUniforms = NeonUniforms::Gather::Link(p); }) &&
                ensureProgram(shade, ShaderSource::NEON_FRAG_SRC, "NeonRenderer.Shade",
                              PROGRAM_SHADE, BLOCK_SEGMENT | BLOCK_ARC | BLOCK_RECT, noGlow,
-                             [this](ShaderProgram &p) { shadeUniforms = NeonUniforms::Shade::Link(p, false); }) &&
+                             [this](ShaderProgram &p) { shadeUniforms = NeonUniforms::Shade::Link(p, false, true); }) &&
                ensureProgram(ring, ShaderSource::NEON_FRAG_SRC, "NeonRenderer.Ring",
                              PROGRAM_RING, BLOCK_SEGMENT | BLOCK_ARC | BLOCK_RECT, noGlow,
-                             [this](ShaderProgram &p) { ringUniforms = NeonUniforms::Shade::Link(p, true); }) &&
+                             [this](ShaderProgram &p) { ringUniforms = NeonUniforms::Shade::Link(p, true, true); }) &&
                ensureProgram(blit, ShaderSource::NEON_BLIT_FRAG_SRC, "NeonRenderer.Blit",
                              PROGRAM_BLIT, 0, noGlow,
                              [this](ShaderProgram &p) { blitUniforms = NeonUniforms::Blit::Link(p); });
@@ -146,7 +151,7 @@ namespace EdgeLighting
         const char *direct = "the glow is shaded directly";
         if (!ensureProgram(fieldBake, ShaderSource::NEON_FIELD_BAKE_FRAG_SRC, "NeonRenderer.Field",
                            PROGRAM_FIELD_BAKE, BLOCK_SEGMENT | BLOCK_ARC | BLOCK_RECT, direct,
-                           [this](ShaderProgram &p) { fieldBakeUniforms = NeonUniforms::Shade::Link(p, false); }) ||
+                           [this](ShaderProgram &p) { fieldBakeUniforms = NeonUniforms::Shade::Link(p, false, false); }) ||
             !ensureProgram(fieldComposite, ShaderSource::NEON_FIELD_FRAG_SRC, "NeonRenderer.FieldComposite",
                            PROGRAM_FIELD_COMPOSITE, 0, direct,
                            [this](ShaderProgram &p) { fieldCompositeUniforms = NeonUniforms::FieldComposite::Link(p); }))
@@ -174,6 +179,25 @@ namespace EdgeLighting
                                  combineUniforms = CombineUniforms{p.Resolve<glm::mat4>("uMVP"),
                                                                    p.Resolve<int>("uCombineSource"),
                                                                    p.Resolve<glm::vec2>("uSourceOrigin")};
+                             });
+    }
+
+    bool NeonPrograms::EnsureBatchPrograms()
+    {
+        const char *over = "the rects' glows are composited over each other rather than added";
+        return ensureProgram(resolve, ShaderSource::NEON_RESOLVE_FRAG_SRC, "NeonRenderer.Resolve",
+                             PROGRAM_RESOLVE, 0, over,
+                             [this](ShaderProgram &p) { resolveUniforms = NeonUniforms::Resolve::Link(p); }) &&
+               ensureProgram(batchBlit, ShaderSource::NEON_BATCH_BLIT_FRAG_SRC, "NeonRenderer.BatchBlit",
+                             PROGRAM_BATCH_BLIT, BLOCK_BATCH, over,
+                             [this](ShaderProgram &p) { batchBlitUniforms = NeonUniforms::BatchBlit::Link(p); }) &&
+               ensureProgram(batchRing, ShaderSource::NEON_BATCH_RING_FRAG_SRC, "NeonRenderer.BatchRing",
+                             PROGRAM_BATCH_RING, BLOCK_SEGMENT | BLOCK_ARC | BLOCK_RECT | BLOCK_BATCH, over,
+                             [this](ShaderProgram &p) { batchRingUniforms = NeonUniforms::BatchRing::Link(p); }) &&
+               ensureProgram(batchRingField, ShaderSource::NEON_BATCH_RING_FIELD_FRAG_SRC,
+                             "NeonRenderer.BatchRingField", PROGRAM_BATCH_RING_FIELD, BLOCK_BATCH, over,
+                             [this](ShaderProgram &p) {
+                                 batchRingFieldUniforms = NeonUniforms::BatchRingField::Link(p);
                              });
     }
 

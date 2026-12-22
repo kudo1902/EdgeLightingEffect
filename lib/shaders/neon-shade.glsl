@@ -663,7 +663,13 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     // 0 that pass 1c kept, 200 levels under pass 1b's guard band. Drop the
     // fieldBake test and that comes back. It also leaves uGlowSide unread in
     // the bake, so UploadEdgeMaskUniforms does not send it there.
+#ifdef NEON_NO_CULL
+    // A batched ring sums other rects' light, so no fragment of it may be
+    // discarded; it zeroes this rect's own term where its mask is 0 instead.
+    bool cull = false;
+#else
     bool cull = !fieldBake;
+#endif
     // Deliberately NOT mirrored in neon-gather.frag - see the note at its top.
     if (cull && uGlowSide == GLOW_SIDE_INSIDE  && d >  sideCull) discard;
     if (cull && uGlowSide == GLOW_SIDE_OUTSIDE && d < -sideCull) discard;

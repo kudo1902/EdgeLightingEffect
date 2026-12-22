@@ -2,6 +2,7 @@
 #define _EDGE_LIGHTING_NEON_UNIFORMS_H_
 
 #include "gl/shader-program.h"
+#include "renderer/neon-tuning.h"
 
 namespace EdgeLighting
 {
@@ -111,8 +112,11 @@ namespace EdgeLighting
             /// (pass 1b is undithered), so only its link resolves this; null
             /// on the others, which never read the window position.
             Uniform<glm::vec2> viewportOrigin;
+            /// neon.frag's linear output (several rects summed); null on the
+            /// programs built from other sources.
+            Uniform<int> linearOut;
 
-            static Shade Link(ShaderProgram &p, bool readsViewportOrigin)
+            static Shade Link(ShaderProgram &p, bool readsViewportOrigin, bool declaresLinearOut)
             {
                 return Shade{p.Resolve<glm::mat4>("uMVP"),
                              p.Resolve<float>("uResolutionScale"),
@@ -122,7 +126,8 @@ namespace EdgeLighting
                              p.Resolve<int>("uArcLUT"),
                              p.Resolve<int>("uGlowCover"),
                              GatherRead::Link(p),
-                             readsViewportOrigin ? p.Resolve<glm::vec2>("uViewportOrigin") : Uniform<glm::vec2>()};
+                             readsViewportOrigin ? p.Resolve<glm::vec2>("uViewportOrigin") : Uniform<glm::vec2>(),
+                             declaresLinearOut ? p.Resolve<int>("uLinearOut") : Uniform<int>()};
             }
         } Shade;
 
@@ -196,6 +201,7 @@ namespace EdgeLighting
             Uniform<float> resolutionScale;
             EdgeMask edge;
             GatherRead gather;
+            Uniform<int> linearOut;
 
             static FieldComposite Link(ShaderProgram &p)
             {
@@ -207,7 +213,8 @@ namespace EdgeLighting
                                       p.Resolve<int>("uFieldSegments"),
                                       p.Resolve<float>("uResolutionScale"),
                                       EdgeMask::Link(p),
-                                      GatherRead::Link(p)};
+                                      GatherRead::Link(p),
+                                      p.Resolve<int>("uLinearOut")};
             }
         } FieldComposite;
 
@@ -239,6 +246,87 @@ namespace EdgeLighting
                                           GatherRead::Link(p)};
             }
         } RingFieldComposite;
+
+        /// The rects' linear windows, one sampler each (neon-batch.glsl).
+        typedef struct Windows
+        {
+            Uniform<int> window[NEON_BATCH_RECTS];
+
+            static Windows Link(ShaderProgram &p)
+            {
+                static_assert(NEON_BATCH_RECTS == 4, "neon-batch.glsl declares uWindow0..3");
+                return Windows{{p.Resolve<int>("uWindow0"), p.Resolve<int>("uWindow1"), p.Resolve<int>("uWindow2"),
+                                p.Resolve<int>("uWindow3")}};
+            }
+        } Windows;
+
+        /// neon-resolve.frag: the linear sum into the shared buffer.
+        typedef struct Resolve
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<int> sum;
+
+            static Resolve Link(ShaderProgram &p)
+            {
+                return Resolve{p.Resolve<glm::mat4>("uMVP"), p.Resolve<int>("uSum")};
+            }
+        } Resolve;
+
+        /// neon-batch-blit.frag.
+        typedef struct BatchBlit
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<glm::vec2> uvScale;
+            Uniform<glm::vec2> uvOffset;
+            Uniform<glm::vec2> viewportOrigin;
+            Uniform<int> source;
+            Windows windows;
+
+            static BatchBlit Link(ShaderProgram &p)
+            {
+                return BatchBlit{p.Resolve<glm::mat4>("uMVP"), p.Resolve<glm::vec2>("uUVScale"),
+                                 p.Resolve<glm::vec2>("uUVOffset"), p.Resolve<glm::vec2>("uViewportOrigin"),
+                                 p.Resolve<int>("uSource"), Windows::Link(p)};
+            }
+        } BatchBlit;
+
+        /// neon-batch-ring.frag: the ring's shading plus the batch.
+        typedef struct BatchRing
+        {
+            Shade shade;
+            Uniform<int> self;
+            Windows windows;
+
+            static BatchRing Link(ShaderProgram &p)
+            {
+                return BatchRing{Shade::Link(p, true, false), p.Resolve<int>("uSelf"), Windows::Link(p)};
+            }
+        } BatchRing;
+
+        /// neon-batch-ring-field.frag.
+        typedef struct BatchRingField
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<glm::vec2> viewportOrigin;
+            Uniform<int> field;
+            Uniform<glm::vec2> ringLo;
+            Uniform<glm::vec4> ringHole;
+            Uniform<glm::vec2> ringRows;
+            Uniform<float> fieldGain;
+            Uniform<int> fieldSegments;
+            GatherRead gather;
+            Uniform<int> self;
+            Windows windows;
+
+            static BatchRingField Link(ShaderProgram &p)
+            {
+                return BatchRingField{p.Resolve<glm::mat4>("uMVP"), p.Resolve<glm::vec2>("uViewportOrigin"),
+                                      p.Resolve<int>("uField"), p.Resolve<glm::vec2>("uRingLo"),
+                                      p.Resolve<glm::vec4>("uRingHole"), p.Resolve<glm::vec2>("uRingRows"),
+                                      p.Resolve<float>("uFieldGain"), p.Resolve<int>("uFieldSegments"),
+                                      GatherRead::Link(p), p.Resolve<int>("uSelf"), Windows::Link(p)};
+            }
+        } BatchRingField;
 
         /// neon-emission.frag (pass 0).
         typedef struct Emission

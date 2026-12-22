@@ -3,6 +3,7 @@
 
 #include "core/shared-buffer.h"
 #include "gl/pass-key.h"
+#include "gl/uniform-buffer.h"
 #include "renderer/base-renderer.h"
 #include "renderer/neon-instance.h"
 #include "renderer/neon-programs.h"
@@ -202,6 +203,43 @@ namespace EdgeLighting
         PassCache mCombineCache;
         /// A combine has been attempted since the buffer was last released.
         bool mCombinedLive = false;
+
+        // --- The summed glow (two or more rects) -------------------------------
+        /// With two or more rects drawing and half float, the glows ADD before
+        /// one tone map: each rect's buffer holds its linear emission, they are
+        /// summed into @c mSum and graded into @c mCombined, and Render draws
+        /// one blit and each rect's ring under exact-weight masks
+        /// (neon-batch.glsl). Otherwise each rect composites over the last.
+        typedef enum class FrameMode
+        {
+            OVER,    ///< Each instance's own Render, back to front.
+            SUMMED,  ///< Fills, one blit, the rings.
+            NO_GLOW  ///< Linear buffers that could not be summed: the fills alone.
+        } FrameMode;
+
+        /// The linear sum of the rects' windows, on the viewport grid: half
+        /// float only, released with @c mCombined.
+        std::shared_ptr<SharedBuffer> mSum;
+        UniformBuffer mBatchBlock;
+        FrameMode mFrameMode = FrameMode::OVER;
+        /// The rects of a summed frame, back to front: BatchBlock's order.
+        std::vector<NeonInstance *> mSummed;
+        /// Two or more rects draw (OnConfigChanged), so a sum is wanted.
+        int mDrawingRects = 0;
+        /// The driver could not hold linear light (no half float): over
+        /// compositing until the context is replaced. Logged once.
+        bool mSumRefused = false;
+
+        /// Refuse the summed glow from the next frame on, saying why.
+        void refuseSum(const char *why);
+        /// Add @p ready's linear windows into @c mSum and tone-map that into
+        /// @c mCombined. False if a buffer could not be allocated.
+        bool renderResolvePass(const FrameContext &ctx, const std::vector<NeonInstance *> &ready);
+        /// Draw each of @p ready's write windows, texel for texel, into the
+        /// bound grid-wide buffer under the blend already applied.
+        void drawWindows(const std::vector<NeonInstance *> &ready);
+        /// Phase 2 of a summed frame: the fills, the one blit, the rings.
+        void renderSummed(const FrameContext &ctx);
 
         /// @ref RenderOffscreen has run for this frame (and its viewport),
         /// so @ref Render need not: it is what a host that calls Render

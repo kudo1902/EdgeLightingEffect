@@ -20,6 +20,10 @@ namespace EdgeLighting
         constexpr GLuint LOOP_SAMPLES_BLOCK_BINDING = 1; ///< LoopSamplesBlock: the gather only.
         constexpr GLuint ARC_BLOCK_BINDING = 2;          ///< ArcBlock: neon.frag and both bakes.
         constexpr GLuint RECT_BLOCK_BINDING = 4;         ///< RectBlock: the gather, neon.frag and the field bake (3 is the flare's ghosts).
+        constexpr GLuint BATCH_BLOCK_BINDING = 5;        ///< BatchBlock: the batched blit and rings.
+        /// The first of the texture units the rects' linear windows are bound
+        /// to (uWindow0..3), above every unit a ring's own shading uses.
+        constexpr int BATCH_WINDOW_UNIT = 8;
     }
 
     /// The GL objects every neon rect draws with, which depend on no rect:
@@ -111,6 +115,10 @@ namespace EdgeLighting
         /// not. Called only when a fill draws through the shader, so a host
         /// with no fill, or one a clear stands in for, never compiles it.
         bool EnsureFillProgram();
+        /// The programs the summed-glow frame draws with: the resolve, the
+        /// batched blit and the two batched rings. Built on the first frame
+        /// with two or more rects drawing.
+        bool EnsureBatchPrograms();
 
         /// Upload the static NDC quad the fullscreen passes draw. Called once
         /// from @ref NeonRenderer::Initialize: the quad is in clip space, so
@@ -139,7 +147,15 @@ namespace EdgeLighting
 
         // --- Uniform handles, one struct per program, resolved by the
         //     Ensure* call that builds the program (ensureProgram's @c link).
+        ShaderProgram resolve;            ///< neon-resolve.frag, the linear sum into the shared buffer.
+        ShaderProgram batchBlit;          ///< neon-batch-blit.frag.
+        ShaderProgram batchRing;          ///< neon-batch-ring.frag.
+        ShaderProgram batchRingField;     ///< neon-batch-ring-field.frag.
         CombineUniforms combineUniforms;
+        NeonUniforms::Resolve resolveUniforms;
+        NeonUniforms::BatchBlit batchBlitUniforms;
+        NeonUniforms::BatchRing batchRingUniforms;
+        NeonUniforms::BatchRingField batchRingFieldUniforms;
         NeonUniforms::Emission emissionUniforms;
         NeonUniforms::GlowCover glowCoverUniforms;
         NeonUniforms::GlowCoverFill glowCoverFillUniforms;
@@ -170,12 +186,17 @@ namespace EdgeLighting
         static constexpr unsigned int PROGRAM_EMISSION = 1u << 9;             ///< @c emission, P0 - built in Initialize, whose failure fails it.
         static constexpr unsigned int PROGRAM_GLOW_COVER_FILL = 1u << 10;     ///< @c glowCoverFill, P0f.
         static constexpr unsigned int PROGRAM_COMBINE = 1u << 11;             ///< @c combine.
+        static constexpr unsigned int PROGRAM_RESOLVE = 1u << 12;             ///< @c resolve.
+        static constexpr unsigned int PROGRAM_BATCH_BLIT = 1u << 13;          ///< @c batchBlit.
+        static constexpr unsigned int PROGRAM_BATCH_RING = 1u << 14;          ///< @c batchRing.
+        static constexpr unsigned int PROGRAM_BATCH_RING_FIELD = 1u << 15;    ///< @c batchRingField.
 
         /// Uniform blocks a program declares, for @ref ensureProgram.
         static constexpr unsigned int BLOCK_SEGMENT = 1u << 0; ///< SegmentBlock
         static constexpr unsigned int BLOCK_ARC = 1u << 1;     ///< ArcBlock
         static constexpr unsigned int BLOCK_SAMPLES = 1u << 2; ///< LoopSamplesBlock
         static constexpr unsigned int BLOCK_RECT = 1u << 3;    ///< RectBlock
+        static constexpr unsigned int BLOCK_BATCH = 1u << 4;   ///< BatchBlock
 
         /// Build @p program from @p fragSrc over neon.vert, once - every
         /// program goes through here. Returns true if it is ready. A failed

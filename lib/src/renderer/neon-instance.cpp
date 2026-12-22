@@ -359,6 +359,7 @@ namespace EdgeLighting
         mFillMesh.vertexArray.SetName(name("NeonRenderer.Fill").c_str());
         mRingMesh.vertexArray.SetName(name("NeonRenderer.Ring").c_str());
         mBlitMesh.vertexArray.SetName(name("NeonRenderer.BlitArea").c_str());
+        mBatchRingMesh.vertexArray.SetName(name("NeonRenderer.BatchRing").c_str());
         mGatherMesh.vertexArray.SetName(name("NeonRenderer.GatherArea").c_str());
     }
 
@@ -404,6 +405,7 @@ namespace EdgeLighting
         mFillMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mRingMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mBlitMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
+        mBatchRingMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mGatherMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mRingField.box.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
 
@@ -1040,7 +1042,9 @@ namespace EdgeLighting
 
         // What Render needs of this phase.
         mFrame.glowReady = mPlan.glowReady;
+        mFrame.linear = mPlan.glowReady && mLinearWanted && mScaled->HoldsSubLevels();
         mFrame.scaledUV = mPlan.scaledUV;
+        mFrame.gridUV = GetRegionUVMap(mPlan.scaledRegion, 1.0f);
         mFrame.gatherUVFull = mPlan.gatherUVFull;
         mFrame.ringField = mPlan.ringField;
         mPlan.active = false;
@@ -1127,6 +1131,104 @@ namespace EdgeLighting
                 renderRingPass(fullResMvp, mFrame.gatherUVFull, mFrame.huePhase, ctx.viewportOrigin, config);
             }
         }
+    }
+
+    void NeonInstance::FillBatchRect(NeonBatchRect &out, glm::vec4 &gridUV) const
+    {
+        const InstanceConfig &config = mCurrentConfig;
+        const glm::ivec2 viewport = mFrame.viewport;
+        // The centre as Render places it, mirrored about the viewport height.
+        const glm::vec2 half(config.geometry.width * 0.5f, config.geometry.height * 0.5f);
+        const glm::vec2 centre(config.geometry.position.x + half.x,
+                               static_cast<float>(viewport.y) - config.geometry.position.y - half.y);
+        // A box as lo, hi: an empty one (0 on either axis) holds no pixel.
+        auto box = [&](const glm::vec2 &extent)
+        {
+            const glm::vec2 e = (extent.x > 0.0f && extent.y > 0.0f) ? extent : glm::vec2(0.0f);
+            return glm::vec4(centre - e, centre + e);
+        };
+        out = NeonBatchRect{};
+        out.centerHalf = glm::vec4(centre, half);
+        out.shape = glm::vec4(GeometryUtils::GetEffectiveCornerRadius(config.geometry),
+                              static_cast<float>(config.neon.glowSide), config.neon.glowSideSoftness,
+                              static_cast<float>(config.neon.opaqueMode));
+        out.cut = glm::vec4(GetCutoffSize(config.neon.insideCutoff), config.neon.insideCutoff.softness,
+                            GetCutoffSize(config.neon.outsideCutoff), config.neon.outsideCutoff.softness);
+        const Cutoff &fillIn = config.neon.opaqueInsideCutoff;
+        const Cutoff &fillOut = config.neon.opaqueOutsideCutoff;
+        out.fillCut = glm::vec4(GetCutoffSize(fillIn), fillIn.softness, GetCutoffSize(fillOut), fillOut.softness);
+        out.uvMap = glm::vec4(mFrame.scaledUV.scale, mFrame.scaledUV.offset);
+        out.bandOuter = box(mBlitBounds.outer);
+        out.bandHole = box(mBlitBounds.hole);
+        out.ringOuter = box(mRingMesh.count > 0 ? mRingBounds.outer : glm::vec2(0.0f));
+        out.ringHole = box(mRingBounds.hole);
+        gridUV = glm::vec4(mFrame.gridUV.scale, mFrame.gridUV.offset - centre * mFrame.gridUV.scale);
+    }
+
+    void NeonInstance::RenderFill(const FrameContext &ctx)
+    {
+        mGL = ctx.glState;
+        const InstanceConfig &config = mCurrentConfig;
+        if (config.neon.enable && config.neon.opaqueMode != OpaqueMode::NONE)
+        {
+            applyCompositeState();
+            renderFillPass(ctx, config);
+        }
+    }
+
+    void NeonInstance::RenderBatchRing(const FrameContext &ctx, int self)
+    {
+        mGL = ctx.glState;
+        if (mBatchRingMesh.count == 0 || mRingMesh.count == 0)
+        {
+            return;
+        }
+        const InstanceConfig &config = mCurrentConfig;
+        const glm::ivec2 viewport = ctx.viewportSize;
+        const glm::vec2 centre(config.geometry.position.x + config.geometry.width * 0.5f,
+                               static_cast<float>(viewport.y) - config.geometry.position.y -
+                                   config.geometry.height * 0.5f);
+        const glm::mat4 mvp = glm::ortho(0.0f, static_cast<float>(viewport.x), 0.0f, static_cast<float>(viewport.y),
+                                         -1.0f, 1.0f) *
+                              glm::translate(glm::mat4(1.0f), glm::vec3(centre, 0.0f));
+        applyCompositeState();
+        if (mFrame.ringField.use)
+        {
+            const RingFieldLayout &layout = mRingField.layout;
+            NeonUniforms::BatchRingField &u = mPrograms.batchRingFieldUniforms;
+            mPrograms.batchRingField.Use();
+            u.mvp.Set(mvp);
+            u.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
+            mRingField.buffer.BindTexture(7);
+            u.field.Set(7);
+            u.ringLo.Set(layout.origin);
+            u.ringHole.Set(glm::vec4(layout.hole));
+            u.ringRows.Set(glm::vec2(layout.rows));
+            u.fieldGain.Set(mFrame.ringField.gain);
+            u.fieldSegments.Set(config.neon.segmentBoosts.empty() ? 0 : 1);
+            bindGatherBuffer(u.gather, mFrame.gatherUVFull);
+            u.self.Set(self);
+            for (int k = 0; k < NEON_BATCH_RECTS; ++k)
+            {
+                u.windows.window[k].Set(NeonDetail::BATCH_WINDOW_UNIT + k);
+            }
+            mBatchRingMesh.Draw();
+            mPrograms.batchRingField.Unuse();
+            return;
+        }
+        bindLightBlocks();
+        NeonUniforms::BatchRing &u = mPrograms.batchRingUniforms;
+        mPrograms.batchRing.Use();
+        uploadNeonUniforms(u.shade, mRectBlocks.ring, mvp, 1.0f, mFrame.huePhase, mRingLimits, false, config);
+        u.shade.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
+        bindGatherBuffer(u.shade.gather, mFrame.gatherUVFull);
+        u.self.Set(self);
+        for (int k = 0; k < NEON_BATCH_RECTS; ++k)
+        {
+            u.windows.window[k].Set(NeonDetail::BATCH_WINDOW_UNIT + k);
+        }
+        mBatchRingMesh.Draw();
+        mPrograms.batchRing.Unuse();
     }
 
     void NeonInstance::applyCompositeState()
@@ -2229,6 +2331,18 @@ namespace EdgeLighting
         blitVerts.reserve(96);
         PushAnnulus(blitVerts, blitOuter, ringOuter); // outside the ring
         PushAnnulus(blitVerts, ringHole, blitHole);   // inside it
+        mBlitBounds = Annulus{blitOuter, blitHole};
+
+        // A summed frame's ring: a pixel wider each way, the predicate in the
+        // shader deciding which pixels are its own.
+        std::vector<float> batchRingVerts;
+        batchRingVerts.reserve(48);
+        if (ringOuter.x > 0.0f && ringOuter.y > 0.0f)
+        {
+            PushAnnulus(batchRingVerts, ringOuter + glm::vec2(1.0f),
+                        glm::max(ringHole - glm::vec2(1.0f), glm::vec2(0.0f)));
+        }
+        mBatchRingMesh.Upload(batchRingVerts.data(), batchRingVerts.size());
 
         // The GATHER pass's area, in pass 1's SCALED space: everything pass 1
         // or the ring will read the gather at, plus the gather's own bilinear
@@ -2496,6 +2610,7 @@ namespace EdgeLighting
         // nothing, which no config comparison would see.
         key.Add(mScaled->GetId());
         key.Add(mScaled->GetVersion());
+        key.Add(mLinearWanted ? 1 : 0); // uLinearOut: linear emission, not tone-mapped
         return key;
     }
 
@@ -2985,6 +3100,9 @@ namespace EdgeLighting
         // The blit applies the cut and the cutoffs to what this writes.
         mPrograms.shade.Use();
         uploadNeonUniforms(mPrograms.shadeUniforms, mRectBlocks.glow, mvp, scale, huePhase, mGlowLimits, true, config);
+        // After BeginWrite, which decides the buffer's format: an 8-bit
+        // fallback cannot hold linear light.
+        mPrograms.shadeUniforms.linearOut.Set(mLinearWanted && mScaled->HoldsSubLevels() ? 1 : 0);
         bindGatherBuffer(mPrograms.shadeUniforms.gather, gatherUV);
 
         // Tight glow quad - opaque's far region is covered by the fill pass,
@@ -3022,6 +3140,7 @@ namespace EdgeLighting
         composite.fieldGain.Set(gain);
         composite.fieldTexelScale.Set(mGlowField.texelScale);
         composite.fieldSegments.Set(mCurrentConfig.neon.segmentBoosts.empty() ? 0 : 1);
+        composite.linearOut.Set(mLinearWanted && mScaled->HoldsSubLevels() ? 1 : 0);
         // Pass 1b's discards, which the composite repeats so the shared
         // buffer ends where pass 1b's does (I76) - the only ones, since the
         // bake makes none (V35).
@@ -3393,6 +3512,7 @@ namespace EdgeLighting
         // is undithered, so it never reads the origin): set here, not in the
         // shared upload.
         mPrograms.ringUniforms.viewportOrigin.Set(glm::vec2(viewportOrigin));
+        mPrograms.ringUniforms.linearOut.Set(0);
 
         // What the gather pass produced, in place of running the loop here -
         // the same buffer pass 1 shaded from, through the same region, here

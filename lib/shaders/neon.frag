@@ -15,9 +15,19 @@
 // bake (neon-field-bake.frag) runs.
 // ---------------------------------------------------------------------------
 
+// Set on pass 1b while several rects' glows are summed (NeonRenderer): the
+// buffer then holds the PRE-tone-map emission, which the resolve pass adds
+// across rects and grades once. The clamp keeps a half-float channel finite,
+// so a huge intensity cannot become the infinity that tone-maps to NaN.
+uniform int uLinearOut;
+
 void main() {
     NeonEdge edge;
     vec3 result = neonShade(false, edge);
+    if (uLinearOut != 0) {
+        fragColor = vec4(min(result, vec3(NEON_LINEAR_MAX)), 1.0);
+        return;
+    }
     bool blitOwnsCut = (uBlitOwnsCut != 0);
 
     // --- Grade --------------------------------------------------------

@@ -62,7 +62,7 @@ uniform vec2      uGatherUVOffset;
 // read the intensity (only the bloom's reach does, which the arc term's
 // gain ignores too). Branching on a uniform, so a config with no segments
 // composites exactly what it did before the field had a second channel.
-vec3 fieldShade(vec2 field) {
+vec3 fieldLinear(vec2 field) {
     vec2 gatherUV = vPos * uGatherUVScale + uGatherUVOffset;
     vec3 col = textureLod(uGather, gatherUV, 0.0).rgb;
 
@@ -71,5 +71,9 @@ vec3 fieldShade(vec2 field) {
         vec3 segColHue = textureLod(uGatherSeg, gatherUV, 0.0).rgb;
         linear += segColHue * field.g;
     }
-    return neonToneMap(linear);
+    return linear;
+}
+
+vec3 fieldShade(vec2 field) {
+    return neonToneMap(fieldLinear(field));
 }

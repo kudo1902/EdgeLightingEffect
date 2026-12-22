@@ -365,6 +365,16 @@
 //     NEON_RECT_SLOT, defined in neon-common.glsl. ---
 #define NEON_RECT_SLOTS           1
 
+// The most rects the BATCHED composites sum: one sampler (uWindow0..3) and one
+// BatchBlock element each, and a fragment shader has 16 texture units, of
+// which the ring's own shading takes eight. With more drawing, the neon falls
+// back to over-compositing (NeonRenderer).
+#define NEON_BATCH_RECTS          4
+
+// The largest value a rect's linear (pre-tone-map) buffer and the sum of them
+// hold, under half float's 65504.
+#define NEON_LINEAR_MAX           65000.0
+
 // --- Perimeter gather-loop upper bound. Sizes the LoopSamplesBlock UBO and
 //     the shader's array. The gather iterates only uNumSamples of them
 //     (NeonRectConfig::numSamples, which defaults to this), so it is a ceiling,

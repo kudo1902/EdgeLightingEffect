@@ -32,6 +32,7 @@
 uniform vec2      uFieldOrigin; ///< vPos of the field's texel (0, 0) corner.
 uniform vec2      uFieldTexelScale; ///< Field texels per vPos unit: the reduced buffer's texels per scaled px.
 uniform float     uResolutionScale; ///< The reduced buffer's scale: converts its px to destination px, as neon.frag does.
+uniform int       uLinearOut;       ///< As neon.frag's: write the pre-tone-map emission.
 
 void main() {
     // Pass 1b's discards, term for term (neon.frag with uBlitOwnsCut 1): the
@@ -62,6 +63,10 @@ void main() {
         if (dIn  < -(inHalf + BLIT_CUTOFF_GUARD_PX)) discard;
     }
     vec2 field = texelFetch(uField, ivec2(floor((vPos - uFieldOrigin) * uFieldTexelScale)), 0).rg;
+    if (uLinearOut != 0) {
+        fragColor = vec4(min(fieldLinear(field), vec3(NEON_LINEAR_MAX)), 1.0);
+        return;
+    }
     vec3 result = fieldShade(field);
 
     // Not dithered: this writes the reduced buffer, which the blit reads

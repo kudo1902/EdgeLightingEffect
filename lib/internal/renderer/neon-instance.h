@@ -2,6 +2,7 @@
 #define _EDGE_LIGHTING_NEON_INSTANCE_H_
 
 #include "renderer/base-renderer.h"
+#include "renderer/neon-batch-block.h"
 #include "renderer/neon-programs.h"
 #include "renderer/neon-shade-uniforms.h"
 #include "renderer/neon-tuning.h"
@@ -766,6 +767,27 @@ namespace EdgeLighting
         /// effect's registry; the instance owns the buffer and releases it.
         std::shared_ptr<SharedBuffer> GetScaledBuffer() const { return mScaled.Share(); }
 
+        // --- The summed glow (several rects, NeonRenderer) ------------------
+        /// Whether pass 1b (and pass 1c) write the pre-tone-map emission from
+        /// the next offscreen phase on, for the renderer to add to the other
+        /// rects'. Honoured only while the reduced buffer is half float.
+        void SetLinearWanted(bool linear) { mLinearWanted = linear; }
+        /// Whether this frame's reduced buffer holds that linear emission.
+        bool IsFrameLinear() const { return mFrame.linear; }
+        /// This rect as the batched composites read it, from what this frame's
+        /// offscreen phase left, and in @p gridUV the map from an
+        /// effect-frame pixel position to the viewport grid's uv (scale .xy,
+        /// offset .zw).
+        void FillBatchRect(NeonBatchRect &out, glm::vec4 &gridUV) const;
+        /// Pass 2a alone: this rect's opaque fill, if it has one.
+        void RenderFill(const FrameContext &ctx);
+        /// Pass 2c of a summed frame: this rect's ring, shading its own light
+        /// at full resolution and adding the others' windows (bound, with the
+        /// BatchBlock, by the caller). @p self is its index in that block.
+        void RenderBatchRing(const FrameContext &ctx, int self);
+        /// The frame is composited; the next one needs its offscreen phase.
+        void EndFrame() { mFrame.prepared = false; }
+
         /// A buffer of the reduced buffer's kind - the same format tiers and
         /// fallback text - named @p name: what @ref NeonRenderer's combined
         /// shared buffer is made of, so the two can never differ. Creates no
@@ -1318,6 +1340,8 @@ namespace EdgeLighting
         /// buffers through.
         typedef struct FrameState : FrameCore
         {
+            bool linear = false; ///< The reduced buffer holds linear emission.
+            UVMap gridUV;        ///< Rect-local full-res px to the viewport grid's uv.
             bool glowReady = false;       ///< Every offscreen pass the composites read succeeded: the blit and the ring draw.
             UVMap scaledUV;               ///< Full-res rect-local px -> the reduced buffer's uv, for the blit.
             UVMap gatherUVFull;           ///< Full-res rect-local px -> the gather buffer's uv, for the ring.
@@ -2015,6 +2039,11 @@ namespace EdgeLighting
         Mesh mFillMesh{"NeonRenderer.Fill"};
         Mesh mRingMesh{"NeonRenderer.Ring"};                           ///< The edge ring's annulus, FULL-RES rect-local px; see setupRingGeometry.
         Mesh mBlitMesh{"NeonRenderer.BlitArea"};                       ///< The lit area outside the ring, the same; empty whenever nothing there can be lit.
+        /// The ring grown a pixel each way, for a summed frame, where the
+        /// shader's predicate and not the mesh decides a pixel's owner.
+        Mesh mBatchRingMesh{"NeonRenderer.BatchRing"};
+        Annulus mBlitBounds; ///< The lit band (mBlitMesh's outer box and hole); setupRingGeometry.
+        bool mLinearWanted = false;
         Mesh mGatherMesh{"NeonRenderer.GatherArea"};                   ///< The gather pass's quad - pass 1b's and the ring's, padded - in SCALED rect-local px.
         Annulus mGlowBounds;                                           ///< Pass 1b's quad; setupGeometry.
         Annulus mGatherBounds;                                         ///< The gather quad; setupRingGeometry.

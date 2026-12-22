@@ -2,6 +2,7 @@
 #include "renderer/neon-instance-retry.h"
 #include "gl/gl-state-scope.h"
 #include "gl/framebuffer.h"
+#include <glm/gtc/matrix_transform.hpp>
 #include "util/gl-utils.h"
 #include "util/log-util.h"
 #include <algorithm>
@@ -14,6 +15,10 @@ namespace EdgeLighting
         mInstances.push_back(std::make_unique<NeonInstance>(mPrograms, mEmissionAtlas, 0));
         // Creates no GL object: the buffer allocates on the first combine.
         mCombined = NeonInstance::MakeSharedBuffer("NeonRenderer.Combined");
+        // Half float or nothing: 8 bits cannot hold linear light.
+        mSum = std::make_shared<SharedBuffer>(
+            "NeonRenderer.Sum", std::vector<SharedBuffer::Format>{{GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, "RGBA16F", true}},
+            "the rects' glows are composited over each other rather than added");
     }
 
     NeonRenderer::~NeonRenderer()
@@ -23,6 +28,7 @@ namespace EdgeLighting
         // its own destructor, while the context is still current).
         releaseSlot();
         mCombined->Release();
+        mSum->Release();
     }
 
     bool NeonRenderer::Initialize()
@@ -97,6 +103,11 @@ namespace EdgeLighting
         mCombined->MarkNotReady();
         mCombined->ForgetFormatTier();
         mCombineCache.Invalidate();
+        mSum->MarkNotReady();
+        mSum->ForgetFormatTier();
+        mSumRefused = false;
+        mFrameMode = FrameMode::OVER;
+        mSummed.clear();
         mOffscreenDone = false;
         mInitialized = false;
         mFailedInstanceCount = 0;
@@ -129,6 +140,14 @@ namespace EdgeLighting
         const FrameContext &ctx = glScope.Context();
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
+        // Whether this frame sums the rects' glows. The programs are built on
+        // the first such frame; a failure composites them over each other.
+        const bool linear = mDrawingRects >= 2 && mDrawingRects <= NEON_BATCH_RECTS && !mSumRefused &&
+                            mPrograms.EnsureCombineProgram() && mPrograms.EnsureBatchPrograms();
+        for (const std::unique_ptr<NeonInstance> &instance : mInstances)
+        {
+            instance->SetLinearWanted(linear);
+        }
         // PASS-MAJOR (C2a): every rect's stage 0 (the decisions), then every
         // rect's emission, every rect's coverage tables, every rect's gather,
         // every rect's shading, then each rect's closing. A rect's passes keep
@@ -199,11 +218,107 @@ namespace EdgeLighting
             RenderOffscreen(ctx);
         }
         mOffscreenDone = false;
-        // Back to front: instance 0 first, each over what is already there.
+        if (mFrameMode == FrameMode::OVER)
+        {
+            // Back to front: instance 0 first, each over what is already there.
+            for (const std::unique_ptr<NeonInstance> &instance : mInstances)
+            {
+                instance->Render(ctx);
+            }
+            return;
+        }
+        renderSummed(ctx);
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
-            instance->Render(ctx);
+            instance->EndFrame();
         }
+    }
+
+    void NeonRenderer::renderSummed(const FrameContext &ctx)
+    {
+        // Every fill first, in rect order, then the glow over all of them: a
+        // fill that used to land on a rect behind it is taken off that rect's
+        // light by the mask (neon-batch.glsl) instead.
+        for (const std::unique_ptr<NeonInstance> &instance : mInstances)
+        {
+            instance->RenderFill(ctx);
+        }
+        if (mFrameMode != FrameMode::SUMMED)
+        {
+            return;
+        }
+
+        NeonBatchBlockData block;
+        glm::vec4 gridUV(0.0f);
+        const int count = static_cast<int>(mSummed.size());
+        block.info.x = static_cast<float>(count);
+        // The box of every rect's lit band: what the one blit covers.
+        glm::vec2 lo(0.0f);
+        glm::vec2 hi(0.0f);
+        bool lit = false;
+        for (int i = 0; i < count; ++i)
+        {
+            glm::vec4 uv(0.0f);
+            mSummed[static_cast<size_t>(i)]->FillBatchRect(block.rects[i], uv);
+            if (i == 0)
+            {
+                gridUV = uv; // every rect's grid is the same one
+            }
+            const glm::vec4 band = block.rects[i].bandOuter;
+            if (band.z <= band.x || band.w <= band.y)
+            {
+                continue;
+            }
+            lo = lit ? glm::min(lo, glm::vec2(band.x, band.y)) : glm::vec2(band.x, band.y);
+            hi = lit ? glm::max(hi, glm::vec2(band.z, band.w)) : glm::vec2(band.z, band.w);
+            lit = true;
+        }
+        mBatchBlock.SetData(&block, sizeof(block));
+        mBatchBlock.BindBase(NeonDetail::BATCH_BLOCK_BINDING);
+        // A unit with no rect behind it still gets a complete texture, which
+        // Apple's driver asks of a sampler whether or not it is read.
+        for (int k = 0; k < NEON_BATCH_RECTS; ++k)
+        {
+            mSummed[static_cast<size_t>(k < count ? k : 0)]->GetScaledBuffer()->BindTexture(
+                static_cast<GLuint>(NeonDetail::BATCH_WINDOW_UNIT + k));
+        }
+
+        const glm::vec2 viewport(ctx.viewportSize);
+        lo = glm::clamp(lo - glm::vec2(1.0f), glm::vec2(0.0f), viewport);
+        hi = glm::clamp(hi + glm::vec2(1.0f), glm::vec2(0.0f), viewport);
+        if (lit && hi.x > lo.x && hi.y > lo.y)
+        {
+            ctx.glState->Apply(ctx.glState->OnCaller(PipelineState::PremultipliedOver()));
+            NeonUniforms::BatchBlit &u = mPrograms.batchBlitUniforms;
+            mPrograms.batchBlit.Use();
+            u.mvp.Set(glm::ortho(0.0f, viewport.x, 0.0f, viewport.y, -1.0f, 1.0f) *
+                      glm::translate(glm::mat4(1.0f), glm::vec3((lo + hi) * 0.5f, 0.0f)) *
+                      glm::scale(glm::mat4(1.0f), glm::vec3((hi - lo) * 0.5f, 1.0f)));
+            u.uvScale.Set(glm::vec2(gridUV.x, gridUV.y));
+            u.uvOffset.Set(glm::vec2(gridUV.z, gridUV.w));
+            u.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
+            mCombined->BindTexture(0);
+            u.source.Set(0);
+            for (int k = 0; k < NEON_BATCH_RECTS; ++k)
+            {
+                u.windows.window[k].Set(NeonDetail::BATCH_WINDOW_UNIT + k);
+            }
+            mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
+            mPrograms.batchBlit.Unuse();
+        }
+        for (int i = 0; i < count; ++i)
+        {
+            mSummed[static_cast<size_t>(i)]->RenderBatchRing(ctx, i);
+        }
+    }
+
+    void NeonRenderer::refuseSum(const char *why)
+    {
+        if (!mSumRefused)
+        {
+            LOG_W("NeonRenderer: %s - the rects' glows are composited over each other rather than added.", why);
+        }
+        mSumRefused = true;
     }
 
     void NeonRenderer::registerShared(const std::shared_ptr<SharedBuffer> &buffer)
@@ -234,6 +349,32 @@ namespace EdgeLighting
             }
         }
 
+        // Linear buffers are never shared as they are: they are summed and
+        // tone-mapped into the combined buffer, one rect or several.
+        mFrameMode = FrameMode::OVER;
+        mSummed.clear();
+        size_t linear = 0;
+        for (NeonInstance *instance : ready)
+        {
+            linear += instance->IsFrameLinear() ? 1 : 0;
+        }
+        if (linear > 0)
+        {
+            registerShared(mCombined);
+            if (linear == ready.size() && renderResolvePass(ctx, ready))
+            {
+                mFrameMode = FrameMode::SUMMED;
+                mSummed = ready;
+                return;
+            }
+            refuseSum(linear == ready.size() ? "the sum of the rects' glows could not be allocated"
+                                             : "a rect's buffer fell back to 8 bits");
+            mCombined->MarkNotReady();
+            mCombineCache.Invalidate();
+            mFrameMode = FrameMode::NO_GLOW;
+            return;
+        }
+
         // A rect's buffer that is only a window of the viewport grid (step 4:
         // the instances' own buffers once several rects draw) is not the
         // shared buffer's contract, so it goes through the combine even
@@ -256,6 +397,7 @@ namespace EdgeLighting
         if (mCombinedLive)
         {
             mCombined->Release();
+            mSum->Release();
             mCombineCache.Invalidate();
             mCombinedLive = false;
         }
@@ -315,6 +457,16 @@ namespace EdgeLighting
 
         // The frame's own blend: premultiplied over, back to front.
         ctx.glState->Apply(PipelineState::PremultipliedOver());
+        drawWindows(ready);
+        RestoreTarget(ctx);
+
+        mCombined->MarkReady(viewport);
+        mCombineCache.Commit(key, true);
+        return true;
+    }
+
+    void NeonRenderer::drawWindows(const std::vector<NeonInstance *> &ready)
+    {
         mPrograms.combine.Use();
         mPrograms.combineUniforms.mvp.Set(glm::mat4(1.0f));
         mPrograms.combineUniforms.source.Set(0);
@@ -336,6 +488,69 @@ namespace EdgeLighting
             mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
         }
         mPrograms.combine.Unuse();
+    }
+
+    bool NeonRenderer::renderResolvePass(const FrameContext &ctx, const std::vector<NeonInstance *> &ready)
+    {
+        const glm::ivec2 viewport = ctx.viewportSize;
+        // Keyed as the over-compositing combine is, marked apart from it: what
+        // the buffer holds is a pure function of the windows.
+        PassKey key;
+        for (NeonInstance *instance : ready)
+        {
+            const SharedBuffer *buffer = instance->GetScaledBuffer().get();
+            key.Add(buffer->GetId());
+            key.Add(buffer->GetVersion());
+        }
+        key.Add(viewport);
+        key.Add(1); // summed
+        if (mCombined->IsReady() &&
+            mCombineCache.Hit(key, (mBypass & static_cast<uint32_t>(NeonBypass::COMBINE)) != 0))
+        {
+            return true;
+        }
+        mCombineCache.Invalidate();
+        mCombinedLive = true;
+
+        const glm::ivec2 texels = ready.front()->GetScaledBuffer()->GetGrid();
+        glm::ivec4 bounds = ready.front()->GetScaledBuffer()->GetWriteWindow();
+        for (NeonInstance *instance : ready)
+        {
+            const glm::ivec4 w = instance->GetScaledBuffer()->GetWriteWindow();
+            bounds = glm::ivec4(std::min(bounds.x, w.x), std::min(bounds.y, w.y), std::max(bounds.z, w.z),
+                                std::max(bounds.w, w.w));
+        }
+        if ((mBypass & static_cast<uint32_t>(NeonBypass::CLEAR)) != 0)
+        {
+            mSum->ForgetContents();
+            mCombined->ForgetContents();
+        }
+        // The sum: each window added, texel for texel. Blending half float is
+        // the one thing asked of the driver here that nothing else asks.
+        if (!mSum->BeginWrite(*ctx.glState, texels, bounds))
+        {
+            RestoreTarget(ctx);
+            return false;
+        }
+        ctx.glState->Apply(PipelineState::Opaque().WithBlend(GL_ONE, GL_ONE, GL_ONE, GL_ONE));
+        drawWindows(ready);
+
+        // Then the one tone map, unblended.
+        if (!mCombined->BeginWrite(*ctx.glState, texels, bounds))
+        {
+            RestoreTarget(ctx);
+            return false;
+        }
+        mPrograms.resolve.Use();
+        mPrograms.resolveUniforms.mvp.Set(glm::mat4(1.0f));
+        mSum->BindTexture(0);
+        mPrograms.resolveUniforms.sum.Set(0);
+        if (bounds.z > bounds.x && bounds.w > bounds.y)
+        {
+            glViewport(bounds.x, bounds.y, bounds.z - bounds.x, bounds.w - bounds.y);
+            mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
+        }
+        mPrograms.resolve.Unuse();
         RestoreTarget(ctx);
 
         mCombined->MarkReady(viewport);
@@ -441,6 +656,7 @@ namespace EdgeLighting
             drawing += effective[static_cast<size_t>(i)] ? 1 : 0;
         }
         layer.regionBuffers = drawing >= 2;
+        mDrawingRects = drawing;
         NeonRectConfig absent;
         absent.enable = false;
         const Shape &absentShape = config.ResolveShape(0);
