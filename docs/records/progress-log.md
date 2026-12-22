@@ -5,6 +5,18 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-23 - Phase F, C4: full-resolution light where rings cross
+
+Built (dfe1f4c, ef1b8a5; the plan's C4 note has the detail). Where two rects'
+edge rings cross, the ring that draws the pixel used to read the other rect's
+light from its reduced window, so that line went soft for a ring's width. Each
+rect now shades its ring's crossing pieces at full resolution into a small
+offscreen atlas the rings read. Crossings within 1.16 levels of the
+full-resolution sum (29-160 with the tiles off); one rect byte-identical; new
+default sequence baseline `seq-default-c4.log`. Cost: the tiles redraw every
+frame, so a still frame with two crossing rects went 0.095 -> 0.137 ms. Keying
+them is the first step of C5.
+
 ## 2026-12-22 - Phase F, C3: overlapping glows add before one tone map
 
 Built (7517080, 3b0c5bb, d2e3713, 895b879, 3f4261c; the plan's C3 note has the
