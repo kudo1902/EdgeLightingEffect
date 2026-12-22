@@ -532,6 +532,38 @@ gives ring i the full-resolution `E_j` instead:
   the line of rect j through rect i's ring must be as sharp as elsewhere
   (measured across the line). `partition` unchanged (the ownership is C3's).
 
+*C4 built 2026-12-23 (dfe1f4c, ef1b8a5).* As designed, with two changes: a
+tile belongs to the rect whose light it holds, not to a box's owner (its `E_k`
+is the same whichever lower ring reads it), so rect k's tiles are its ring
+strips intersected with every lower rect's ring, merged within a strip so they
+never overlap (`neon-batch-tiles.h`, CPU-tested; at most `NEON_BATCH_TILES` 48,
+four rects' worst case; shelf-packed into one RGBA16F atlas sized in steps of
+64 with hysteresis). `neon-batch-tile.frag` and `neon-batch-tile-field.frag`
+(programs of their own) draw them in `RenderOffscreen`; the two batched ring
+programs read rect k's light from its tile where one covers the pixel (sampler
+unit 12, the list in `BatchBlock`), else its window. `NeonBypass::CROSSING_TILES`
+turns them off for the gate's control. The crossing reference is each rect's
+window at scale 1.0 (pass 1b's exact linear light); an inverted single-rect
+buffer read 2.56 levels with tiles off at 1.0, so the error was the
+reference's. Crossing pixels on `red-green`, `four` and a thin-line hue scene
+at 1.0 / 0.5 / 0.35: within 1.16 levels of the full-resolution sum (bound 2;
+29-160 with tiles off below 1.0), a 1 px line across a ring within 2 of its
+profile beside it (55-58 off). One rect byte-identical on every gate; the five
+two-rect presets and every default `sequence` digest but seq 9 and 14 move
+(new baseline `seq-default-c4.log`). Cost at two crossing rects, scale 0.5:
+still 0.095 -> 0.137 ms, hue 0.245 -> 0.300, intensity 0.155 -> 0.193 (four:
+0.169 -> 0.261 still); a still frame had no offscreen pass before and now draws
+the tiles. That was this note's "no skip", and it was wrong: the tiles are an
+offscreen atlas, not the caller's target, so they can persist and be keyed like
+any pass - the first thing C5 does.
+
+| reduced window (C3) | crossing tile (C4) |
+| ------------------- | ------------------ |
+| ![crossing, C3](../images/neon-batch/c4-crossing-off.png) | ![crossing, C4](../images/neon-batch/c4-crossing-tiles.png) |
+
+Scale 0.35, the `four` scene, magnified: the yellow line's soft stub inside the
+green rect's ring is gone.
+
 **C5 - skips over dirty windows.** Per-rect keys on the union passes,
 scissored redraw, the `sequence` assertion above, and `NeonBypass` bits for
 each new skip.
