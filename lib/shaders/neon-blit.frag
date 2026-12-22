@@ -1,6 +1,7 @@
 #include "renderer/neon-tuning.h"
 #include "neon-grade.glsl"
 #include "neon-sdf.glsl"
+#include "neon-edge-cut.glsl"
 precision highp float;
 
 // Pass 2b of the scaled neon path: bilinear composite of the reduced-resolution
@@ -143,46 +144,10 @@ void main() {
         vec2  halfSize = uRectSize * 0.5;
         float d        = sdRoundBox(p, halfSize, uCornerRadius);
         float aa       = max(sdRoundBoxFwidth(p, halfSize, uCornerRadius), 1e-6);
-        float soft     = max(uGlowSideSoftness, aa);
-        float back     = 0.5 * aa;
-
-        // Same anchor, same floor, same curve as neon.frag's post-grade cut -
-        // see the derivation there. Keep the two in step; they are one edge,
-        // written twice because only one of them ever runs.
-        if (uGlowSide == GLOW_SIDE_INSIDE)
-        {
-            cut = 1.0 - smoothstep(back - soft, back, d);
-        }
-        else if (uGlowSide == GLOW_SIDE_OUTSIDE)
-        {
-            cut = smoothstep(-back, soft - back, d);
-        }
-
-        // Same again for the cutoffs: neon.frag's masks after the grade, with
-        // its direct-path floor - one destination pixel, which is what aa is
-        // here. Midpoints softness/2 past each cutoff, ramps centred on them
-        // and spanning the floored softness, so each starts at its cutoff and
-        // ends softness past it. A dead side gets the neutral distance and its
-        // smoothstep saturates to exactly 1.
-        if (cutIn || cutOut)
-        {
-            float inHalf  = 0.5 * max(uInsideCutoffSoftness,  aa);
-            float outHalf = 0.5 * max(uOutsideCutoffSoftness, aa);
-            float inMid   = uInsideCutoff  + 0.5 * max(uInsideCutoffSoftness,  0.0);
-            float outMid  = uOutsideCutoff + 0.5 * max(uOutsideCutoffSoftness, 0.0);
-            float dIn     = cutIn  ? d + inMid : CUTOFF_NEUTRALISED;
-            float dOut    = cutOut ? bandOuterDistance(p, d, halfSize, uCornerRadius, outMid)
-                                   : -CUTOFF_NEUTRALISED;
-            cut *= smoothstep(-inHalf, inHalf, dIn);
-            cut *= 1.0 - smoothstep(-outHalf, outHalf, dOut);
-        }
+        cut = neonEdgeCut(p, d, aa, halfSize, uCornerRadius, uGlowSide, uGlowSideSoftness,
+                          vec4(uInsideCutoff, uInsideCutoffSoftness, uOutsideCutoff, uOutsideCutoffSoftness));
     }
 
-    // Applied to the premultiplied sample, so colour and coverage scale
-    // together and the layer thins out as a whole rather than dimming while it
-    // keeps occluding. At BOTH with no live cutoff this is a multiply by an
-    // exact 1.0, so that path stays bit-identical to the plain texture read
-    // this shader used to be.
     fragColor = src * cut;
 
     // The output dither (neon-grade.glsl): this is the write to the caller's

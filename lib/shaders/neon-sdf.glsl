@@ -40,13 +40,20 @@ float sdRoundBox(vec2 p, vec2 b, float r) {
 // moves one axis of p. q and length(max(q, 0)) are sdRoundBox's own, so a
 // caller taking both pays for the length once. A derivative: take it in
 // uniform control flow.
-float sdRoundBoxFwidth(vec2 p, vec2 b, float r) {
+float sdRoundBoxWidth(vec2 p, vec2 b, float r, vec2 px) {
     vec2  q  = abs(p) - b + r;
     vec2  qp = max(q, 0.0);
     float l  = length(qp);
     vec2  g  = (q.x > 0.0 && q.y > 0.0) ? qp / l
              : ((q.x > q.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
-    return dot(g, fwidth(p));
+    return dot(g, px);
+}
+
+// The derivative form: px is fwidth(p), so this must be taken in uniform
+// control flow. A caller that discards first takes fwidth(p) itself at the
+// top and calls sdRoundBoxWidth.
+float sdRoundBoxFwidth(vec2 p, vec2 b, float r) {
+    return sdRoundBoxWidth(p, b, r, fwidth(p));
 }
 
 // --- Band boundary distances -------------------------------------------
