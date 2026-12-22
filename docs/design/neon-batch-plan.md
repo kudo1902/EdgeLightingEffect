@@ -500,6 +500,38 @@ reduced window (C4).
 `partition` is rewritten first and run on random multi-rect configs, then the
 ring moves.
 
+*C4 as designed 2026-12-22, after C3.* The paragraph above unions the rings
+in one program, which would bind every rect's tables, the same texture-unit wall
+C3 met. C3 already partitions the rings by predicate; what is left is the light.
+At a pixel inside the rings of rects i and j (i < j, so i's ring draws it),
+ring i shades its own `E_i` at full resolution but reads `E_j` from j's
+REDUCED window, so j's line is soft for a ring's width at every crossing. C4
+gives ring i the full-resolution `E_j` instead:
+
+- **Crossing boxes.** On the CPU, intersect every pair of drawing rects' ring
+  annuli (axis-aligned strips, so the intersections are rectangles, usually
+  four small squares per crossing pair). For each box, its owner is the lowest
+  rect whose ring covers it - the one whose ring draws those pixels.
+- **Crossing tiles, offscreen.** In `RenderOffscreen`, for each box and each
+  OTHER rect whose ring covers it, that rect's ring shading writes its linear
+  `E_k` (the C3 `uLinearOut` form) at full resolution into a tile of one
+  crossing atlas (RGBA16F, packed boxes, one sampler). A program object of its
+  own (an offscreen target unblended next to the caller's blended one is build
+  AB's 93-624x on the AMD driver). Rect k's tile is what its own ring would
+  shade there: from its ring field's composite in linear form when its ring
+  draws through the field, else from the ring program.
+- **The ring reads tiles.** `batchAddWindows` takes a rect's light from its
+  tile where a tile covers the pixel, from its window elsewhere; the mask
+  expectation is unchanged and gets full-resolution `E_k` in crossings.
+- **No skip.** The rings redraw every frame, so the tiles do too; they are
+  small (crossing area only). The atlas is a `GLName` wrapper, sized with a
+  step so a moving crossing does not reallocate every frame.
+- **Gates.** One rect: unchanged, byte-identical. `batch-reference` gains a
+  crossing check: crossing pixels of unmasked rects against `tonemap(sum E_k)`
+  with each `E_k` from its own single-rect effect's ring at full resolution;
+  the line of rect j through rect i's ring must be as sharp as elsewhere
+  (measured across the line). `partition` unchanged (the ownership is C3's).
+
 **C5 - skips over dirty windows.** Per-rect keys on the union passes,
 scissored redraw, the `sequence` assertion above, and `NeonBypass` bits for
 each new skip.
