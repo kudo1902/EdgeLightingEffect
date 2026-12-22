@@ -434,6 +434,7 @@ namespace EdgeLighting
         PERIMETER_UNREAD = 1u << 11,   ///< uPerimeterUnread always 0 (IsPerimeterUnread).
         GLOW_COVER_UNREAD = 1u << 12,  ///< The coverage table always baked and read (IsGlowCoverUnread).
         FIELD_REBAKE = 1u << 13,       ///< A held field is baked afresh before its composite, on every frame it would be reused (gain 1); not in EXACT / APPROXIMATE / ALL / SHORTCUTS. `sequence`'s field-key check.
+        CROSSING_TILES = 1u << 14,     ///< No crossing tiles: where rings cross the drawing ring reads the other rects from their windows. Not in EXACT / APPROXIMATE / ALL / SHORTCUTS: `batch-reference`'s control.
         SHORTCUTS = 0x1e00u,           ///< GLOW_HOLE | CORNER_SKIP | PERIMETER_UNREAD | GLOW_COVER_UNREAD; not in ALL.
         EXACT = 0x11fu,       ///< EMISSION | GLOW_COVER | OFFSCREEN | CLEAR | REBUILD | COMBINE.
         APPROXIMATE = 0xe0u,  ///< GATHER | GLOW_FIELD | RING_FIELD.
@@ -785,6 +786,11 @@ namespace EdgeLighting
         /// at full resolution and adding the others' windows (bound, with the
         /// BatchBlock, by the caller). @p self is its index in that block.
         void RenderBatchRing(const FrameContext &ctx, int self);
+        /// Draw this rect's crossing tiles (@p block, at index @p self) into
+        /// the bound atlas: its ring's light, linear and unmasked, from the
+        /// ring field when the ring is drawn from it this frame and shaded
+        /// otherwise. Needs what RenderBatchRing needs but the windows.
+        void RenderBatchTiles(const NeonBatchBlockData &block, int self);
         /// The summed frame's blit where this rect alone, or no mask, is at
         /// play: its ordinary blit of @p sum, the shared buffer, over
         /// @p vertices (effect-frame px, a NeonBatchCells::Plan list).
@@ -2060,6 +2066,8 @@ namespace EdgeLighting
         Mesh mBatchRingMesh{"NeonRenderer.BatchRing"};
         /// A summed frame's blit, as NeonBatchCells cuts it; re-uploaded only
         /// when the cut moves.
+        /// One quad per crossing tile, rect-local px.
+        Mesh mBatchTileMesh{"NeonRenderer.BatchTile"};
         Mesh mBatchPlainMesh{"NeonRenderer.BatchPlain"};
         Mesh mBatchMixedMesh{"NeonRenderer.BatchMixed"};
         std::vector<float> mScratchVertices; ///< uploadFrameVertices' work, kept for its capacity.

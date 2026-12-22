@@ -198,6 +198,16 @@ namespace EdgeLighting
                              "NeonRenderer.BatchRingField", PROGRAM_BATCH_RING_FIELD, BLOCK_BATCH, over,
                              [this](ShaderProgram &p) {
                                  batchRingFieldUniforms = NeonUniforms::BatchRingField::Link(p);
+                             }) &&
+               // The crossing tiles' own objects: they draw our atlas unblended,
+               // never the caller's framebuffer (see EnsureGlowPrograms).
+               ensureProgram(batchTile, ShaderSource::NEON_BATCH_TILE_FRAG_SRC, "NeonRenderer.BatchTile",
+                             PROGRAM_BATCH_TILE, BLOCK_SEGMENT | BLOCK_ARC | BLOCK_RECT, over,
+                             [this](ShaderProgram &p) { batchTileUniforms = NeonUniforms::BatchTile::Link(p); }) &&
+               ensureProgram(batchTileField, ShaderSource::NEON_BATCH_TILE_FIELD_FRAG_SRC,
+                             "NeonRenderer.BatchTileField", PROGRAM_BATCH_TILE_FIELD, 0, over,
+                             [this](ShaderProgram &p) {
+                                 batchTileFieldUniforms = NeonUniforms::BatchTileField::Link(p);
                              });
     }
 

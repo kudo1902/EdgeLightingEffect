@@ -48,6 +48,12 @@ void main() { fragColor = uColor; }
         /// scale they were uploaded at.
         PassKind Classify(GLuint program, bool ontoCaller)
         {
+            // Before uRingHole: the crossing tile read from the ring field has
+            // it too.
+            if (HasUniform(program, "uTileCeiling"))
+            {
+                return PassKind::PTILE;
+            }
             if (HasUniform(program, "uSource"))
             {
                 return PassKind::P2B;
@@ -346,6 +352,10 @@ void main() { fragColor = uColor; }
         case PassKind::PCOMBINE:
         {
             return "Pcombine";
+        }
+        case PassKind::PTILE:
+        {
+            return "Ptile";
         }
         case PassKind::OTHER:
         {

@@ -60,12 +60,21 @@ struct BatchRect
     vec4 bandHole;   ///< Its hole.
     vec4 ringOuter;  ///< Edge ring's box.
     vec4 ringHole;   ///< Its hole.
+    vec4 tiles;      ///< This rect's crossing tiles: first .x, count .y.
+};
+
+/// The C++ twin is NeonBatchTile.
+struct BatchTile
+{
+    vec4 box;    ///< Frame px, lo .xy and hi .zw.
+    vec4 offset; ///< .xy: the atlas texel of p is floor(p) + .xy.
 };
 
 layout(std140) uniform BatchBlock
 {
     vec4      uBatchInfo; ///< .x: rects in the block, back to front.
     BatchRect uBatch[NEON_BATCH_RECTS];
+    BatchTile uTiles[NEON_BATCH_TILES];
 };
 
 uniform sampler2D uWindow0;
@@ -102,6 +111,25 @@ vec3 batchWindow(int k, vec2 p) {
     }
     return textureLod(uWindow3, uv, 0.0).rgb;
 }
+
+#ifdef NEON_BATCH_TILES_READ
+uniform sampler2D uTileAtlas;
+
+/// Rect @p k's linear emission at @p p shaded at full resolution, where a
+/// lower ring draws over k's: false where k has no tile.
+bool batchTile(int k, vec2 p, out vec3 light) {
+    light     = vec3(0.0);
+    int first = int(uBatch[k].tiles.x);
+    int count = int(uBatch[k].tiles.y);
+    for (int i = first; i < first + count; ++i) {
+        if (batchInBox(p, uTiles[i].box)) {
+            light = texelFetch(uTileAtlas, ivec2(floor(p)) + ivec2(uTiles[i].offset.xy), 0).rgb;
+            return true;
+        }
+    }
+    return false;
+}
+#endif
 
 /// Rect @p k's glow cut and cutoffs at @p p, in its own frame @p local;
 /// @p px is the pixel's size in that frame (fwidth, taken by the caller).
@@ -173,7 +201,8 @@ void batchAdd(inout BatchSum sum, vec3 light, float mask) {
     ++sum.parts;
 }
 
-/// Every rect but @p self from its window, at @p p. Only a rect whose lit band
+/// Every rect but @p self from its window - or, in a ring, from its crossing
+/// tile where it has one - at @p p. Only a rect whose lit band
 /// holds the pixel is sampled and masked, so the cost follows the overlap and
 /// not the number of rects.
 void batchAddWindows(inout BatchSum sum, vec2 p, int self) {
@@ -182,7 +211,14 @@ void batchAddWindows(inout BatchSum sum, vec2 p, int self) {
         if (k == self || !batchInBand(k, p)) {
             continue;
         }
+#ifdef NEON_BATCH_TILES_READ
+        vec3 window;
+        if (!batchTile(k, p, window)) {
+            window = batchWindow(k, p);
+        }
+#else
         vec3 window = batchWindow(k, p);
+#endif
         if (batchPeak(window) <= 0.0) {
             continue;
         }

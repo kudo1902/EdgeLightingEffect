@@ -27,6 +27,8 @@ set(EDGE_LIGHTING_SHADERS
     neon-batch-blit.frag
     neon-batch-ring.frag
     neon-batch-ring-field.frag
+    neon-batch-tile.frag
+    neon-batch-tile-field.frag
     neon-field.frag
     neon-ring-field.frag
     black-rect.frag

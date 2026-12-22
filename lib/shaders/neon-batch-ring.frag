@@ -1,4 +1,5 @@
 #define NEON_NO_CULL
+#define NEON_BATCH_TILES_READ
 #include "renderer/neon-tuning.h"
 #include "neon-common.glsl"
 #include "neon-pieces.glsl"
@@ -10,8 +11,8 @@
 // Pass 2c with several rects drawing: rect uSelf's edge ring. Its own light is
 // shaded here at full resolution, every other rect's read from its window,
 // each under its own mask (this rect's cut at full resolution), tone-mapped
-// once and dithered. Where two rings cross, the lower index draws the pixel and the
-// other rect's line is its reduced-resolution window.
+// once and dithered. Where two rings cross, the lower index draws the pixel and
+// reads the other rect's light from its full-resolution crossing tile.
 
 uniform int uSelf; ///< This ring's index in BatchBlock.
 

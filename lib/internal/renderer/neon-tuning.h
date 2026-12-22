@@ -371,6 +371,14 @@
 // back to over-compositing (NeonRenderer).
 #define NEON_BATCH_RECTS          4
 
+// --- Crossing tiles (neon-batch-tiles.h): the pieces of a rect's ring that a
+//     lower ring draws. 4 strips of a ring, 2 pieces at most per lower rect,
+//     rects 1..3 have 1..3 lower: 4 * 2 * 6. The atlas holding them is sized in
+//     ATLAS_STEP texels and kept until it is ATLAS_SLACK times too big. ---
+#define NEON_BATCH_TILES          48
+#define ATLAS_STEP                64
+#define ATLAS_SLACK               4
+
 // The largest value a rect's linear (pre-tone-map) buffer and the sum of them
 // hold, under half float's 65504.
 #define NEON_LINEAR_MAX           65000.0

@@ -24,6 +24,8 @@ namespace EdgeLighting
         /// The first of the texture units the rects' linear windows are bound
         /// to (uWindow0..3), above every unit a ring's own shading uses.
         constexpr int BATCH_WINDOW_UNIT = 8;
+        /// The crossing atlas, after the four windows.
+        constexpr int BATCH_TILE_UNIT = 12;
     }
 
     /// The GL objects every neon rect draws with, which depend on no rect:
@@ -151,11 +153,15 @@ namespace EdgeLighting
         ShaderProgram batchBlit;          ///< neon-batch-blit.frag.
         ShaderProgram batchRing;          ///< neon-batch-ring.frag.
         ShaderProgram batchRingField;     ///< neon-batch-ring-field.frag.
+        ShaderProgram batchTile;          ///< neon-batch-tile.frag.
+        ShaderProgram batchTileField;     ///< neon-batch-tile-field.frag.
         CombineUniforms combineUniforms;
         NeonUniforms::Resolve resolveUniforms;
         NeonUniforms::BatchBlit batchBlitUniforms;
         NeonUniforms::BatchRing batchRingUniforms;
         NeonUniforms::BatchRingField batchRingFieldUniforms;
+        NeonUniforms::BatchTile batchTileUniforms;
+        NeonUniforms::BatchTileField batchTileFieldUniforms;
         NeonUniforms::Emission emissionUniforms;
         NeonUniforms::GlowCover glowCoverUniforms;
         NeonUniforms::GlowCoverFill glowCoverFillUniforms;
@@ -190,6 +196,8 @@ namespace EdgeLighting
         static constexpr unsigned int PROGRAM_BATCH_BLIT = 1u << 13;          ///< @c batchBlit.
         static constexpr unsigned int PROGRAM_BATCH_RING = 1u << 14;          ///< @c batchRing.
         static constexpr unsigned int PROGRAM_BATCH_RING_FIELD = 1u << 15;    ///< @c batchRingField.
+        static constexpr unsigned int PROGRAM_BATCH_TILE = 1u << 16;          ///< @c batchTile.
+        static constexpr unsigned int PROGRAM_BATCH_TILE_FIELD = 1u << 17;    ///< @c batchTileField.
 
         /// Uniform blocks a program declares, for @ref ensureProgram.
         static constexpr unsigned int BLOCK_SEGMENT = 1u << 0; ///< SegmentBlock

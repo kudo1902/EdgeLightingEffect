@@ -3,8 +3,10 @@
 
 #include "core/shared-buffer.h"
 #include "gl/pass-key.h"
+#include "gl/framebuffer.h"
 #include "gl/uniform-buffer.h"
 #include "renderer/base-renderer.h"
+#include "renderer/neon-batch-block.h"
 #include "renderer/neon-instance.h"
 #include "renderer/neon-programs.h"
 #include <cstdint>
@@ -220,6 +222,12 @@ namespace EdgeLighting
         /// The linear sum of the rects' windows, on the viewport grid: half
         /// float only, released with @c mCombined.
         std::shared_ptr<SharedBuffer> mSum;
+        /// The summed frame's rects and crossing tiles, built by
+        /// @ref prepareBatch and uploaded by renderSummed.
+        NeonBatchBlockData mBatch;
+        /// The crossing tiles' atlas (RGBA16F), redrawn every summed frame as
+        /// the rings are; released with @c mCombined.
+        Framebuffer mTileAtlas{"NeonRenderer.CrossingAtlas"};
         UniformBuffer mBatchBlock;
         FrameMode mFrameMode = FrameMode::OVER;
         /// The rects of a summed frame, back to front: BatchBlock's order.
@@ -232,6 +240,10 @@ namespace EdgeLighting
 
         /// Refuse the summed glow from the next frame on, saying why.
         void refuseSum(const char *why);
+        /// Fill @c mBatch from the summed rects and draw its crossing tiles
+        /// into @c mTileAtlas. Without an atlas the block carries no tiles and
+        /// the rings read the windows there.
+        void prepareBatch(const FrameContext &ctx);
         /// Add @p ready's linear windows into @c mSum and tone-map that into
         /// @c mCombined. False if a buffer could not be allocated.
         bool renderResolvePass(const FrameContext &ctx, const std::vector<NeonInstance *> &ready);

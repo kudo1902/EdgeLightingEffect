@@ -1,6 +1,7 @@
 #include "renderer/neon-renderer.h"
 #include "renderer/neon-instance-retry.h"
 #include "renderer/neon-batch-cells.h"
+#include "renderer/neon-batch-tiles.h"
 #include "gl/gl-state-scope.h"
 #include "gl/framebuffer.h"
 #include "util/gl-utils.h"
@@ -199,6 +200,10 @@ namespace EdgeLighting
             instance->FinishOffscreen(ctx);
         }
         updateSharedBuffer(ctx);
+        if (mFrameMode == FrameMode::SUMMED)
+        {
+            prepareBatch(ctx);
+        }
         mOffscreenDone = true;
         mOffscreenViewport = glm::ivec2(viewportWidth, viewportHeight);
     }
@@ -248,13 +253,8 @@ namespace EdgeLighting
             return;
         }
 
-        NeonBatchBlockData block;
+        const NeonBatchBlockData &block = mBatch;
         const int count = static_cast<int>(mSummed.size());
-        block.info.x = static_cast<float>(count);
-        for (int i = 0; i < count; ++i)
-        {
-            mSummed[static_cast<size_t>(i)]->FillBatchRect(block.rects[i]);
-        }
         mBatchBlock.SetData(&block, sizeof(block));
         mBatchBlock.BindBase(NeonDetail::BATCH_BLOCK_BINDING);
         // A unit with no rect behind it still gets a complete texture, which
@@ -263,6 +263,16 @@ namespace EdgeLighting
         {
             mSummed[static_cast<size_t>(k < count ? k : 0)]->GetScaledBuffer()->BindTexture(
                 static_cast<GLuint>(NeonDetail::BATCH_WINDOW_UNIT + k));
+        }
+
+        // Sampled only inside a tile, so any complete texture will do without.
+        if (mTileAtlas.IsValid())
+        {
+            mTileAtlas.BindTexture(NeonDetail::BATCH_TILE_UNIT);
+        }
+        else
+        {
+            mSummed[0]->GetScaledBuffer()->BindTexture(NeonDetail::BATCH_TILE_UNIT);
         }
 
         // The blit, then every ring: they split the pixels between them.
@@ -289,6 +299,48 @@ namespace EdgeLighting
         {
             mSummed[static_cast<size_t>(i)]->RenderBatchRing(ctx, i);
         }
+    }
+
+    void NeonRenderer::prepareBatch(const FrameContext &ctx)
+    {
+        mBatch = NeonBatchBlockData{};
+        const int count = static_cast<int>(mSummed.size());
+        mBatch.info.x = static_cast<float>(count);
+        for (int i = 0; i < count; ++i)
+        {
+            mSummed[static_cast<size_t>(i)]->FillBatchRect(mBatch.rects[i]);
+        }
+        if ((mBypass & static_cast<uint32_t>(NeonBypass::CROSSING_TILES)) != 0)
+        {
+            return;
+        }
+        const int tiles = NeonBatchTiles::Build(mBatch, glm::vec2(ctx.viewportSize));
+        if (tiles == 0)
+        {
+            return;
+        }
+        const glm::ivec2 need = NeonBatchTiles::Pack(mBatch, tiles);
+        const glm::ivec2 size =
+            NeonBatchTiles::AtlasSize(glm::ivec2(mTileAtlas.GetWidth(), mTileAtlas.GetHeight()), need);
+        if (!mTileAtlas.Resize(size.x, size.y, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, GL_NEAREST))
+        {
+            // Resize has logged why. No tiles: the windows answer for all.
+            for (NeonBatchRect &rect : mBatch.rects)
+            {
+                rect.tiles = glm::vec4(0.0f);
+            }
+            return;
+        }
+        mTileAtlas.Bind();
+        ctx.glState->Apply(PipelineState::Opaque());
+        // Whole: nothing reads outside a tile, but an unclear target is a load
+        // on a tiler.
+        mTileAtlas.ClearBuffer();
+        for (int i = 0; i < count; ++i)
+        {
+            mSummed[static_cast<size_t>(i)]->RenderBatchTiles(mBatch, i);
+        }
+        RestoreTarget(ctx);
     }
 
     void NeonRenderer::refuseSum(const char *why)
@@ -377,6 +429,7 @@ namespace EdgeLighting
         {
             mCombined->Release();
             mSum->Release();
+            mTileAtlas.Release();
             mCombineCache.Invalidate();
             mCombinedLive = false;
         }

@@ -22,17 +22,29 @@ namespace EdgeLighting
         glm::vec4 bandHole{0.0f};
         glm::vec4 ringOuter{0.0f};  ///< Edge ring: lo, hi.
         glm::vec4 ringHole{0.0f};
+        glm::vec4 tiles{0.0f};      ///< Crossing tiles: first, count.
     } NeonBatchRect;
+
+    /// A piece of one rect's ring that a lower ring draws, shaded at full
+    /// resolution into the crossing atlas (neon-batch-tiles.h).
+    typedef struct NeonBatchTile
+    {
+        glm::vec4 box{0.0f};    ///< Frame px, lo, hi; whole pixels.
+        glm::vec4 offset{0.0f}; ///< .xy: the atlas texel of p is floor(p) + .xy.
+    } NeonBatchTile;
 
     /// The whole `BatchBlock`.
     typedef struct NeonBatchBlockData
     {
         glm::vec4 info{0.0f}; ///< .x: the number of rects, back to front.
         NeonBatchRect rects[NEON_BATCH_RECTS];
+        NeonBatchTile tiles[NEON_BATCH_TILES];
     } NeonBatchBlockData;
 
-    static_assert(sizeof(NeonBatchRect) == 9 * sizeof(glm::vec4), "std140: nine vec4s");
-    static_assert(sizeof(NeonBatchBlockData) == sizeof(glm::vec4) + NEON_BATCH_RECTS * sizeof(NeonBatchRect),
+    static_assert(sizeof(NeonBatchRect) == 10 * sizeof(glm::vec4), "std140: ten vec4s");
+    static_assert(sizeof(NeonBatchTile) == 2 * sizeof(glm::vec4), "std140: two vec4s");
+    static_assert(sizeof(NeonBatchBlockData) == sizeof(glm::vec4) + NEON_BATCH_RECTS * sizeof(NeonBatchRect) +
+                                                    NEON_BATCH_TILES * sizeof(NeonBatchTile),
                   "BatchBlock has no padding");
 }
 

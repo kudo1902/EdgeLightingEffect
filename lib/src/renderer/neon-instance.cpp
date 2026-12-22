@@ -361,6 +361,7 @@ namespace EdgeLighting
         mRingMesh.vertexArray.SetName(name("NeonRenderer.Ring").c_str());
         mBlitMesh.vertexArray.SetName(name("NeonRenderer.BlitArea").c_str());
         mBatchRingMesh.vertexArray.SetName(name("NeonRenderer.BatchRing").c_str());
+        mBatchTileMesh.vertexArray.SetName(name("NeonRenderer.BatchTile").c_str());
         mBatchPlainMesh.vertexArray.SetName(name("NeonRenderer.BatchPlain").c_str());
         mBatchMixedMesh.vertexArray.SetName(name("NeonRenderer.BatchMixed").c_str());
         mGatherMesh.vertexArray.SetName(name("NeonRenderer.GatherArea").c_str());
@@ -409,6 +410,7 @@ namespace EdgeLighting
         mRingMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mBlitMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mBatchRingMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
+        mBatchTileMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mBatchPlainMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mBatchMixedMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mGatherMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
@@ -1217,6 +1219,7 @@ namespace EdgeLighting
             {
                 u.windows.window[k].Set(NeonDetail::BATCH_WINDOW_UNIT + k);
             }
+            u.tileAtlas.Set(NeonDetail::BATCH_TILE_UNIT);
             mBatchRingMesh.Draw();
             mPrograms.batchRingField.Unuse();
             return;
@@ -1232,8 +1235,76 @@ namespace EdgeLighting
         {
             u.windows.window[k].Set(NeonDetail::BATCH_WINDOW_UNIT + k);
         }
+        u.tileAtlas.Set(NeonDetail::BATCH_TILE_UNIT);
         mBatchRingMesh.Draw();
         mPrograms.batchRing.Unuse();
+    }
+
+    void NeonInstance::RenderBatchTiles(const NeonBatchBlockData &block, int self)
+    {
+        const int first = static_cast<int>(block.rects[self].tiles.x);
+        const int count = static_cast<int>(block.rects[self].tiles.y);
+        if (count == 0)
+        {
+            return;
+        }
+        std::vector<float> vertices;
+        for (int i = first; i < first + count; ++i)
+        {
+            NeonBatchCells::PushBox(vertices, block.tiles[i].box);
+        }
+        const InstanceConfig &config = mCurrentConfig;
+        const glm::ivec2 viewport = mFrame.viewport;
+        if (!uploadFrameVertices(mBatchTileMesh, viewport, vertices))
+        {
+            return;
+        }
+        const glm::vec2 centre = frameCentre(viewport);
+
+        // Each tile has its own place in the atlas, so its own viewport and
+        // projection: frame pixel p lands on texel floor(p) + offset, and
+        // vPos is the rect-local position the ring itself would shade at.
+        auto draw = [&](Uniform<glm::mat4> &mvp)
+        {
+            for (int i = 0; i < count; ++i)
+            {
+                const NeonBatchTile &tile = block.tiles[first + i];
+                const glm::ivec4 box(tile.box);
+                const glm::ivec2 offset(tile.offset.x, tile.offset.y);
+                glViewport(box.x + offset.x, box.y + offset.y, box.z - box.x, box.w - box.y);
+                mvp.Set(glm::ortho(tile.box.x - centre.x, tile.box.z - centre.x, tile.box.y - centre.y,
+                                   tile.box.w - centre.y, -1.0f, 1.0f));
+                mBatchTileMesh.vertexArray.DrawArrays(GL_TRIANGLES, 6, 6 * i);
+            }
+        };
+
+        if (mFrame.ringField.use)
+        {
+            const RingFieldLayout &layout = mRingField.layout;
+            NeonUniforms::BatchTileField &u = mPrograms.batchTileFieldUniforms;
+            mPrograms.batchTileField.Use();
+            mRingField.buffer.BindTexture(7);
+            u.field.Set(7);
+            u.ringLo.Set(layout.origin);
+            u.ringHole.Set(glm::vec4(layout.hole));
+            u.ringRows.Set(glm::vec2(layout.rows));
+            u.fieldGain.Set(mFrame.ringField.gain);
+            u.fieldSegments.Set(config.neon.segmentBoosts.empty() ? 0 : 1);
+            bindGatherBuffer(u.gather, mFrame.gatherUVFull);
+            u.ceiling.Set(static_cast<float>(NEON_LINEAR_MAX));
+            draw(u.mvp);
+            mPrograms.batchTileField.Unuse();
+            return;
+        }
+        bindLightBlocks();
+        NeonUniforms::BatchTile &u = mPrograms.batchTileUniforms;
+        mPrograms.batchTile.Use();
+        uploadNeonUniforms(u.shade, mRectBlocks.ring, glm::mat4(1.0f), 1.0f, mFrame.huePhase, mRingLimits, false,
+                           config);
+        bindGatherBuffer(u.shade.gather, mFrame.gatherUVFull);
+        u.ceiling.Set(static_cast<float>(NEON_LINEAR_MAX));
+        draw(u.shade.mvp);
+        mPrograms.batchTile.Unuse();
     }
 
     void NeonInstance::RenderBatchPlain(const FrameContext &ctx, const std::vector<float> &vertices,

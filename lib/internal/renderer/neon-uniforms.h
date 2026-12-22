@@ -292,10 +292,12 @@ namespace EdgeLighting
             Shade shade;
             Uniform<int> self;
             Windows windows;
+            Uniform<int> tileAtlas;
 
             static BatchRing Link(ShaderProgram &p)
             {
-                return BatchRing{Shade::Link(p, true, false), p.Resolve<int>("uSelf"), Windows::Link(p)};
+                return BatchRing{Shade::Link(p, true, false), p.Resolve<int>("uSelf"), Windows::Link(p),
+                                 p.Resolve<int>("uTileAtlas")};
             }
         } BatchRing;
 
@@ -313,6 +315,7 @@ namespace EdgeLighting
             GatherRead gather;
             Uniform<int> self;
             Windows windows;
+            Uniform<int> tileAtlas;
 
             static BatchRingField Link(ShaderProgram &p)
             {
@@ -320,9 +323,45 @@ namespace EdgeLighting
                                       p.Resolve<int>("uField"), p.Resolve<glm::vec2>("uRingLo"),
                                       p.Resolve<glm::vec4>("uRingHole"), p.Resolve<glm::vec2>("uRingRows"),
                                       p.Resolve<float>("uFieldGain"), p.Resolve<int>("uFieldSegments"),
-                                      GatherRead::Link(p), p.Resolve<int>("uSelf"), Windows::Link(p)};
+                                      GatherRead::Link(p), p.Resolve<int>("uSelf"), Windows::Link(p),
+                                      p.Resolve<int>("uTileAtlas")};
             }
         } BatchRingField;
+
+        /// neon-batch-tile.frag: the ring's shading, linear.
+        typedef struct BatchTile
+        {
+            Shade shade;
+            Uniform<float> ceiling;
+
+            static BatchTile Link(ShaderProgram &p)
+            {
+                return BatchTile{Shade::Link(p, false, false), p.Resolve<float>("uTileCeiling")};
+            }
+        } BatchTile;
+
+        /// neon-batch-tile-field.frag.
+        typedef struct BatchTileField
+        {
+            Uniform<glm::mat4> mvp;
+            Uniform<int> field;
+            Uniform<glm::vec2> ringLo;
+            Uniform<glm::vec4> ringHole;
+            Uniform<glm::vec2> ringRows;
+            Uniform<float> fieldGain;
+            Uniform<int> fieldSegments;
+            GatherRead gather;
+            Uniform<float> ceiling;
+
+            static BatchTileField Link(ShaderProgram &p)
+            {
+                return BatchTileField{p.Resolve<glm::mat4>("uMVP"), p.Resolve<int>("uField"),
+                                      p.Resolve<glm::vec2>("uRingLo"), p.Resolve<glm::vec4>("uRingHole"),
+                                      p.Resolve<glm::vec2>("uRingRows"), p.Resolve<float>("uFieldGain"),
+                                      p.Resolve<int>("uFieldSegments"), GatherRead::Link(p),
+                                      p.Resolve<float>("uTileCeiling")};
+            }
+        } BatchTileField;
 
         /// neon-emission.frag (pass 0).
         typedef struct Emission
