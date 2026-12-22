@@ -11,7 +11,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -46,6 +45,14 @@ namespace NeonScaleCheck
         /// The same for the scenes not built for it: `four` reads 1.2, its
         /// frame's own distance from the CPU's bilinear sample of the windows.
         constexpr double SOFT_EDGE_OTHER_MAX = 1.5;
+
+        /// Crossing pixels (two or more rings) against tonemap(sum E_k), E_k
+        /// being rect k's full-resolution linear light: the frame's output
+        /// dither and the half-float rounding of the tiles and the reference.
+        constexpr double CROSS_MAX = 2.0;
+        constexpr size_t CROSS_MIN = 1000;
+        /// A line's profile across another ring against the same line beside it.
+        constexpr int SHARP_MAX = 2;
 
         const int FRAMES = 9;
 
@@ -703,11 +710,6 @@ namespace NeonScaleCheck
                     b.Update(0.1f);
                     const RGBA got = RenderInTurn({&multi}, FRAME_WIDTH, FRAME_HEIGHT);
                     const RGBA want = RenderInTurn({&a, &b}, FRAME_WIDTH, FRAME_HEIGHT);
-                    if (motion == Motion::STILL && scale == 0.5f && f < 3)
-                    {
-                        const size_t j2 = (51 * FRAME_WIDTH + 51) * 4;
-                        std::printf("DBG f %d B got %d %d %d want %d %d %d\n", f, got[j2], got[j2+1], got[j2+2], want[j2], want[j2+1], want[j2+2]);
-                    }
                     for (size_t i = 0; i < got.size(); ++i)
                     {
                         const int d = std::abs(int(got[i]) - int(want[i]));
@@ -731,6 +733,272 @@ namespace NeonScaleCheck
                 ok = ok && pass;
             }
             return ok;
+        }
+
+        // --- Where rings cross ------------------------------------------------------
+
+        std::vector<BatchScene> BuildCrossingScenes(float scale)
+        {
+            std::vector<BatchScene> scenes;
+
+            auto bar = [scale](float w, float h, float x, float y, const ColorStop &colour, float lineWidth)
+            {
+                RectSpec spec = MakeRect(w, h, x, y, 20.0f, scale);
+                spec.neon.colorStops = {colour};
+                spec.neon.lineWidth = lineWidth;
+                return spec;
+            };
+
+            scenes.push_back({"red-green", {bar(900.0f, 160.0f, 190.0f, 280.0f, Stop(0.0f, 1.0f, 0.0f, 0.0f), 4.0f),
+                                            bar(160.0f, 560.0f, 560.0f, 80.0f, Stop(0.0f, 0.0f, 1.0f, 0.0f), 4.0f)}});
+
+            // Two bars each way, so tiles of rects 1, 2 and 3 and three rings deep.
+            scenes.push_back({"four", {bar(900.0f, 140.0f, 190.0f, 200.0f, Stop(0.0f, 1.0f, 0.2f, 0.1f), 6.0f),
+                                       bar(150.0f, 600.0f, 400.0f, 60.0f, Stop(0.0f, 0.1f, 1.0f, 0.2f), 2.0f),
+                                       bar(860.0f, 150.0f, 210.0f, 214.0f, Stop(0.0f, 0.2f, 0.4f, 1.0f), 1.0f),
+                                       bar(150.0f, 560.0f, 412.0f, 80.0f, Stop(0.0f, 1.0f, 0.9f, 0.1f), 3.0f)}});
+
+            std::vector<RectSpec> thin = {bar(900.0f, 160.0f, 190.0f, 280.0f, Stop(0.0f, 1.0f, 0.0f, 0.0f), 1.0f),
+                                          bar(160.0f, 560.0f, 560.0f, 80.0f, Stop(0.0f, 0.0f, 0.0f, 1.0f), 1.0f)};
+            for (RectSpec &spec : thin)
+            {
+                spec.neon.colorStops = {Stop(0.0f, 1.0f, 0.1f, 0.1f), Stop(0.33f, 0.1f, 1.0f, 0.1f),
+                                        Stop(0.66f, 0.1f, 0.1f, 1.0f)};
+                spec.neon.hueRotationRate = 0.4f;
+            }
+            scenes.push_back({"thin-hue", thin});
+            return scenes;
+        }
+
+        /// An effect with the neon only, drawing with or without crossing tiles.
+        void CreateTiled(EdgeLightingEffect &effect, bool tiles)
+        {
+            CreateWithBypass(effect, tiles ? 0u : static_cast<uint32_t>(NeonBypass::CROSSING_TILES));
+        }
+
+        /// Whether two or more rings of @p block hold the pixel centre @p p.
+        int RingsAt(const NeonBatchBlockData &block, glm::dvec2 p)
+        {
+            int n = 0;
+            for (int k = 0; k < int(block.info.x); ++k)
+            {
+                const NeonBatchRect &r = block.rects[k];
+                n += InBox(p, r.ringOuter) && !InBox(p, r.ringHole) ? 1 : 0;
+            }
+            return n;
+        }
+
+        /// A 4x nearest-neighbour crop of @p image around (@p cx, @p cy), top row first.
+        void WriteCrop(const std::string &dir, const std::string &name, const RGBA &image, int cx, int cy)
+        {
+            const int HALF = 40;
+            const int ZOOM = 4;
+            const int side = 2 * HALF * ZOOM;
+            std::vector<unsigned char> rgb(size_t(side) * size_t(side) * 3);
+            for (int y = 0; y < side; ++y)
+            {
+                for (int x = 0; x < side; ++x)
+                {
+                    const int sx = std::min(std::max(cx - HALF + x / ZOOM, 0), FRAME_WIDTH - 1);
+                    const int sy = std::min(std::max(cy - HALF + y / ZOOM, 0), FRAME_HEIGHT - 1);
+                    for (size_t c = 0; c < 3; ++c)
+                    {
+                        rgb[(size_t(y) * size_t(side) + size_t(x)) * 3 + c] =
+                            image[(size_t(sy) * FRAME_WIDTH + size_t(sx)) * 4 + c];
+                    }
+                }
+            }
+            WritePNG(dir + "/" + name + ".png", rgb, side, side);
+        }
+
+        /// The crossing pixels of the summed frame against tonemap(sum E_k),
+        /// with the tiles and, as the control, without. E_k is rect k's window
+        /// in the same scene at scale 1.0: its linear light, one texel a pixel,
+        /// shaded by pass 1b and so by none of the tile's draws.
+        bool CheckCrossing(const BatchScene &scene, float scale, const std::string &pngDir)
+        {
+            EdgeLightingEffect tiled;
+            CreateTiled(tiled, true);
+            EdgeLightingEffect plain;
+            CreateTiled(plain, false);
+            EdgeLightingEffect reference;
+            CreateTiled(reference, false);
+            std::vector<RectSpec> full = scene.rects;
+            for (RectSpec &spec : full)
+            {
+                spec.scale = 1.0f;
+            }
+
+            Stats on;
+            Stats off;
+            for (int f = 0; f < FRAMES; ++f)
+            {
+                // The hue scene turns; the others hold, so the field schedule
+                // draws the rings and their tiles through both of its paths.
+                const float dt = f == 0 ? 0.0f : 0.1f;
+                const Config config = MultiConfig(scene.rects);
+                tiled.SetConfig(config);
+                tiled.Update(dt);
+                plain.SetConfig(config);
+                plain.Update(dt);
+                reference.SetConfig(MultiConfig(full));
+                reference.Update(dt);
+                const RGBA frame = RenderInTurn({&tiled}, FRAME_WIDTH, FRAME_HEIGHT);
+                NeonBatchBlockData block;
+                std::vector<Image> windows;
+                if (!ReadBatch(block, windows))
+                {
+                    std::printf("  %-10s FAIL: frame %d was not a summed frame\n", scene.id, f);
+                    return false;
+                }
+                const RGBA without = RenderInTurn({&plain}, FRAME_WIDTH, FRAME_HEIGHT);
+                RenderInTurn({&reference}, FRAME_WIDTH, FRAME_HEIGHT);
+                NeonBatchBlockData referenceBlock;
+                std::vector<Image> light;
+                if (!ReadBatch(referenceBlock, light) || light.size() != windows.size())
+                {
+                    std::printf("  %-10s FAIL: the scale 1.0 reference was not a summed frame\n", scene.id);
+                    return false;
+                }
+                if (f != 0 && f != FRAMES / 2 && f != FRAMES - 1)
+                {
+                    continue;
+                }
+
+                glm::ivec2 crop(-1);
+                for (int y = 0; y < FRAME_HEIGHT; ++y)
+                {
+                    for (int x = 0; x < FRAME_WIDTH; ++x)
+                    {
+                        if (RingsAt(block, glm::dvec2(x + 0.5, y + 0.5)) < 2)
+                        {
+                            continue;
+                        }
+                        const size_t i = (size_t(FRAME_HEIGHT - 1 - y) * FRAME_WIDTH + size_t(x)) * 4;
+                        const glm::dvec2 p(x + 0.5, y + 0.5);
+                        glm::dvec3 sum(0.0);
+                        for (size_t k = 0; k < light.size(); ++k)
+                        {
+                            const NeonBatchRect &r = referenceBlock.rects[k];
+                            const glm::dvec2 uv = (p - glm::dvec2(r.centerHalf.x, r.centerHalf.y)) *
+                                                      glm::dvec2(r.uvMap.x, r.uvMap.y) +
+                                                  glm::dvec2(r.uvMap.z, r.uvMap.w);
+                            if (uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0)
+                            {
+                                sum += glm::dvec3(light[k].Sample(uv));
+                            }
+                        }
+                        const Rgb graded = ToneMap(Rgb{sum.x, sum.y, sum.z});
+                        double worstOn = 0.0;
+                        double worstOff = 0.0;
+                        for (size_t c = 0; c < 3; ++c)
+                        {
+                            const double want = graded[c] * 255.0;
+                            worstOn = std::max(worstOn, std::fabs(double(frame[i + c]) - want));
+                            worstOff = std::max(worstOff, std::fabs(double(without[i + c]) - want));
+                        }
+                        if (crop.x < 0 && worstOff > 24.0)
+                        {
+                            crop = glm::ivec2(x, FRAME_HEIGHT - 1 - y);
+                        }
+                        on.Add(worstOn);
+                        off.Add(worstOff);
+                    }
+                }
+                if (!pngDir.empty() && f == 0 && scale < 1.0f)
+                {
+                    const std::string stem = std::string(scene.id) + "-c4-" + std::to_string(int(scale * 100.0f));
+                    WriteImage(pngDir, stem, frame);
+                    WriteImage(pngDir, stem + "-off", without);
+                    if (crop.x >= 0)
+                    {
+                        WriteCrop(pngDir, stem + "-crop", frame, crop.x, crop.y);
+                        WriteCrop(pngDir, stem + "-off-crop", without, crop.x, crop.y);
+                    }
+                }
+            }
+            // At scale 1.0 a window already holds the full-resolution light, so
+            // the control can only fail below it.
+            const bool match = on.errors.size() >= CROSS_MIN && on.max <= CROSS_MAX;
+            const bool control = scale >= 1.0f || off.max > CROSS_MAX;
+            std::printf("  %-10s crossing %4.2f | %8zu pixel(s) | tiles %7.3f p99 %6.3f | without %7.3f p99 %6.3f | %s\n",
+                        scene.id, scale, on.errors.size(), on.max, on.Percentile99(), off.max, off.Percentile99(),
+                        match && control ? "ok" : "FAIL");
+            std::fflush(stdout);
+            return match && control;
+        }
+
+        /// A thin line of rect 1 crossing rect 0's ring must have the profile
+        /// it has just outside that ring. Rect 0 is given no light, so the
+        /// frame in its ring is rect 1's light as rect 0's ring reads it.
+        bool CheckSharpness(float scale)
+        {
+            std::vector<RectSpec> rects = {MakeRect(900.0f, 160.0f, 190.0f, 280.0f, 20.0f, scale),
+                                           MakeRect(160.0f, 560.0f, 560.0f, 80.0f, 20.0f, scale)};
+            rects[0].neon.intensity = 0.0f;
+            rects[0].neon.lineWidth = 8.0f;
+            rects[1].neon.lineWidth = 1.0f;
+            rects[1].neon.colorStops = {Stop(0.0f, 0.1f, 1.0f, 0.4f)};
+
+            int worst[2] = {0, 0};
+            size_t compared = 0;
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                EdgeLightingEffect effect;
+                CreateTiled(effect, pass == 0);
+                RGBA frame;
+                for (int f = 0; f < 3; ++f)
+                {
+                    effect.SetConfig(MultiConfig(rects));
+                    effect.Update(f == 0 ? 0.0f : 0.1f);
+                    frame = RenderInTurn({&effect}, FRAME_WIDTH, FRAME_HEIGHT);
+                }
+                NeonBatchBlockData block;
+                std::vector<Image> windows;
+                if (!ReadBatch(block, windows))
+                {
+                    std::printf("  sharpness  FAIL: not a summed frame\n");
+                    return false;
+                }
+                // Rect 1's left and right sides (vertical lines) through rect
+                // 0's bottom and top straights, each row inside the ring against
+                // the first row past it that no ring but rect 1's holds.
+                const NeonBatchRect &ring = block.rects[0];
+                const double sides[2] = {560.0, 720.0};
+                const double edges[2] = {double(FRAME_HEIGHT - 440), double(FRAME_HEIGHT - 280)};
+                for (double edge : edges)
+                {
+                    for (double side : sides)
+                    {
+                        const int x0 = int(side) - 8;
+                        const int beside = int(edge > 0.5 * (ring.ringOuter.y + ring.ringOuter.w) ? ring.ringOuter.w + 1
+                                                                                                  : ring.ringOuter.y - 2);
+                        for (int y = int(edge) - 3; y <= int(edge) + 3; ++y)
+                        {
+                            if (RingsAt(block, glm::dvec2(side + 0.5, y + 0.5)) < 2)
+                            {
+                                continue;
+                            }
+                            for (int x = x0; x <= x0 + 16; ++x)
+                            {
+                                const size_t a = (size_t(FRAME_HEIGHT - 1 - y) * FRAME_WIDTH + size_t(x)) * 4;
+                                const size_t b = (size_t(FRAME_HEIGHT - 1 - beside) * FRAME_WIDTH + size_t(x)) * 4;
+                                for (size_t c = 0; c < 3; ++c)
+                                {
+                                    worst[pass] = std::max(worst[pass], std::abs(int(frame[a + c]) - int(frame[b + c])));
+                                }
+                                compared += pass == 0 ? 1 : 0;
+                            }
+                        }
+                    }
+                }
+            }
+            const bool match = compared >= 200 && worst[0] <= SHARP_MAX;
+            const bool control = scale >= 1.0f || worst[1] > SHARP_MAX;
+            std::printf("  sharpness  %4.2f | %zu pixel(s) | across the ring vs beside it: tiles %d, without %d level(s) "
+                        "| %s\n",
+                        scale, compared, worst[0], worst[1], match && control ? "ok" : "FAIL");
+            return match && control;
         }
     }
 
@@ -760,10 +1028,15 @@ namespace NeonScaleCheck
             {
                 for (Motion motion : {Motion::STILL, Motion::HUE, Motion::INTENSITY})
                 {
-                    if (!std::getenv("ONLYDJ")) ok = CheckScene(scene, motion, scale, pngDir) && ok;
+                    ok = CheckScene(scene, motion, scale, pngDir) && ok;
                 }
             }
             ok = CheckDisjoint(scale, pngDir) && ok;
+            for (const BatchScene &scene : BuildCrossingScenes(scale))
+            {
+                ok = CheckCrossing(scene, scale, pngDir) && ok;
+            }
+            ok = CheckSharpness(scale) && ok;
         }
         std::printf("%s\n", ok ? "PASS" : "FAIL");
         return ok ? 0 : 1;

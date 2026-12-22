@@ -221,8 +221,27 @@ frames each. Levels are of 255:
 - **disjoint**: rects whose glows light no common pixel, against the single
   effects drawn in turn. Bound 1; measured 1.
 
+It also checks where edge rings cross (C4): the lowest ring draws there and reads
+the other rects from their full-resolution crossing tiles. Three unmasked
+scenes (`red-green`; `four`, two bars each way so three rings meet; `thin-hue`,
+1 px lines under a rotating hue), at the same three scales:
+
+- **crossing**: every pixel two or more rings cover against
+  `tonemap(sum E_k)`, `E_k` being rect k's window in the same scene at scale
+  1.0 - its linear light, one texel a pixel, shaded by pass 1b and by none of
+  the tile's draws. Bound 2.0; measured at most 1.2 (the output dither), over
+  1452 to 66603 pixels a case.
+- **sharpness**: a 1 px line crossing another ring (that rect given no light)
+  against the same line just outside the ring. Bound 2 levels; measured 1 to 2.
+
+Both have a control: with `NeonBypass::CROSSING_TILES`, which leaves the rings
+reading the windows, they must FAIL below scale 1.0 (crossing 29 to 160 levels,
+sharpness 55 to 58). At 1.0 a window already holds the full-resolution light.
+
 `--png DIR` writes, per scene, the summed frame and the same rects drawn in turn
-(`<scene>-add.png`, `<scene>-over.png`).
+(`<scene>-add.png`, `<scene>-over.png`), and per crossing scene below 1.0 the
+frame with and without tiles (`<scene>-c4-<scale>.png`, `-off.png`) and 4x crops
+of one crossing (`-crop.png`, `-off-crop.png`).
 
 ## `shared-buffer`
 
