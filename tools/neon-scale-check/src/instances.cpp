@@ -1,5 +1,6 @@
 #include "instances.h"
 #include "instances-common.h"
+#include "summed-reference.h"
 
 #include <algorithm>
 #include <chrono>
@@ -380,7 +381,17 @@ namespace NeonScaleCheck
             int frame = -1;                                        ///< The frame it was written on.
             glm::ivec2 origin{0};
             NeonTools::Attachment texels;
+            bool linear = false; ///< Holds the emission before the tone map (several rects drawing).
         } RectBuffer;
+
+        /// neonToneMap and the grade's alpha of a linear texel: what pass 1b
+        /// writes for the same rect drawn alone.
+        glm::vec4 Graded(const glm::vec4 &linear)
+        {
+            const SummedReference::Rgb t = SummedReference::ToneMap(SummedReference::Rgb{linear.r, linear.g, linear.b});
+            const float alpha = float(std::min(std::max(t[0], std::max(t[1], t[2])), 1.0));
+            return glm::vec4(float(t[0]), float(t[1]), float(t[2]), alpha);
+        }
 
         /// Keep, per rect of @p rects, the buffer of the last pass 1b / 1c in
         /// @p draws that drew it. The rect is told apart by its uRectSize,
@@ -388,7 +399,7 @@ namespace NeonScaleCheck
         /// by tens of px; a draw that matches none sets @p unmatched. A
         /// disabled rect's entry is dropped: it draws nothing to compare.
         void TrackRectBuffers(const std::vector<NeonTools::DrawRecord> &draws, const std::vector<RectSpec> &rects,
-                              float scale, int frame, std::vector<RectBuffer> &buffers, bool &unmatched)
+                              float scale, int frame, bool linear, std::vector<RectBuffer> &buffers, bool &unmatched)
         {
             buffers.resize(rects.size());
             for (const NeonTools::DrawRecord &d : draws)
@@ -418,6 +429,7 @@ namespace NeonScaleCheck
                 b.frame = frame;
                 b.origin = -glm::ivec2(d.viewport.x, d.viewport.y);
                 b.texels = d.written[0];
+                b.linear = linear;
             }
             for (size_t k = 0; k < rects.size(); ++k)
             {
@@ -443,12 +455,22 @@ namespace NeonScaleCheck
             return v < 6.103515625e-05f ? 5.960464477539063e-08f : std::exp2(std::floor(std::log2(v)) - 10.0f);
         }
 
+        /// What a linear texel tone-mapped on the CPU may differ by from the
+        /// single's tone-mapped one: each went through its own half-float
+        /// rounding (2^-11 relative), the single's after the tone map and the
+        /// linear's before it; the absolute floor covers the subnormals.
+        const float GRADED_RELATIVE = 2e-3f;
+        const float GRADED_ABSOLUTE = 1e-5f;
+
         /// Texels of @p multi (a window of the grid at its origin, or the whole
         /// grid) that differ from @p single (the whole grid) at the same grid
         /// position, plus @p single's lit texels outside the window. Bitwise:
         /// both are reads of the same format, so equal means equal.
         /// @p worst is the largest difference, and @p steps the largest in
-        /// steps of the format (see FormatStep), rounded up.
+        /// steps of the format (see FormatStep), rounded up. A linear
+        /// @p multi is graded first and counted only past GRADED_RELATIVE /
+        /// GRADED_ABSOLUTE: the singles hold the tone-mapped value, so it is
+        /// equal to within the two roundings, never bitwise.
         long RectBufferDifferences(const RectBuffer &multi, const RectBuffer &single, float &worst, int &steps)
         {
             worst = 0.0f;
@@ -469,8 +491,19 @@ namespace NeonScaleCheck
                     const int my = y - multi.origin.y;
                     const bool inside = mx >= 0 && my >= 0 && mx < m.width && my < m.height;
                     const glm::vec4 expected = s.At(x, y);
-                    const glm::vec4 got = inside ? m.At(mx, my) : glm::vec4(0.0f);
-                    if (got != expected)
+                    const glm::vec4 raw = inside ? m.At(mx, my) : glm::vec4(0.0f);
+                    const glm::vec4 got = multi.linear && !single.linear ? Graded(raw) : raw;
+                    bool same = got == expected;
+                    if (multi.linear && !single.linear)
+                    {
+                        same = true;
+                        for (int c = 0; c < 4; ++c)
+                        {
+                            same = same && std::fabs(got[c] - expected[c]) <=
+                                               GRADED_RELATIVE * std::fabs(expected[c]) + GRADED_ABSOLUTE;
+                        }
+                    }
+                    if (!same)
                     {
                         ++differing;
                         for (int c = 0; c < 4; ++c)
@@ -485,6 +518,42 @@ namespace NeonScaleCheck
                 }
             }
             return differing;
+        }
+
+        /// The shared buffer several rects give: tonemap(sum E_i) over the
+        /// @p grid, the E_i being each drawing rect's own linear window.
+        /// RGBA doubles, bottom row first like a BufferTap.
+        std::vector<double> SumOnCpu(const std::vector<RectBuffer> &buffers, glm::ivec2 grid)
+        {
+            std::vector<glm::vec3> sum(size_t(grid.x) * size_t(grid.y), glm::vec3(0.0f));
+            for (const RectBuffer &b : buffers)
+            {
+                if (!b.valid)
+                {
+                    continue;
+                }
+                for (int y = 0; y < b.texels.height; ++y)
+                {
+                    for (int x = 0; x < b.texels.width; ++x)
+                    {
+                        const glm::ivec2 p = b.origin + glm::ivec2(x, y);
+                        if (p.x >= 0 && p.y >= 0 && p.x < grid.x && p.y < grid.y)
+                        {
+                            sum[size_t(p.y) * size_t(grid.x) + size_t(p.x)] += glm::vec3(b.texels.At(x, y));
+                        }
+                    }
+                }
+            }
+            std::vector<double> out(sum.size() * 4, 0.0);
+            for (size_t i = 0; i < sum.size(); ++i)
+            {
+                const glm::vec4 t = Graded(glm::vec4(sum[i], 0.0f));
+                for (int c = 0; c < 4; ++c)
+                {
+                    out[i * 4 + size_t(c)] = double(t[c]);
+                }
+            }
+            return out;
         }
 
         int Differences(const RGBA &a, const RGBA &b, long &differing)
@@ -631,9 +700,8 @@ namespace NeonScaleCheck
         long rectBuffersChecked = 0;
         long badRectBuffers = 0;
         long rectBuffersWithinSteps = 0;
-        long regionFrames = 0;
-        long regionFramesAtOne = 0;
-        long regionPixelsAtOne = 0;
+        long summedFrames = 0;
+        long linearRectBuffers = 0;
         long badBuffers = 0;
         double worstBufferError = 0.0;
         for (int count = 2; count <= 4; ++count)
@@ -689,33 +757,24 @@ namespace NeonScaleCheck
                             std::vector<NeonTools::DrawRecord> singleDraws;
                             const RGBA a = RenderInTurn({&multi}, FRAME_WIDTH, FRAME_HEIGHT, &multiDraws);
                             const RGBA b = RenderInTurn(singlePtrs, FRAME_WIDTH, FRAME_HEIGHT, &singleDraws);
-                            long differing = 0;
-                            const int diff = Differences(a, b, differing);
-
-                            // Two or more rects drawing: every instance keeps a
-                            // window of the grid, and the blit may round one
-                            // level differently (see RectBuffer). Exact otherwise.
+                            // Two or more rects drawing: their glows add before
+                            // one tone map, so the frame is no longer the singles
+                            // drawn in turn (batch-reference judges it). One rect
+                            // drawing: byte-identical.
                             int enabled = 0;
                             for (const RectSpec &r : rects)
                             {
                                 enabled += r.neon.enable ? 1 : 0;
                             }
-                            const bool regionFrame = enabled >= 2;
-                            const int allowed = regionFrame ? 1 : 0;
-                            if (regionFrame)
-                            {
-                                ++regionFrames;
-                                if (diff == 1)
-                                {
-                                    ++regionFramesAtOne;
-                                    regionPixelsAtOne += differing;
-                                }
-                            }
+                            const bool summed = enabled >= 2;
+                            long differing = 0;
+                            const int diff = summed ? 0 : Differences(a, b, differing);
+                            summedFrames += summed ? 1 : 0;
 
                             // Each rect's own reduced buffer, exactly.
                             bool unmatched = false;
-                            TrackRectBuffers(multiDraws, rects, scale, f, multiBuffers, unmatched);
-                            TrackRectBuffers(singleDraws, rects, scale, f, singleBuffers, unmatched);
+                            TrackRectBuffers(multiDraws, rects, scale, f, summed, multiBuffers, unmatched);
+                            TrackRectBuffers(singleDraws, rects, scale, f, false, singleBuffers, unmatched);
                             for (size_t k = 0; k < rects.size(); ++k)
                             {
                                 if (!rects[k].neon.enable)
@@ -729,6 +788,7 @@ namespace NeonScaleCheck
                                 const long texels =
                                     both ? RectBufferDifferences(multiBuffers[k], singleBuffers[k], worstTexel, steps) : -1;
                                 const bool withinSteps = texels > 0 && steps <= RECT_BUFFER_STEPS && !unmatched;
+                                linearRectBuffers += texels == 0 && multiBuffers[k].linear;
                                 if (withinSteps)
                                 {
                                     ++rectBuffersWithinSteps;
@@ -771,14 +831,19 @@ namespace NeonScaleCheck
                             }
                             worst = std::max(worst, diff);
 
-                            // The shared buffer against the singles' combined.
+                            // The shared buffer: a lone rect's is the single's, several
+                            // rects' is their linear windows summed and tone-mapped.
                             std::vector<BufferTap *> tapPtrs;
                             for (const std::shared_ptr<BufferTap> &t : singleTaps)
                             {
                                 tapPtrs.push_back(t.get());
                             }
                             bool anyReady = false;
-                            const std::vector<double> expected = CombineOnCpu(tapPtrs, anyReady);
+                            std::vector<double> expected = CombineOnCpu(tapPtrs, anyReady);
+                            if (summed && anyReady)
+                            {
+                                expected = SumOnCpu(multiBuffers, multiTap->texels);
+                            }
                             const double bufferError = BufferError(*multiTap, expected, anyReady);
                             ++buffersChecked;
                             worstBufferError = std::max(worstBufferError, bufferError);
@@ -794,7 +859,7 @@ namespace NeonScaleCheck
                                                 bufferError);
                                 }
                             }
-                            if (diff > allowed)
+                            if (diff > 0)
                             {
                                 ++badFrames;
                                 if (badFrames <= 3)
@@ -824,14 +889,14 @@ namespace NeonScaleCheck
             }
         }
         std::printf("\n%d case(s), %ld frame(s) compared, %ld with light\n", cases, framesChecked, litFrames);
-        std::printf("shared buffer: %ld frame(s) against the single-rect buffers combined on the CPU, worst error "
-                    "%.3f of the half-float tolerance, %ld outside it\n",
+        std::printf("shared buffer: %ld frame(s) against the single-rect buffer (one rect) or the rects' linear "
+                    "windows summed on the CPU (more), worst error %.3f of the half-float tolerance, %ld outside it\n",
                     buffersChecked, worstBufferError, badBuffers);
-        std::printf("rect buffers: %ld compared texel for texel with the single-rect effects', %ld within %d steps "
-                    "of their format (allowed), %ld beyond\n",
-                    rectBuffersChecked, rectBuffersWithinSteps, RECT_BUFFER_STEPS, badRectBuffers);
-        std::printf("frames with two or more rects drawing (1 level allowed): %ld, %ld at 1 level (%ld px)\n",
-                    regionFrames, regionFramesAtOne, regionPixelsAtOne);
+        std::printf("rect buffers: %ld compared with the single-rect effects', %ld linear ones equal after the tone map "
+                    "and %ld others within %d steps of their format (allowed), %ld beyond\n",
+                    rectBuffersChecked, linearRectBuffers, rectBuffersWithinSteps, RECT_BUFFER_STEPS, badRectBuffers);
+        std::printf("frames with two or more rects drawing (not compared with the rects drawn in turn): %ld\n",
+                    summedFrames);
         if (dither)
         {
             DitherProbe();

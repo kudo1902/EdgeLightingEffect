@@ -1651,7 +1651,7 @@ namespace NeonScaleCheck
         {
             int n = 0;
             for (const PassKind kind : {PassKind::P0, PassKind::P0B, PassKind::P0S, PassKind::P0F, PassKind::P1B,
-                                        PassKind::P1F, PassKind::P1C, PassKind::PCOMBINE})
+                                        PassKind::P1F, PassKind::P1C, PassKind::PCOMBINE, PassKind::PRESOLVE})
             {
                 n += Count(counts, kind);
             }

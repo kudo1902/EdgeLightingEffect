@@ -17,6 +17,7 @@ namespace NeonTools
         /// One bit per PassKind that is read back; all set reads back every kind.
         uint32_t gReadbackKinds = ~0u;
         bool gTiming = false;
+        bool gStencilCount = false;
         GLint gCallerFramebuffer = 0;
         std::vector<DrawRecord> gDraws;
 
@@ -50,6 +51,10 @@ void main() { fragColor = uColor; }
             if (HasUniform(program, "uSource"))
             {
                 return PassKind::P2B;
+            }
+            if (HasUniform(program, "uSum"))
+            {
+                return PassKind::PRESOLVE;
             }
             if (HasUniform(program, "uCombineSource"))
             {
@@ -181,7 +186,28 @@ void main() { fragColor = uColor; }
                 glGenQueries(1, &timerQuery);
                 glBeginQuery(GL_TIME_ELAPSED, timerQuery);
             }
+            // The library's state has the stencil test off and it issues no
+            // call for a field that does not change, so switching it on for
+            // this draw alone leaves its cache right.
+            bool counted = false;
+            if (gStencilCount)
+            {
+                GLint bound = 0;
+                glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &bound);
+                counted = bound == gCallerFramebuffer;
+            }
+            if (counted)
+            {
+                glEnable(GL_STENCIL_TEST);
+                glStencilFunc(GL_ALWAYS, 0, 0xFF);
+                glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
+            }
             gRealDrawArrays(mode, first, count);
+            if (counted)
+            {
+                glDisable(GL_STENCIL_TEST);
+                glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+            }
             if (gTiming)
             {
                 glEndQuery(GL_TIME_ELAPSED);
@@ -300,6 +326,10 @@ void main() { fragColor = uColor; }
         {
             return "P2a";
         }
+        case PassKind::PRESOLVE:
+        {
+            return "Presolve";
+        }
         case PassKind::P2B:
         {
             return "P2b";
@@ -350,6 +380,11 @@ void main() { fragColor = uColor; }
         {
             gReadbackKinds |= 1u << uint32_t(kind);
         }
+    }
+
+    void PassRecorder::SetStencilCount(bool enabled)
+    {
+        gStencilCount = enabled;
     }
 
     void PassRecorder::SetTiming(bool enabled)

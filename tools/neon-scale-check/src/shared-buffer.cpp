@@ -335,14 +335,17 @@ namespace NeonScaleCheck
             int n = 0;
             for (const NeonTools::DrawRecord &d : NeonTools::PassRecorder::GetDraws())
             {
-                n += d.kind == kind;
+                // Several rects' combine is one add per window and then one
+                // tone map (the resolve): count the two together.
+                n += d.kind == kind ||
+                     (kind == NeonTools::PassKind::PCOMBINE && d.kind == NeonTools::PassKind::PRESOLVE);
             }
             return n;
         }
 
         /// The frames of a config change as a host draws them: the first frame
         /// after the change, then a second with nothing moved. Returns the
-        /// combine draws of each.
+        /// combine draws of each: the window adds and the resolve.
         void ChangeAndHold(EdgeLightingEffect &effect, const Config &config, int &first, int &second)
         {
             effect.SetConfig(config);

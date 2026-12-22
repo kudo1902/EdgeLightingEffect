@@ -122,6 +122,7 @@
 #ifdef NEON_SCALE_CHECK_INSTANCES
 #include "instances.h"
 #include "notch.h"
+#include "batch-reference.h"
 #include "animation-target.h"
 #ifndef EL_TOOLS_PRE_SHAPES
 #include "shapes-check.h"
@@ -1126,6 +1127,10 @@ int main(int argc, char **argv)
     if (argc >= 2 && std::strcmp(argv[1], "notch") == 0)
     {
         return NotchCheck(argc, argv);
+    }
+    if (argc >= 2 && std::strcmp(argv[1], "batch-reference") == 0)
+    {
+        return BatchReferenceCheck(argc, argv);
     }
 #endif
 #ifndef EL_TOOLS_PRE_SHAPES

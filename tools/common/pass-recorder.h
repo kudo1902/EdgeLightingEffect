@@ -41,7 +41,8 @@ namespace NeonTools
         P2A,      ///< Opaque fill (black-rect.frag).
         P2B,      ///< Blit (neon-blit.frag).
         PCOMBINE, ///< The combined shared buffer's copy of one rect's reduced buffer (neon-combine.frag).
-        P2C       ///< Edge ring (neon.frag, onto the target), or its field's composite (P2r).
+        P2C,      ///< Edge ring (neon.frag, onto the target), or its field's composite (P2r).
+        PRESOLVE  ///< The summed glow's tone map into the combined shared buffer (neon-resolve.frag).
     } PassKind;
 
     /// What one colour attachment held right after a draw: RGBA floats, GL row
@@ -105,6 +106,12 @@ namespace NeonTools
         /// read the passes' shares, and take the frame's own time from a
         /// query round the whole Render.
         static void SetTiming(bool enabled);
+
+        /// Whether every recorded-time draw onto the caller's framebuffer
+        /// increments the stencil buffer of each pixel it writes, so a caller
+        /// can count the draws per pixel. A discarded fragment counts
+        /// nothing. The caller provides and clears the stencil attachment.
+        static void SetStencilCount(bool enabled);
 
         /// Wait for every timed draw's query, store its time in
         /// @ref DrawRecord::gpuMs and delete the query.

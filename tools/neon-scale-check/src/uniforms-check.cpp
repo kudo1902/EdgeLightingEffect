@@ -11,6 +11,7 @@
 #define EL_HAS_RECT_BLOCK 1
 #endif
 
+#include "renderer/neon-batch-block.h"
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -102,6 +103,10 @@ namespace NeonScaleCheck
             "NeonRenderer.RingFieldComposite",
             "NeonRenderer.Fill",
             "NeonRenderer.Blit",
+            "NeonRenderer.Resolve",
+            "NeonRenderer.BatchBlit",
+            "NeonRenderer.BatchRing",
+            "NeonRenderer.BatchRingField",
             nullptr,
         };
 
@@ -260,6 +265,75 @@ void main()
             }
             return active == GL_BOOL || active == GL_SAMPLER_2D || active == GL_SAMPLER_2D_ARRAY ||
                    active == GL_SAMPLER_CUBE || active == GL_SAMPLER_3D;
+        }
+
+        /// The batch block's layout as the DRIVER has it against
+        /// NeonBatchBlockData, as CheckRectBlockLayout does for the rect's.
+        /// Returns how many programs declared the block.
+        size_t CheckBatchBlockLayout(const std::set<GLuint> &ids, bool verbose)
+        {
+            static const char *const MEMBERS[] = {"centerHalf", "shape",    "cut",       "fillCut", "uvMap",
+                                                  "bandOuter",  "bandHole", "ringOuter", "ringHole"};
+            size_t programs = 0;
+            for (const GLuint id : ids)
+            {
+                if (glIsProgram(id) == GL_FALSE)
+                {
+                    continue;
+                }
+                const GLuint block = glGetUniformBlockIndex(id, "BatchBlock");
+                if (block == GL_INVALID_INDEX)
+                {
+                    continue;
+                }
+                ++programs;
+                GLint size = 0;
+                glGetActiveUniformBlockiv(id, block, GL_UNIFORM_BLOCK_DATA_SIZE, &size);
+                if (size != static_cast<GLint>(sizeof(EdgeLighting::NeonBatchBlockData)))
+                {
+                    std::fprintf(stderr, "FAIL: program %u: BatchBlock is %d bytes in the driver, %zu in NeonBatchBlockData\n",
+                                 id, static_cast<int>(size), sizeof(EdgeLighting::NeonBatchBlockData));
+                    ++gFailures;
+                }
+                size_t checked = 0;
+                for (int rect = 0; rect < 2; ++rect)
+                {
+                    for (size_t m = 0; m < sizeof(MEMBERS) / sizeof(MEMBERS[0]); ++m)
+                    {
+                        const std::string full = "uBatch[" + std::to_string(rect) + "]." + MEMBERS[m];
+                        const char *names[1] = {full.c_str()};
+                        GLuint index = GL_INVALID_INDEX;
+                        glGetUniformIndices(id, 1, names, &index);
+                        if (index == GL_INVALID_INDEX)
+                        {
+                            continue;
+                        }
+                        GLint offset = -1;
+                        glGetActiveUniformsiv(id, 1, &index, GL_UNIFORM_OFFSET, &offset);
+                        ++checked;
+                        const size_t expected = offsetof(EdgeLighting::NeonBatchBlockData, rects) +
+                                                size_t(rect) * sizeof(EdgeLighting::NeonBatchRect) +
+                                                m * sizeof(glm::vec4);
+                        if (offset != static_cast<GLint>(expected))
+                        {
+                            std::fprintf(stderr, "FAIL: program %u: %s is at byte %d in the driver, %zu in C++\n", id,
+                                         full.c_str(), static_cast<int>(offset), expected);
+                            ++gFailures;
+                        }
+                    }
+                }
+                if (checked == 0)
+                {
+                    std::fprintf(stderr, "FAIL: program %u declares BatchBlock but no member is active\n", id);
+                    ++gFailures;
+                }
+                if (verbose)
+                {
+                    std::printf("BatchBlock: program %u, %d bytes, %zu active member(s) checked\n", id,
+                                static_cast<int>(size), checked);
+                }
+            }
+            return programs;
         }
 
 #ifdef EL_HAS_RECT_BLOCK
@@ -438,6 +512,13 @@ void main()
                 ++gFailures;
             }
 #endif
+            // The batched blit and the two batched rings.
+            const size_t batchBlocks = CheckBatchBlockLayout(ids, verbose);
+            if (batchBlocks < 3)
+            {
+                std::fprintf(stderr, "FAIL: %zu program(s) declare BatchBlock, expected at least 3\n", batchBlocks);
+                ++gFailures;
+            }
         }
 
         Config AllLayersConfig(float neonScale)

@@ -113,7 +113,7 @@ add_executable(neon-scale-check
 # pre-E1 form.
 if(NOT _el_standalone)
     target_sources(neon-scale-check PRIVATE
-        src/sequence.cpp src/mirrors.cpp src/shapes-check.cpp src/instances.cpp src/notch.cpp
+        src/sequence.cpp src/mirrors.cpp src/shapes-check.cpp src/instances.cpp src/notch.cpp src/batch-reference.cpp
         src/animation-target.cpp
         src/presets.cpp src/presets-cases.cpp src/presets-cases-common.cpp src/presets-cases-restore.cpp
         src/flare-reuse.cpp src/host.cpp src/host-state.cpp

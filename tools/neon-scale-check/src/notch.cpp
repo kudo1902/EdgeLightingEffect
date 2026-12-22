@@ -1,5 +1,6 @@
 #include "notch.h"
 #include "instances-common.h"
+#include "summed-reference.h"
 
 #include "renderer/neon-tuning.h"
 
@@ -17,6 +18,7 @@
 namespace NeonScaleCheck
 {
     using namespace InstancesCommon;
+    using namespace SummedReference;
 
     namespace
     {
@@ -27,11 +29,6 @@ namespace NeonScaleCheck
 
         /// The stricter "both glows are there" threshold of the second table row.
         const double STRONG_ALPHA = 0.1;
-
-        /// The inverse's ceiling for the peak channel before the tone map's own
-        /// m = max(c)^(1/GAMMA): a half-float texel that rounded up to 1.0 has no
-        /// finite emission; it is clamped here and counted.
-        const double INVERSE_M_MAX = 0.9999;
 
         /// What the reference is held to against the library: a half-float step is 2^-11
         /// relative; the sum goes through two such reads (one per rect), the library's
@@ -47,88 +44,9 @@ namespace NeonScaleCheck
         const double VALIDATE_REL = 4.0 * 0.00048828125;
         const double VALIDATE_ABS = 0.25 / 255.0;
 
-        /// The shared buffer against `over`: the instances check's own bound.
-        const double SANITY_MAX_RATIO = 1.0;
-
-        typedef std::array<double, 3> Rgb;
-
-        /// neonToneMap (neon-grade.glsl), in double: Reinhard on the peak channel,
-        /// scaling the others by the same ratio, then the gamma.
-        Rgb ToneMap(const Rgb &e)
-        {
-            const double peak = std::max(e[0], std::max(e[1], e[2]));
-            const double mapped = peak / (peak + double(TONE_MAP_SHOULDER));
-            const double k = mapped / std::max(peak, 1e-6);
-            Rgb out;
-            for (int c = 0; c < 3; ++c)
-            {
-                out[size_t(c)] = std::pow(std::max(e[size_t(c)] * k, 0.0), double(GAMMA_EXPONENT));
-            }
-            return out;
-        }
-
-        /// The inverse of ToneMap for a texel c: m = max(c)^(1/GAMMA), peak = 0.6 m / (1 - m),
-        /// E = c^(1/GAMMA) * (peak + 0.6). @p clamped is set when m had to be held below 1.
-        Rgb InverseToneMap(const Rgb &c, bool &clamped)
-        {
-            Rgb lin;
-            double m = 0.0;
-            for (int i = 0; i < 3; ++i)
-            {
-                lin[size_t(i)] = std::pow(std::max(c[size_t(i)], 0.0), 1.0 / double(GAMMA_EXPONENT));
-                m = std::max(m, lin[size_t(i)]);
-            }
-            if (m <= 0.0)
-            {
-                return Rgb{0.0, 0.0, 0.0};
-            }
-            if (m > INVERSE_M_MAX)
-            {
-                const double s = INVERSE_M_MAX / m;
-                for (double &v : lin)
-                {
-                    v *= s;
-                }
-                m = INVERSE_M_MAX;
-                clamped = true;
-            }
-            const double peak = double(TONE_MAP_SHOULDER) * m / (1.0 - m);
-            Rgb e;
-            for (int i = 0; i < 3; ++i)
-            {
-                e[size_t(i)] = lin[size_t(i)] * (peak + double(TONE_MAP_SHOULDER));
-            }
-            return e;
-        }
-
-        /// The ideal buffer of @p taps: per texel, ToneMap(sum of the inverses), alpha = its peak channel.
-        /// RGBA doubles, bottom row first like the taps. @p clampedTexels counts texels that needed the clamp.
-        std::vector<double> IdealOf(const std::vector<BufferTap *> &taps, long &clampedTexels)
-        {
-            const size_t floats = taps.empty() ? 0 : taps[0]->data.size();
-            std::vector<double> out(floats, 0.0);
-            for (size_t i = 0; i + 3 < floats; i += 4)
-            {
-                Rgb sum{0.0, 0.0, 0.0};
-                bool clamped = false;
-                for (const BufferTap *tap : taps)
-                {
-                    const Rgb c{double(tap->data[i]), double(tap->data[i + 1]), double(tap->data[i + 2])};
-                    const Rgb e = InverseToneMap(c, clamped);
-                    for (size_t k = 0; k < 3; ++k)
-                    {
-                        sum[k] += e[k];
-                    }
-                }
-                clampedTexels += clamped ? 1 : 0;
-                const Rgb t = ToneMap(sum);
-                out[i] = t[0];
-                out[i + 1] = t[1];
-                out[i + 2] = t[2];
-                out[i + 3] = std::min(std::max(t[0], std::max(t[1], t[2])), 1.0);
-            }
-            return out;
-        }
+        /// The library's summed buffer against the ideal: batch-reference's
+        /// bound, for the same construction.
+        const double SANITY_MAX_LEVELS = 2.5;
 
         /// screen = 1 - prod(1 - A_i), per channel, alpha included.
         std::vector<double> ScreenOf(const std::vector<BufferTap *> &taps)
@@ -523,15 +441,21 @@ namespace NeonScaleCheck
                 }
                 bool any = false;
                 const std::vector<double> over = CombineOnCpu(taps, any);
-                const double bufferError = BufferError(*multiTap, over, any);
-                if (bufferError < 0.0 || bufferError > SANITY_MAX_RATIO)
-                {
-                    std::printf("%-9s %-5d FAIL: the multi-rect shared buffer differs from `over` (%.2f of the tolerance)\n",
-                                scene.id, f, bufferError);
-                    sane = false;
-                }
                 long clamped = 0;
                 const std::vector<double> ideal = IdealOf(taps, clamped);
+                // The library adds the glows (on half float), so its own buffer
+                // is the ideal to rounding; `over` below is what it did before.
+                double libraryMax = 0.0;
+                for (size_t i = 0; i < ideal.size(); ++i)
+                {
+                    libraryMax = std::max(libraryMax, std::fabs(double(multiTap->data[i]) - ideal[i]) * 255.0);
+                }
+                if (libraryMax > SANITY_MAX_LEVELS)
+                {
+                    std::printf("%-9s %-5d FAIL: the multi-rect shared buffer is %.2f level(s) off tonemap(sum E_i)\n",
+                                scene.id, f, libraryMax);
+                    sane = false;
+                }
                 const std::vector<double> screen = ScreenOf(taps);
                 const int w = multiTap->texels.x;
                 const int h = multiTap->texels.y;
@@ -563,7 +487,7 @@ namespace NeonScaleCheck
         }
         if (!sane)
         {
-            std::printf("FAIL: the multi-rect shared buffer did not match the combine.\n");
+            std::printf("FAIL: the multi-rect shared buffer did not match the summed ideal.\n");
             return 1;
         }
         std::printf("PASS (the reference validates; the numbers above are evidence, not judged)\n");

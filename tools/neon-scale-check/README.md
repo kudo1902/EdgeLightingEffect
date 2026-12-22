@@ -158,6 +158,54 @@ exactly even where they meet at T-junctions. Run this after touching any of
 those, and on every GPU the scaled path ships to: the last of them is a
 property of the rasteriser, which only running on it can confirm.
 
+With two or more rects drawing on half float (C3 of the batch plan) there are
+no arrays to replay: one blit and each rect's own ring split the frame by
+predicates in the shaders (`neon-batch.glsl`) on `gl_FragCoord` - the blit
+keeps a pixel inside some rect's lit band and inside no ring, ring i keeps its
+annulus less the rings before it. So a second pass of N configs, 2 to
+`MAX_NEON_RECTS` overlapping random rects (no fill), draws the real frame into
+a target with a stencil buffer that counts the draws per pixel
+(`PassRecorder::SetStencilCount`), and fails on a pixel drawn twice, or on a
+pixel some rect's own single-rect effect leaves lit (alpha above 0) that the
+group does not draw. The single effects go through the vertex arrays above, so
+the two sides share no predicate. The converse is not required and only
+reported: a single ring discards past its cut, where a summed ring still writes
+the other rects' light there (0 where there is none). "Lit", not "drawn",
+because the outermost column of a single blit's box can be rasterised where the
+shader's box test leaves it out, and it is transparent there. It also fails if
+no config drew a resolve (nothing summed was tested). Measured, seed 1: 1000
+configs, 701 M px, 0 drawn twice, 0 lit missing. Planted defects: the blit not
+excluding the rings draws 8.9 M px twice in 50 configs; the blit testing only
+rect 0's band leaves 14.7 M lit px missing.
+
+## `batch-reference`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check batch-reference [--png DIR]
+```
+
+Several rects whose glows ADD before one tone map (C3 of the batch plan). Six
+scenes of 2 to 4 rects (`red-green`; `band`, a one-sided OUTSIDE rect with a
+cutoff crossing a two-sided one; `four`, the `instances` rects; `front-fill`, an
+opaque fill on the front rect; `all-inside`, `ALL` behind a one-sided INSIDE
+rect; `disjoint`), at scales 1.0, 0.5 and 0.35, still, hue and intensity, 9
+frames each. Levels are of 255:
+
+- **shared**: the neon's shared buffer against `tonemap(sum E_i)`, built by
+  inverting each rect's own single-rect buffer (`summed-reference.h`, as
+  `notch`). Bound 2.5; measured max 2.1, p99 under 0.16 - the inverse amplifies
+  the half-float rounding of bright texels.
+- **blit** / **ring** (frame pixels outside / inside every ring; rings exist
+  below full resolution's shared path only at scale 1.0 here): the frame against
+  a CPU mirror that reads each rect's linear window back and recomputes
+  `M = sum m e / sum e` from the config - fills, cuts, cutoffs. Bound 2.0;
+  measured max 1.45 (the output dither and the GPU's bilinear weights).
+- **disjoint**: rects whose glows light no common pixel, against the single
+  effects drawn in turn. Bound 1; measured 1.
+
+`--png DIR` writes, per scene, the summed frame and the same rects drawn in turn
+(`<scene>-add.png`, `<scene>-over.png`).
+
 ## `shared-buffer`
 
 ```bash
@@ -198,11 +246,14 @@ rects (`0+3`, `9+10`, `1+4+3`: page scene numbers) at scales 1.0, 0.5 and
 ready buffer, when the buffer's light on ANY rect's line (the lowest of them)
 is under 0.9 of the frame's, when a still frame moves the version, or when a
 still frame draws a combine pass - counted through `PassRecorder`, which files
-`neon-combine.frag`'s draws as `Pcombine`. Then the rects that draw change on
+`neon-combine.frag`'s draws as `Pcombine` (with several rects on half float
+those add each rect's linear window into a sum, and one `neon-resolve.frag`
+draw, `Presolve`, tone-maps it into the shared buffer - the two are counted
+together). Then the rects that draw change on
 one effect: one rect, two, one again, rect 0 off with rect 1 on, two again,
 both off, an empty group, rect 1 alone again, two once more. Each state must
 be ready or not as the rects say (not ready for none drawing), draw no combine
-on a held frame, draw one combine per rect on the frame that changed it
+on a held frame, draw one combine per rect, and the resolve, on the frame that changed it
 (and none with fewer than two rects), and hold texel for texel what a fresh
 effect given the same rects holds - with exactly one rect drawing, that rect
 ALONE at index 0 in a fresh effect, which is the buffer a single-rect layer has
@@ -650,37 +701,29 @@ on a rect that is not the back one, which must draw as `NONE`), at scales 1.0,
 frames (and, in a third of the variants, rect 0 for two, so the rect behind
 it inherits `ALL`), it draws F frames (16) of ONE effect holding all the
 rects, and of N effects holding one rect each, drawn in turn onto the same
-target, and compares them: byte-identical while one rect draws, at most 1
-level while two or more do, or the exit code is 1. 216 cases and 3456 frames
+target. While ONE rect draws the two are compared byte for byte, or the exit
+code is 1; while two or more draw, their glows add before one tone map (C3 of
+the batch plan), so the frame is deliberately no longer the single effects
+drawn in turn and is not compared - `batch-reference` judges it. 216 cases and 3456 frames
 at the default 6 variants (about 100 s on an Apple M2 Pro). The single-rect
 effects see the layer's scale (the first rect's) and the `ALL` rule as the
 several-rect renderer applies them.
 
-Why 1 level with two or more rects: each instance then keeps only a window of
-the reduced grid (step 4 of the multi-rect plan), and the blit reads that
-smaller texture through another uv map. The GPU's bilinear fetch rounds the
-two maps' texture coordinates differently in the last bits, which flips one
-8-bit level where a sample sits on a filter boundary - 691 of 3120 such frames,
-15738 pixels, nearly all at 0.35 (4 frames and 7 pixels at 1.0 and 0.5). It
-cannot be computed away in the shader: deriving the uv from the grid's map and
-shifting by the whole-texel origin, with or without power-of-two buffer sizes,
-left as many frames. So the frame is the wrong place to look for an exact
-answer, and the check looks one pass earlier: every case also records, through
-`PassRecorder` (reading back pass 1b and 1c only), each rect's reduced buffer
-as its last pass 1b or 1c left it, on both sides, and compares them texel for
-texel through the window's origin - with every texel of the single-rect
-buffer outside the window 0, or the window clipped the glow. Those must match
-bit for bit, but for at most two steps of the buffer's format (half-float
-ulps): pass 1c draws through the window's shifted viewport, and the GPU's
-interpolation of `vPos` is not shift invariant in the last bits, which moved 6
-of 9360 buffers (the fourth rect while the intensity moves) by two ulps,
-about 0.1%. Each such buffer is printed; three steps fail. A window one texel
-short (a planted defect) fails it on the first frame by 2047 steps. Rects are
+With two or more rects each instance keeps only a window of the reduced grid
+(step 4 of the multi-rect plan) holding its emission BEFORE the tone map, so
+the check looks one pass earlier: every case records, through `PassRecorder`
+(reading back pass 1b and 1c only), each rect's reduced buffer as its last
+pass 1b or 1c left it, on both sides, and compares them texel for texel through
+the window's origin - with every texel of the single-rect buffer outside the
+window 0, or the window clipped the glow. A graded buffer (one rect drawing)
+must match bit for bit, but for at most two steps of the buffer's format. A
+linear one is tone-mapped on the CPU first and must be within 2e-3 relative
+plus 1e-5 of the single's: two half-float roundings, never bitwise. Rects are
 matched to their draws by `uRectSize`, which differs between a case's rects.
 
-Every case also reads the neon's shared buffer on both sides: the several-rect
-effect's against the N single-rect effects' buffers combined on the CPU (back
-to front, premultiplied over, in double). The combine draws in the buffer's
+Every case also reads the neon's shared buffer: with one rect drawing against
+that rect's single-rect buffer, with more against the recorded linear windows
+summed on the CPU and tone-mapped. The resolve draws in the buffer's
 half-float format, so this one is compared with a tolerance - 4e-3 relative
 plus 1e-5, a few half-float roundings of the blend, not a loosened byte
 compare - and a readiness mismatch (a rect off on one side only) fails it. The
@@ -742,8 +785,9 @@ Per scene it renders each rect alone (the machinery of `instances`, shared in
 `instances-common.h`) and computes in double, per texel, `over` (the combine,
 back to front), `screen` (`1 - prod(1 - A_i)` per channel, alpha included) and
 `ideal` (`neonToneMap(sum of the inverses)`, alpha its peak channel), and also
-reads the multi-rect effect's own shared buffer, which must equal `over` within
-the instances check's half-float bound. Scenes, two rects in a plus (a wide
+reads the multi-rect effect's own shared buffer, which since C3 is the ideal:
+it must be within 2.5 levels of it (`batch-reference`'s bound). `over` is what
+the library did before. Scenes, two rects in a plus (a wide
 short one and a tall narrow one, glow radius 20, 1280 x 720, scale 0.5, no
 fill, a full arc): `same-hue`, `red-green`, `rainbow` (the default gradient,
 hue rotating at 0.5 and -0.3 turn/s, `--frames` samples, default 4, over the
@@ -1100,7 +1144,7 @@ skip of an unchanged value, a null handle's write), then
 drives all five layers - scales 0.5 and 1.0, two rects, arcs and segments,
 every debug overlay, the fill modes - so every program is built, recording
 each `Resolve` through `ShaderProgram::SetResolveObserver`. It fails if one of
-the 21 expected programs was not built, or if any resolved name was not found
+the 25 expected programs was not built, or if any resolved name was not found
 on this driver, except the names in `REMOVED_ON_DESKTOP`
 (`uniforms-check.cpp`), each listed with why the desktop compiler removes it.
 It also walks each program's active uniforms (`glGetActiveUniform`) and fails
@@ -1121,7 +1165,10 @@ block (the gather, pass 1b, the edge ring, the field bake - it fails below
 four) the mode asks the driver for `GL_UNIFORM_BLOCK_DATA_SIZE` and each active
 member's `GL_UNIFORM_OFFSET` (`uRects[0].<name>`) and fails if any differs from
 `sizeof` / `offsetof` of the C++ struct, naming the program and member. Swap
-two members on either side and it fails (mutation-tested).
+two members on either side and it fails (mutation-tested). `BatchBlock`
+(`neon-batch.glsl`, `renderer/neon-batch-block.h`), the summed glow's per-rect
+block, is held to its struct the same way over its first two elements, in the
+three programs that declare it.
 Run it after adding, renaming or removing a uniform, or a member of the block.
 A misspelt `uHuePhase`
 fails it, naming the three programs that read it.
