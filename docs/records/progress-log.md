@@ -5,6 +5,27 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-22 - Phase F, C3: overlapping glows add before one tone map
+
+Built (7517080, 3b0c5bb, d2e3713, 895b879, 3f4261c; the plan's C3 note has the
+detail). With two or more rects drawing in half float, each rect writes its
+linear emission, a resolve sums them and tone-maps once into the shared buffer,
+the blit and the rings mask each rect's share. The atlases C2a showed buy no
+time were not needed: C3 sums the rects' own region buffers. Two mask formulas
+were built and rejected on their pictures (a black outline along cut edges, then
+a dark column at soft edges); the one kept treats a mask as the chance its rect
+is there and is monotone by construction. One rect: byte-identical on every
+gate. Several: new `batch-reference` gate, multi-rect `partition`; the five
+two-rect presets and the default `sequence` digests move by design (new
+baseline `seq-default-c3.log` beside the old). Two to four rects cost 1.6-1.9x
+on still frames, 1.02-1.16x hue, 1.26-1.4x intensity. Open: over four drawing
+rects fall back to over-compositing, half-float blending on the device, ring
+crossings (C4).
+
+Correction to the C2a entry: the shader-outputs page never stretched the
+coverage table (its images keep their aspect at CSS width 100%); fe6ac3b caps it
+at twice its size instead.
+
 ## 2026-12-21 - Phase F, C2a: pass-major offscreen frame, one emission atlas
 
 Built (470a2ba, 48cf85d, with `neon-scale-check render-passes` in 950fb64,
