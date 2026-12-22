@@ -12,16 +12,21 @@
 // With two or more rects drawing, each rect's reduced buffer holds its
 // PRE-tone-map emission E_k. Unmasked, a pixel is tonemap(sum E_k). Each
 // rect's mask m_k (its one-sided cut and cutoffs, and the opaque fills of the
-// rects in front of it) is applied by
+// rects in front of it) is read as the probability that the rect is there at
+// all, and the pixel is the EXPECTED tone-mapped colour over every way of
+// having them:
 //
-//     out = tonemap(sum m_k E_k) * sum m_k t(e_k) / sum t(m_k e_k)
+//     out = sum over subsets A of the rects with 0 < m_k < 1 of
+//           prod_{k in A} m_k * prod_{k not in A} (1 - m_k)
+//           * tonemap( sum_{m_k = 1} E_k + sum_{k in A} E_k )
 //
-// with e_k the peak of E_k and t the tone map of a peak. A rect alone at a
-// pixel is then exactly m * tonemap(E), the mask below the grade as ever; a
-// rect fully cut (m_k = 0) leaves the tone map altogether, so the others show
-// the tone map of their own sum - weighting tonemap(sum E) by the rects'
-// shares instead drew a black notch there, the cut rect's uncut light
-// dividing everyone else's; and with every mask 1 it is tonemap(sum E).
+// A rect alone is then exactly m * tonemap(E), the mask below the grade as
+// ever; a rect fully cut (m_k = 0) is never there, so the others show the tone
+// map of their own sum; with every mask 1 it is tonemap(sum E). And out moves
+// monotonically with every m_k, the tone map being monotone, so no soft edge
+// draws a dark rim where another rect's light crosses it. Both ways of putting
+// a mask on a ratio of tone maps did: the tone map's slope is infinite at 0,
+// so a barely-there rect weighed far more in the divisor than in the sum.
 //
 // THE PARTITION. Every test below compares the pixel position, in the
 // effect's frame (gl_FragCoord less the viewport origin, exact half
@@ -140,27 +145,32 @@ float batchPeak(vec3 c) {
 /// What a pixel has gathered of the rects' light, for batchShade.
 struct BatchSum
 {
-    vec3  light; ///< sum m E
-    float num;   ///< sum m t(e)
-    float den;   ///< sum t(m e)
+    vec3  full;                      ///< sum E of the rects with a mask of 1
+    vec3  part[NEON_BATCH_RECTS];    ///< E of each rect with a fractional one
+    float chance[NEON_BATCH_RECTS];  ///< and its mask
+    int   parts;                     ///< how many of those there are
 };
 
-/// The tone map of a peak channel: neonToneMap's own factor.
-float batchTone(float peak) {
-    return pow(peak / (peak + TONE_MAP_SHOULDER), GAMMA_EXPONENT);
+BatchSum batchNone() {
+    BatchSum sum;
+    sum.full  = vec3(0.0);
+    sum.parts = 0;
+    return sum;
 }
 
 /// One rect's linear light @p light under its mask @p mask. A rect masked out
 /// or unlit adds nothing at all.
 void batchAdd(inout BatchSum sum, vec3 light, float mask) {
-    float e = batchPeak(light);
-    if (e * mask <= 0.0) {
+    if (mask <= 0.0 || batchPeak(light) <= 0.0) {
         return;
     }
-    float t = batchTone(e);
-    sum.light += mask * light;
-    sum.num   += mask * t;
-    sum.den   += mask < 1.0 ? batchTone(mask * e) : t;
+    if (mask >= 1.0) {
+        sum.full += light;
+        return;
+    }
+    sum.part[sum.parts]   = light;
+    sum.chance[sum.parts] = mask;
+    ++sum.parts;
 }
 
 /// Every rect but @p self from its window, at @p p. Only a rect whose lit band
@@ -180,11 +190,24 @@ void batchAddWindows(inout BatchSum sum, vec2 p, int self) {
     }
 }
 
-/// The formula above. Premultiplied, undithered.
+/// The formula above. Premultiplied, undithered. One tone map where every mask
+/// is 0 or 1, two at a lone soft edge, 16 where four soft edges cross; the
+/// loops' bounds come from the data so that they are not unrolled.
 vec4 batchShade(BatchSum sum) {
-    if (sum.den <= 0.0) {
-        return vec4(0.0);
+    vec3 result  = vec3(0.0);
+    int  subsets = 1 << sum.parts;
+    for (int subset = 0; subset < subsets; ++subset) {
+        vec3  light  = sum.full;
+        float chance = 1.0;
+        for (int k = 0; k < sum.parts; ++k) {
+            if ((subset & (1 << k)) != 0) {
+                light  += sum.part[k];
+                chance *= sum.chance[k];
+            } else {
+                chance *= 1.0 - sum.chance[k];
+            }
+        }
+        result += chance * neonToneMap(min(light, vec3(NEON_LINEAR_MAX)));
     }
-    vec3 result = neonToneMap(min(sum.light, vec3(NEON_LINEAR_MAX))) * (sum.num / sum.den);
     return vec4(result, clamp(batchPeak(result), 0.0, 1.0));
 }

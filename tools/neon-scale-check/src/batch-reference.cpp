@@ -39,6 +39,13 @@ namespace NeonScaleCheck
         /// The cut side: pixels compared (it must be exercised) and the levels allowed.
         constexpr size_t CUT_SIDE_MIN = 10000;
         constexpr double CUT_SIDE_MAX = 2.0;
+        /// Soft-edge pixels over other light: compared, and the levels a frame
+        /// may lie outside every whole-rects-in-or-out value.
+        constexpr size_t SOFT_EDGE_MIN = 100;
+        constexpr double SOFT_EDGE_MAX = 1.0;
+        /// The same for the scenes not built for it: `four` reads 1.2, its
+        /// frame's own distance from the CPU's bilinear sample of the windows.
+        constexpr double SOFT_EDGE_OTHER_MAX = 1.5;
 
         const int FRAMES = 9;
 
@@ -241,10 +248,33 @@ namespace NeonScaleCheck
             }
         } Stats;
 
-        /// The tone map of a peak channel: neonToneMap's own factor.
-        double TonePeak(double peak)
+        /// neon-batch.glsl's batchShade: the tone map of @p full plus each
+        /// fractional rect's light, averaged over every way of having them,
+        /// each there with its mask's probability.
+        glm::dvec3 Expected(const glm::dvec3 &full, const std::vector<std::pair<glm::dvec3, double>> &parts)
         {
-            return ToneMap(Rgb{peak, 0.0, 0.0})[0];
+            glm::dvec3 out(0.0);
+            for (size_t subset = 0; subset < (size_t(1) << parts.size()); ++subset)
+            {
+                glm::dvec3 light = full;
+                double chance = 1.0;
+                for (size_t k = 0; k < parts.size(); ++k)
+                {
+                    const bool in = (subset >> k & 1u) != 0;
+                    light += in ? parts[k].first : glm::dvec3(0.0);
+                    chance *= in ? parts[k].second : 1.0 - parts[k].second;
+                }
+                const Rgb graded = ToneMap(Rgb{light.x, light.y, light.z});
+                out += chance * glm::dvec3(graded[0], graded[1], graded[2]);
+            }
+            return out;
+        }
+
+        /// @p glow (premultiplied by its peak) over the fills under it.
+        glm::dvec4 Composite(const glm::dvec3 &glow, const glm::dvec4 &fill)
+        {
+            const double a = std::min(std::max(glow.r, std::max(glow.g, glow.b)), 1.0);
+            return glm::dvec4(glow, a) + fill * (1.0 - a);
         }
 
         /// The frame against the mirror: every pixel outside the rings, and at
@@ -252,7 +282,7 @@ namespace NeonScaleCheck
         /// pixels too, in @p ring.
         void CompareFrame(const std::vector<RectSpec> &rects, const RGBA &frame, const Image &shared,
                           const NeonBatchBlockData &block, const std::vector<Image> &windows, float scale,
-                          const std::vector<size_t> &drawing, Stats &blit, Stats &ring, long &skipped)
+                          const std::vector<size_t> &drawing, Stats &blit, Stats &ring, Stats &soft, long &skipped)
         {
             const int count = int(windows.size());
             for (int y = 0; y < FRAME_HEIGHT; ++y)
@@ -274,11 +304,9 @@ namespace NeonScaleCheck
                         continue;
                     }
 
-                    // neon-batch.glsl's formula: tonemap(sum m E), scaled by
-                    // sum m t(e) over sum t(m e).
-                    double num = 0.0;
-                    double den = 0.0;
-                    glm::dvec3 light(0.0);
+                    // neon-batch.glsl's formula.
+                    glm::dvec3 full(0.0); // the light of the rects with a mask of 1
+                    std::vector<std::pair<glm::dvec3, double>> parts; // and of those partly there
                     double kept = 1.0; // of the fills in front of the rect at hand
                     glm::dvec4 fill(0.0); // the fills, composited, premultiplied
                     bool masked = false;  // whether any mask is at play here
@@ -302,11 +330,13 @@ namespace NeonScaleCheck
                             const double m = GlowMask(spec, l) * kept;
                             masked = masked || spec.glowSide != GlowSide::BOTH || spec.neon.insideCutoff.enable ||
                                      spec.neon.outsideCutoff.enable || kept < 1.0;
-                            if (e * m > 0.0)
+                            if (e > 0.0 && m >= 1.0)
                             {
-                                num += m * TonePeak(e);
-                                den += TonePeak(m * e);
-                                light += m * e3;
+                                full += e3;
+                            }
+                            else if (e > 0.0 && m > 0.0)
+                            {
+                                parts.emplace_back(e3, m);
                             }
                         }
                         const double f = FillCoverage(spec, l);
@@ -317,14 +347,7 @@ namespace NeonScaleCheck
                         kept *= 1.0 - f;
                     }
 
-                    glm::dvec4 glow(0.0);
-                    if (den > 0.0)
-                    {
-                        const Rgb graded = ToneMap(Rgb{light.x, light.y, light.z});
-                        const glm::dvec3 rgb = glm::dvec3(graded[0], graded[1], graded[2]) * (num / den);
-                        glow = glm::dvec4(rgb, std::min(std::max(rgb.r, std::max(rgb.g, rgb.b)), 1.0));
-                    }
-                    const glm::dvec4 expected = glow + fill * (1.0 - glow.a);
+                    const glm::dvec4 expected = Composite(Expected(full, parts), fill);
                     // Where no mask is at play the blit reads the shared
                     // buffer, tonemap(sum E) texel by texel, instead: the same
                     // value tone-mapped before the bilinear fetch and not
@@ -353,6 +376,39 @@ namespace NeonScaleCheck
                         continue;
                     }
                     (inRing ? ring : blit).Add(worst);
+
+                    // A soft edge crossing light: whatever the formula, the
+                    // pixel is a blend of the ways of having the partly-there
+                    // rects wholly or not at all, so it lies between the least
+                    // and the most of those, channel by channel. A dark rim is
+                    // a pixel under all of them. (Not merely between all out
+                    // and all in: the peak normalisation can lower one channel
+                    // when light is added to another.)
+                    if (parts.empty() || (parts.size() == 1 && full == glm::dvec3(0.0)))
+                    {
+                        continue;
+                    }
+                    glm::dvec4 low(2.0);
+                    glm::dvec4 high(-1.0);
+                    for (size_t subset = 0; subset < (size_t(1) << parts.size()); ++subset)
+                    {
+                        glm::dvec3 light = full;
+                        for (size_t k = 0; k < parts.size(); ++k)
+                        {
+                            light += (subset >> k & 1u) != 0 ? parts[k].first : glm::dvec3(0.0);
+                        }
+                        const glm::dvec4 one = Composite(Expected(light, {}), fill);
+                        low = glm::min(low, one);
+                        high = glm::max(high, one);
+                    }
+                    double outside = 0.0;
+                    for (int c = 0; c < 3; ++c)
+                    {
+                        const double value = double(frame[i + size_t(c)]);
+                        outside = std::max(outside, low[c] * 255.0 - value);
+                        outside = std::max(outside, value - high[c] * 255.0);
+                    }
+                    soft.Add(outside);
                 }
             }
         }
@@ -507,6 +563,9 @@ namespace NeonScaleCheck
             Stats blit;
             Stats ring;
             Stats cutSide;
+            Stats soft;
+            // The scenes that must have soft edges under another rect's light.
+            const bool needSoft = std::strcmp(scene.id, "band") == 0 || std::strcmp(scene.id, "front-fill") == 0;
             const bool checkCutSide = std::strcmp(scene.id, "band") == 0;
             long skipped = 0;
             bool ok = true;
@@ -572,7 +631,7 @@ namespace NeonScaleCheck
                 {
                     drawing.push_back(i);
                 }
-                CompareFrame(rects, frame, buffer, block, windows, scale, drawing, blit, ring, skipped);
+                CompareFrame(rects, frame, buffer, block, windows, scale, drawing, blit, ring, soft, skipped);
                 if (checkCutSide)
                 {
                     const RGBA alone = RenderInTurn({&rigs[1]->effect}, FRAME_WIDTH, FRAME_HEIGHT);
@@ -590,7 +649,8 @@ namespace NeonScaleCheck
             const bool frameOk = !blit.errors.empty() && blit.max <= FRAME_MAX &&
                                  (ring.errors.empty() || ring.max <= FRAME_MAX);
             const bool cutOk = !checkCutSide || (cutSide.errors.size() >= CUT_SIDE_MIN && cutSide.max <= CUT_SIDE_MAX);
-            ok = sharedOk && frameOk && cutOk;
+            const bool softOk = (!needSoft || soft.errors.size() >= SOFT_EDGE_MIN) && soft.max <= (needSoft ? SOFT_EDGE_MAX : SOFT_EDGE_OTHER_MAX);
+            ok = sharedOk && frameOk && cutOk && softOk;
             std::printf("  %-10s %-9s %4.2f | %8zu %6.3f %6.3f | %8zu %6.3f %6.3f | %8zu %6.3f %6.3f | %s\n",
                         scene.id, MotionName(motion), scale, shared.errors.size(), shared.max, shared.Percentile99(),
                         blit.errors.size(), blit.max, blit.Percentile99(), ring.errors.size(), ring.max,
@@ -599,6 +659,12 @@ namespace NeonScaleCheck
             {
                 std::printf("  %-10s cut side against the other rect alone: %zu pixel(s), worst %.0f level(s) | %s\n",
                             scene.id, cutSide.errors.size(), cutSide.max, cutOk ? "ok" : "FAIL");
+            }
+            if (!soft.errors.empty())
+            {
+                std::printf("  %-10s soft edges over light, outside every rect in-or-out: %zu pixel(s), worst %.3f "
+                            "level(s) | %s\n",
+                            scene.id, soft.errors.size(), soft.max, softOk ? "ok" : "FAIL");
             }
             std::fflush(stdout);
             return ok;

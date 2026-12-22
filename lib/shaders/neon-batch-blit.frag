@@ -14,7 +14,7 @@ out vec4 fragColor;
 
 void main()
 {
-    BatchSum sum = BatchSum(vec3(0.0), 0.0, 0.0);
+    BatchSum sum = batchNone();
     batchAddWindows(sum, gl_FragCoord.xy - uViewportOrigin, -1);
     vec4 colour = batchShade(sum);
     colour.rgb  = neonDither(colour.rgb);

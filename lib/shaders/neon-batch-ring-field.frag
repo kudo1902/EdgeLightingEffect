@@ -44,7 +44,7 @@ void main() {
     }
     vec3 own = fieldLinear(texelFetch(uField, texel, 0).rg);
 
-    BatchSum sum = BatchSum(vec3(0.0), 0.0, 0.0);
+    BatchSum sum = batchNone();
     batchAdd(sum, own, batchCut(uSelf, vPos) * batchFills(uSelf, p));
     batchAddWindows(sum, p, uSelf);
     vec4 colour = batchShade(sum);

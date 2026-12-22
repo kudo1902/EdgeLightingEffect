@@ -21,7 +21,7 @@ void main() {
     NeonEdge edge;
     vec3 own = neonShade(false, edge);
 
-    BatchSum sum = BatchSum(vec3(0.0), 0.0, 0.0);
+    BatchSum sum = batchNone();
     batchAdd(sum, own, batchCut(uSelf, vPos) * batchFills(uSelf, p));
     batchAddWindows(sum, p, uSelf);
     vec4 colour = batchShade(sum);

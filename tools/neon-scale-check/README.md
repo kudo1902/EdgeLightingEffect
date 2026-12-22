@@ -201,16 +201,23 @@ frames each. Levels are of 255:
   compared at scale 1.0 only, where a window holds the full-resolution light):
   the frame against a CPU mirror that reads each rect's linear window back and
   recomputes `neon-batch.glsl`'s formula from the config - fills, cuts,
-  cutoffs: `tonemap(sum m E) * sum m t(e) / sum t(m e)`, `t` the tone map of a
-  peak. Where no mask is at play the blit may instead read the shared buffer
-  (tone-mapped before the bilinear fetch rather than after), so either matches
-  there. Bound 2.0; measured max 1.45 (the output dither and the GPU's bilinear
+  cutoffs: each rect with a fractional mask `m` is there with probability `m`,
+  and the pixel is the expected `tonemap(sum E)` over every such subset. Where
+  no mask is at play the blit may instead read the shared buffer (tone-mapped
+  before the bilinear fetch rather than after), so either matches there. Bound 2.0; measured max 1.45 (the output dither and the GPU's bilinear
   weights).
 - **cut side** (`band` only): every pixel the one-sided, cut-off rect masks to
   0 against the OTHER rect's single effect. Bound 2; measured 1, over 2.6M
   pixels (below scale 1.0 the pixels in both rings are left out). A mask that
   weights `tonemap(sum E)` by each rect's share drew a black notch there and
   fails this by 150 to 170 levels, along with `blit` and `ring`.
+- **soft edges** (every pixel where a partly masked rect meets another rect's
+  light): the frame lies between the least and the most of the tone maps with
+  those rects wholly in or out, channel by channel, so a soft cut or fill edge
+  draws no dark rim. Bound 1 on `band` and `front-fill` (measured 0.98, at
+  least 100 pixels required), 1.5 on the others (`four` reads 1.2, the frame's
+  own distance from the CPU's bilinear sample). Weighting one tone map by a
+  ratio of tone maps fails it by 9 to 56 levels.
 - **disjoint**: rects whose glows light no common pixel, against the single
   effects drawn in turn. Bound 1; measured 1.
 
