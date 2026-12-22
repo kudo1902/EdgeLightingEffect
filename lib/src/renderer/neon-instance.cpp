@@ -1,4 +1,5 @@
 #include "renderer/neon-instance.h"
+#include "renderer/neon-batch-cells.h"
 #include "renderer/neon-rect-block.h"
 #include "renderer/neon-tuning.h"
 #include "renderer/mesh-upload.h"
@@ -360,6 +361,8 @@ namespace EdgeLighting
         mRingMesh.vertexArray.SetName(name("NeonRenderer.Ring").c_str());
         mBlitMesh.vertexArray.SetName(name("NeonRenderer.BlitArea").c_str());
         mBatchRingMesh.vertexArray.SetName(name("NeonRenderer.BatchRing").c_str());
+        mBatchPlainMesh.vertexArray.SetName(name("NeonRenderer.BatchPlain").c_str());
+        mBatchMixedMesh.vertexArray.SetName(name("NeonRenderer.BatchMixed").c_str());
         mGatherMesh.vertexArray.SetName(name("NeonRenderer.GatherArea").c_str());
     }
 
@@ -406,6 +409,8 @@ namespace EdgeLighting
         mRingMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mBlitMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mBatchRingMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
+        mBatchPlainMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
+        mBatchMixedMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mGatherMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mRingField.box.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
 
@@ -1043,8 +1048,8 @@ namespace EdgeLighting
         // What Render needs of this phase.
         mFrame.glowReady = mPlan.glowReady;
         mFrame.linear = mPlan.glowReady && mLinearWanted && mScaled->HoldsSubLevels();
-        mFrame.scaledUV = mPlan.scaledUV;
         mFrame.gridUV = GetRegionUVMap(mPlan.scaledRegion, 1.0f);
+        mFrame.scaledUV = mPlan.scaledUV;
         mFrame.gatherUVFull = mPlan.gatherUVFull;
         mFrame.ringField = mPlan.ringField;
         mPlan.active = false;
@@ -1120,7 +1125,8 @@ namespace EdgeLighting
                 glm::ortho(0.0f, static_cast<float>(viewportWidth), 0.0f, static_cast<float>(viewportHeight),
                            -1.0f, 1.0f) *
                 glm::translate(glm::mat4(1.0f), glm::vec3(centerFull, 0.0f));
-            renderBlitPass(fullResMvp, centerFull, mFrame.scaledUV, ctx.viewportOrigin, config);
+            renderBlitPass(fullResMvp, centerFull, mFrame.scaledUV, ctx.viewportOrigin, config, *mScaled.Share(),
+                           mBlitMesh);
             if (mFrame.ringField.use)
             {
                 renderRingFieldCompositePass(fullResMvp, mFrame.gatherUVFull, mFrame.ringField.gain, ctx.viewportOrigin,
@@ -1133,7 +1139,7 @@ namespace EdgeLighting
         }
     }
 
-    void NeonInstance::FillBatchRect(NeonBatchRect &out, glm::vec4 &gridUV) const
+    void NeonInstance::FillBatchRect(NeonBatchRect &out) const
     {
         const InstanceConfig &config = mCurrentConfig;
         const glm::ivec2 viewport = mFrame.viewport;
@@ -1158,11 +1164,10 @@ namespace EdgeLighting
         const Cutoff &fillOut = config.neon.opaqueOutsideCutoff;
         out.fillCut = glm::vec4(GetCutoffSize(fillIn), fillIn.softness, GetCutoffSize(fillOut), fillOut.softness);
         out.uvMap = glm::vec4(mFrame.scaledUV.scale, mFrame.scaledUV.offset);
-        out.bandOuter = box(mBlitBounds.outer);
-        out.bandHole = box(mBlitBounds.hole);
-        out.ringOuter = box(mRingMesh.count > 0 ? mRingBounds.outer : glm::vec2(0.0f));
-        out.ringHole = box(mRingBounds.hole);
-        gridUV = glm::vec4(mFrame.gridUV.scale, mFrame.gridUV.offset - centre * mFrame.gridUV.scale);
+        out.bandOuter = NeonBatchCells::Snap(box(mBlitBounds.outer));
+        out.bandHole = NeonBatchCells::Snap(box(mBlitBounds.hole));
+        out.ringOuter = NeonBatchCells::Snap(box(mRingMesh.count > 0 ? mRingBounds.outer : glm::vec2(0.0f)));
+        out.ringHole = NeonBatchCells::Snap(box(mRingBounds.hole));
     }
 
     void NeonInstance::RenderFill(const FrameContext &ctx)
@@ -1229,6 +1234,69 @@ namespace EdgeLighting
         }
         mBatchRingMesh.Draw();
         mPrograms.batchRing.Unuse();
+    }
+
+    void NeonInstance::RenderBatchPlain(const FrameContext &ctx, const std::vector<float> &vertices,
+                                        const SharedBuffer &sum)
+    {
+        mGL = ctx.glState;
+        if (!uploadFrameVertices(mBatchPlainMesh, ctx.viewportSize, vertices))
+        {
+            return;
+        }
+        const InstanceConfig &config = mCurrentConfig;
+        const glm::vec2 centre = frameCentre(ctx.viewportSize);
+        applyCompositeState();
+        // This rect's own blit, mask and all, of the summed buffer.
+        renderBlitPass(frameMVP(ctx.viewportSize), centre, mFrame.gridUV, ctx.viewportOrigin, config, sum,
+                       mBatchPlainMesh);
+    }
+
+    void NeonInstance::RenderBatchMixed(const FrameContext &ctx, const std::vector<float> &vertices)
+    {
+        mGL = ctx.glState;
+        if (!uploadFrameVertices(mBatchMixedMesh, ctx.viewportSize, vertices))
+        {
+            return;
+        }
+        applyCompositeState();
+        NeonUniforms::BatchBlit &u = mPrograms.batchBlitUniforms;
+        mPrograms.batchBlit.Use();
+        u.mvp.Set(frameMVP(ctx.viewportSize));
+        u.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
+        for (int k = 0; k < NEON_BATCH_RECTS; ++k)
+        {
+            u.windows.window[k].Set(NeonDetail::BATCH_WINDOW_UNIT + k);
+        }
+        mBatchMixedMesh.Draw();
+        mPrograms.batchBlit.Unuse();
+    }
+
+    glm::vec2 NeonInstance::frameCentre(const glm::ivec2 &viewport) const
+    {
+        const InstanceConfig &config = mCurrentConfig;
+        return glm::vec2(config.geometry.position.x + config.geometry.width * 0.5f,
+                         static_cast<float>(viewport.y) - config.geometry.position.y - config.geometry.height * 0.5f);
+    }
+
+    glm::mat4 NeonInstance::frameMVP(const glm::ivec2 &viewport) const
+    {
+        return glm::ortho(0.0f, static_cast<float>(viewport.x), 0.0f, static_cast<float>(viewport.y), -1.0f, 1.0f) *
+               glm::translate(glm::mat4(1.0f), glm::vec3(frameCentre(viewport), 0.0f));
+    }
+
+    bool NeonInstance::uploadFrameVertices(Mesh &mesh, const glm::ivec2 &viewport,
+                                           const std::vector<float> &vertices)
+    {
+        const glm::vec2 centre = frameCentre(viewport);
+        mScratchVertices.clear();
+        for (size_t i = 0; i + 1 < vertices.size(); i += 2)
+        {
+            mScratchVertices.push_back(vertices[i] - centre.x);
+            mScratchVertices.push_back(vertices[i + 1] - centre.y);
+        }
+        mesh.Upload(mScratchVertices.data(), mScratchVertices.size());
+        return mesh.count > 0;
     }
 
     void NeonInstance::applyCompositeState()
@@ -3422,7 +3490,8 @@ namespace EdgeLighting
     }
 
     void NeonInstance::renderBlitPass(const glm::mat4 &mvp, const glm::vec2 &centerFull, const UVMap &scaledUV,
-                                      const glm::ivec2 &viewportOrigin, const InstanceConfig &config)
+                                      const glm::ivec2 &viewportOrigin, const InstanceConfig &config,
+                                      const SharedBuffer &source, Mesh &mesh)
     {
         // Bilinear upscaling of premultiplied alpha is fringe-free; the blit
         // shader composites over whatever is on the target already (the black
@@ -3439,7 +3508,7 @@ namespace EdgeLighting
         // cutoff band no wider than the ring, leaves nothing outside the ring
         // that can be lit (setupRingGeometry). That is not a failure to fall
         // back from: drawing anything here would draw over the ring.
-        if (mBlitMesh.count == 0)
+        if (mesh.count == 0)
         {
             return;
         }
@@ -3479,10 +3548,10 @@ namespace EdgeLighting
         // Just bind it. The filter is requested when pass 1b or 1c sizes the
         // buffer (SharedBuffer::BeginWrite), so this pass sets no texture
         // parameters at all - nor may any other reader of the shared buffer.
-        mScaled->BindTexture(0);
+        source.BindTexture(0);
         blit.source.Set(0);
 
-        mBlitMesh.Draw();
+        mesh.Draw();
         mPrograms.blit.Unuse();
     }
 

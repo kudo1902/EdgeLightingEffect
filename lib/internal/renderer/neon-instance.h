@@ -774,17 +774,25 @@ namespace EdgeLighting
         void SetLinearWanted(bool linear) { mLinearWanted = linear; }
         /// Whether this frame's reduced buffer holds that linear emission.
         bool IsFrameLinear() const { return mFrame.linear; }
-        /// This rect as the batched composites read it, from what this frame's
-        /// offscreen phase left, and in @p gridUV the map from an
-        /// effect-frame pixel position to the viewport grid's uv (scale .xy,
-        /// offset .zw).
-        void FillBatchRect(NeonBatchRect &out, glm::vec4 &gridUV) const;
+        /// The layer's resolution scale, as this rect draws at it.
+        float GetResolutionScale() const { return mCurrentConfig.neon.resolutionScale; }
+        /// This rect as the batched composites read it, from what the
+        /// offscreen phase left.
+        void FillBatchRect(NeonBatchRect &out) const;
         /// Pass 2a alone: this rect's opaque fill, if it has one.
         void RenderFill(const FrameContext &ctx);
         /// Pass 2c of a summed frame: this rect's ring, shading its own light
         /// at full resolution and adding the others' windows (bound, with the
         /// BatchBlock, by the caller). @p self is its index in that block.
         void RenderBatchRing(const FrameContext &ctx, int self);
+        /// The summed frame's blit where this rect alone, or no mask, is at
+        /// play: its ordinary blit of @p sum, the shared buffer, over
+        /// @p vertices (effect-frame px, a NeonBatchCells::Plan list).
+        void RenderBatchPlain(const FrameContext &ctx, const std::vector<float> &vertices, const SharedBuffer &sum);
+        /// The rest of that blit: neon-batch-blit.frag over @p vertices, the
+        /// windows and the BatchBlock bound by the caller. One rect draws
+        /// them for all.
+        void RenderBatchMixed(const FrameContext &ctx, const std::vector<float> &vertices);
         /// The frame is composited; the next one needs its offscreen phase.
         void EndFrame() { mFrame.prepared = false; }
 
@@ -1341,7 +1349,7 @@ namespace EdgeLighting
         typedef struct FrameState : FrameCore
         {
             bool linear = false; ///< The reduced buffer holds linear emission.
-            UVMap gridUV;        ///< Rect-local full-res px to the viewport grid's uv.
+            UVMap gridUV;        ///< Full-res rect-local px to the viewport grid's uv, where the shared buffer is.
             bool glowReady = false;       ///< Every offscreen pass the composites read succeeded: the blit and the ring draw.
             UVMap scaledUV;               ///< Full-res rect-local px -> the reduced buffer's uv, for the blit.
             UVMap gatherUVFull;           ///< Full-res rect-local px -> the gather buffer's uv, for the ring.
@@ -1860,6 +1868,13 @@ namespace EdgeLighting
         /// draws under: PipelineState::PremultipliedOver, confined to the
         /// host's clip (GLState::OnCaller).
         void applyCompositeState();
+        /// The rect's centre in the effect's frame, px, y up.
+        glm::vec2 frameCentre(const glm::ivec2 &viewport) const;
+        /// The full-res transform from rect-local px.
+        glm::mat4 frameMVP(const glm::ivec2 &viewport) const;
+        /// Effect-frame triangles into @p mesh as rect-local ones; false when
+        /// there is nothing to draw.
+        bool uploadFrameVertices(Mesh &mesh, const glm::ivec2 &viewport, const std::vector<float> &vertices);
 
         /// Pass 2b: bilinear composite of the reduced buffer onto the caller's
         /// framebuffer, AND the one-sided glow cut and the inside/outside
@@ -1879,7 +1894,8 @@ namespace EdgeLighting
         /// @pre Premultiplied-over blending, and the caller's framebuffer and
         ///      full-resolution viewport are restored.
         void renderBlitPass(const glm::mat4 &mvp, const glm::vec2 &centerFull, const UVMap &scaledUV,
-                            const glm::ivec2 &viewportOrigin, const InstanceConfig &config);
+                            const glm::ivec2 &viewportOrigin, const InstanceConfig &config,
+                            const SharedBuffer &source, Mesh &mesh);
 
         /// Pass 2c: the edge ring. Re-shades the ring at FULL resolution with
         /// @c mPrograms.ring, which takes the gather's result from
@@ -2042,6 +2058,11 @@ namespace EdgeLighting
         /// The ring grown a pixel each way, for a summed frame, where the
         /// shader's predicate and not the mesh decides a pixel's owner.
         Mesh mBatchRingMesh{"NeonRenderer.BatchRing"};
+        /// A summed frame's blit, as NeonBatchCells cuts it; re-uploaded only
+        /// when the cut moves.
+        Mesh mBatchPlainMesh{"NeonRenderer.BatchPlain"};
+        Mesh mBatchMixedMesh{"NeonRenderer.BatchMixed"};
+        std::vector<float> mScratchVertices; ///< uploadFrameVertices' work, kept for its capacity.
         Annulus mBlitBounds; ///< The lit band (mBlitMesh's outer box and hole); setupRingGeometry.
         bool mLinearWanted = false;
         Mesh mGatherMesh{"NeonRenderer.GatherArea"};                   ///< The gather pass's quad - pass 1b's and the ring's, padded - in SCALED rect-local px.

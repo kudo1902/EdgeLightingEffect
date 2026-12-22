@@ -40,6 +40,7 @@ add_executable(edge-lighting-tests
     gl-state-test.cpp
     neon-shade-uniforms-test.cpp
     neon-rect-block-test.cpp
+    neon-batch-cells-test.cpp
     effect-reentry-test.cpp
     shape-reference-test.cpp
     format-tier-walk-test.cpp

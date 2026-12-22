@@ -1,8 +1,8 @@
 #include "renderer/neon-renderer.h"
 #include "renderer/neon-instance-retry.h"
+#include "renderer/neon-batch-cells.h"
 #include "gl/gl-state-scope.h"
 #include "gl/framebuffer.h"
-#include <glm/gtc/matrix_transform.hpp>
 #include "util/gl-utils.h"
 #include "util/log-util.h"
 #include <algorithm>
@@ -249,29 +249,11 @@ namespace EdgeLighting
         }
 
         NeonBatchBlockData block;
-        glm::vec4 gridUV(0.0f);
         const int count = static_cast<int>(mSummed.size());
         block.info.x = static_cast<float>(count);
-        // The box of every rect's lit band: what the one blit covers.
-        glm::vec2 lo(0.0f);
-        glm::vec2 hi(0.0f);
-        bool lit = false;
         for (int i = 0; i < count; ++i)
         {
-            glm::vec4 uv(0.0f);
-            mSummed[static_cast<size_t>(i)]->FillBatchRect(block.rects[i], uv);
-            if (i == 0)
-            {
-                gridUV = uv; // every rect's grid is the same one
-            }
-            const glm::vec4 band = block.rects[i].bandOuter;
-            if (band.z <= band.x || band.w <= band.y)
-            {
-                continue;
-            }
-            lo = lit ? glm::min(lo, glm::vec2(band.x, band.y)) : glm::vec2(band.x, band.y);
-            hi = lit ? glm::max(hi, glm::vec2(band.z, band.w)) : glm::vec2(band.z, band.w);
-            lit = true;
+            mSummed[static_cast<size_t>(i)]->FillBatchRect(block.rects[i]);
         }
         mBatchBlock.SetData(&block, sizeof(block));
         mBatchBlock.BindBase(NeonDetail::BATCH_BLOCK_BINDING);
@@ -283,29 +265,26 @@ namespace EdgeLighting
                 static_cast<GLuint>(NeonDetail::BATCH_WINDOW_UNIT + k));
         }
 
+        // The blit, then every ring: they split the pixels between them.
         const glm::vec2 viewport(ctx.viewportSize);
-        lo = glm::clamp(lo - glm::vec2(1.0f), glm::vec2(0.0f), viewport);
-        hi = glm::clamp(hi + glm::vec2(1.0f), glm::vec2(0.0f), viewport);
-        if (lit && hi.x > lo.x && hi.y > lo.y)
+        glm::vec4 windows[NEON_BATCH_RECTS];
+        for (int i = 0; i < count; ++i)
         {
-            ctx.glState->Apply(ctx.glState->OnCaller(PipelineState::PremultipliedOver()));
-            NeonUniforms::BatchBlit &u = mPrograms.batchBlitUniforms;
-            mPrograms.batchBlit.Use();
-            u.mvp.Set(glm::ortho(0.0f, viewport.x, 0.0f, viewport.y, -1.0f, 1.0f) *
-                      glm::translate(glm::mat4(1.0f), glm::vec3((lo + hi) * 0.5f, 0.0f)) *
-                      glm::scale(glm::mat4(1.0f), glm::vec3((hi - lo) * 0.5f, 1.0f)));
-            u.uvScale.Set(glm::vec2(gridUV.x, gridUV.y));
-            u.uvOffset.Set(glm::vec2(gridUV.z, gridUV.w));
-            u.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
-            mCombined->BindTexture(0);
-            u.source.Set(0);
-            for (int k = 0; k < NEON_BATCH_RECTS; ++k)
-            {
-                u.windows.window[k].Set(NeonDetail::BATCH_WINDOW_UNIT + k);
-            }
-            mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
-            mPrograms.batchBlit.Unuse();
+            // The rect's window in frame px, from its uv map, grown past the
+            // reach of the shared buffer's bilinear fetch.
+            const NeonBatchRect &r = block.rects[i];
+            const glm::vec2 centre(r.centerHalf.x, r.centerHalf.y);
+            const glm::vec2 perUV = 1.0f / glm::vec2(r.uvMap.x, r.uvMap.y);
+            const glm::vec2 offset(r.uvMap.z, r.uvMap.w);
+            const float grow = 2.0f / mSummed[static_cast<size_t>(i)]->GetResolutionScale();
+            windows[i] = glm::vec4(centre - offset * perUV - grow, centre + (1.0f - offset) * perUV + grow);
         }
+        const NeonBatchCells::Plan plan = NeonBatchCells::Build(block, windows, viewport);
+        for (int i = 0; i < count; ++i)
+        {
+            mSummed[static_cast<size_t>(i)]->RenderBatchPlain(ctx, plan.plain[i], *mCombined);
+        }
+        mSummed[0]->RenderBatchMixed(ctx, plan.mixed);
         for (int i = 0; i < count; ++i)
         {
             mSummed[static_cast<size_t>(i)]->RenderBatchRing(ctx, i);

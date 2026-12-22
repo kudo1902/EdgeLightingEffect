@@ -13,8 +13,7 @@ uniform vec2 uRingRows;
 uniform int  uSelf;     ///< This ring's index in BatchBlock.
 
 void main() {
-    vec2 p  = gl_FragCoord.xy - uViewportOrigin;
-    vec2 px = fwidth(vPos); // above every discard
+    vec2 p = gl_FragCoord.xy - uViewportOrigin;
     if (!batchInRing(uSelf, p)) {
         discard;
     }
@@ -45,12 +44,10 @@ void main() {
     }
     vec3 own = fieldLinear(texelFetch(uField, texel, 0).rg);
 
-    float cut = batchCut(uSelf, vPos, px);
-    if (cut <= 0.0) {
-        own = batchWindow(uSelf, p); // as neon-batch-ring.frag
-    }
-    float e     = batchPeak(own);
-    vec4 colour = batchResolve(p, px, uSelf, own, e, e * cut * batchFills(uSelf, p, px));
+    BatchSum sum = BatchSum(vec3(0.0), 0.0, 0.0);
+    batchAdd(sum, own, batchCut(uSelf, vPos) * batchFills(uSelf, p));
+    batchAddWindows(sum, p, uSelf);
+    vec4 colour = batchShade(sum);
     colour.rgb  = neonDither(colour.rgb);
     fragColor   = colour;
 }

@@ -52,6 +52,11 @@ void main() { fragColor = uColor; }
             {
                 return PassKind::P2B;
             }
+            // The summed blit's mixed pixels read windows and no ring's index.
+            if (HasUniform(program, "uWindow0") && !HasUniform(program, "uSelf"))
+            {
+                return PassKind::P2B;
+            }
             if (HasUniform(program, "uSum"))
             {
                 return PassKind::PRESOLVE;

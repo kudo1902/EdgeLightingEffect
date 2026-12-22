@@ -10,15 +10,18 @@
 // before it).
 //
 // With two or more rects drawing, each rect's reduced buffer holds its
-// PRE-tone-map emission E_k. The colour of a pixel is tonemap(sum E_k), and
-// the masks - each rect's one-sided cut and cutoffs, and the opaque fills of
-// the rects in front of it - apply to that sum with weights proportional to
-// each rect's peak emission there:
+// PRE-tone-map emission E_k. Unmasked, a pixel is tonemap(sum E_k). Each
+// rect's mask m_k (its one-sided cut and cutoffs, and the opaque fills of the
+// rects in front of it) is applied by
 //
-//     M = sum_k m_k e_k / sum_k e_k
+//     out = tonemap(sum m_k E_k) * sum m_k t(e_k) / sum t(m_k e_k)
 //
-// so a rect's edge stays sharp where its light dominates, and a rect alone at
-// a pixel is masked exactly as it is drawn alone.
+// with e_k the peak of E_k and t the tone map of a peak. A rect alone at a
+// pixel is then exactly m * tonemap(E), the mask below the grade as ever; a
+// rect fully cut (m_k = 0) leaves the tone map altogether, so the others show
+// the tone map of their own sum - weighting tonemap(sum E) by the rects'
+// shares instead drew a black notch there, the cut rect's uncut light
+// dividing everyone else's; and with every mask 1 it is tonemap(sum E).
 //
 // THE PARTITION. Every test below compares the pixel position, in the
 // effect's frame (gl_FragCoord less the viewport origin, exact half
@@ -32,6 +35,12 @@
 #include "neon-edge-cut.glsl"
 #include "neon-fill-coverage.glsl"
 precision highp float;
+
+/// A full-resolution position's screen derivative, which every composite's
+/// position has by construction. A constant and not fwidth: Apple's compiler
+/// sinks a derivative past a discard that precedes its use, and at a ring's
+/// corner pixel it then read 4 px or more, softening the cut to 0.6 there.
+const vec2 BATCH_PX = vec2(1.0);
 
 /// One rect, in the effect's frame (px, y up). The C++ twin is
 /// NeonBatchRect in renderer/neon-batch-block.h.
@@ -91,19 +100,22 @@ vec3 batchWindow(int k, vec2 p) {
 
 /// Rect @p k's glow cut and cutoffs at @p p, in its own frame @p local;
 /// @p px is the pixel's size in that frame (fwidth, taken by the caller).
-float batchCut(int k, vec2 local, vec2 px) {
+float batchCut(int k, vec2 local) {
     vec2  halfSize = uBatch[k].centerHalf.zw;
     float radius   = uBatch[k].shape.x;
     int   side     = int(uBatch[k].shape.y);
+    if (side == 0 && uBatch[k].cut.x >= 0.5 * CUTOFF_NEUTRALISED && uBatch[k].cut.z >= 0.5 * CUTOFF_NEUTRALISED) {
+        return 1.0; // nothing to cut: spare the distance
+    }
     float d        = sdRoundBox(local, halfSize, radius);
-    float aa       = max(sdRoundBoxWidth(local, halfSize, radius, px), 1e-6);
+    float aa       = max(sdRoundBoxWidth(local, halfSize, radius, BATCH_PX), 1e-6);
     return neonEdgeCut(local, d, aa, halfSize, radius, side, uBatch[k].shape.z, uBatch[k].cut);
 }
 
 /// What the opaque fills of the rects in front of rect @p k leave of its
 /// light at @p p: the fills are drawn under the whole glow, so a fill that
 /// used to be drawn over a rect behind it is taken off that rect's mask here.
-float batchFills(int k, vec2 p, vec2 px) {
+float batchFills(int k, vec2 p) {
     float kept = 1.0;
     int   count = int(uBatchInfo.x);
     for (int j = k + 1; j < count; ++j) {
@@ -115,7 +127,7 @@ float batchFills(int k, vec2 p, vec2 px) {
         vec2  halfSize = uBatch[j].centerHalf.zw;
         float radius   = uBatch[j].shape.x;
         float d        = sdRoundBox(local, halfSize, radius);
-        float aa       = max(sdRoundBoxWidth(local, halfSize, radius, px), 1e-6);
+        float aa       = max(sdRoundBoxWidth(local, halfSize, radius, BATCH_PX), 1e-6);
         kept *= 1.0 - neonFillCoverage(local, d, aa, halfSize, radius, mode, uBatch[j].fillCut);
     }
     return kept;
@@ -125,27 +137,54 @@ float batchPeak(vec3 c) {
     return max(c.r, max(c.g, c.b));
 }
 
-/// The pixel at @p p: the linear light @p light and the weights @p sumE,
-/// @p sumM of what it already holds (a ring's own rect; 0 for none), plus
-/// every rect but @p self from its window; tone-mapped once and masked.
-/// Premultiplied, undithered.
-vec4 batchResolve(vec2 p, vec2 px, int self, vec3 light, float sumE, float sumM) {
+/// What a pixel has gathered of the rects' light, for batchShade.
+struct BatchSum
+{
+    vec3  light; ///< sum m E
+    float num;   ///< sum m t(e)
+    float den;   ///< sum t(m e)
+};
+
+/// The tone map of a peak channel: neonToneMap's own factor.
+float batchTone(float peak) {
+    return pow(peak / (peak + TONE_MAP_SHOULDER), GAMMA_EXPONENT);
+}
+
+/// One rect's linear light @p light under its mask @p mask. A rect masked out
+/// or unlit adds nothing at all.
+void batchAdd(inout BatchSum sum, vec3 light, float mask) {
+    float e = batchPeak(light);
+    if (e * mask <= 0.0) {
+        return;
+    }
+    float t = batchTone(e);
+    sum.light += mask * light;
+    sum.num   += mask * t;
+    sum.den   += mask < 1.0 ? batchTone(mask * e) : t;
+}
+
+/// Every rect but @p self from its window, at @p p. Only a rect whose lit band
+/// holds the pixel is sampled and masked, so the cost follows the overlap and
+/// not the number of rects.
+void batchAddWindows(inout BatchSum sum, vec2 p, int self) {
     int count = int(uBatchInfo.x);
     for (int k = 0; k < count; ++k) {
-        if (k == self) {
+        if (k == self || !batchInBand(k, p)) {
             continue;
         }
-        vec3  window = batchWindow(k, p);
-        float e      = batchPeak(window);
-        if (e <= 0.0) {
+        vec3 window = batchWindow(k, p);
+        if (batchPeak(window) <= 0.0) {
             continue;
         }
-        light += window;
-        sumE  += e;
-        sumM  += e * batchCut(k, p - uBatch[k].centerHalf.xy, px) * batchFills(k, p, px);
+        batchAdd(sum, window, batchCut(k, p - uBatch[k].centerHalf.xy) * batchFills(k, p));
     }
-    vec3  result = neonToneMap(min(light, vec3(NEON_LINEAR_MAX)));
-    float alpha  = clamp(batchPeak(result), 0.0, 1.0);
-    float mask   = sumE > 0.0 ? sumM / sumE : 0.0;
-    return vec4(result, alpha) * mask;
+}
+
+/// The formula above. Premultiplied, undithered.
+vec4 batchShade(BatchSum sum) {
+    if (sum.den <= 0.0) {
+        return vec4(0.0);
+    }
+    vec3 result = neonToneMap(min(sum.light, vec3(NEON_LINEAR_MAX))) * (sum.num / sum.den);
+    return vec4(result, clamp(batchPeak(result), 0.0, 1.0));
 }

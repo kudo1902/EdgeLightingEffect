@@ -276,17 +276,13 @@ namespace EdgeLighting
         typedef struct BatchBlit
         {
             Uniform<glm::mat4> mvp;
-            Uniform<glm::vec2> uvScale;
-            Uniform<glm::vec2> uvOffset;
             Uniform<glm::vec2> viewportOrigin;
-            Uniform<int> source;
             Windows windows;
 
             static BatchBlit Link(ShaderProgram &p)
             {
-                return BatchBlit{p.Resolve<glm::mat4>("uMVP"), p.Resolve<glm::vec2>("uUVScale"),
-                                 p.Resolve<glm::vec2>("uUVOffset"), p.Resolve<glm::vec2>("uViewportOrigin"),
-                                 p.Resolve<int>("uSource"), Windows::Link(p)};
+                return BatchBlit{p.Resolve<glm::mat4>("uMVP"), p.Resolve<glm::vec2>("uViewportOrigin"),
+                                 Windows::Link(p)};
             }
         } BatchBlit;
 

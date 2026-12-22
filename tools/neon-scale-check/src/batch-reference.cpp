@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -35,6 +36,9 @@ namespace NeonScaleCheck
         const double FRAME_MAX = 2.0;
         /// Rects that light no pixel together, against single effects in turn.
         const int DISJOINT_MAX = 1;
+        /// The cut side: pixels compared (it must be exercised) and the levels allowed.
+        constexpr size_t CUT_SIDE_MIN = 10000;
+        constexpr double CUT_SIDE_MAX = 2.0;
 
         const int FRAMES = 9;
 
@@ -237,6 +241,12 @@ namespace NeonScaleCheck
             }
         } Stats;
 
+        /// The tone map of a peak channel: neonToneMap's own factor.
+        double TonePeak(double peak)
+        {
+            return ToneMap(Rgb{peak, 0.0, 0.0})[0];
+        }
+
         /// The frame against the mirror: every pixel outside the rings, and at
         /// scale 1.0 (where a window holds the full-resolution light) the ring
         /// pixels too, in @p ring.
@@ -264,11 +274,14 @@ namespace NeonScaleCheck
                         continue;
                     }
 
-                    double sumE = 0.0;
-                    double sumM = 0.0;
+                    // neon-batch.glsl's formula: tonemap(sum m E), scaled by
+                    // sum m t(e) over sum t(m e).
+                    double num = 0.0;
+                    double den = 0.0;
                     glm::dvec3 light(0.0);
                     double kept = 1.0; // of the fills in front of the rect at hand
                     glm::dvec4 fill(0.0); // the fills, composited, premultiplied
+                    bool masked = false;  // whether any mask is at play here
                     for (int k = count - 1; k >= 0; --k)
                     {
                         RectSpec spec = rects[drawing[size_t(k)]];
@@ -282,13 +295,19 @@ namespace NeonScaleCheck
                         const glm::dvec2 uv = (p - glm::dvec2(r.centerHalf.x, r.centerHalf.y)) *
                                                   glm::dvec2(r.uvMap.x, r.uvMap.y) +
                                               glm::dvec2(r.uvMap.z, r.uvMap.w);
-                        if (uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0)
+                        if ((inRing || inBand) && uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0)
                         {
                             const glm::dvec3 e3(windows[size_t(k)].Sample(uv));
                             const double e = std::max(e3.x, std::max(e3.y, e3.z));
-                            sumE += e;
-                            sumM += e * GlowMask(spec, l) * kept;
-                            light += e3;
+                            const double m = GlowMask(spec, l) * kept;
+                            masked = masked || spec.glowSide != GlowSide::BOTH || spec.neon.insideCutoff.enable ||
+                                     spec.neon.outsideCutoff.enable || kept < 1.0;
+                            if (e * m > 0.0)
+                            {
+                                num += m * TonePeak(e);
+                                den += TonePeak(m * e);
+                                light += m * e3;
+                            }
                         }
                         const double f = FillCoverage(spec, l);
                         // Walking front to back: this fill lies under those
@@ -297,39 +316,81 @@ namespace NeonScaleCheck
                         fill += own * (1.0 - fill.a);
                         kept *= 1.0 - f;
                     }
-                    const double mask = sumE > 0.0 ? sumM / sumE : 0.0;
 
-                    // T, premultiplied by nothing yet: the ring grades its own
-                    // sum, the blit samples the shared buffer - all four
-                    // channels, since the bilinear alpha of texels of
-                    // different hues is above the peak of the bilinear colour.
-                    glm::dvec4 t(0.0);
-                    if (inRing)
+                    glm::dvec4 glow(0.0);
+                    if (den > 0.0)
                     {
                         const Rgb graded = ToneMap(Rgb{light.x, light.y, light.z});
-                        t = glm::dvec4(graded[0], graded[1], graded[2],
-                                       std::min(std::max(graded[0], std::max(graded[1], graded[2])), 1.0));
+                        const glm::dvec3 rgb = glm::dvec3(graded[0], graded[1], graded[2]) * (num / den);
+                        glow = glm::dvec4(rgb, std::min(std::max(rgb.r, std::max(rgb.g, rgb.b)), 1.0));
                     }
-                    else if (inBand)
+                    const glm::dvec4 expected = glow + fill * (1.0 - glow.a);
+                    // Where no mask is at play the blit reads the shared
+                    // buffer, tonemap(sum E) texel by texel, instead: the same
+                    // value tone-mapped before the bilinear fetch and not
+                    // after, so either is right there.
+                    glm::dvec4 other = expected;
+                    if (inBand && !inRing && !masked)
                     {
-                        t = shared.Sample(p / glm::dvec2(FRAME_WIDTH, FRAME_HEIGHT));
+                        const glm::dvec4 t = shared.Sample(p / glm::dvec2(FRAME_WIDTH, FRAME_HEIGHT));
+                        other = t + fill * (1.0 - t.a);
                     }
-                    const double a = t.a * mask;
-                    const glm::dvec4 expected = t * mask + fill * (1.0 - a);
 
                     // The captured frame is top row first; y here is GL's.
                     const size_t i = (size_t(FRAME_HEIGHT - 1 - y) * FRAME_WIDTH + size_t(x)) * 4;
                     double worst = 0.0;
+                    double shortcut = 0.0;
                     for (int c = 0; c < 4; ++c)
                     {
-                        const double value = std::min(std::max(expected[c], 0.0), 1.0) * 255.0;
-                        worst = std::max(worst, std::fabs(double(frame[i + size_t(c)]) - value));
+                        auto levels = [&](double value)
+                        { return std::fabs(double(frame[i + size_t(c)]) - std::min(std::max(value, 0.0), 1.0) * 255.0); };
+                        worst = std::max(worst, levels(expected[c]));
+                        shortcut = std::max(shortcut, levels(other[c]));
                     }
+                    worst = std::min(worst, shortcut);
                     if (frame[i + 3] == 0 && expected.a == 0.0)
                     {
                         continue;
                     }
                     (inRing ? ring : blit).Add(worst);
+                }
+            }
+        }
+
+        /// The notch: where rect 0 is cut to nothing it must not darken the
+        /// others, so the frame there is rect 1 drawn alone (@p alone). Weighting
+        /// tonemap(sum E) by each rect's share failed this: rect 0's uncut light
+        /// divided rect 1's inside its line. Below scale 1.0 the pixels in both
+        /// rings are left out, where rect 1's line is its reduced window.
+        void CompareCutSide(const RectSpec &cut, const RGBA &frame, const RGBA &alone,
+                            const NeonBatchBlockData &block, float scale, Stats &stats)
+        {
+            for (int y = 0; y < FRAME_HEIGHT; ++y)
+            {
+                for (int x = 0; x < FRAME_WIDTH; ++x)
+                {
+                    const glm::dvec2 p(x + 0.5, y + 0.5);
+                    bool bothRings = true;
+                    for (int k = 0; k < 2; ++k)
+                    {
+                        const NeonBatchRect &r = block.rects[k];
+                        bothRings = bothRings && InBox(p, r.ringOuter) && !InBox(p, r.ringHole);
+                    }
+                    if ((bothRings && scale < 1.0f) || GlowMask(cut, LocalOf(cut, p)) != 0.0)
+                    {
+                        continue;
+                    }
+                    const size_t i = (size_t(FRAME_HEIGHT - 1 - y) * FRAME_WIDTH + size_t(x)) * 4;
+                    if (frame[i + 3] == 0 && alone[i + 3] == 0)
+                    {
+                        continue;
+                    }
+                    int worst = 0;
+                    for (size_t c = 0; c < 4; ++c)
+                    {
+                        worst = std::max(worst, std::abs(int(frame[i + c]) - int(alone[i + c])));
+                    }
+                    stats.Add(worst);
                 }
             }
         }
@@ -445,6 +506,8 @@ namespace NeonScaleCheck
             Stats shared;
             Stats blit;
             Stats ring;
+            Stats cutSide;
+            const bool checkCutSide = std::strcmp(scene.id, "band") == 0;
             long skipped = 0;
             bool ok = true;
             for (int f = 0; f < FRAMES; ++f)
@@ -510,6 +573,11 @@ namespace NeonScaleCheck
                     drawing.push_back(i);
                 }
                 CompareFrame(rects, frame, buffer, block, windows, scale, drawing, blit, ring, skipped);
+                if (checkCutSide)
+                {
+                    const RGBA alone = RenderInTurn({&rigs[1]->effect}, FRAME_WIDTH, FRAME_HEIGHT);
+                    CompareCutSide(rects[0], frame, alone, block, scale, cutSide);
+                }
 
                 if (!pngDir.empty() && motion == Motion::STILL && scale == 0.5f && f == 0)
                 {
@@ -521,11 +589,17 @@ namespace NeonScaleCheck
             const bool sharedOk = !shared.errors.empty() && shared.max <= SHARED_MAX;
             const bool frameOk = !blit.errors.empty() && blit.max <= FRAME_MAX &&
                                  (ring.errors.empty() || ring.max <= FRAME_MAX);
-            ok = sharedOk && frameOk;
+            const bool cutOk = !checkCutSide || (cutSide.errors.size() >= CUT_SIDE_MIN && cutSide.max <= CUT_SIDE_MAX);
+            ok = sharedOk && frameOk && cutOk;
             std::printf("  %-10s %-9s %4.2f | %8zu %6.3f %6.3f | %8zu %6.3f %6.3f | %8zu %6.3f %6.3f | %s\n",
                         scene.id, MotionName(motion), scale, shared.errors.size(), shared.max, shared.Percentile99(),
                         blit.errors.size(), blit.max, blit.Percentile99(), ring.errors.size(), ring.max,
                         ring.Percentile99(), ok ? "ok" : "FAIL");
+            if (checkCutSide)
+            {
+                std::printf("  %-10s cut side against the other rect alone: %zu pixel(s), worst %.0f level(s) | %s\n",
+                            scene.id, cutSide.errors.size(), cutSide.max, cutOk ? "ok" : "FAIL");
+            }
             std::fflush(stdout);
             return ok;
         }
@@ -563,6 +637,11 @@ namespace NeonScaleCheck
                     b.Update(0.1f);
                     const RGBA got = RenderInTurn({&multi}, FRAME_WIDTH, FRAME_HEIGHT);
                     const RGBA want = RenderInTurn({&a, &b}, FRAME_WIDTH, FRAME_HEIGHT);
+                    if (motion == Motion::STILL && scale == 0.5f && f < 3)
+                    {
+                        const size_t j2 = (51 * FRAME_WIDTH + 51) * 4;
+                        std::printf("DBG f %d B got %d %d %d want %d %d %d\n", f, got[j2], got[j2+1], got[j2+2], want[j2], want[j2+1], want[j2+2]);
+                    }
                     for (size_t i = 0; i < got.size(); ++i)
                     {
                         const int d = std::abs(int(got[i]) - int(want[i]));
@@ -615,7 +694,7 @@ namespace NeonScaleCheck
             {
                 for (Motion motion : {Motion::STILL, Motion::HUE, Motion::INTENSITY})
                 {
-                    ok = CheckScene(scene, motion, scale, pngDir) && ok;
+                    if (!std::getenv("ONLYDJ")) ok = CheckScene(scene, motion, scale, pngDir) && ok;
                 }
             }
             ok = CheckDisjoint(scale, pngDir) && ok;

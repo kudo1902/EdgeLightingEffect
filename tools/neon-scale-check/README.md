@@ -158,10 +158,12 @@ exactly even where they meet at T-junctions. Run this after touching any of
 those, and on every GPU the scaled path ships to: the last of them is a
 property of the rasteriser, which only running on it can confirm.
 
-With two or more rects drawing on half float (C3 of the batch plan) there are
-no arrays to replay: one blit and each rect's own ring split the frame by
-predicates in the shaders (`neon-batch.glsl`) on `gl_FragCoord` - the blit
-keeps a pixel inside some rect's lit band and inside no ring, ring i keeps its
+With two or more rects drawing on half float (C3 of the batch plan) the frame
+is split two ways: the CPU cuts the blit into rectangles (`neon-batch-cells.h`:
+every pixel in some rect's lit band and in no rect's ring, each once, drawn by
+a rect's ordinary blit of the shared buffer where no mask is at play or the rect
+is alone, else by `neon-batch-blit.frag`), and each rect's ring keeps, by a
+predicate in the shader (`neon-batch.glsl`) on `gl_FragCoord`, its own
 annulus less the rings before it. So a second pass of N configs, 2 to
 `MAX_NEON_RECTS` overlapping random rects (no fill), draws the real frame into
 a target with a stencil buffer that counts the draws per pixel
@@ -195,11 +197,20 @@ frames each. Levels are of 255:
   inverting each rect's own single-rect buffer (`summed-reference.h`, as
   `notch`). Bound 2.5; measured max 2.1, p99 under 0.16 - the inverse amplifies
   the half-float rounding of bright texels.
-- **blit** / **ring** (frame pixels outside / inside every ring; rings exist
-  below full resolution's shared path only at scale 1.0 here): the frame against
-  a CPU mirror that reads each rect's linear window back and recomputes
-  `M = sum m e / sum e` from the config - fills, cuts, cutoffs. Bound 2.0;
-  measured max 1.45 (the output dither and the GPU's bilinear weights).
+- **blit** / **ring** (frame pixels outside / inside every ring; rings are
+  compared at scale 1.0 only, where a window holds the full-resolution light):
+  the frame against a CPU mirror that reads each rect's linear window back and
+  recomputes `neon-batch.glsl`'s formula from the config - fills, cuts,
+  cutoffs: `tonemap(sum m E) * sum m t(e) / sum t(m e)`, `t` the tone map of a
+  peak. Where no mask is at play the blit may instead read the shared buffer
+  (tone-mapped before the bilinear fetch rather than after), so either matches
+  there. Bound 2.0; measured max 1.45 (the output dither and the GPU's bilinear
+  weights).
+- **cut side** (`band` only): every pixel the one-sided, cut-off rect masks to
+  0 against the OTHER rect's single effect. Bound 2; measured 1, over 2.6M
+  pixels (below scale 1.0 the pixels in both rings are left out). A mask that
+  weights `tonemap(sum E)` by each rect's share drew a black notch there and
+  fails this by 150 to 170 levels, along with `blit` and `ring`.
 - **disjoint**: rects whose glows light no common pixel, against the single
   effects drawn in turn. Bound 1; measured 1.
 
