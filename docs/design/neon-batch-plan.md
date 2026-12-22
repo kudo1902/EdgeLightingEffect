@@ -381,6 +381,61 @@ disjoint rects byte-identical, overlaps within a stated level count. Today's
 scenes. That is the point of the change, and the owner signs it off with the
 F0 pictures.
 
+*C3 as designed 2026-12-22, after C2a.* The paragraph above assumes one pass
+reads every rect's tables. Without the C2b-C2d atlases that program would bind
+each rect's gather buffer (two), coverage table and three LUTs, about 24 texture
+units at four rects against the 16 GLES 3.0 guarantees, and C2a showed the
+atlases buy no time. So C3 sums the rects in the buffers they already have:
+
+- **The switch.** Two or more rects drawing and `mScaled` in half float, the
+  same count `regionBuffers` follows. One rect drawing takes today's path,
+  untouched, so DF6 holds by construction. On the RGBA8 fallback a linear
+  emission cannot be stored, so the layer keeps today's over-compositing there
+  (logged once).
+- **Linear windows.** With the switch on, each rect's pass 1b and pass 1c
+  write its PRE-TONE-MAP emission `E_i` into its own region buffer (a flag on
+  the two programs that skips `neonToneMap` and the alpha). The field's
+  factorisation is untouched: `col * Fa + seg * Fs` is still what pass 1c
+  forms, only no longer tone-mapped.
+- **The resolve replaces the combine.** Every drawing rect's window is added
+  (`GL_ONE, GL_ONE`, `texelFetch` 1:1, as the combine copies today) into a
+  viewport-grid sum `S`, and one pass writes `T = tonemap(S)` with the grade's
+  alpha into the combined buffer, which is the shared buffer. The contract (no
+  cut, no cutoffs, no fill) is unchanged; the image is now the sum, not the
+  over-composite. Same key and skip as the combine (`mCombineCache`).
+- **Exact weights for the masks** (DF4, mode (c) with data already in memory,
+  in place of (b)'s positional estimate). Where several rects light a pixel,
+  the cut, cutoffs and front fills of each must still apply to its share. The
+  blit writes `T * M`, `M = sum_k m_k e_k / sum_k e_k`, with `e_k` the peak
+  channel of rect k's linear window read bilinearly at the pixel and `m_k`
+  rect k's full-resolution masks (cut, cutoffs) times `1 - f_j` for every
+  rect j in front of k with an opaque fill, `f_j` its fill coverage by the
+  same expression `black-rect.frag` draws. A pixel one rect lights has `M =
+  m_k`, today's mask. Per-rect values come from a `RectBlock` with every rect
+  in it (`NEON_RECT_SLOTS` = `MAX_NEON_RECTS`), the windows as separate
+  samplers (no sampler array: that is a bare uniform array). The fills are
+  drawn first, in rect order; then the glow.
+- **One blit, per-rect rings, one partition by predicate.** With the switch on
+  the blit is ONE draw over the box of every rect's lit band, keeping a pixel
+  inside some rect's band and inside no rect's ring; rect i's ring is its
+  annulus, discarding a pixel inside the ring of a rect before it. Both decide
+  on the same floats and `gl_FragCoord`, so each pixel is drawn once
+  (`partition` gains random multi-rect configs). The one-rect path keeps its
+  meshes.
+- **The ring adds the others at reduced resolution.** Rect i's ring shades its
+  own `E_i` at full resolution and adds every other rect's linear window,
+  bilinearly, then tone-maps, masks with the same `M` (its own `m_i` taken at
+  full resolution), dithers. Its field composite does the same. The error left
+  is where two rings cross: there the other rect's line comes from its
+  reduced window, softer than a ring would draw it. C4 removes it.
+- **Gates.** One rect: every gate byte-identical. Several: `batch-reference`
+  (new) holds the shared buffer to F0's summed reference and the frame to a
+  CPU mirror of `M`; disjoint rects within 1 level of N single effects (a
+  linear value rounded to half float before its tone map moves a level now and
+  then, so byte-identity is not available on this route); `instances` keeps
+  each rect's linear window texel for texel against a single-rect effect's
+  pass 1b with the flag on.
+
 **C4 - the union ring and the new partition.** Section 4.4's predicate scheme.
 `partition` is rewritten first and run on random multi-rect configs, then the
 ring moves.
