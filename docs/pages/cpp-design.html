@@ -922,7 +922,7 @@
 
       <p class="lede">The neon is most of the library: one header of about 2000 lines, one source of about 3200 with two headers of pure helpers beside it (about 1900 lines), twelve programs and seven offscreen buffers. It stays navigable because both files are laid out by role, in the same order.</p>
 
-      <p>The header's private section runs: <em>types</em>, <em>programs</em> (the <code>ensure*</code> builders), <em>buffers</em> (<code>ensureGlowCoverBuffer</code>), <em>CPU-side inputs</em> (<code>rebuildLoopSamples</code>, <code>bakeLUTs</code>, <code>packLightBlocks</code>), <em>geometry</em> (<code>setup*Geometry</code>), <em>skip keys</em> (<code>makeEmissionKey</code>, <code>makeGatherKey</code>, <code>makeShadeKey</code>, <code>makeFieldKey</code>, <code>makeRingFieldKey</code>), <em>uniform uploads</em>, then <em>the passes in the order the frame runs them</em>. The members follow the same roles, then one group per offscreen buffer. The <code>.cpp</code> defines the methods in the header's order. About sixty free helpers live beside it in <code>neon/neon-geometry.h</code> and <code>neon/neon-glow-cover-layout.h</code> (namespace <code>NeonGeometry</code>; the few that touch GL stay in the <code>.cpp</code>'s anonymous namespace) - each a pure function of the config and a few numbers (<code>GetGatherScale</code>, <code>GetBufferRegion</code>, <code>ComputeRingFieldLayout</code>, <code>GetGlowInnerReach</code>, <code>IsFieldEligible</code>, <code>IsGlowCoverUnread</code>, <code>PackArcFlags</code>, ...), which keeps the class's own methods to scheduling and GL.</p>
+      <p>One rect is split by role. <code>NeonRectState</code> (<code>neon-rect-state.h</code>) is everything the rect holds: config copies, CPU inputs, keys and caches, the plan, the frame state and its GL objects, with the <code>make*Key</code> builders. <code>NeonInstance</code> (<code>neon-instance.h</code>) derives from it and adds the lifecycle, the config change, the <code>ensure*</code> builders, the CPU inputs (<code>rebuildLoopSamples</code>, <code>bakeLUTs</code>, <code>packLightBlocks</code>), the geometry (<code>setup*Geometry</code>) and each frame's decisions. The passes and uniform uploads are free functions over that state (<code>neon-passes.h</code>, namespace <code>NeonPasses</code>), one <code>neon-pass-*.cpp</code> per family, each defining its functions in the header's order. About sixty free helpers live beside it in <code>neon/neon-geometry.h</code> and <code>neon/neon-glow-cover-layout.h</code> (namespace <code>NeonGeometry</code>; the few that touch GL stay with the sources that use them) - each a pure function of the config and a few numbers (<code>GetGatherScale</code>, <code>GetBufferRegion</code>, <code>ComputeRingFieldLayout</code>, <code>GetGlowInnerReach</code>, <code>IsFieldEligible</code>, <code>IsGlowCoverUnread</code>, <code>PackArcFlags</code>, ...), which keeps the classes and passes to scheduling and GL.</p>
 
       <h3>Value types <span class="src">NeonDetail, and private nested types</span></h3>
       <div class="tbl-wrap">
@@ -993,7 +993,7 @@
     <section id="s10">
       <h2 class="sec"><span class="num">10</span> NeonRenderer: the frame</h2>
 
-      <p><code>RenderOffscreen</code> is a pass schedule and nothing else: it decides, then calls one method per pass. Every decision is made <em>before</em> the first draw, so the target is captured only on a frame that actually leaves it. In order:</p>
+      <p><code>RenderOffscreen</code> is a pass schedule and nothing else: it decides (<code>PrepareOffscreen</code>), then runs the stages, which call one <code>NeonPasses</code> function per pass. Every decision is made <em>before</em> the first draw, so the target is captured only on a frame that actually leaves it. In order:</p>
       <ol class="body">
         <li>Reset <code>mFrame</code>. Layer off: <code>MarkNotReady</code> and return.</li>
         <li>Consume <code>mIntensityMoving</code> (set by <code>OnConfigChanged</code>); read the hue phase for this time.</li>
@@ -1012,19 +1012,19 @@
       <div class="tbl-wrap">
         <table>
           <caption>The passes, as the C++ sees them</caption>
-          <thead><tr><th>Pass</th><th>Method</th><th>Program</th><th>Target, blend</th><th>Skipped when</th></tr></thead>
+          <thead><tr><th>Pass</th><th>Function (<code>NeonPasses</code>)</th><th>Program</th><th>Target, blend</th><th>Skipped when</th></tr></thead>
           <tbody>
-            <tr><td><span class="pid">P0</span></td><td class="mono">renderEmissionPass</td><td class="mono">mEmissionShader</td><td>emission table, off</td><td>its key and the hue phase match the last bake</td></tr>
-            <tr><td><span class="pid">P0b P0s P0f</span></td><td class="mono">renderGlowCoverPass</td><td class="mono">mGlowCoverShader, mGlowCoverFillShader</td><td>coverage tables, off; colour mask per light type</td><td>no dirty piece, or a uniformly lit ring</td></tr>
-            <tr><td><span class="pid">P1a</span></td><td class="mono">renderGatherPass</td><td class="mono">mGatherShader</td><td>gather buffer, off</td><td>a reuse frame, or the cache still answers</td></tr>
-            <tr><td><span class="pid">P1f</span></td><td class="mono">renderFieldPass</td><td class="mono">mFieldBakeShader</td><td>glow field, off</td><td>the schedule says no bake</td></tr>
-            <tr><td><span class="pid">P1b</span></td><td class="mono">renderShadePass</td><td class="mono">mShadeShader</td><td>reduced buffer, off</td><td>a reuse frame, or the field is used</td></tr>
-            <tr><td><span class="pid">P1c</span></td><td class="mono">renderFieldCompositePass</td><td class="mono">mFieldCompositeShader</td><td>reduced buffer, off</td><td>the field is not used</td></tr>
-            <tr><td><span class="pid">P1r</span></td><td class="mono">renderRingFieldPass</td><td class="mono">mFieldBakeShader</td><td>ring field, off; one draw per strip</td><td>the ring's schedule says no bake</td></tr>
-            <tr><td><span class="pid">P2a</span></td><td class="mono">renderFillPass</td><td class="mono">mFillShader, or a scissored clear</td><td>caller's, over</td><td><code>OpaqueMode::NONE</code></td></tr>
-            <tr><td><span class="pid">P2b</span></td><td class="mono">renderBlitPass</td><td class="mono">mBlitShader</td><td>caller's, over</td><td>the blit area is empty; the offscreen phase failed</td></tr>
-            <tr><td><span class="pid">P2c</span></td><td class="mono">renderRingPass</td><td class="mono">mRingShader</td><td>caller's, over</td><td>the ring's field is used</td></tr>
-            <tr><td><span class="pid">P2r</span></td><td class="mono">renderRingFieldCompositePass</td><td class="mono">mRingFieldCompositeShader</td><td>caller's, over</td><td>the ring's field is not used</td></tr>
+            <tr><td><span class="pid">P0</span></td><td class="mono">DrawEmissionSlice</td><td class="mono">mEmissionShader</td><td>emission table, off</td><td>its key and the hue phase match the last bake</td></tr>
+            <tr><td><span class="pid">P0b P0s P0f</span></td><td class="mono">RenderGlowCoverPass</td><td class="mono">mGlowCoverShader, mGlowCoverFillShader</td><td>coverage tables, off; colour mask per light type</td><td>no dirty piece, or a uniformly lit ring</td></tr>
+            <tr><td><span class="pid">P1a</span></td><td class="mono">RenderGatherPass</td><td class="mono">mGatherShader</td><td>gather buffer, off</td><td>a reuse frame, or the cache still answers</td></tr>
+            <tr><td><span class="pid">P1f</span></td><td class="mono">RenderFieldPass</td><td class="mono">mFieldBakeShader</td><td>glow field, off</td><td>the schedule says no bake</td></tr>
+            <tr><td><span class="pid">P1b</span></td><td class="mono">RenderShadePass</td><td class="mono">mShadeShader</td><td>reduced buffer, off</td><td>a reuse frame, or the field is used</td></tr>
+            <tr><td><span class="pid">P1c</span></td><td class="mono">RenderFieldCompositePass</td><td class="mono">mFieldCompositeShader</td><td>reduced buffer, off</td><td>the field is not used</td></tr>
+            <tr><td><span class="pid">P1r</span></td><td class="mono">RenderRingFieldPass</td><td class="mono">mFieldBakeShader</td><td>ring field, off; one draw per strip</td><td>the ring's schedule says no bake</td></tr>
+            <tr><td><span class="pid">P2a</span></td><td class="mono">RenderFillPass</td><td class="mono">mFillShader, or a scissored clear</td><td>caller's, over</td><td><code>OpaqueMode::NONE</code></td></tr>
+            <tr><td><span class="pid">P2b</span></td><td class="mono">RenderBlitPass</td><td class="mono">mBlitShader</td><td>caller's, over</td><td>the blit area is empty; the offscreen phase failed</td></tr>
+            <tr><td><span class="pid">P2c</span></td><td class="mono">RenderRingPass</td><td class="mono">mRingShader</td><td>caller's, over</td><td>the ring's field is used</td></tr>
+            <tr><td><span class="pid">P2r</span></td><td class="mono">RenderRingFieldCompositePass</td><td class="mono">mRingFieldCompositeShader</td><td>caller's, over</td><td>the ring's field is not used</td></tr>
           </tbody>
         </table>
       </div>
