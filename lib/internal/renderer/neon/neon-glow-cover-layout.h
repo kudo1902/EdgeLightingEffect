@@ -4,7 +4,7 @@
 // The glow coverage table's layout, piece spans and dirty-piece masks, lifted
 // out of neon-instance.cpp. Pure CPU code, no GL calls.
 
-#include "neon-geometry.h"
+#include "renderer/neon/neon-geometry.h"
 
 #include <bitset>
 

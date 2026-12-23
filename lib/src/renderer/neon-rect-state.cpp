@@ -1,8 +1,8 @@
 #include "renderer/neon-rect-state.h"
 #include "renderer/mesh-upload.h"
 #include "renderer/neon-batch-cells.h"
-#include "neon/neon-geometry.h"
-#include "neon/neon-glow-cover-layout.h"
+#include "renderer/neon/neon-geometry.h"
+#include "renderer/neon/neon-glow-cover-layout.h"
 #include "util/geometry-utils.h"
 #include "util/log-util.h"
 #include <glm/gtc/matrix_transform.hpp>

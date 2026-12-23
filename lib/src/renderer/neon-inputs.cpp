@@ -2,8 +2,8 @@
 #include "renderer/neon-passes.h"
 #include "renderer/neon-rect-block.h"
 #include "renderer/neon-tuning.h"
-#include "neon/neon-geometry.h"
-#include "neon/neon-glow-cover-layout.h"
+#include "renderer/neon/neon-geometry.h"
+#include "renderer/neon/neon-glow-cover-layout.h"
 #include "util/geometry-utils.h"
 #include <glm/glm.hpp>
 

@@ -157,7 +157,6 @@ target_include_directories(edge-lighting
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/internal
         ${CMAKE_CURRENT_SOURCE_DIR}/gl-kit/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${SHADER_GEN_DIR}
         ${EXTERNAL_INC_DIR}
 )
@@ -176,11 +175,11 @@ target_include_directories(edge-lighting-gl-kit INTERFACE
 target_link_libraries(edge-lighting-gl-kit INTERFACE edge-lighting)
 
 # Everything a tool or a test needs to reach the library's internals: the
-# concrete renderers, the generated shaders.h and lib/src. NOT FOR HOSTS.
+# concrete renderers and the generated shaders.h. NOT FOR HOSTS. (lib/src
+# holds only definitions: every header is under include, gl-kit or internal.)
 add_library(edge-lighting-internal INTERFACE)
 target_include_directories(edge-lighting-internal INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
     $<BUILD_INTERFACE:${SHADER_GEN_DIR}>
 )
 target_link_libraries(edge-lighting-internal INTERFACE edge-lighting-gl-kit)
