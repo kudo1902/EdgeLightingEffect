@@ -5,6 +5,14 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-23 - NeonInstance shrunk
+
+1d99640..92067ec, a pure refactor (the batch plan has the note): one rect's
+state is `NeonRectState`, the passes are `NeonPasses` free functions, and the
+5946 lines of `neon-instance.{h,cpp}` are 18 files of at most 655. Every output
+byte-identical to before; timing unchanged. `cpp-design.html` names the new
+functions; CLAUDE.md says where each part went.
+
 ## 2026-12-23 - Phase F, C6: sixteen rects
 
 Built (a29742a, 2254d36, 1def351; the plan's C6 note has the detail).
