@@ -81,7 +81,7 @@ namespace EdgeLighting
                       "the glow coverage table's two format lists are walked by one index");
 
         /// Gather-buffer formats in PREFERENCE ORDER, best first - walked by
-        /// ResizeInBestFormat, from @ref NeonInstance::renderGatherPass.
+        /// ResizeInBestFormat, from @ref NeonPasses::RenderGatherPass.
         ///
         /// RGBA16F leads because the gather's results are DATA that pass 1 and
         /// the edge ring shade from - multiplied by intensity, the falloffs and

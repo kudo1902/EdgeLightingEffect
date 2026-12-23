@@ -91,7 +91,8 @@ namespace EdgeLighting
                     const float y0 = static_cast<float>(band * GLOW_COVER_ROWS);
                     const float y1 = y0 + static_cast<float>(GLOW_COVER_ROWS);
                     const glm::mat4 rect =
-                        glm::translate(glm::mat4(1.0f), glm::vec3((x0 + x1) / width - 1.0f, (y0 + y1) / height - 1.0f, 0.0f)) *
+                        glm::translate(glm::mat4(1.0f), glm::vec3((x0 + x1) / width - 1.0f,
+                                       (y0 + y1) / height - 1.0f, 0.0f)) *
                         glm::scale(glm::mat4(1.0f), glm::vec3((x1 - x0) / width, (y1 - y0) / height, 1.0f));
                     mvpUniform.Set(rect);
                     inst.mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
@@ -152,7 +153,8 @@ namespace EdgeLighting
                 }
                 inst.mPrograms.glowCoverUniforms.bakeArcs.Set(group.arcs ? 1 : 0);
                 inst.mPrograms.glowCoverUniforms.bakeSegments.Set(group.segments ? 1 : 0);
-                inst.mGL->Apply(PipelineState::Opaque().WithMask(group.arcs, group.arcs, group.segments, group.segments));
+                inst.mGL->Apply(PipelineState::Opaque().WithMask(group.arcs, group.arcs, group.segments,
+                                group.segments));
                 drawPieces(inst.mPrograms.glowCoverUniforms.mvp, group.pieces, layout, split);
             }
 

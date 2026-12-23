@@ -112,7 +112,8 @@ namespace EdgeLighting
             BindLightBlocks(inst);
             NeonUniforms::BatchRing &u = inst.mPrograms.batchRingUniforms;
             inst.mPrograms.batchRing.Use();
-            UploadNeonUniforms(inst, u.shade, inst.mRectBlocks.ring, mvp, 1.0f, inst.mFrame.huePhase, inst.mRingLimits, false, config);
+            UploadNeonUniforms(inst, u.shade, inst.mRectBlocks.ring, mvp, 1.0f, inst.mFrame.huePhase,
+                               inst.mRingLimits, false, config);
             u.shade.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
             BindGatherBuffer(inst, u.shade.gather, inst.mFrame.gatherUVFull);
             u.self.Set(self);
@@ -184,7 +185,8 @@ namespace EdgeLighting
             BindLightBlocks(inst);
             NeonUniforms::BatchTile &u = inst.mPrograms.batchTileUniforms;
             inst.mPrograms.batchTile.Use();
-            UploadNeonUniforms(inst, u.shade, inst.mRectBlocks.ring, glm::mat4(1.0f), 1.0f, inst.mFrame.huePhase, inst.mRingLimits, false,
+            UploadNeonUniforms(inst, u.shade, inst.mRectBlocks.ring, glm::mat4(1.0f), 1.0f, inst.mFrame.huePhase,
+                               inst.mRingLimits, false,
                                config);
             BindGatherBuffer(inst, u.shade.gather, inst.mFrame.gatherUVFull);
             u.ceiling.Set(static_cast<float>(NEON_LINEAR_MAX));
@@ -193,7 +195,8 @@ namespace EdgeLighting
             return true;
         }
 
-        bool AreBatchTilesCurrent(NeonRectState &inst, const NeonBatchBlockData &block, int self, const Framebuffer &atlas)
+        bool AreBatchTilesCurrent(NeonRectState &inst, const NeonBatchBlockData &block, int self,
+                                  const Framebuffer &atlas)
         {
             return inst.mTileCache.Hit(inst.makeTileKey(block, self, atlas), inst.bypasses(NeonBypass::TILE_REUSE));
         }
@@ -215,7 +218,8 @@ namespace EdgeLighting
             const glm::vec2 centre = inst.frameCentre(ctx.viewportSize);
             ApplyCompositeState(inst);
             // This rect's own blit, mask and all, of the summed buffer.
-            RenderBlitPass(inst, inst.frameMVP(ctx.viewportSize), centre, inst.mFrame.gridUV, ctx.viewportOrigin, config, sum,
+            RenderBlitPass(inst, inst.frameMVP(ctx.viewportSize), centre, inst.mFrame.gridUV, ctx.viewportOrigin,
+                           config, sum,
                            inst.mBatchPlainMesh);
         }
 

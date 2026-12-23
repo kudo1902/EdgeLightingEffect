@@ -20,13 +20,39 @@ namespace EdgeLighting
         using NeonDetail::ShadeLimits;
         using NeonDetail::UVMap;
 
+        // --- The passes, in the order a frame runs them -----------------------
+        // The order is the frame's (docs/pages/neon-shader-outputs.html), and each
+        // neon-pass-*.cpp defines its functions in this header's order. The
+        // data dependency is the real contract: pass 0 bakes the
+        // table the gather reads, pass 1a's gather buffer is what pass 1b and
+        // pass 2c shade from, pass 2a's fill must land before pass 2b
+        // composites the glow over it. 2b and 2c cover disjoint areas, so
+        // their order between themselves is free. Every offscreen pass (0, 0b,
+        // 1a, 1b, and the fields' bakes) runs first, then everything on the
+        // caller's framebuffer, so that target is drawn in one unbroken run.
+
+        // STATE OWNERSHIP. Every pass applies the WHOLE PipelineState it draws
+        // under through the frame's GLState (offscreen passes Opaque; the
+        // composites ApplyCompositeState), so no pass depends on an earlier
+        // one's leftover state and nothing here reads the host's.
+        // A pass owns its shader, and a pass that RETARGETS the framebuffer
+        // restores it (an excursion, unlike a mode). Preconditions each pass
+        // relies on are stated in its @pre below.
+        //
+        // The passes take the pieces of the frame transform they actually use.
+        // @ref NeonInstance::PrepareOffscreen derives them once, in SCALED space, so the gather quad
+        // and the sample positions agree; the opaque fill is the exception and
+        // takes the viewport height, since it always draws at full resolution
+        // on the caller's framebuffer.
+
         // --- Uniform uploads and bindings the passes share ---
 
         /// The transform and the rect's shape - uMVP, uRectSize,
         /// uCornerRadius - for a program that has them as plain uniforms (the
         /// two field composites) at @p scale.
         /// @pre The program is in use.
-        void UploadShapeUniforms(NeonUniforms::Shape &shape, const glm::mat4 &mvp, float scale, const InstanceConfig &config);
+        void UploadShapeUniforms(NeonUniforms::Shape &shape, const glm::mat4 &mvp, float scale,
+                                 const InstanceConfig &config);
 
         /// Every SHADING uniform the neon programs read, through the handles @p u of
         /// one program, at @p scale, fading against @p limits.quadMargin and
@@ -38,10 +64,10 @@ namespace EdgeLighting
         /// (V35), so a compiler that removes dead code removes both, and the
         /// bake's handles for them are then null and ignore the write (I63,
         /// UploadEdgeMaskUniforms). Not for neon-gather.frag, which
-        /// shades nothing - it takes @ref uploadShapeUniforms alone. The
+        /// shades nothing - it takes @ref UploadShapeUniforms alone. The
         /// gather's own inputs - the sample block, the count and the emission
         /// table - are not here: only the gathering programs have them, and
-        /// @ref bindGatherInputs binds them. @p blitOwnsCut is true for a pass
+        /// @ref BindGatherInputs binds them. @p blitOwnsCut is true for a pass
         /// the blit composites (pass 1b and its field bake), which leaves the
         /// one-sided cut and the cutoffs to it, false for the edge ring and its
         /// field bake, which apply both after the grade (uBlitOwnsCut).
@@ -51,7 +77,8 @@ namespace EdgeLighting
         /// the same @ref NeonShadeUniforms and bound at its binding point
         /// here, so each instance rebinds it before each pass); the pass-level
         /// ones (uMVP, uResolutionScale, uBlitOwnsCut) are plain uniforms.
-        void UploadNeonUniforms(NeonRectState &inst, NeonUniforms::Shade &u, UniformBuffer &rectBlock, const glm::mat4 &mvp, float scale,
+        void UploadNeonUniforms(NeonRectState &inst, NeonUniforms::Shade &u, UniformBuffer &rectBlock,
+                                const glm::mat4 &mvp, float scale,
                                 float huePhase, const ShadeLimits &limits, bool blitOwnsCut,
                                 const InstanceConfig &config);
 
@@ -87,7 +114,7 @@ namespace EdgeLighting
         /// apply after their tone map, and so the same numbers
         /// to both - the ring's composite has to multiply in exactly what the
         /// ring's own shading would. Pixel-valued, so multiplied by @p scale,
-        /// as uploadShapeUniforms' are; a disabled cutoff at its sentinel.
+        /// as UploadShapeUniforms' are; a disabled cutoff at its sentinel.
         ///
         /// All six are set on every program that declares them. A compiler
         /// that drops dead code drops some from a program that reads none of
@@ -99,6 +126,7 @@ namespace EdgeLighting
         /// nothing logs "uniform '...' not found" - what the CutReads switch
         /// used to guard by hand. Apple's GL keeps such a uniform.
         void UploadEdgeMaskUniforms(NeonUniforms::EdgeMask &mask, float scale, const InstanceConfig &config);
+
         // --- Pass 0: the emission table ---
 
         /// Stage 1, the emission table (P0), is a run of calls: the atlas
@@ -111,6 +139,14 @@ namespace EdgeLighting
         void BeginEmissionStage(GLState &state, NeonPrograms &programs, NeonDetail::EmissionAtlas &atlas);
 
         /// Draws this rect's two rows of the atlas. Between Begin and End.
+        ///
+        /// Pass 0 is this draw: it bakes the fragment-invariant
+        /// half of the gather into this rect's rows of the atlas, at the clamped
+        /// sample count so texel i here is sample i in the gather - see
+        /// docs/design/emission-prepass.md. It records what it baked
+        /// (@c mEmission.cache) on the way out, so @ref isEmissionTableStale
+        /// reads a snapshot written by the only thing that ever writes the
+        /// slice.
         void DrawEmissionSlice(NeonRectState &inst);
 
         void EndEmissionStage(const FrameContext &ctx, NeonPrograms &programs);
@@ -120,9 +156,10 @@ namespace EdgeLighting
 
         /// Allocates the emission atlas @p atlas in the best format the driver
         /// gives (RGBA16F, then RGBA8), once, for every rect: the format list
-        /// and the walk are this file's. Called by NeonRenderer::Initialize.
+        /// and the walk are neon-formats.h's. Called by NeonRenderer::Initialize.
         /// @return false if no format allocates.
         bool AllocateEmissionAtlas(NeonDetail::EmissionAtlas &atlas);
+
         // --- Pass 0b: the glow coverage table ---
 
         /// Pass 0b: bake the glow coverage table into @c mGlowCover.buffer -
@@ -139,6 +176,7 @@ namespace EdgeLighting
         /// restoring the host's mask after.
         /// @pre Blending disabled, and the light blocks packed this frame.
         void RenderGlowCoverPass(NeonRectState &inst, const FrameContext &ctx, const InstanceConfig &config);
+
         // --- Passes 1a, 1f, 1b, 1c and 1r: the offscreen draws ---
 
         /// Pass 1a: the gather, into @c mGather.buffer (@p texels, at
@@ -150,7 +188,8 @@ namespace EdgeLighting
         /// @pre Blending disabled - the buffer is data.
         /// @return false if the buffer could not be allocated, in which case
         ///         every later glow pass must be skipped.
-        bool RenderGatherPass(NeonRectState &inst, const glm::mat4 &mvp, const glm::ivec2 &texels, float scale, const InstanceConfig &config);
+        bool RenderGatherPass(NeonRectState &inst, const glm::mat4 &mvp, const glm::ivec2 &texels, float scale,
+                              const InstanceConfig &config);
 
         // P1f and P1c - the shading, factored into a hue-invariant field.
         // On a config whose colour-stop alpha cannot move with time, pass 1b's
@@ -174,7 +213,8 @@ namespace EdgeLighting
         /// @pre Blending disabled; pass 1a has run or its buffer is current.
         /// @return false if the buffer could not be allocated - the field is
         ///         then never used.
-        bool RenderFieldPass(NeonRectState &inst, const glm::mat4 &mvp, const glm::ivec2 &texels, const UVMap &gatherUV, float scale,
+        bool RenderFieldPass(NeonRectState &inst, const glm::mat4 &mvp, const glm::ivec2 &texels,
+                             const UVMap &gatherUV, float scale,
                              float huePhase, const InstanceConfig &config);
 
         /// Pass 1b: the neon on the tight glow quad, shaded from the gather
@@ -192,18 +232,20 @@ namespace EdgeLighting
         ///         which case nothing was drawn and passes 2b and 2c must be
         ///         skipped too - they would otherwise composite a stale or
         ///         undefined buffer.
-        bool RenderShadePass(NeonRectState &inst, const glm::mat4 &mvp, const ReducedLayout &layout, const glm::ivec4 &window,
+        bool RenderShadePass(NeonRectState &inst, const glm::mat4 &mvp, const ReducedLayout &layout,
+                             const glm::ivec4 &window,
                              const UVMap &gatherUV, float huePhase, const InstanceConfig &config);
 
         /// Pass 1c: in pass 1b's place, the glow quad drawn with
         /// neon-field.frag - the field times the gathered hue, tone-mapped -
         /// into pass 1b's target, @c mScaled as @p layout, sized, bound
-        /// and cleared here. The same arguments as @ref renderShadePass; the
+        /// and cleared here. The same arguments as @ref RenderShadePass; the
         /// field is multiplied by @p gain
         /// (@c LazyBake::Decision::gain).
         /// @pre Blending disabled.
         /// @return false if the reduced buffer could not be allocated.
-        bool RenderFieldCompositePass(NeonRectState &inst, const glm::mat4 &mvp, const ReducedLayout &layout, const glm::ivec4 &window,
+        bool RenderFieldCompositePass(NeonRectState &inst, const glm::mat4 &mvp, const ReducedLayout &layout,
+                                      const glm::ivec4 &window,
                                       const UVMap &gatherUV, float gain, float scale, const InstanceConfig &config);
 
         // P1r and P2r - the edge ring, factored into a field of its own.
@@ -221,7 +263,7 @@ namespace EdgeLighting
 
         /// Pass 1r: bake the ring's field into @c mRingField.buffer, laid out
         /// as @c mRingField.layout - the ring's shading uploaded exactly as
-        /// @ref renderRingPass uploads it, with the hue at 1, drawn once per
+        /// @ref RenderRingPass uploads it, with the hue at 1, drawn once per
         /// strip through that strip's atlas rows as the viewport and a
         /// projection onto them (transposed for the two side strips) - the
         /// box quad @c mRingField.box, not the ring, so every texel of every
@@ -230,7 +272,9 @@ namespace EdgeLighting
         /// bound; @ref RenderOffscreen restores the target.
         /// @pre Blending disabled; pass 1a has run or its buffer is current.
         /// @return false if the buffer could not be allocated.
-        bool RenderRingFieldPass(NeonRectState &inst, const UVMap &gatherUV, float huePhase, const InstanceConfig &config);
+        bool RenderRingFieldPass(NeonRectState &inst, const UVMap &gatherUV, float huePhase,
+                                 const InstanceConfig &config);
+
         // --- Passes 2a, 2b, 2c and 2r: onto the caller's framebuffer ---
 
         /// Pass 2a: opaque-mode background fill (its band ring, or a clear), at
@@ -269,10 +313,11 @@ namespace EdgeLighting
         /// @ref Render builds once for this pass and pass 2c together - the
         /// partition depends on both using one matrix, and reads the reduced
         /// buffer through @p scaledUV. @p centerFull is the rect centre in
-        /// gl_FragCoord's y-up space, mirrored as @ref renderFillPass mirrors it.
+        /// gl_FragCoord's y-up space, mirrored as @ref RenderFillPass mirrors it.
         /// @pre Premultiplied-over blending, and the caller's framebuffer and
         ///      full-resolution viewport are restored.
-        void RenderBlitPass(NeonRectState &inst, const glm::mat4 &mvp, const glm::vec2 &centerFull, const UVMap &scaledUV,
+        void RenderBlitPass(NeonRectState &inst, const glm::mat4 &mvp, const glm::vec2 &centerFull,
+                            const UVMap &scaledUV,
                             const glm::ivec2 &viewportOrigin, const InstanceConfig &config,
                             const SharedBuffer &source, Mesh &mesh);
 
@@ -286,7 +331,8 @@ namespace EdgeLighting
         /// shares its edges with what pass 2b drew, through the same @p mvp.
         /// @pre Premultiplied-over blending; the caller's framebuffer and
         ///      full-resolution viewport are restored; pass 1 succeeded.
-        void RenderRingPass(NeonRectState &inst, const glm::mat4 &mvp, const UVMap &gatherUV, float huePhase, const glm::ivec2 &viewportOrigin,
+        void RenderRingPass(NeonRectState &inst, const glm::mat4 &mvp, const UVMap &gatherUV, float huePhase,
+                            const glm::ivec2 &viewportOrigin,
                             const InstanceConfig &config);
 
         /// Pass 2r: in pass 2c's place, @c mRingMesh drawn through
@@ -298,6 +344,7 @@ namespace EdgeLighting
         ///      full-resolution viewport are restored.
         void RenderRingFieldCompositePass(NeonRectState &inst, const glm::mat4 &mvp, const UVMap &gatherUV, float gain,
                                           const glm::ivec2 &viewportOrigin, const InstanceConfig &config);
+
         // --- The summed frame (several rects) ---
 
         /// This rect as the batched composites read it, from what the
@@ -321,7 +368,8 @@ namespace EdgeLighting
         /// Whether @p atlas still holds exactly what @ref RenderBatchTiles
         /// would draw for this rect now, so that it need not run.
         /// @pre the rect has tiles in @p block, and @p atlas is allocated.
-        bool AreBatchTilesCurrent(NeonRectState &inst, const NeonBatchBlockData &block, int self, const Framebuffer &atlas);
+        bool AreBatchTilesCurrent(NeonRectState &inst, const NeonBatchBlockData &block, int self,
+                                  const Framebuffer &atlas);
 
         /// Record that @ref RenderBatchTiles drew them.
         void CommitBatchTiles(NeonRectState &inst, const NeonBatchBlockData &block, int self, const Framebuffer &atlas);
@@ -329,7 +377,8 @@ namespace EdgeLighting
         /// The summed frame's blit where this rect alone, or no mask, is at
         /// play: its ordinary blit of @p sum, the shared buffer, over
         /// @p vertices (effect-frame px, a NeonBatchCells::Plan list).
-        void RenderBatchPlain(NeonRectState &inst, const FrameContext &ctx, const std::vector<float> &vertices, const SharedBuffer &sum);
+        void RenderBatchPlain(NeonRectState &inst, const FrameContext &ctx, const std::vector<float> &vertices,
+                              const SharedBuffer &sum);
 
         /// The rest of that blit: neon-batch-blit.frag over @p vertices, the
         /// windows and the BatchBlock bound by the caller. One rect draws
@@ -338,8 +387,21 @@ namespace EdgeLighting
 
         /// Effect-frame triangles into @p mesh as rect-local ones; false when
         /// there is nothing to draw.
-        bool UploadFrameVertices(NeonRectState &inst, Mesh &mesh, const glm::ivec2 &viewport, const std::vector<float> &vertices);
+        bool UploadFrameVertices(NeonRectState &inst, Mesh &mesh, const glm::ivec2 &viewport,
+                                 const std::vector<float> &vertices);
+
         // --- The offscreen phase's stages (C2a) ---
+
+        // THE OFFSCREEN PHASE AS STAGES (C2a)
+        // @ref NeonInstance::RenderOffscreen is these in order for ONE rect. A layer of
+        // several rects (NeonRenderer) calls each stage on every rect before
+        // the next, so a pass kind's draws sit together instead of each rect
+        // running all its passes in turn. Every decision, key and pass is
+        // the rect's own and unchanged; passes of different rects are
+        // independent, so the frame is byte-identical. Binding points and
+        // texture units are global to the context and another rect's stage ran
+        // in between, so each stage rebinds what its draws read. A stage
+        // after a stage that decided nothing to draw does nothing.
 
         /// Stage 2: the glow coverage table (P0b, P0s, P0f), if stale.
         void RenderCoverStage(NeonRectState &inst, const FrameContext &ctx);

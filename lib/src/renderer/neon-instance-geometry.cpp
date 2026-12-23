@@ -74,7 +74,7 @@ namespace EdgeLighting
         // The edge ring shades at FULL resolution and applies its own masks,
         // so it fades against the margin at scale 1.0 with no guard band,
         // rather than this one - which carries the Nyquist-widened filament
-        // and the guard. See renderRingPass.
+        // and the guard. See RenderRingPass.
         mRingLimits.quadMargin = GetGlowMargin(config, 1.0f, false);
 
         float halfW = config.geometry.width * 0.5f * scale;
@@ -281,7 +281,7 @@ namespace EdgeLighting
         // whatever NeonConfig::resolutionScale is doing to the glow.
         //
         // A fill that covers the viewport at coverage 1 needs no geometry at
-        // all - @ref renderFillPass clears instead. That is ALL by
+        // all - @ref RenderFillPass clears instead. That is ALL by
         // definition and BOTH with both cutoffs disabled by arithmetic; see
         // @ref FillsWholeViewport, which is the ONE place the two passes agree
         // on the question. NONE never reaches the pass at all.

@@ -382,7 +382,7 @@ namespace EdgeLighting
         // ===== Caller's framebuffer ==========================================
         // Premultiplied-alpha "over": final = src.rgb + dst * (1 - src.a), for
         // every pass from here on, so each composites cleanly over the last.
-        // The whole state, under the host's clip (see applyCompositeState).
+        // The whole state, under the host's clip (see ApplyCompositeState).
         NeonPasses::ApplyCompositeState(*this);
 
         // --- Pass 2a: opaque-mode background fill ---------------------------

@@ -26,10 +26,21 @@ namespace EdgeLighting
 
     namespace NeonPasses
     {
+        void UploadEdgeMaskUniforms(NeonUniforms::EdgeMask &mask, float scale, const InstanceConfig &config)
+        {
+            const EdgeMaskValues v = GetEdgeMaskValues(scale, config);
+            mask.glowSide.Set(v.glowSide);
+            mask.glowSideSoftness.Set(v.glowSideSoftness);
+            mask.insideCutoff.Set(v.insideCutoff);
+            mask.insideCutoffSoftness.Set(v.insideCutoffSoftness);
+            mask.outsideCutoff.Set(v.outsideCutoff);
+            mask.outsideCutoffSoftness.Set(v.outsideCutoffSoftness);
+        }
+
         void UploadShapeUniforms(NeonUniforms::Shape &shape, const glm::mat4 &mvp, float scale,
                                  const InstanceConfig &config)
         {
-            // Every pixel-valued uniform here and in uploadNeonUniforms is
+            // Every pixel-valued uniform here and in UploadNeonUniforms is
             // multiplied by `scale` - the reduced passes' scale, or 1.0 for the
             // edge ring, which shades at full resolution. The shader converts
             // neon-tuning.h's own full-res px constants with uResolutionScale to
@@ -40,7 +51,8 @@ namespace EdgeLighting
             shape.cornerRadius.Set(GeometryUtils::GetEffectiveCornerRadius(config.geometry) * scale);
         }
 
-        void UploadNeonUniforms(NeonRectState &inst, NeonUniforms::Shade &u, UniformBuffer &rectBlock, const glm::mat4 &mvp,
+        void UploadNeonUniforms(NeonRectState &inst, NeonUniforms::Shade &u, UniformBuffer &rectBlock,
+                                const glm::mat4 &mvp,
                                 float scale, float huePhase, const ShadeLimits &limits, bool blitOwnsCut,
                                 const InstanceConfig &config)
         {
@@ -135,17 +147,6 @@ namespace EdgeLighting
         {
             inst.mLightBlocks.segment.BindBase(SEGMENT_BLOCK_BINDING);
             inst.mLightBlocks.arc.BindBase(ARC_BLOCK_BINDING);
-        }
-
-        void UploadEdgeMaskUniforms(NeonUniforms::EdgeMask &mask, float scale, const InstanceConfig &config)
-        {
-            const EdgeMaskValues v = GetEdgeMaskValues(scale, config);
-            mask.glowSide.Set(v.glowSide);
-            mask.glowSideSoftness.Set(v.glowSideSoftness);
-            mask.insideCutoff.Set(v.insideCutoff);
-            mask.insideCutoffSoftness.Set(v.insideCutoffSoftness);
-            mask.outsideCutoff.Set(v.outsideCutoff);
-            mask.outsideCutoffSoftness.Set(v.outsideCutoffSoftness);
         }
     }
 }

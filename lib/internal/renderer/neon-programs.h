@@ -89,7 +89,7 @@ namespace EdgeLighting
         /// 0f), built on the first frame whose segments get a table of their
         /// own. False on a failure, which the rect answers by baking its
         /// segments into the main table for good
-        /// (@c NeonInstance::GlowCoverTable::fillUnavailable).
+        /// (@c NeonDetail::GlowCoverTable::fillUnavailable).
         bool EnsureGlowCoverFillProgram();
 
         /// Make sure the field's two programs - neon-field-bake.frag and

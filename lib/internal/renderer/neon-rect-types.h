@@ -146,7 +146,7 @@ namespace EdgeLighting
         /// texel sits on one of the viewport's pixels, so the composite reads
         /// the texel of its own pixel.
         /// neon-ring-field.frag reads this layout and
-        /// @ref renderRingFieldPass bakes it: change the three together.
+        /// @ref RenderRingFieldPass bakes it: change the three together.
         ///
         /// @par The box and its strips
         /// In box px, y up, with @c hole = (x0, y0, x1, y1):
@@ -248,7 +248,8 @@ namespace EdgeLighting
         ///
         /// It sends the region's lower-left corner to uv 0 and its upper-right
         /// corner to uv 1: <tt>scale = 1 / (size * pxScale)</tt>,
-        /// <tt>offset = -origin / size</tt>. @ref NeonInstance::Render builds
+        /// <tt>offset = -origin / size</tt>. The offscreen stages
+        /// (@ref NeonPasses::RenderGatherStage and on) build
         /// three a frame - the gather buffer from scaled px, the gather buffer
         /// from full-res px, the reduced buffer from full-res px - and the
         /// shaders take them as @c uGatherUVScale / @c uGatherUVOffset
@@ -391,7 +392,7 @@ namespace EdgeLighting
     } InstanceConfig;
 
     /// Which of @ref NeonInstance's skips and reuses to bypass, as bits of
-    /// @ref NeonInstance::SetBypass. A VERIFICATION hook, not a host setting:
+    /// @ref NeonRectState::SetBypass. A VERIFICATION hook, not a host setting:
     /// every bit only makes the renderer redo work it would otherwise have
     /// kept, so a renderer with all of them set draws each frame the way a
     /// fresh one would from the same history - and tools/neon-scale-check

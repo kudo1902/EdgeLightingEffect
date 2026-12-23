@@ -30,7 +30,7 @@ namespace EdgeLighting
                               const InstanceConfig &config)
         {
             // A reduced-size target, so the host's scissor is in the wrong
-            // coordinates here - see renderShadePass.
+            // coordinates here - see RenderShadePass.
             inst.mGL->Apply(PipelineState::Opaque());
 
             // Attachment 0 holds the hue and the arc coverage, attachment 1 the
@@ -45,7 +45,8 @@ namespace EdgeLighting
             // Marked before the resize and the clear: either may replace the texels,
             // and a failed pass must not keep a stamp that names the old image.
             inst.mGather.produced.MarkDrawn();
-            if (!ResizeInBestFormat(inst.mGather.buffer, GATHER_FORMATS, std::size(GATHER_FORMATS), inst.mGather.format, texels.x,
+            if (!ResizeInBestFormat(inst.mGather.buffer, GATHER_FORMATS, std::size(GATHER_FORMATS),
+                inst.mGather.format, texels.x,
                                     texels.y, GL_LINEAR, attachments, "gather",
                                     "Below resolutionScale 1.0 the glow reads up to ~2/255 further from 1.0."))
             {
@@ -60,7 +61,7 @@ namespace EdgeLighting
             // at a gather texel centre is the scaled rect-local position that
             // texel stands for.
             //
-            // The shape uniforms only, not uploadNeonUniforms: everything else is
+            // The shape uniforms only, not UploadNeonUniforms: everything else is
             // shading, which neon-gather.frag does not have: the gather's handles
             // (NeonUniforms::Gather) hold only what its source declares.
             inst.mPrograms.gather.Use();
@@ -76,7 +77,7 @@ namespace EdgeLighting
                              float scale, float huePhase, const InstanceConfig &config)
         {
             // An offscreen target: the host's scissor is in the wrong coordinates
-            // here - see renderShadePass.
+            // here - see RenderShadePass.
             inst.mGL->Apply(PipelineState::Opaque());
 
             // Half float: Fa, and Fs beside it with segments (GetFieldFormat). No
@@ -85,11 +86,12 @@ namespace EdgeLighting
             // half float shades directly instead. NEAREST: the composite reads one
             // texel per fragment, its own.
             const FieldFormat format = GetFieldFormat(inst.mCurrentConfig.neon.segmentBoosts);
-            inst.mGlowField.produced.MarkDrawn(); // Before the resize and the clear; see renderGatherPass.
+            inst.mGlowField.produced.MarkDrawn(); // Before the resize and the clear; see RenderGatherPass.
             if (!inst.mGlowField.buffer.Resize(texels.x, texels.y, format.internalFormat, format.format, GL_HALF_FLOAT,
                                                GL_NEAREST))
             {
-                LOG_E("%s: no half-float target for the hue-invariant field - the glow is shaded directly.", inst.mLabel.c_str());
+                LOG_E("%s: no half-float target for the hue-invariant field - the glow is shaded directly.",
+                      inst.mLabel.c_str());
                 return false;
             }
             // Cleared to 0: a texel the quad does not reach composites to nothing.
@@ -101,7 +103,8 @@ namespace EdgeLighting
             // Every uniform pass 1b takes, from the same upload, so the bake shades
             // exactly what that pass would, with the hue at 1.
             inst.mPrograms.fieldBake.Use();
-            UploadNeonUniforms(inst, inst.mPrograms.fieldBakeUniforms, inst.mRectBlocks.glow, mvp, scale, huePhase, inst.mGlowLimits, true,
+            UploadNeonUniforms(inst, inst.mPrograms.fieldBakeUniforms, inst.mRectBlocks.glow, mvp, scale,
+                               huePhase, inst.mGlowLimits, true,
                                config);
             BindGatherBuffer(inst, inst.mPrograms.fieldBakeUniforms.gather, gatherUV);
             inst.mGlowMesh.Draw();
@@ -109,7 +112,8 @@ namespace EdgeLighting
             return true;
         }
 
-        bool RenderShadePass(NeonRectState &inst, const glm::mat4 &mvp, const ReducedLayout &layout, const glm::ivec4 &window,
+        bool RenderShadePass(NeonRectState &inst, const glm::mat4 &mvp, const ReducedLayout &layout,
+                             const glm::ivec4 &window,
                              const UVMap &gatherUV, float huePhase, const InstanceConfig &config)
         {
             const float scale = GetClampedResolutionScale(config);
@@ -136,7 +140,8 @@ namespace EdgeLighting
             // draws the caller's framebuffer blended (see ensureGlowPrograms).
             // The blit applies the cut and the cutoffs to what this writes.
             inst.mPrograms.shade.Use();
-            UploadNeonUniforms(inst, inst.mPrograms.shadeUniforms, inst.mRectBlocks.glow, mvp, scale, huePhase, inst.mGlowLimits, true, config);
+            UploadNeonUniforms(inst, inst.mPrograms.shadeUniforms, inst.mRectBlocks.glow, mvp, scale, huePhase,
+                               inst.mGlowLimits, true, config);
             // After BeginWrite, which decides the buffer's format: an 8-bit
             // fallback cannot hold linear light.
             inst.mPrograms.shadeUniforms.linearOut.Set(inst.mLinearWanted && inst.mScaled->HoldsSubLevels() ? 1 : 0);
@@ -153,7 +158,7 @@ namespace EdgeLighting
                                       const glm::ivec4 &window, const UVMap &gatherUV, float gain,
                                       float scale, const InstanceConfig &config)
         {
-            // Pass 1b's target, set up as renderShadePass sets it up - the host's
+            // Pass 1b's target, set up as RenderShadePass sets it up - the host's
             // scissor lifted, the reduced buffer sized, bound and cleared - for
             // the same reasons, given there.
             inst.mGL->Apply(PipelineState::Opaque());
@@ -190,21 +195,23 @@ namespace EdgeLighting
             return true;
         }
 
-        bool RenderRingFieldPass(NeonRectState &inst, const UVMap &gatherUV, float huePhase, const InstanceConfig &config)
+        bool RenderRingFieldPass(NeonRectState &inst, const UVMap &gatherUV, float huePhase,
+                                 const InstanceConfig &config)
         {
             // An offscreen target: the host's scissor is in the wrong coordinates
-            // here - see renderShadePass.
+            // here - see RenderShadePass.
             inst.mGL->Apply(PipelineState::Opaque());
 
             // Half float, one channel or two, NEAREST - as the shading's field,
-            // for its reasons (renderFieldPass).
+            // for its reasons (RenderFieldPass).
             const RingFieldLayout &layout = inst.mRingField.layout;
             const FieldFormat format = GetFieldFormat(inst.mCurrentConfig.neon.segmentBoosts);
-            inst.mRingField.produced.MarkDrawn(); // Before the resize and the clear; see renderGatherPass.
+            inst.mRingField.produced.MarkDrawn(); // Before the resize and the clear; see RenderGatherPass.
             if (!inst.mRingField.buffer.Resize(layout.atlas.x, layout.atlas.y, format.internalFormat, format.format,
                                                GL_HALF_FLOAT, GL_NEAREST))
             {
-                LOG_E("%s: no half-float target for the edge ring's field - the ring is shaded directly.", inst.mLabel.c_str());
+                LOG_E("%s: no half-float target for the edge ring's field - the ring is shaded directly.",
+                      inst.mLabel.c_str());
                 return false;
             }
             // Cleared to 0 for the atlas texels no strip covers, which are never
@@ -213,11 +220,12 @@ namespace EdgeLighting
             inst.mRingField.buffer.Bind();
             inst.mRingField.buffer.ClearBuffer();
 
-            // Every uniform the ring takes (renderRingPass), so the bake shades
+            // Every uniform the ring takes (RenderRingPass), so the bake shades
             // exactly what pass 2c would - with the hue at 1. Only the transform
             // changes per strip.
             inst.mPrograms.fieldBake.Use();
-            UploadNeonUniforms(inst, inst.mPrograms.fieldBakeUniforms, inst.mRectBlocks.ring, glm::mat4(1.0f), 1.0f, huePhase,
+            UploadNeonUniforms(inst, inst.mPrograms.fieldBakeUniforms, inst.mRectBlocks.ring, glm::mat4(1.0f),
+                               1.0f, huePhase,
                                inst.mRingLimits, false, config);
             BindGatherBuffer(inst, inst.mPrograms.fieldBakeUniforms.gather, gatherUV);
 

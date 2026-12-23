@@ -124,9 +124,9 @@ namespace EdgeLighting
 
     const PassKey &NeonRectState::makeGatherKey(const InstanceConfig &config, int viewportWidth, int viewportHeight) const
     {
-        // Exactly what renderGatherPass uploads and binds, besides the
-        // projection - its region - and the quad: uploadShapeUniforms'
-        // shape, bindGatherInputs' samples and table, and the attachment
+        // Exactly what RenderGatherPass uploads and binds, besides the
+        // projection - its region - and the quad: UploadShapeUniforms'
+        // shape, BindGatherInputs' samples and table, and the attachment
         // count. Add an input to that pass and it belongs here, or the gather
         // is skipped on a frame that input alone moved.
         //
@@ -283,7 +283,7 @@ namespace EdgeLighting
                                        const glm::ivec4 &window, const UVMap &gatherUV, const glm::ivec2 &viewport,
                                        const InstanceConfig &config) const
     {
-        // Everything renderShadePass uploads, binds and writes. Add an input to
+        // Everything RenderShadePass uploads, binds and writes. Add an input to
         // that pass and it belongs here (a uniform, through NeonShadeUniforms),
         // or pass 1b is skipped on a frame that input alone moved.
         //

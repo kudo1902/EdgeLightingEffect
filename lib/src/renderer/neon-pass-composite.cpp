@@ -201,7 +201,8 @@ namespace EdgeLighting
             inst.mGL->Apply(inst.mGL->OnCaller(PipelineState::PremultipliedOver()));
         }
 
-        void RenderBlitPass(NeonRectState &inst, const glm::mat4 &mvp, const glm::vec2 &centerFull, const UVMap &scaledUV,
+        void RenderBlitPass(NeonRectState &inst, const glm::mat4 &mvp, const glm::vec2 &centerFull,
+                            const UVMap &scaledUV,
                             const glm::ivec2 &viewportOrigin, const InstanceConfig &config,
                             const SharedBuffer &source, Mesh &mesh)
         {
@@ -228,7 +229,7 @@ namespace EdgeLighting
 
             // FULL-RES geometry, under the full-res transform Render built for
             // this pass and the ring together - not Render's scaled one; the same
-            // y mirror as @ref renderFillPass, the other always-full-res pass.
+            // y mirror as @ref RenderFillPass, the other always-full-res pass.
             // uGlowSideSoftness goes up UNSCALED for the same reason: this pass
             // measures in destination pixels, the gather measures in buffer ones.
             //
@@ -249,7 +250,7 @@ namespace EdgeLighting
             blit.viewportOrigin.Set(glm::vec2(viewportOrigin)); // dither and the cut read the window position
             blit.edge.glowSide.Set(static_cast<int>(config.neon.glowSide));
             blit.edge.glowSideSoftness.Set(config.neon.glowSideSoftness);
-            // The four values renderShadePass gives neon.frag, without the scale. A
+            // The four values RenderShadePass gives neon.frag, without the scale. A
             // disabled side goes up as the sentinel, and the shader works out for
             // itself which side glowSide subsumes, exactly as neon.frag does.
             blit.edge.insideCutoff.Set(GetCutoffSize(config.neon.insideCutoff));
@@ -288,7 +289,8 @@ namespace EdgeLighting
             // rect's packLightBlocks. The LUTs are bound by the upload.
             BindLightBlocks(inst);
             inst.mPrograms.ring.Use();
-            UploadNeonUniforms(inst, inst.mPrograms.ringUniforms, inst.mRectBlocks.ring, mvp, 1.0f, huePhase, inst.mRingLimits, false, config);
+            UploadNeonUniforms(inst, inst.mPrograms.ringUniforms, inst.mRectBlocks.ring, mvp, 1.0f, huePhase,
+                               inst.mRingLimits, false, config);
             // Only this draw writes the caller's target through neon.frag (pass 1b
             // is undithered, so it never reads the origin): set here, not in the
             // shared upload.

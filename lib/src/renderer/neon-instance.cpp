@@ -424,7 +424,7 @@ namespace EdgeLighting
         const bool arcsDirty = rebuildAll || config.neon.arcs != mCurrentConfig.neon.arcs;
         // The glow coverage table's inputs, exactly: the two light blocks
         // and
-        // what renderGlowCoverPass reads off the config - the perimeter, the
+        // what RenderGlowCoverPass reads off the config - the perimeter, the
         // drawn corner radius and the straights, all from width, height and
         // cornerRadius; the winding; and the glow radius. Not the rect's
         // POSITION: the table is in perimeter units, so a moving rect bakes
@@ -541,7 +541,7 @@ namespace EdgeLighting
         // that reclaiming it would cost more in reallocation than it saves.
         //
         // Cheap to get wrong in only one direction, and this is the safe one:
-        // @ref renderShadePass re-Resizes before it binds, so a release of a
+        // @ref RenderShadePass re-Resizes before it binds, so a release of a
         // buffer that turns out to be wanted again costs one allocation on the
         // next drawn frame and nothing else. Resize's own early-out then keeps
         // it allocated for as long as the size and format hold.

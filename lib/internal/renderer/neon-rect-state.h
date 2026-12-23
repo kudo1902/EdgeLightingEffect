@@ -168,13 +168,13 @@ namespace EdgeLighting
         bool isEmissionTableStale(float huePhase, const InstanceConfig &config) const;
 
         /// Pass 1a's inputs besides its region and quad, as
-        /// @ref renderGatherPass would hand them over now, for a viewport of
+        /// @ref RenderGatherPass would hand them over now, for a viewport of
         /// @p viewportWidth x @p viewportHeight.
         /// @pre Pass 0 has run this frame if it is going to: the table's
         ///      version is part of the key.
         const PassKey &makeGatherKey(const InstanceConfig &config, int viewportWidth, int viewportHeight) const;
 
-        /// The values @ref uploadNeonUniforms sends, as one @ref NeonShadeUniforms:
+        /// The values @ref UploadNeonUniforms sends, as one @ref NeonShadeUniforms:
         /// the upload sets its handles from this, and @ref makeShadeKey keys it,
         /// so a uniform that is uploaded is a uniform that is keyed.
         NeonShadeUniforms makeShadeUniforms(const glm::mat4 &mvp, float scale, float huePhase,
@@ -201,7 +201,7 @@ namespace EdgeLighting
         const PassKey &makeRingFieldKey(const RingFieldLayout &layout, const InstanceConfig &config) const;
 
         /// Every input of pass 1b (and of its composite's reuse), as
-        /// @ref renderShadePass would draw it now - see @ref OffscreenState.
+        /// @ref RenderShadePass would draw it now - see @ref OffscreenState.
         const PassKey &makeShadeKey(const glm::mat4 &mvp, float scale, float huePhase, const ReducedLayout &layout,
                              const glm::ivec4 &window, const UVMap &gatherUV, const glm::ivec2 &viewport,
                              const InstanceConfig &config) const;
@@ -350,7 +350,7 @@ namespace EdgeLighting
         Mesh mBatchTileMesh{"NeonRenderer.BatchTile"};
         Mesh mBatchPlainMesh{"NeonRenderer.BatchPlain"};
         Mesh mBatchMixedMesh{"NeonRenderer.BatchMixed"};
-        std::vector<float> mScratchVertices; ///< uploadFrameVertices' work, kept for its capacity.
+        std::vector<float> mScratchVertices; ///< UploadFrameVertices' work, kept for its capacity.
         Annulus mBlitBounds; ///< The lit band (mBlitMesh's outer box and hole); setupRingGeometry.
         bool mLinearWanted = false;
         Mesh mGatherMesh{"NeonRenderer.GatherArea"};                   ///< The gather pass's quad - pass 1b's and the ring's, padded - in SCALED rect-local px.

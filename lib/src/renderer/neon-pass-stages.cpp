@@ -65,16 +65,17 @@ namespace EdgeLighting
             // reach - an intensity or bloom pulse - moves the quad every frame
             // and no texel of it: the quad settles on the widest one the
             // animation reaches, and the gather stops running.
-            const PassKey &gatherKey = (inst.mPlan.gatherKeyBuilt && !inst.mPlan.emissionStale && !inst.mPlan.glowCoverStale)
-                                           ? inst.mKeyScratch.gather
-                                           : inst.makeGatherKey(config, viewportWidth, viewportHeight);
+            const PassKey &gatherKey =
+                (inst.mPlan.gatherKeyBuilt && !inst.mPlan.emissionStale && !inst.mPlan.glowCoverStale)
+                    ? inst.mKeyScratch.gather
+                    : inst.makeGatherKey(config, viewportWidth, viewportHeight);
             const bool gatherCurrent = inst.mGather.buffer.IsValid() &&
                                        inst.mGather.cache.key.Hit(gatherKey, inst.bypasses(NeonBypass::GATHER)) &&
                                        AnnulusCovers(inst.mGather.cache.bounds, inst.mGatherBounds);
             const BufferRegion gatherRegion =
                 gatherCurrent ? inst.mGather.cache.region
-                              : GetBufferRegion(inst.mGatherBounds.outer, inst.mPlan.centerFull, viewportWidth, viewportHeight,
-                                                GetGatherScale(config, scale));
+                              : GetBufferRegion(inst.mGatherBounds.outer, inst.mPlan.centerFull, viewportWidth,
+                                                viewportHeight, GetGatherScale(config, scale));
             // Scaled rect-local px -> gather buffer uv, for pass 1b; and the
             // full-res map for the passes on the caller's framebuffer (the ring's
             // onto the gather buffer). Computed either way: they read through it.
@@ -120,10 +121,12 @@ namespace EdgeLighting
             //
             // The blit reads the buffer through its own region: the grid,
             // or the window of it the buffer holds.
+            const ReducedLayout &layout = inst.mPlan.layout;
             inst.mPlan.scaledUV = GetRegionUVMap(
-                inst.mRegionBuffers ? GetWindowRegion(inst.mPlan.scaledRegion, glm::ivec4(inst.mPlan.layout.origin,
-                                                                               inst.mPlan.layout.origin + inst.mPlan.layout.texels))
-                               : inst.mPlan.scaledRegion,
+                inst.mRegionBuffers
+                    ? GetWindowRegion(inst.mPlan.scaledRegion,
+                                      glm::ivec4(layout.origin, layout.origin + layout.texels))
+                    : inst.mPlan.scaledRegion,
                 1.0f);
             if (inst.mPlan.reuseOffscreen)
             {
@@ -143,8 +146,8 @@ namespace EdgeLighting
                 // both in the composite's vPos space (scaled px). A failed bake
                 // composites nothing: the frame shades directly.
                 const BufferRegion &region = inst.mPlan.fieldRegion;
-                const bool baked = RenderFieldPass(inst, GetRegionProjection(region, scale), region.texels, inst.mPlan.gatherUV,
-                                                   scale, inst.mPlan.huePhase, config);
+                const bool baked = RenderFieldPass(inst, GetRegionProjection(region, scale), region.texels,
+                                                   inst.mPlan.gatherUV, scale, inst.mPlan.huePhase, config);
                 inst.mPlan.field.use = inst.mPlan.field.use && baked;
                 inst.mGlowField.schedule.OnBaked(baked, config.neon.intensity);
                 inst.mGlowField.origin = region.origin * scale;
@@ -152,12 +155,14 @@ namespace EdgeLighting
             }
             if (inst.mPlan.field.use)
             {
-                inst.mPlan.glowReady = RenderFieldCompositePass(inst, inst.mPlan.scaledProj, inst.mPlan.layout, inst.mPlan.glowWindow,
-                                                                inst.mPlan.gatherUV, inst.mPlan.field.gain, scale, config);
+                inst.mPlan.glowReady =
+                    RenderFieldCompositePass(inst, inst.mPlan.scaledProj, inst.mPlan.layout, inst.mPlan.glowWindow,
+                                             inst.mPlan.gatherUV, inst.mPlan.field.gain, scale, config);
             }
             else
             {
-                inst.mPlan.glowReady = RenderShadePass(inst, inst.mPlan.scaledProj, inst.mPlan.layout, inst.mPlan.glowWindow, inst.mPlan.gatherUV,
+                inst.mPlan.glowReady = RenderShadePass(inst, inst.mPlan.scaledProj, inst.mPlan.layout,
+                                                       inst.mPlan.glowWindow, inst.mPlan.gatherUV,
                                                        inst.mPlan.huePhase, config);
             }
         }
@@ -200,9 +205,10 @@ namespace EdgeLighting
             {
                 if (inst.mPlan.glowReady && !inst.mPlan.field.use)
                 {
-                    inst.mOffscreen.cache.Commit(inst.makeShadeKey(inst.mPlan.scaledProj, inst.mPlan.scale, inst.mPlan.huePhase, inst.mPlan.layout,
-                                                                   inst.mPlan.glowWindow, inst.mPlan.gatherUV, inst.mPlan.viewport, config),
-                                                 true);
+                    const PassKey &shadeKey = inst.makeShadeKey(
+                        inst.mPlan.scaledProj, inst.mPlan.scale, inst.mPlan.huePhase, inst.mPlan.layout,
+                        inst.mPlan.glowWindow, inst.mPlan.gatherUV, inst.mPlan.viewport, config);
+                    inst.mOffscreen.cache.Commit(shadeKey, true);
                 }
                 else
                 {

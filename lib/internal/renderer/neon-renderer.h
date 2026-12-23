@@ -258,7 +258,7 @@ namespace EdgeLighting
         NeonBatchBlockData mBatch;
         /// The crossing tiles' atlas (RGBA16F). It persists between frames: a
         /// rect's tiles are redrawn only when something they are drawn from
-        /// changed (NeonInstance::makeTileKey). Released with @c mCombined.
+        /// changed (NeonRectState::makeTileKey). Released with @c mCombined.
         Framebuffer mTileAtlas{"NeonRenderer.CrossingAtlas"};
         UniformBuffer mBatchBlock;
         FrameMode mFrameMode = FrameMode::OVER;

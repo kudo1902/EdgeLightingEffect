@@ -8,12 +8,14 @@
 
 namespace EdgeLighting
 {
-    /// One neon rect: everything that describes ONE rect's glow - its tables,
-    /// buffers, meshes, skip keys, hue phase and frame state - and the passes
-    /// that draw it. @ref NeonRenderer owns the instances and what they
-    /// share (@ref NeonPrograms, the shared-buffer registration); this class
-    /// is the whole of the old single-rect renderer, and the account below is
-    /// the account of one rect.
+    /// One neon rect: its state (the base, @ref NeonRectState) and what moves
+    /// it - the lifecycle, the config change, the CPU inputs, the geometry and
+    /// each frame's decisions. The GL passes that draw it are free functions
+    /// over that state (renderer/neon-passes.h, @ref NeonPasses).
+    /// @ref NeonRenderer owns the instances and what they share
+    /// (@ref NeonPrograms, the shared-buffer registration). This class and its
+    /// passes are the whole of the old single-rect renderer, and the account
+    /// below is the account of one rect.
     ///
     /// Draws a tight quad over the rect + glow-reach margin and runs one
     /// fragment shader (neon.frag) that composes filament + halo + bloom from
@@ -210,23 +212,10 @@ namespace EdgeLighting
         /// @pre As @ref Render's.
         void RenderOffscreen(const FrameContext &ctx);
 
-        /// @name The offscreen phase as stages (C2a)
-        /// @ref RenderOffscreen is these in order for ONE rect. A layer of
-        /// several rects (NeonRenderer) calls each stage on every rect before
-        /// the next, so a pass kind's draws sit together instead of each rect
-        /// running all its passes in turn. Every decision, key and pass is
-        /// the rect's own and unchanged; passes of different rects are
-        /// independent, so the frame is byte-identical. Binding points and
-        /// texture units are global to the context and another rect's stage ran
-        /// in between, so each stage rebinds what its draws read. A stage
-        /// after a stage that decided nothing to draw does nothing.
-        /// @{
         /// Stage 0, CPU only: the decisions - which passes are stale, the
         /// regions, the fields' schedules - and the light blocks packed. Draws
         /// nothing and changes no framebuffer.
         void PrepareOffscreen(const FrameContext &ctx);
-
-        /// @}
 
         /// Phase 2 of the neon's frame, onto the caller's framebuffer,
         /// premultiplied over: the opaque fill (P2a), the blit (P2b), the edge
@@ -235,7 +224,7 @@ namespace EdgeLighting
         /// @c NeonConfig::enable is off. A host that calls it without
         /// RenderOffscreen for the same frame (EdgeLightingEffect never does)
         /// gets that phase run first, here. The passes in their declaration
-        /// order below, and docs/pages/neon-shader-outputs.html, show each one.
+        /// order in neon-passes.h, and docs/pages/neon-shader-outputs.html, show each one.
         ///
         /// With @c DebugConfig::opaqueOnly, the fill alone. A program that
         /// fails to build leaves the frame the fill alone too.
@@ -295,8 +284,6 @@ namespace EdgeLighting
         /// @param rect      The rect's config, geometry included.
         /// @param layer     The layer-wide inputs.
         void OnConfigChanged(const NeonRectConfig &rect, const Shape &shape, const NeonLayerInputs &layer);
-
-        // --- The summed glow (several rects, NeonRenderer) ------------------
 
         /// A buffer of the reduced buffer's kind - the same format tiers and
         /// fallback text - named @p name: what @ref NeonRenderer's combined
@@ -443,7 +430,7 @@ namespace EdgeLighting
         /// of the fill's cutoffs (@c NeonRectConfig::opaqueInsideCutoff /
         /// @c opaqueOutsideCutoff) disabled by arithmetic (their default state,
         /// so the common way in). Those modes need no bounding geometry either way:
-        /// @ref renderFillPass clears for them, and on the rare state where
+        /// @ref RenderFillPass clears for them, and on the rare state where
         /// a clear would not clip like a draw it falls back to the static
         /// fullscreen quad, never to a ring. Both passes ask one shared
         /// predicate so they cannot disagree; see @c FillsWholeViewport.
@@ -466,41 +453,6 @@ namespace EdgeLighting
         /// @c mGatherBounds). Reads
         /// @c mGlowLimits.quadMargin, so it runs after @ref setupGeometry.
         void setupRingGeometry(const InstanceConfig &config);
-
-        // --- Uniform uploads the passes share --------------------------------
-
-        // --- The passes, in the order Render runs them -----------------------
-        // The order is the frame's (docs/pages/neon-shader-outputs.html), and the
-        // .cpp defines them in the same order - keep the three in step. The
-        // data dependency is the real contract: pass 0 bakes the
-        // table the gather reads, pass 1a's gather buffer is what pass 1b and
-        // pass 2c shade from, pass 2a's fill must land before pass 2b
-        // composites the glow over it. 2b and 2c cover disjoint areas, so
-        // their order between themselves is free. Every offscreen pass (0, 0b,
-        // 1a, 1b, and the fields' bakes) runs first, then everything on the
-        // caller's framebuffer, so that target is drawn in one unbroken run.
-
-        // STATE OWNERSHIP. Every pass applies the WHOLE PipelineState it draws
-        // under through the frame's GLState (offscreen passes Opaque; the
-        // composites applyCompositeState), so no pass depends on an earlier
-        // one's leftover state and nothing here reads the host's.
-        // A pass owns its shader, and a pass that RETARGETS the framebuffer
-        // restores it (an excursion, unlike a mode). Preconditions each pass
-        // relies on are stated in its @pre below.
-        //
-        // The passes take the pieces of the frame transform they actually use.
-        // @ref RenderOffscreen derives them once, in SCALED space, so the gather quad
-        // and the sample positions agree; the opaque fill is the exception and
-        // takes the viewport height, since it always draws at full resolution
-        // on the caller's framebuffer.
-
-        /// Pass 0 is @ref DrawEmissionSlice: it bakes the fragment-invariant
-        /// half of the gather into this rect's rows of the atlas, at the clamped
-        /// sample count so texel i here is sample i in the gather - see
-        /// docs/design/emission-prepass.md. It records what it baked
-        /// (@c mEmission.cache) on the way out, so @ref isEmissionTableStale
-        /// reads a snapshot written by the only thing that ever writes the
-        /// slice.
     };
 }
 
