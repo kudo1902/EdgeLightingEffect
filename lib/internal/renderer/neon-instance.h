@@ -541,74 +541,9 @@ namespace EdgeLighting
         /// reads a snapshot written by the only thing that ever writes the
         /// slice.
 
-        /// Pass 2a: opaque-mode background fill (its band ring, or a clear), at
-        /// FULL resolution on the caller's framebuffer regardless of the
-        /// resolution scale - it is a flat shape from an analytic SDF, so
-        /// scaling it would only cost it its clean edges. The fragment shader
-        /// reads @c gl_FragCoord, so the shape is still derived in window
-        /// space - the transform only places the bounding geometry, and the
-        /// viewport is what both are expressed in. Caller guards on
-        /// @c opaqueMode != NONE.
-        ///
-        /// Draws @c mFillMesh (the band ring from
-        /// @ref setupFillGeometry) for every mode whose coverage is shaped.
-        /// A fill that covers every pixel at coverage 1 runs no shader: it is
-        /// a scissored @c glClear, bounded by the intersection of the viewport
-        /// with the host's own clip (from the state cache). The composite state
-        /// has depth and stencil off, so the clear and the quad clip alike.
-        void renderFillPass(const FrameContext &ctx, const InstanceConfig &config);
-
-        /// Applies the state every composite onto the caller's framebuffer
-        /// draws under: PipelineState::PremultipliedOver, confined to the
-        /// host's clip (GLState::OnCaller).
-        void applyCompositeState();
         /// Effect-frame triangles into @p mesh as rect-local ones; false when
         /// there is nothing to draw.
         bool uploadFrameVertices(Mesh &mesh, const glm::ivec2 &viewport, const std::vector<float> &vertices);
-
-        /// Pass 2b: bilinear composite of the reduced buffer onto the caller's
-        /// framebuffer, AND the one-sided glow cut and the inside/outside
-        /// cutoffs, at full resolution, for what pass 1b drew (the ring applies
-        /// its own). Covers what can still be lit outside
-        /// the edge ring (@c mBlitMesh), which pass 2c draws - and
-        /// draws nothing when that is empty.
-        ///
-        /// The cut lives here rather than in the gather because the gather's
-        /// output is upsampled: an edge drawn at resolutionScale is smeared
-        /// 1/scale destination pixels each way, across the line as well as
-        /// along the lit side. Draws through @p mvp, the full-res transform
-        /// @ref Render builds once for this pass and pass 2c together - the
-        /// partition depends on both using one matrix, and reads the reduced
-        /// buffer through @p scaledUV. @p centerFull is the rect centre in
-        /// gl_FragCoord's y-up space, mirrored as @ref renderFillPass mirrors it.
-        /// @pre Premultiplied-over blending, and the caller's framebuffer and
-        ///      full-resolution viewport are restored.
-        void renderBlitPass(const glm::mat4 &mvp, const glm::vec2 &centerFull, const UVMap &scaledUV,
-                            const glm::ivec2 &viewportOrigin, const InstanceConfig &config,
-                            const SharedBuffer &source, Mesh &mesh);
-
-        /// Pass 2c: the edge ring. Re-shades the ring at FULL resolution with
-        /// @c mPrograms.ring, which takes the gather's result from
-        /// @c mGather.buffer instead of running the gather - so the filament,
-        /// the cut and the cutoffs near the line come out at full resolution,
-        /// while the expensive loop ran once, coarsely. Reads it through
-        /// @p gatherUV, the gather region's map from full-res rect-local px.
-        /// Draws @c mRingMesh, which
-        /// shares its edges with what pass 2b drew, through the same @p mvp.
-        /// @pre Premultiplied-over blending; the caller's framebuffer and
-        ///      full-resolution viewport are restored; pass 1 succeeded.
-        void renderRingPass(const glm::mat4 &mvp, const UVMap &gatherUV, float huePhase, const glm::ivec2 &viewportOrigin,
-                            const InstanceConfig &config);
-
-        /// Pass 2r: in pass 2c's place, @c mRingMesh drawn through
-        /// @p mvp - the matrix the blit drew with, so the partition holds -
-        /// with the ring field's composite: the field times @p gain times the
-        /// gathered hue, tone-mapped, times the one-sided cut and the cutoffs,
-        /// which it takes from @p config as the ring's own shading does.
-        /// @pre Premultiplied-over blending; the caller's framebuffer and
-        ///      full-resolution viewport are restored.
-        void renderRingFieldCompositePass(const glm::mat4 &mvp, const UVMap &gatherUV, float gain,
-                                          const glm::ivec2 &viewportOrigin, const InstanceConfig &config);
     };
 }
 
