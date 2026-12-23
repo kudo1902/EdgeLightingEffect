@@ -5,6 +5,16 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-23 - Phase F, C5: the multi-rect passes skip what did not move
+
+Built (7bc6e5f, fc695d1; the plan's C5 note has the detail). The crossing tiles
+are keyed per rect and the resolve re-sums only the windows of rects whose
+buffers changed. Exact: every sequence digest equals C4's, one rect
+byte-identical. New `sequence` assertions (failing on C4, passing now) hold a
+still frame to no offscreen pass and a still rect's area out of another rect's
+redraw. Still frame with two crossing rects 0.128 -> 0.105 ms (CPU 0.112 ->
+0.030); one of four rects animating at scale 1.0, 0.477 -> 0.353 ms on hue.
+
 ## 2026-12-23 - Phase F, C4: full-resolution light where rings cross
 
 Built (dfe1f4c, ef1b8a5; the plan's C4 note has the detail). Where two rects'
