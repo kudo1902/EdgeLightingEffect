@@ -647,6 +647,19 @@ one effect against N effects in turn: 16 rects still 0.231 / 0.214 ms, hue
 hue 0.459 / 0.344, intensity 0.354 / 0.244. Untimed: a case where only a later
 rect animates.
 
+*NeonInstance shrunk 2026-12-23 (1d99640..92067ec, 13 commits), the C6 item
+left over.* A pure refactor: `NeonRectState` holds one rect's state and its
+const queries (the `make*Key` builders, `makeShadeUniforms`), `NeonInstance`
+derives from it and keeps the lifecycle, config change, CPU inputs, geometry
+and the three frame entry points, and every pass and upload is a free function
+in `NeonPasses` taking the state. The state's members are public so the free
+functions can reach them - the one trade-off. `neon-instance.h` 2184 -> 459
+lines and `neon-instance.cpp` 3762 -> 637, across 18 files none over 655
+(`neon-rect-targets.h` 620); `neon-renderer.cpp` is still 1088. Byte-identical:
+presets, `sequence --extras 15`, `state-calls`, `render-passes` and
+`instances --many-only` equal to captures at 4161c87, every default sequence
+digest equal to C4's, cover max 0; timing unchanged.
+
 **C7 - other GPUs.** The AMD 5300M (timer queries are ratios there, about 3.85x
 wall clock) and the device: `time --mode still|hue|intensity|lights` at 1, 4
 and the F0 count, against the C2 tree.
