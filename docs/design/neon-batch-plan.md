@@ -555,7 +555,7 @@ still 0.095 -> 0.137 ms, hue 0.245 -> 0.300, intensity 0.155 -> 0.193 (four:
 0.169 -> 0.261 still); a still frame had no offscreen pass before and now draws
 the tiles. That was this note's "no skip", and it was wrong: the tiles are an
 offscreen atlas, not the caller's target, so they can persist and be keyed like
-any pass - the first thing C5 does.
+any pass - the first thing C5 does (built, see C5's note).
 
 | reduced window (C3) | crossing tile (C4) |
 | ------------------- | ------------------ |
@@ -567,6 +567,39 @@ green rect's ring is gone.
 **C5 - skips over dirty windows.** Per-rect keys on the union passes,
 scissored redraw, the `sequence` assertion above, and `NeonBypass` bits for
 each new skip.
+
+*C5 built 2026-12-23 (7bc6e5f, fc695d1).* Two skips, both exact (every
+`forced` / `exact` / `normal` sequence digest equal to C4's):
+
+- **The crossing tiles are keyed** (`NeonInstance::makeTileKey`, one `PassCache`
+  per rect's set of tiles): the atlas stamp, each tile's box and atlas offset,
+  the rect centre, the viewport, whether the ring field draws it, the gather's
+  stamp and uv map, and either the ring field's layout, stamp, gain and segment
+  flag or the ring's whole `makeShadeUniforms` with the LUT, block and coverage
+  versions. The atlas is cleared whole only when every tile redraws. Placement
+  still depends on the whole tile set (`NeonBatchTiles::Pack` is unchanged), so
+  one rect's tiles changing can move, and redraw, another's.
+- **The resolve redraws only what moved.** The renderer keeps the summed
+  buffer and the shared buffer between frames and records each rect's buffer
+  id, version and window. On a miss it takes the old and new window of every
+  rect that changed, appeared or left, merges overlapping boxes, and in each
+  clears and re-sums EVERY rect's window, then re-tone-maps; with no box
+  neither buffer's version moves. Whole on a viewport or grid change, when
+  either buffer was written by anything else (the over-composite combine, a
+  release, a reallocation, a context loss), and under the `COMBINE` or `CLEAR`
+  bypass (`SharedBuffer::BeginUpdate` / `ClearTexels`).
+
+New bits `NeonBypass::TILE_REUSE` and `RESOLVE_WINDOWS`, in `EXACT` and `ALL`.
+`sequence` asserts, with extras on: a frame where nothing moved draws no
+offscreen pass, tiles included; under a moving rect 1 every resolve draw stays
+inside its old and new windows (`PassRecorder` now records the clip
+rectangle); a still rect's tiles do not redraw while another rect animates.
+All three failed on the C4 code (3 tiles drawn on a held frame; 8 of 8 and 20
+of 20 frames) and two planted bugs were caught (115 and 68 failing frames).
+Timing, M2 Pro: the crossing stack's still frame at 0.5 is 0.128 -> 0.105 ms
+at two rects, 0.261 -> 0.234 at four (CPU 0.112 -> 0.030 and 0.226 -> 0.067);
+one rect of four animating, scale 1.0: hue 0.477 -> 0.353, intensity 0.443 ->
+0.314. Every rect animating and `--grid 4` are unchanged.
 
 **C6 - the cap, the tools, the docs.** `MAX_NEON_RECTS` to the F0 count (the
 block budget allows about 32 rects, the loop does not). `DebugRenderer`'s
