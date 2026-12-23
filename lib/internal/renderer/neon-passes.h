@@ -339,6 +339,22 @@ namespace EdgeLighting
         /// Effect-frame triangles into @p mesh as rect-local ones; false when
         /// there is nothing to draw.
         bool UploadFrameVertices(NeonRectState &inst, Mesh &mesh, const glm::ivec2 &viewport, const std::vector<float> &vertices);
+        // --- The offscreen phase's stages (C2a) ---
+
+        /// Stage 2: the glow coverage table (P0b, P0s, P0f), if stale.
+        void RenderCoverStage(NeonRectState &inst, const FrameContext &ctx);
+
+        /// Stage 3: the gather (P1a), if stale.
+        void RenderGatherStage(NeonRectState &inst, const FrameContext &ctx);
+
+        /// Stage 4: the reduced buffer (P1b), or the field's bake and
+        /// composite (P1f, P1c), if stale.
+        void RenderShadeStage(NeonRectState &inst, const FrameContext &ctx);
+
+        /// Stage 5: the edge ring's field bake (P1r), then the target back
+        /// from @p ctx, the skip records and the shared buffer's readiness,
+        /// and what @ref Render needs in @c mFrame.
+        void FinishOffscreen(NeonRectState &inst, const FrameContext &ctx);
     } // namespace NeonPasses
 }
 

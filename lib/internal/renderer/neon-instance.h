@@ -226,17 +226,6 @@ namespace EdgeLighting
         /// nothing and changes no framebuffer.
         void PrepareOffscreen(const FrameContext &ctx);
 
-        /// Stage 2: the glow coverage table (P0b, P0s, P0f), if stale.
-        void RenderCoverStage(const FrameContext &ctx);
-        /// Stage 3: the gather (P1a), if stale.
-        void RenderGatherStage(const FrameContext &ctx);
-        /// Stage 4: the reduced buffer (P1b), or the field's bake and
-        /// composite (P1f, P1c), if stale.
-        void RenderShadeStage(const FrameContext &ctx);
-        /// Stage 5: the edge ring's field bake (P1r), then the target back
-        /// from @p ctx, the skip records and the shared buffer's readiness,
-        /// and what @ref Render needs in @c mFrame.
-        void FinishOffscreen(const FrameContext &ctx);
         /// @}
 
         /// Phase 2 of the neon's frame, onto the caller's framebuffer,

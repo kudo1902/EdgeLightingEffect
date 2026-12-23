@@ -204,19 +204,19 @@ namespace EdgeLighting
         }
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
-            instance->RenderCoverStage(ctx);
+            NeonPasses::RenderCoverStage(*instance, ctx);
         }
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
-            instance->RenderGatherStage(ctx);
+            NeonPasses::RenderGatherStage(*instance, ctx);
         }
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
-            instance->RenderShadeStage(ctx);
+            NeonPasses::RenderShadeStage(*instance, ctx);
         }
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
-            instance->FinishOffscreen(ctx);
+            NeonPasses::FinishOffscreen(*instance, ctx);
         }
         updateSharedBuffer(ctx);
         if (mFrameMode == FrameMode::SUMMED)
