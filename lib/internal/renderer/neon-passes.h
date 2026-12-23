@@ -15,6 +15,7 @@ namespace EdgeLighting
     /// reads of the rect is what the state holds.
     namespace NeonPasses
     {
+        using NeonDetail::ReducedLayout;
         using NeonDetail::ShadeLimits;
         using NeonDetail::UVMap;
 
@@ -137,6 +138,98 @@ namespace EdgeLighting
         /// restoring the host's mask after.
         /// @pre Blending disabled, and the light blocks packed this frame.
         void RenderGlowCoverPass(NeonRectState &inst, const FrameContext &ctx, const InstanceConfig &config);
+        // --- Passes 1a, 1f, 1b, 1c and 1r: the offscreen draws ---
+
+        /// Pass 1a: the gather, into @c mGather.buffer (@p texels, at
+        /// GetGatherScale), over @c mGatherMesh, drawn through @p mvp - the
+        /// gather region's projection from pass 1's scaled rect-local space.
+        /// Takes no time:
+        /// the loop reads time only through the emission table. Leaves the
+        /// buffer bound; @ref RenderOffscreen restores the target.
+        /// @pre Blending disabled - the buffer is data.
+        /// @return false if the buffer could not be allocated, in which case
+        ///         every later glow pass must be skipped.
+        bool RenderGatherPass(NeonRectState &inst, const glm::mat4 &mvp, const glm::ivec2 &texels, float scale, const InstanceConfig &config);
+
+        // P1f and P1c - the shading, factored into a hue-invariant field.
+        // On a config whose colour-stop alpha cannot move with time, pass 1b's
+        // output is tonemap(col * Fa + segColHue * Fs), with only the gathered
+        // hues changing from frame to frame (neon-field.frag; Fs is 0 without
+        // segments, and a second channel with them - D3) - the
+        // blit applies the cut and the cutoffs after it. So the shading splits
+        // in two: 1f bakes Fa once the config has held for a frame, offscreen,
+        // after the gather; 1c composites it with the gathered hue in pass 1b's
+        // place, into the reduced buffer, under a rotating hue (1.1-2.0x on
+        // those frames on an AMD Radeon Pro 5300M, I50) and an intensity
+        // animation (I56).
+
+        /// Pass 1f: bake the field into @c mGlowField.buffer, @p texels, drawn
+        /// through @p mvp - the projection of the field's region at @p scale, a
+        /// window of the reduced buffer's grid, which pass 1c reads it over -
+        /// reading the gather through
+        /// @p gatherUV, as pass 1b reads it. R16F, Fa alone - RG16F, Fa and Fs,
+        /// with segments (GetFieldFormat). Leaves the buffer bound;
+        /// @ref RenderOffscreen restores the target.
+        /// @pre Blending disabled; pass 1a has run or its buffer is current.
+        /// @return false if the buffer could not be allocated - the field is
+        ///         then never used.
+        bool RenderFieldPass(NeonRectState &inst, const glm::mat4 &mvp, const glm::ivec2 &texels, const UVMap &gatherUV, float scale,
+                             float huePhase, const InstanceConfig &config);
+
+        /// Pass 1b: the neon on the tight glow quad, shaded from the gather
+        /// pass's result, so it must run after it - into @c mScaled,
+        /// laid out as @p layout and drawn through @p mvp (the GRID's
+        /// projection), the quad landing in @p window, in grid texels (see
+        /// SharedBuffer::BeginWrite), with
+        /// @c mPrograms.shade, reading @c mGather.buffer through @p gatherUV. Clears that
+        /// buffer and leaves it bound; @ref RenderOffscreen restores the target
+        /// before phase 2.
+        /// @pre Blending DISABLED: the buffer was just cleared and the quad
+        ///      covers each texel once, so over would only have added zero, for
+        ///      a destination read per texel.
+        /// @return false if the reduced target could not be allocated, in
+        ///         which case nothing was drawn and passes 2b and 2c must be
+        ///         skipped too - they would otherwise composite a stale or
+        ///         undefined buffer.
+        bool RenderShadePass(NeonRectState &inst, const glm::mat4 &mvp, const ReducedLayout &layout, const glm::ivec4 &window,
+                             const UVMap &gatherUV, float huePhase, const InstanceConfig &config);
+
+        /// Pass 1c: in pass 1b's place, the glow quad drawn with
+        /// neon-field.frag - the field times the gathered hue, tone-mapped -
+        /// into pass 1b's target, @c mScaled as @p layout, sized, bound
+        /// and cleared here. The same arguments as @ref renderShadePass; the
+        /// field is multiplied by @p gain
+        /// (@c LazyBake::Decision::gain).
+        /// @pre Blending disabled.
+        /// @return false if the reduced buffer could not be allocated.
+        bool RenderFieldCompositePass(NeonRectState &inst, const glm::mat4 &mvp, const ReducedLayout &layout, const glm::ivec4 &window,
+                                      const UVMap &gatherUV, float gain, float scale, const InstanceConfig &config);
+
+        // P1r and P2r - the edge ring, factored into a field of its own.
+        // The ring is re-shaded on EVERY frame, still frames included: it
+        // draws onto the caller's framebuffer, so there is nothing to reuse.
+        // Its output is mask * tonemap(col * Fa + segColHue * Fs) - the mask being the one-sided cut and the
+        // cutoffs, which the ring applies after its tone map at full
+        // resolution, and a function of the pixel's position alone - so it
+        // splits like pass 1b's: pass 1r bakes Fa over the ring alone, at full
+        // resolution and packed into its four strips (@ref RingFieldLayout),
+        // once the config has held for a frame; pass 2r composites it with the
+        // gathered hue in pass 2c's place, and multiplies the mask back in.
+        // 1.4-1.9x on still frames and 1.2-1.6x on hue frames on an AMD Radeon
+        // Pro 5300M, within 1/255 (I52); the mask since I53.
+
+        /// Pass 1r: bake the ring's field into @c mRingField.buffer, laid out
+        /// as @c mRingField.layout - the ring's shading uploaded exactly as
+        /// @ref renderRingPass uploads it, with the hue at 1, drawn once per
+        /// strip through that strip's atlas rows as the viewport and a
+        /// projection onto them (transposed for the two side strips) - the
+        /// box quad @c mRingField.box, not the ring, so every texel of every
+        /// strip is baked. Reads
+        /// the gather through the full-res map @p gatherUV. Leaves the buffer
+        /// bound; @ref RenderOffscreen restores the target.
+        /// @pre Blending disabled; pass 1a has run or its buffer is current.
+        /// @return false if the buffer could not be allocated.
+        bool RenderRingFieldPass(NeonRectState &inst, const UVMap &gatherUV, float huePhase, const InstanceConfig &config);
     } // namespace NeonPasses
 }
 
