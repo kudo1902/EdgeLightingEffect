@@ -287,7 +287,7 @@ typedef struct NeonConfig {
 | Field | Unit | Default | Range | Effect |
 |---|---|---|---|---|
 | `NeonConfig::enable` | bool | `false` | - | Layer master switch. Nothing draws when false. The layer is on while this is set AND some rect is enabled (`Config::IsAnyNeonEnabled()`) |
-| `NeonConfig::rects` | `vector<NeonRectConfig>` | one default rect | `0 .. MAX_NEON_RECTS` (4) drawn | Back to front: `rects[0]` first, each later rect over the ones behind. Entries past the cap are ignored and logged once per change of the count. **Empty is legal (D10) and draws nothing**; every consumer is safe on it (renderers read a default rect, animations do nothing) |
+| `NeonConfig::rects` | `vector<NeonRectConfig>` | one default rect | `0 .. MAX_NEON_RECTS` (16) drawn | Back to front: `rects[0]` first. The glows of the backmost four drawing rects add; each later rect goes over everything behind it. Entries past the cap are ignored and logged once per change of the count. **Empty is legal (D10) and draws nothing**; every consumer is safe on it (renderers read a default rect, animations do nothing) |
 | `NeonConfig::resolutionScale` | fraction `(0, 1]` | `0.5` | `[0.001, 1.0]`, useful `0.25-1.0` | One path at every scale (the direct path at `1.0` was removed in I57; `1.0` is the same passes with a full-size buffer). The gather runs alone into a small buffer at its own coarse scale (about 2 texels per colour kernel, `GetGatherScale`), the glow is shaded from it into an offscreen buffer at that fraction, then bilinear-blitted (`neon-blit.frag`) everywhere except a thin ring around the edge, which is re-shaded at full res from the same gather result (`neon.frag`, second program object). Buys the gather loop (~95% of the cost) almost entirely, and the rest of the shading on (1 - scale^2) of the glow. Clamped at draw time; `>= 1.0` all identical, `<= 0.001` all identical (a 1 px buffer). Within 2/255 of `1.0` down to `0.125` on the comparison page's scenes, except a 160 x 96 rect (4 at `0.25`, 10 at `0.125`) - the error grows as the rect shrinks (20 x 17: 18 / 53 / 93 at `0.5` / `0.25` / `0.125`), so keep small rects at `1.0`; before the edge ring the defaults sat 7/255 away at `0.5` and 25 at `0.25`. NOT a guaranteed saving: the ring and the blit are a fixed cost, so a tight cutoff band rendered ~2x SLOWER below `1.0` on an AMD 5300M (before the ring and blit were bounded to the lit band, which took 44% off that scene at `0.25` on llvmpipe), and a soft filament (`filamentFalloff` < ~0.3) widens the ring. Memory below `1.0`: an RGBA8 buffer over what the blit reads, never more than the whole viewport at that fraction, plus an RGBA16F gather buffer (two attachments with segments) over the glow - at 1920 x 1080 and `0.5`, 2.15 MB for a full-screen rect, 1.8 MB for a 900 x 540 one, against 4.1 MB before `neon-resolution-scale-plan.md` section 13. See `neon-resolution-scale-comparison.html` |
 
 
@@ -703,7 +703,7 @@ layers read; `GetPrimaryGeometry()` is removed), `GetDrawnNeonRectCount()` (`rec
 
 | Constant | Type | Value | Notes |
 |---|---|---|---|
-| `MAX_NEON_RECTS` | `constexpr int` | `4` | Caps `rects.size()`; cost grows about linearly with the count |
+| `MAX_NEON_RECTS` | `constexpr int` | `16` | Caps `rects.size()`; cost grows about linearly with the count |
 
 Rules for several rects:
 

@@ -626,8 +626,10 @@ namespace EdgeLighting
     /// the public headers can name it. The cost grows
     /// about linearly with the rect count (one reduced buffer, one gather and
     /// the tables per rect), which is what bounds it; see
-    /// docs/design/neon-multi-rect-plan.md section 9, D6.
-    constexpr int MAX_NEON_RECTS = 4;
+    /// docs/design/neon-multi-rect-plan.md section 9, D6. Only the backmost
+    /// four drawing rects add their glows; each later one composites over
+    /// them (NeonRenderer).
+    constexpr int MAX_NEON_RECTS = 16;
 
     /// The neon LAYER: a switch, the resolution knob every rect shares, and
     /// the rects, back to front.

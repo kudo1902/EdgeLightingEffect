@@ -2030,7 +2030,9 @@ namespace NeonScaleCheck
         int frames = 90;
         uint32_t seed = 1;
         int only = -1;
-        int extras = MAX_NEON_RECTS - 1;
+        // Three, not the cap: the recorded digests are of up to four rects, and
+        // --extras raises it to the cap.
+        int extras = std::min(3, MAX_NEON_RECTS - 1);
         bool isolate = false;
         bool digest = false;
         bool scripted = false;

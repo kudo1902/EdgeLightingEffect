@@ -284,8 +284,7 @@ namespace NeonScaleCheck
         bool ok = true;
         for (const int rects : {1, 2, 4, 16})
         {
-            // A build with the cap raised (a scratch one) shows 16; the shipped
-            // cap draws no more than MAX_NEON_RECTS.
+            // A build from before the cap of 16 draws no more than its own.
             if (rects > MAX_NEON_RECTS)
             {
                 continue;
