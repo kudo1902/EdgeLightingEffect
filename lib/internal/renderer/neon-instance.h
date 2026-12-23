@@ -308,34 +308,6 @@ namespace EdgeLighting
         void OnConfigChanged(const NeonRectConfig &rect, const Shape &shape, const NeonLayerInputs &layer);
 
         // --- The summed glow (several rects, NeonRenderer) ------------------
-        /// This rect as the batched composites read it, from what the
-        /// offscreen phase left.
-        void FillBatchRect(NeonBatchRect &out) const;
-        /// Pass 2a alone: this rect's opaque fill, if it has one.
-        void RenderFill(const FrameContext &ctx);
-        /// Pass 2c of a summed frame: this rect's ring, shading its own light
-        /// at full resolution and adding the others' windows (bound, with the
-        /// BatchBlock, by the caller). @p self is its index in that block.
-        void RenderBatchRing(const FrameContext &ctx, int self);
-        /// Draw this rect's crossing tiles (@p block, at index @p self) into
-        /// the bound atlas: its ring's light, linear and unmasked, from the
-        /// ring field when the ring is drawn from it this frame and shaded
-        /// otherwise. Needs what RenderBatchRing needs but the windows.
-        bool RenderBatchTiles(const NeonBatchBlockData &block, int self);
-        /// Whether @p atlas still holds exactly what @ref RenderBatchTiles
-        /// would draw for this rect now, so that it need not run.
-        /// @pre the rect has tiles in @p block, and @p atlas is allocated.
-        bool AreBatchTilesCurrent(const NeonBatchBlockData &block, int self, const Framebuffer &atlas) const;
-        /// Record that @ref RenderBatchTiles drew them.
-        void CommitBatchTiles(const NeonBatchBlockData &block, int self, const Framebuffer &atlas);
-        /// The summed frame's blit where this rect alone, or no mask, is at
-        /// play: its ordinary blit of @p sum, the shared buffer, over
-        /// @p vertices (effect-frame px, a NeonBatchCells::Plan list).
-        void RenderBatchPlain(const FrameContext &ctx, const std::vector<float> &vertices, const SharedBuffer &sum);
-        /// The rest of that blit: neon-batch-blit.frag over @p vertices, the
-        /// windows and the BatchBlock bound by the caller. One rect draws
-        /// them for all.
-        void RenderBatchMixed(const FrameContext &ctx, const std::vector<float> &vertices);
 
         /// A buffer of the reduced buffer's kind - the same format tiers and
         /// fallback text - named @p name: what @ref NeonRenderer's combined
@@ -540,10 +512,6 @@ namespace EdgeLighting
         /// (@c mEmission.cache) on the way out, so @ref isEmissionTableStale
         /// reads a snapshot written by the only thing that ever writes the
         /// slice.
-
-        /// Effect-frame triangles into @p mesh as rect-local ones; false when
-        /// there is nothing to draw.
-        bool uploadFrameVertices(Mesh &mesh, const glm::ivec2 &viewport, const std::vector<float> &vertices);
     };
 }
 

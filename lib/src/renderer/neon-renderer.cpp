@@ -274,7 +274,7 @@ namespace EdgeLighting
             // A rect drawn over the sum brings its own fill with it (Render).
             if (!isOverRect(instance.get()))
             {
-                instance->RenderFill(ctx);
+                NeonPasses::RenderFill(*instance, ctx);
             }
         }
         if (mFrameMode != FrameMode::SUMMED)
@@ -321,12 +321,12 @@ namespace EdgeLighting
         const NeonBatchCells::Plan plan = NeonBatchCells::Build(block, windows, viewport);
         for (int i = 0; i < count; ++i)
         {
-            mSummed[static_cast<size_t>(i)]->RenderBatchPlain(ctx, plan.plain[i], *mCombined);
+            NeonPasses::RenderBatchPlain(*mSummed[static_cast<size_t>(i)], ctx, plan.plain[i], *mCombined);
         }
-        mSummed[0]->RenderBatchMixed(ctx, plan.mixed);
+        NeonPasses::RenderBatchMixed(*mSummed[0], ctx, plan.mixed);
         for (int i = 0; i < count; ++i)
         {
-            mSummed[static_cast<size_t>(i)]->RenderBatchRing(ctx, i);
+            NeonPasses::RenderBatchRing(*mSummed[static_cast<size_t>(i)], ctx, i);
         }
     }
 
@@ -337,7 +337,7 @@ namespace EdgeLighting
         mBatch.info.x = static_cast<float>(count);
         for (int i = 0; i < count; ++i)
         {
-            mSummed[static_cast<size_t>(i)]->FillBatchRect(mBatch.rects[i]);
+            NeonPasses::FillBatchRect(*mSummed[static_cast<size_t>(i)], mBatch.rects[i]);
         }
         if ((mBypass & static_cast<uint32_t>(NeonBypass::CROSSING_TILES)) != 0)
         {
@@ -385,7 +385,7 @@ namespace EdgeLighting
                 continue;
             }
             ++tiled;
-            stale[i] = !instance.AreBatchTilesCurrent(mBatch, i, mTileAtlas);
+            stale[i] = !NeonPasses::AreBatchTilesCurrent(instance, mBatch, i, mTileAtlas);
             redrawn += stale[i] ? 1 : 0;
         }
         if (redrawn == 0)
@@ -408,9 +408,9 @@ namespace EdgeLighting
             {
                 continue;
             }
-            if (instance.RenderBatchTiles(mBatch, i))
+            if (NeonPasses::RenderBatchTiles(instance, mBatch, i))
             {
-                instance.CommitBatchTiles(mBatch, i, mTileAtlas);
+                NeonPasses::CommitBatchTiles(instance, mBatch, i, mTileAtlas);
             }
             else
             {

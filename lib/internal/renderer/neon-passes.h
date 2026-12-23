@@ -298,6 +298,47 @@ namespace EdgeLighting
         ///      full-resolution viewport are restored.
         void RenderRingFieldCompositePass(NeonRectState &inst, const glm::mat4 &mvp, const UVMap &gatherUV, float gain,
                                           const glm::ivec2 &viewportOrigin, const InstanceConfig &config);
+        // --- The summed frame (several rects) ---
+
+        /// This rect as the batched composites read it, from what the
+        /// offscreen phase left.
+        void FillBatchRect(const NeonRectState &inst, NeonBatchRect &out);
+
+        /// Pass 2a alone: this rect's opaque fill, if it has one.
+        void RenderFill(NeonRectState &inst, const FrameContext &ctx);
+
+        /// Pass 2c of a summed frame: this rect's ring, shading its own light
+        /// at full resolution and adding the others' windows (bound, with the
+        /// BatchBlock, by the caller). @p self is its index in that block.
+        void RenderBatchRing(NeonRectState &inst, const FrameContext &ctx, int self);
+
+        /// Draw this rect's crossing tiles (@p block, at index @p self) into
+        /// the bound atlas: its ring's light, linear and unmasked, from the
+        /// ring field when the ring is drawn from it this frame and shaded
+        /// otherwise. Needs what RenderBatchRing needs but the windows.
+        bool RenderBatchTiles(NeonRectState &inst, const NeonBatchBlockData &block, int self);
+
+        /// Whether @p atlas still holds exactly what @ref RenderBatchTiles
+        /// would draw for this rect now, so that it need not run.
+        /// @pre the rect has tiles in @p block, and @p atlas is allocated.
+        bool AreBatchTilesCurrent(NeonRectState &inst, const NeonBatchBlockData &block, int self, const Framebuffer &atlas);
+
+        /// Record that @ref RenderBatchTiles drew them.
+        void CommitBatchTiles(NeonRectState &inst, const NeonBatchBlockData &block, int self, const Framebuffer &atlas);
+
+        /// The summed frame's blit where this rect alone, or no mask, is at
+        /// play: its ordinary blit of @p sum, the shared buffer, over
+        /// @p vertices (effect-frame px, a NeonBatchCells::Plan list).
+        void RenderBatchPlain(NeonRectState &inst, const FrameContext &ctx, const std::vector<float> &vertices, const SharedBuffer &sum);
+
+        /// The rest of that blit: neon-batch-blit.frag over @p vertices, the
+        /// windows and the BatchBlock bound by the caller. One rect draws
+        /// them for all.
+        void RenderBatchMixed(NeonRectState &inst, const FrameContext &ctx, const std::vector<float> &vertices);
+
+        /// Effect-frame triangles into @p mesh as rect-local ones; false when
+        /// there is nothing to draw.
+        bool UploadFrameVertices(NeonRectState &inst, Mesh &mesh, const glm::ivec2 &viewport, const std::vector<float> &vertices);
     } // namespace NeonPasses
 }
 
