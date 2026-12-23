@@ -165,7 +165,7 @@ a rect's ordinary blit of the shared buffer where no mask is at play or the rect
 is alone, else by `neon-batch-blit.frag`), and each rect's ring keeps, by a
 predicate in the shader (`neon-batch.glsl`) on `gl_FragCoord`, its own
 annulus less the rings before it. So a second pass of N configs, 2 to
-`MAX_NEON_RECTS` overlapping random rects (no fill), draws the real frame into
+four overlapping random rects (no fill), draws the real frame into
 a target with a stencil buffer that counts the draws per pixel
 (`PassRecorder::SetStencilCount`), and fails on a pixel drawn twice, or on a
 pixel some rect's own single-rect effect leaves lit (alpha above 0) that the
@@ -179,6 +179,13 @@ no config drew a resolve (nothing summed was tested). Measured, seed 1: 1000
 configs, 701 M px, 0 drawn twice, 0 lit missing. Planted defects: the blit not
 excluding the rings draws 8.9 M px twice in 50 configs; the blit testing only
 rect 0's band leaves 14.7 M lit px missing.
+
+A third pass (a fifth as many configs) takes 5 to `MAX_NEON_RECTS` rects. Past
+four the later rects draw over the summed frame by design, each with its own
+rect's meshes, so the partition is defined for what is left after taking each
+later rect's own single-rect draws from the stencil count: 0 or 1 per pixel (1
+on every pixel one of the four lights alone), and never below 0 (a later rect
+not drawing where it draws alone).
 
 ## `batch-reference`
 
@@ -317,6 +324,12 @@ where it was - for as long as nothing moved (178196-228066 texels on the three
 cases). It names them by `SharedBuffer::GetId` now. No other part reaches this:
 every other change draws a frame between.
 
+A fifth part steps one effect back and forth across four drawing rects (4, 5,
+4, 8, a later then a summed rect moved, rect 0 of five off, 16, 2, 5, 1, 16),
+where the shared buffer is the four's sum with the later rects over it, a
+buffer of its own: each step must hold what a fresh effect does and draw no
+combine on the held frame.
+
 The last single-rect check above is the windowed clear (`SharedBuffer::BeginWrite`: this write's
 window and the last write's). The scenes never reach it - every cell changes
 the scale, which reallocates the buffer and clears it whole - and no frame
@@ -454,7 +467,7 @@ with it. Each frame is drawn by every effect at the same clock (`Update(1/60)`)
 over transparent black, and compared with its alpha; each effect's shared
 buffer is read by a probe renderer after the neon and compared as floats.
 
-**Several rects.** With `--extras E` (default 3, `MAX_NEON_RECTS - 1`; 0 draws
+**Several rects.** With `--extras E` (default 3, at most `MAX_NEON_RECTS - 1`; 0 draws
 the single-rect sequences exactly as before this option existed) every
 sequence also carries up to E extra rects (rects 1.. of `NeonConfig::rects`), moved by a
 random process of its own, seeded apart from the first rect's: sequence K
@@ -800,16 +813,28 @@ coincident rects, and one rect at twice the intensity. `--dump DIR` writes a fai
 side.
 
 `--grid N` (with `--time`, `--time-only` or `--memory`; refused otherwise, and
-above `MAX_NEON_RECTS`, 4 on this branch, with a message naming it) replaces
+above `MAX_NEON_RECTS`, 16, with a message naming it) replaces
 the case layout with 1 to N "cards" in a grid that fits 1280 x 720 (scaled up
 for the `--memory` viewports as the case layout is): each card a different
 scene of the page, so the hues differ, a little smaller than its cell so
 neighbours' glows overlap, no fills. The timing table is then 1 to N rects at
 scale 0.5 only; `--memory` prints its usual `MEMCASE` lines and, after them, a
 table of the total MiB per count at 1080p and 4K, still and hue. Without
-`--grid` every output is as before. It reads `MAX_NEON_RECTS` at compile time,
-so the cost of more rects is measured by raising that constant in a scratch
-tree; it was exercised here at 4 only.
+`--grid` every output is as before.
+
+**More than four rects.** After the 2-4 rect cases, `instances` runs 5, 8 and
+16 overlapping rects (scales 0.5 and 0.35, the four motions, two variants;
+`--many-only` runs just these). The reference is one effect holding the four
+summed rects (the later ones switched off, indices kept) with a single-rect
+effect per later rect drawn over it, for the frame (at most 1 level: a later
+rect's blit reads a window of the reduced grid, the single's the whole grid)
+and for the shared buffer (composited on the CPU, within BufferError's
+tolerance plus 5e-4 relative per rect composited, for the half-float rounding
+of each blend). The intensity cases bake their fields afresh
+(`NeonBypass::FIELD_REBAKE`) in every effect: a rect that has just moved into
+the sum has another bake history than the reference's, and the intensity gain
+is an approximation of up to 2 levels. Measured (Apple M2 Pro): 1 level,
+shared buffer 0.94 of the tolerance.
 
 ## `notch`
 

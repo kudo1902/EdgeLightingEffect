@@ -661,6 +661,67 @@ namespace NeonScaleCheck
                 readdFailures += bad;
             }
             failures += readdFailures;
+
+            // 5. Past four drawing rects the shared buffer is another buffer
+            // (the four's sum with the rest over it). Steps across that line,
+            // each against a fresh effect, on one effect's history.
+            std::vector<ShapedRect> many;
+            for (int i = 0; i < std::min(16, int(MAX_NEON_RECTS)); ++i)
+            {
+                many.push_back(SceneRect(i % 2 == 0 ? 0 : 9,
+                                         glm::vec2(40.0f + 190.0f * float(i % 5), 40.0f + 150.0f * float(i % 4)),
+                                         300.0f + 8.0f * float(i), 190.0f));
+            }
+            auto firstOf = [&many](int n)
+            {
+                return std::vector<ShapedRect>(many.begin(), many.begin() + std::min(n, int(many.size())));
+            };
+            std::vector<ShapedRect> backOff = firstOf(5);
+            backOff[0].enable = false;
+            std::vector<ShapedRect> movedLast = firstOf(8);
+            movedLast.back().shape.geometry.position += glm::vec2(130.0f, 45.0f);
+            std::vector<ShapedRect> movedFirst = movedLast;
+            movedFirst.front().shape.geometry.position += glm::vec2(70.0f, 25.0f);
+            struct Past
+            {
+                const char *name;
+                std::vector<ShapedRect> rects;
+            };
+            const Past PASTS[] = {
+                {"4 rects", firstOf(4)},           {"5 rects", firstOf(5)},
+                {"back to 4", firstOf(4)},         {"8 rects", firstOf(8)},
+                {"rect 7 moved", movedLast},      {"rect 0 moved too", movedFirst},
+                {"rect 0 of 5 off", backOff},     {"16 rects", firstOf(16)},
+                {"2 rects", firstOf(2)},           {"5 rects again", firstOf(5)},
+                {"1 rect", firstOf(1)},            {"16 rects again", firstOf(16)},
+            };
+            std::printf("\nacross four drawing rects (buffer against a fresh effect's, differing texels):\n");
+            int pastFailures = 0;
+            EdgeLightingEffect pastEffect;
+            CreateEffect(pastEffect);
+            const std::shared_ptr<SharedBufferProbe> pastReader = std::make_shared<SharedBufferProbe>();
+            pastEffect.AddRenderer(pastReader);
+            for (const Past &step : PASTS)
+            {
+                const Config config = GroupConfig(step.rects, 0.5f);
+                int first = 0;
+                int second = 0;
+                ChangeAndHold(pastEffect, config, first, second);
+                const Seen seen = pastReader->Last();
+                EdgeLightingEffect fresh;
+                CreateEffect(fresh);
+                const std::shared_ptr<SharedBufferProbe> freshReader = std::make_shared<SharedBufferProbe>();
+                fresh.AddRenderer(freshReader);
+                int f1 = 0;
+                int f2 = 0;
+                ChangeAndHold(fresh, config, f1, f2);
+                const long differ = seen.ready ? CountDifferingTexels(seen, freshReader->Last()) : -1;
+                const bool bad = !seen.ready || differ != 0 || second != 0;
+                std::printf("  %-18s ready %-3s combine draws %2d then %d, differing texels %ld%s\n", step.name,
+                            seen.ready ? "yes" : "no", first, second, differ, bad ? "  FAIL" : "");
+                pastFailures += bad;
+            }
+            failures += pastFailures;
             NeonTools::PassRecorder::Release();
             return failures;
         }

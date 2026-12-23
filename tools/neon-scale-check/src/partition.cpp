@@ -260,10 +260,18 @@ namespace NeonScaleCheck
             return complete;
         }
 
-        /// Random configs of 2..MAX_NEON_RECTS overlapping rects. Returns the
+        /// Random configs of @p least .. @p most overlapping rects. Returns the
         /// number that failed, or -1 if nothing could be tested.
-        int PartitionRects(int configs, uint32_t seed)
+        ///
+        /// Past four rects the later ones draw over the summed frame by
+        /// design, each with its own rect's meshes. So the partition is of
+        /// what is left after taking each later rect's own single-rect draws
+        /// from the count: that must be the four's partition, 0 or 1 per pixel
+        /// (below 0 a later rect did not draw where it draws alone), and 1 on
+        /// every pixel one of the four lights alone.
+        int PartitionRects(int configs, uint32_t seed, int least, int most)
         {
+            const int SUMMED_RECTS = 4;
             EdgeLightingEffect multi;
             CreateEffect(multi);
             EdgeLightingEffect single;
@@ -281,7 +289,7 @@ namespace NeonScaleCheck
                 int height = 0;
                 const float forcedScale = (i % 10 == 0) ? 0.5f : ((i % 10 == 1) ? 1.0f : 0.0f);
                 Config group = RandomConfig(generator, width, height, forcedScale);
-                const int count = 2 + static_cast<int>(generator.Pick(MAX_NEON_RECTS - 1));
+                const int count = least + static_cast<int>(generator.Pick(uint32_t(most - least + 1)));
                 std::vector<Config> alone{group};
                 for (int k = 1; k < count; ++k)
                 {
@@ -304,17 +312,25 @@ namespace NeonScaleCheck
 
                 std::vector<uint8_t> together(size_t(width) * size_t(height), 0);
                 std::vector<uint8_t> apart(together.size(), 0);
-                std::vector<uint8_t> lit(together.size(), 0);
+                std::vector<uint8_t> lit(together.size(), 0); ///< By one of the summed rects alone.
+                std::vector<uint8_t> over(together.size(), 0); ///< The later rects' own draws.
                 if (!CountDraws(multi, group, width, height, together))
                 {
                     return -1;
                 }
                 summed += PassRecorder::Find(PassKind::PRESOLVE) != nullptr;
-                for (const Config &config : alone)
+                for (size_t k = 0; k < alone.size(); ++k)
                 {
-                    if (!CountDraws(single, config, width, height, apart, &lit))
+                    const bool later = k >= size_t(SUMMED_RECTS);
+                    std::vector<uint8_t> mine(together.size(), 0);
+                    if (!CountDraws(single, alone[k], width, height, mine, later ? nullptr : &lit))
                     {
                         return -1;
+                    }
+                    for (size_t p = 0; p < mine.size(); ++p)
+                    {
+                        apart[p] = static_cast<uint8_t>(apart[p] + mine[p]);
+                        over[p] = static_cast<uint8_t>(over[p] + (later ? mine[p] : 0));
                     }
                 }
                 long o = 0;
@@ -322,9 +338,10 @@ namespace NeonScaleCheck
                 long x = 0;
                 for (size_t p = 0; p < together.size(); ++p)
                 {
+                    const int summedDraws = int(together[p]) - int(over[p]);
                     covered += together[p] > 0;
-                    o += together[p] > 1;
-                    m += together[p] == 0 && lit[p] != 0;
+                    o += summedDraws > 1;
+                    m += summedDraws < 0 || (summedDraws == 0 && lit[p] != 0);
                     x += together[p] > 0 && apart[p] == 0;
                 }
                 overlap += o;
@@ -341,9 +358,9 @@ namespace NeonScaleCheck
                     ++failing;
                 }
             }
-            std::printf("%d multi-rect configs (%d summed frames), seed %u: %ld px covered, %ld px drawn twice, "
-                        "%ld lit px missing, %ld px drawn that no rect draws alone\n",
-                        configs, summed, seed, covered, overlap, missing, extra);
+            std::printf("%d multi-rect configs of %d..%d rects (%d summed frames), seed %u: %ld px covered, %ld px "
+                        "drawn twice, %ld lit px missing, %ld px drawn that no rect draws alone\n",
+                        configs, least, most, summed, seed, covered, overlap, missing, extra);
             // A frame that drew no resolve tested the single-rect meshes again.
             return summed > 0 && covered > 0 ? failing : -1;
         }
@@ -453,7 +470,12 @@ namespace NeonScaleCheck
             }
         }
 #ifndef EL_TOOLS_PRE_SHAPES
-        failingRects = PartitionRects(configs, seed);
+        const int summedMost = std::min(4, int(MAX_NEON_RECTS));
+        failingRects = PartitionRects(configs, seed, 2, summedMost);
+        if (failingRects == 0 && MAX_NEON_RECTS > summedMost)
+        {
+            failingRects = PartitionRects(std::max(1, configs / 5), seed + 1, summedMost + 1, MAX_NEON_RECTS);
+        }
 #endif
         PassRecorder::Release();
 

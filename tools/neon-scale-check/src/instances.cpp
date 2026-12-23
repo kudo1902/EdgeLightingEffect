@@ -593,6 +593,152 @@ namespace NeonScaleCheck
             }
             return worst;
         }
+
+        // --- More than four rects --------------------------------------------
+        // Past NEON_BATCH_RECTS drawing rects the frame is the first four's
+        // summed frame with each later rect drawn over it as a rect alone
+        // draws: so the reference is one effect holding the first four (the
+        // later rects off, indices kept) with a single-rect effect per later
+        // rect drawn over it. Not bit exact: a later rect's blit reads a
+        // window of the reduced grid where the single reads the whole grid,
+        // which the bilinear fetch rounds differently, a level at a time.
+        const int MANY_LEVELS = 1;
+        const int SUMMED_RECTS = 4;
+
+        /// Each rect composited over the shared buffer rounds it to half float
+        /// once more, which the CPU's sum in double does not: this much more
+        /// relative tolerance per such rect, on BufferError's 4e-3.
+        const double MANY_ROUNDING_PER_RECT = 5e-4;
+
+        /// Frames and shared buffers of 5, 8 and 16 overlapping rects against
+        /// that reference. Returns the failed cases.
+        int ManyRectCases(int frames, uint32_t bypass)
+        {
+            static const float SCALES_MANY[] = {0.5f, 0.35f};
+            static const Motion MOTIONS_MANY[] = {Motion::STILL, Motion::HUE, Motion::INTENSITY, Motion::MOVE};
+            int cases = 0;
+            int failed = 0;
+            long compared = 0;
+            long overFrames = 0;
+            long offPixels = 0;
+            int worstLevel = 0;
+            double worstBuffer = 0.0;
+            for (const int count : {5, 8, 16})
+            {
+                if (count > MAX_NEON_RECTS)
+                {
+                    continue;
+                }
+                for (float scale : SCALES_MANY)
+                {
+                    for (Motion motion : MOTIONS_MANY)
+                    {
+                        for (const int variant : {0, 2})
+                        {
+                            ++cases;
+                            const std::vector<RectSpec> base = BuildRects(count, variant, scale);
+                            // Under a moving intensity a field is composited
+                            // with a gain from an older bake (up to 2 levels),
+                            // and a rect that has just moved into the sum has
+                            // another bake history here than in the reference:
+                            // bake afresh in every effect of those cases.
+                            const uint32_t caseBypass =
+                                bypass | (motion == Motion::INTENSITY ? uint32_t(NeonBypass::FIELD_REBAKE) : 0u);
+                            EdgeLightingEffect multi;
+                            CreateWithBypass(multi, caseBypass);
+                            EdgeLightingEffect front;
+                            CreateWithBypass(front, caseBypass);
+                            std::vector<std::unique_ptr<EdgeLightingEffect>> singles;
+                            const std::shared_ptr<BufferTap> multiTap = std::make_shared<BufferTap>();
+                            const std::shared_ptr<BufferTap> frontTap = std::make_shared<BufferTap>();
+                            std::vector<std::shared_ptr<BufferTap>> singleTaps;
+                            multi.AddRenderer(multiTap);
+                            front.AddRenderer(frontTap);
+                            for (int i = 0; i < count; ++i)
+                            {
+                                singles.emplace_back(new EdgeLightingEffect());
+                                CreateWithBypass(*singles.back(), caseBypass);
+                                singleTaps.push_back(std::make_shared<BufferTap>());
+                                singles.back()->AddRenderer(singleTaps.back());
+                            }
+                            int badFrames = 0;
+                            int caseWorst = 0;
+                            for (int f = 0; f < frames; ++f)
+                            {
+                                const std::vector<RectSpec> rects = RectsAt(base, motion, f, variant);
+                                std::vector<RectSpec> summed = rects;
+                                std::vector<EdgeLightingEffect *> reference{&front};
+                                std::vector<size_t> over;
+                                int drawing = 0;
+                                for (size_t i = 0; i < rects.size(); ++i)
+                                {
+                                    if (rects[i].neon.enable && ++drawing > SUMMED_RECTS)
+                                    {
+                                        summed[i].neon.enable = false;
+                                        over.push_back(i);
+                                        reference.push_back(singles[i].get());
+                                    }
+                                    singles[i]->SetConfig(SingleConfig(rects, i));
+                                    singles[i]->Update(DT);
+                                }
+                                multi.SetConfig(MultiConfig(rects));
+                                multi.Update(DT);
+                                front.SetConfig(MultiConfig(summed));
+                                front.Update(DT);
+                                const RGBA a = RenderInTurn({&multi}, FRAME_WIDTH, FRAME_HEIGHT);
+                                const RGBA b = RenderInTurn(reference, FRAME_WIDTH, FRAME_HEIGHT);
+                                long differing = 0;
+                                const int diff = Differences(a, b, differing);
+                                offPixels += differing;
+                                caseWorst = std::max(caseWorst, diff);
+                                worstLevel = std::max(worstLevel, diff);
+                                ++compared;
+                                overFrames += over.empty() ? 0 : 1;
+
+                                // The shared buffer: the four's, each later
+                                // rect's premultiplied over it.
+                                std::vector<double> expected(frontTap->data.begin(), frontTap->data.end());
+                                for (const size_t i : over)
+                                {
+                                    const std::vector<float> &data = singleTaps[i]->data;
+                                    for (size_t p = 0; p + 3 < data.size() && p + 3 < expected.size(); p += 4)
+                                    {
+                                        const double alpha = double(data[p + 3]);
+                                        for (size_t k = 0; k < 4; ++k)
+                                        {
+                                            expected[p + k] = double(data[p + k]) + expected[p + k] * (1.0 - alpha);
+                                        }
+                                    }
+                                }
+                                const double error = BufferError(*multiTap, expected, frontTap->ready) * 4e-3 /
+                                                     (4e-3 + MANY_ROUNDING_PER_RECT * double(over.size()));
+                                worstBuffer = std::max(worstBuffer, error);
+                                if (diff > MANY_LEVELS || error < 0.0 || error > 1.0)
+                                {
+                                    ++badFrames;
+                                    if (badFrames <= 3)
+                                    {
+                                        std::printf("  DIFF %d rects scale %.2f %s variant %d frame %d: max %d, %ld px, "
+                                                    "buffer error %.2f\n",
+                                                    count, scale, MotionName(motion), variant, f, diff, differing, error);
+                                    }
+                                }
+                            }
+                            failed += badFrames ? 1 : 0;
+                            std::printf("%d rects scale %.2f %-9s variant %d: %s (worst %d)\n", count, scale,
+                                        MotionName(motion), variant, badFrames ? "FAIL" : "ok", caseWorst);
+                            std::fflush(stdout);
+                        }
+                    }
+                }
+            }
+            std::printf("\nmore than four rects: %d case(s), %ld frame(s) against the four summed with the rest drawn "
+                        "over, %ld with rects over the sum; worst %d level(s) (%d allowed), %ld px differing; shared "
+                        "buffer worst %.3f of the half-float tolerance\n",
+                        cases, compared, overFrames, worstLevel, MANY_LEVELS, offPixels, worstBuffer);
+            // With nothing drawn over, the comparison never reached the path.
+            return MAX_NEON_RECTS > SUMMED_RECTS && overFrames == 0 ? failed + 1 : failed;
+        }
     }
 
     int InstancesCheck(int argc, char **argv)
@@ -605,6 +751,7 @@ namespace NeonScaleCheck
         bool dither = false;
         bool memory = false;
         bool timeOnly = false;
+        bool manyOnly = false; // only the more-than-four section
         for (int i = 2; i < argc; ++i)
         {
             if (std::strcmp(argv[i], "--variants") == 0 && i + 1 < argc)
@@ -622,6 +769,10 @@ namespace NeonScaleCheck
             else if (std::strcmp(argv[i], "--one-rect") == 0)
             {
                 gOneRect = true;
+            }
+            else if (std::strcmp(argv[i], "--many-only") == 0)
+            {
+                manyOnly = true;
             }
             else if (std::strcmp(argv[i], "--time-only") == 0)
             {
@@ -724,7 +875,7 @@ namespace NeonScaleCheck
         long linearRectBuffers = 0;
         long badBuffers = 0;
         double worstBufferError = 0.0;
-        for (int count = 2; count <= 4; ++count)
+        for (int count = 2; !manyOnly && count <= 4; ++count)
         {
             for (float scale : CASE_SCALES)
             {
@@ -917,6 +1068,7 @@ namespace NeonScaleCheck
                     rectBuffersChecked, linearRectBuffers, rectBuffersWithinSteps, RECT_BUFFER_STEPS, badRectBuffers);
         std::printf("frames with two or more rects drawing (not compared with the rects drawn in turn): %ld\n",
                     summedFrames);
+        failedCases += ManyRectCases(frames, bypass);
         if (dither)
         {
             DitherProbe();

@@ -226,6 +226,27 @@ namespace NeonScaleCheck
             {
                 n.opaqueMode = OpaqueMode::NONE;
             }
+            // Past the fourth the spread above runs off the frame: place these
+            // inside it, each with a size of its own (a rect is told apart by
+            // uRectSize), some with a fill or a one-sided cut.
+            if (i >= 4)
+            {
+                const int k = i - 4;
+                g.width = 150.0f + 11.0f * float(k);
+                g.height = 100.0f + 7.0f * float(k);
+                g.position = glm::vec2(60.0f + 250.0f * float(k % 4) + 30.0f * float(variant % 3),
+                                       50.0f + 190.0f * float((k / 4 + k) % 3));
+                if (k % 4 == 1)
+                {
+                    n.opaqueMode = OpaqueMode::INSIDE;
+                    n.opaqueColor = glm::vec4(0.1f, 0.08f, 0.14f, 0.85f);
+                }
+                if (k % 3 == 2)
+                {
+                    ToolShapes::Sh(c, 0).glowSide = GlowSide::INSIDE;
+                    n.insideCutoff = Cutoff{true, 30.0f, 8.0f};
+                }
+            }
             RectSpec spec;
             spec.geometry = ToolShapes::Sh(c, 0).geometry;
             spec.glowSide = ToolShapes::Sh(c, 0).glowSide;
