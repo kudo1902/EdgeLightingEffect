@@ -86,6 +86,8 @@ add_library(edge-lighting STATIC
     src/renderer/builtin-renderers.cpp
     src/renderer/neon-renderer.cpp
     src/renderer/neon-instance.cpp
+    src/renderer/neon-rect-state.cpp
+    src/renderer/neon-rect-keys.cpp
     src/renderer/neon-programs.cpp
     src/renderer/debug-renderer.cpp
     src/renderer/droplets-renderer.cpp
