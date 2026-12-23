@@ -799,7 +799,7 @@ float bloomPeak = BLOOM_NORM_FACTOR * PI;
 float bloomPed  = BLOOM_NORM_FACTOR * PI * bw / sqrt(reach * reach + bw * bw);
 bloom = max(bloom - bloomPed, 0.0) * (bloomPeak / max(bloomPeak - bloomPed, 1e-6));</code></pre>
 
-      <p>Two subtleties. It uses the <em>uncapped</em> reach, a pure function of <code>glowRadius</code>, <code>bloomStrength</code> and <code>intensity</code>, so the pedestal stays size-invariant even where the outside cutoff clamps the actual quad smaller; feeding it the clamped margin would subtract a huge pedestal and dim the whole band. And the second term of the <code>max</code> is the same filament-reach floor <code>setupGeometry</code> applies, without which the two disagree at small <code>glowRadius</code> and <code>reach</code> hits 0 at <code>glowRadius</code> 0, making the pedestal subtract the entire bloom.</p>
+      <p>Two subtleties. It uses the <em>uncapped</em> reach, a pure function of <code>glowRadius</code>, <code>bloomStrength</code> and <code>intensity</code>, so the pedestal stays size-invariant even where the outside cutoff clamps the actual quad smaller; feeding it the clamped margin would subtract a huge pedestal and dim the whole band. And the second term of the <code>max</code> is the same filament-reach floor <code>NeonInputs::SetupGeometry</code> applies, without which the two disagree at small <code>glowRadius</code> and <code>reach</code> hits 0 at <code>glowRadius</code> 0, making the pedestal subtract the entire bloom.</p>
 
       <p>The halo needs no pedestal: falling as <code>1/ad&sup2;</code>, at the same distance it is about <code>2e-4</code> of peak, already invisible.</p>
 
@@ -970,7 +970,7 @@ vec3 segColHue = segAcc / max(wsumSegW, WSUM_EPSILON);</code></pre>
         <table>
           <thead><tr><th>Bake</th><th>Rebuilds when</th><th>Produces</th></tr></thead>
           <tbody>
-            <tr><td class="mono nw">rebuildLoopSamples</td><td><code>config.geometry</code> changed</td><td>128 <code>vec4</code>s from <code>GetPointOnRectangle(i / 128)</code>, evenly spaced by arc length, straight into the UBO.</td></tr>
+            <tr><td class="mono nw">NeonInputs::RebuildLoopSamples</td><td><code>config.geometry</code> changed</td><td>128 <code>vec4</code>s from <code>GetPointOnRectangle(i / 128)</code>, evenly spaced by arc length, straight into the UBO.</td></tr>
             <tr><td class="mono nw">mGradientLUT.Bake</td><td><code>colorStops</code>, <code>blendSpace</code> or the ring width differs from the snapshot inside the wrapper</td><td>256 RGBA float texels via <code>ColorUtils::SampleRing</code>, held as the wrapper's target ring. Sampled at <code>t = i / 256</code> so the wrap is seamless.</td></tr>
             <tr><td class="mono nw">mSegmentLUT.Bake</td><td>a segment's <code>colorStops</code> or <code>blendSpace</code> differs from the snapshot inside the wrapper</td><td>128 x 8 RGBA8 atlas, one row per segment.</td></tr>
             <tr><td class="mono nw">mArcLUT.Bake</td><td>an arc's <code>colorStops</code> or <code>blendSpace</code> differs from the snapshot inside the wrapper</td><td>128 x 8 RGBA8 atlas, one row per arc.</td></tr>
@@ -1014,7 +1014,7 @@ vec3 segColHue = segAcc / max(wsumSegW, WSUM_EPSILON);</code></pre>
     <section id="s11">
       <h2 class="sec"><span class="num">11</span> Quad sizing and fades</h2>
 
-      <h3>The margin <span class="src">setupGeometry</span></h3>
+      <h3>The margin <span class="src">NeonInputs::SetupGeometry</span></h3>
 
 <pre><code>glowReach     = glowRadius * EARLY_OUT_RADIUS_FACTOR * (1 + bloomStrength * intensity)
 filamentReach = max(lineWidth * 0.5, FILAMENT_MIN_HALF_WIDTH) * filSigmas
@@ -1030,7 +1030,7 @@ if (outsideCutoff.enable)
 
       <div class="warn">
         <span class="tag">Keep in step</span>
-        Two places compute this expression: <code>setupGeometry</code> in <code>neon-renderer.cpp</code> and the <code>reach</code> line in both fragment shaders (for the bloom pedestal). They must agree or the pedestal lands at the wrong distance.
+        Two places compute this expression: <code>NeonInputs::SetupGeometry</code> in <code>neon-renderer.cpp</code> and the <code>reach</code> line in both fragment shaders (for the bloom pedestal). They must agree or the pedestal lands at the wrong distance.
       </div>
 
       <h3>The quad-edge fade</h3>
@@ -1118,7 +1118,7 @@ result *= 1.0 - smoothstep(-outHalf, outHalf, dOut);</code></pre>
 
       <h3>What the pass is drawn on</h3>
 
-      <p>The silhouette comes from the SDF and <code>gl_FragCoord</code>, never from the vertex position, so the geometry underneath is free to be whatever bounds the band tightest - the same trade <code>setupGeometry</code> makes for the glow. <code>NeonRenderer::setupFillGeometry</code> takes it: <code>OUTSIDE</code> / <code>INSIDE</code> / <code>BOTH</code> draw a <strong>rectangular annulus</strong> in full-res rect-local pixels, sized to each of the fill's cutoffs plus that side's feather plus a 3 px margin that absorbs the one-pixel antialiasing floor. A 20 px band then costs 20 px of fragments rather than a whole viewport: measured at 3840x2160, 0.30 ms to 0.03 ms.</p>
+      <p>The silhouette comes from the SDF and <code>gl_FragCoord</code>, never from the vertex position, so the geometry underneath is free to be whatever bounds the band tightest - the same trade <code>NeonInputs::SetupGeometry</code> makes for the glow. <code>NeonInputs::SetupFillGeometry</code> takes it: <code>OUTSIDE</code> / <code>INSIDE</code> / <code>BOTH</code> draw a <strong>rectangular annulus</strong> in full-res rect-local pixels, sized to each of the fill's cutoffs plus that side's feather plus a 3 px margin that absorbs the one-pixel antialiasing floor. A 20 px band then costs 20 px of fragments rather than a whole viewport: measured at 3840x2160, 0.30 ms to 0.03 ms.</p>
 
       <p>The hole matters more than it looks. The region the fill cannot reach is the <em>inward</em> parallel curve - a rounded box shrunk by the inside margin, its radius shrunk to match - and the largest axis-aligned rectangle inside a rounded box is not that box's own half-extents. Each corner has to clear the corner arc, which pulls both half-extents in by <code>r(1 - 1/sqrt(2))</code>. Cut the hole square instead and a triangular wedge at each corner falls outside the ring but inside the fill's real footprint; at the default <code>cornerRadius</code> of 40 that is a ~12 px bite out of all four corners of the band.</p>
 
@@ -1126,7 +1126,7 @@ result *= 1.0 - smoothstep(-outHalf, outHalf, dOut);</code></pre>
 
       <p>A fill whose coverage is <strong>1 at every pixel</strong> runs <strong>no shader at all</strong>. Composited premultiplied-over, coverage 1 leaves exactly <code>uOpaqueColor.rgb</code> at alpha 1 - which is what <code>glClear</code> writes, for no fragments, no blending and no vertex work (0.27 ms to 0.003 ms at 3840x2160).</p>
 
-      <p>The test is <code>NeonRenderer::FillsWholeViewport</code>, not <code>mode == ALL</code>. <code>ALL</code> qualifies by definition; <code>BOTH</code> qualifies too whenever <em>neither</em> of the fill's cutoffs is enabled (the glow's pair plays no part), because disabled cutoffs arrive as the huge sentinel and both smoothsteps saturate. That is the <strong>default</strong> state of both cutoffs, so it was the common way into the cost rather than a corner case: shading the whole viewport to write what a clear writes, measured at 1.18 ms to 0.59 ms on a 3600x2126 fill isolated with <code>debug.opaqueOnly</code>. <code>setupFillGeometry</code> asks the same predicate and builds no ring for either.</p>
+      <p>The test is <code>NeonRenderer::FillsWholeViewport</code>, not <code>mode == ALL</code>. <code>ALL</code> qualifies by definition; <code>BOTH</code> qualifies too whenever <em>neither</em> of the fill's cutoffs is enabled (the glow's pair plays no part), because disabled cutoffs arrive as the huge sentinel and both smoothsteps saturate. That is the <strong>default</strong> state of both cutoffs, so it was the common way into the cost rather than a corner case: shading the whole viewport to write what a clear writes, measured at 1.18 ms to 0.59 ms on a 3600x2126 fill isolated with <code>debug.opaqueOnly</code>. <code>NeonInputs::SetupFillGeometry</code> asks the same predicate and builds no ring for either.</p>
 
       <p>The clear is scissored, because <code>glClear</code> is bounded by the scissor and not the viewport. That box starts from the <strong>queried</strong> <code>GL_VIEWPORT</code> rather than an assumed <code>(0, 0, w, h)</code> - the fullscreen quad this replaced was clipped to wherever the viewport actually sat - and is then <strong>intersected</strong> with any scissor the host already had rather than replacing it. A host clipping the effect to a sub-rect must not find the whole surface painted.</p>
 
@@ -1379,7 +1379,7 @@ float glow = 0.1 / (pow(sDist * 4.0,  0.5)        + GLOW_SOFT);   // 0.10</code>
         <table>
           <thead><tr><th>Constant</th><th class="mono">Value</th><th>Consumed by</th><th>Notes</th></tr></thead>
           <tbody>
-            <tr><td class="mono nw">FILAMENT_MIN_HALF_WIDTH</td><td class="num">0.5</td><td>both shaders, both <code>setupGeometry</code> <strong>(shared)</strong></td><td>Floors <code>sigma</code>. Converted by <code>uResolutionScale</code> in a pass shaded at a reduced scale.</td></tr>
+            <tr><td class="mono nw">FILAMENT_MIN_HALF_WIDTH</td><td class="num">0.5</td><td>both shaders, both <code>NeonInputs::SetupGeometry</code> <strong>(shared)</strong></td><td>Floors <code>sigma</code>. Converted by <code>uResolutionScale</code> in a pass shaded at a reduced scale.</td></tr>
             <tr><td class="mono nw">FILAMENT_GAIN</td><td class="num">12.0</td><td>shaders, reach formula</td><td>Why the core reads white-hot after tone mapping.</td></tr>
             <tr><td class="mono nw">FILAMENT_CUTOFF</td><td class="num">0.002</td><td>reach formula <strong>(shared)</strong></td><td>Brightness below which the filament is considered gone.</td></tr>
             <tr><td class="mono nw">FILAMENT_REACH_MIN_SIGMAS</td><td class="num">2.0</td><td>reach formula <strong>(shared)</strong></td><td>Keeps room at very high falloff.</td></tr>
@@ -1400,7 +1400,7 @@ float glow = 0.1 / (pow(sDist * 4.0,  0.5)        + GLOW_SOFT);   // 0.10</code>
             <tr><td class="mono nw">TONE_MAP_SHOULDER</td><td class="num">0.6</td><td>shaders</td><td>Reinhard shoulder.</td></tr>
             <tr><td class="mono nw">GAMMA_EXPONENT</td><td class="num">0.85</td><td>shaders</td><td>Lifts mid-tones.</td></tr>
             <tr><td class="mono nw">WSUM_EPSILON</td><td class="num">1e-6</td><td>shaders</td><td>Guards the gather normalisation divides.</td></tr>
-            <tr><td class="mono nw">GLOW_REACH_RADIUS_FACTOR</td><td class="num">48.0</td><td><code>setupGeometry</code> + <code>neon.frag</code> <strong>(shared)</strong></td><td>Quad margin and the bloom pedestal. The two must agree.</td></tr>
+            <tr><td class="mono nw">GLOW_REACH_RADIUS_FACTOR</td><td class="num">48.0</td><td><code>NeonInputs::SetupGeometry</code> + <code>neon.frag</code> <strong>(shared)</strong></td><td>Quad margin and the bloom pedestal. The two must agree.</td></tr>
             <tr><td class="mono nw">QUAD_FADE_START_FRAC</td><td class="num">0.8</td><td>shaders</td><td>Fraction of the margin, not a px span. 62 px ramp at stock settings.</td></tr>
             <tr><td class="mono nw">BLOOM_FADE_START_FRAC</td><td class="num">0.5</td><td>shaders</td><td>Each piece's bloom fades out over [0.5, 1] x reach of its own distance, both sides, floored at a cutoff's end (V23). The latest start that does not steepen the tail.</td></tr>
           </tbody>
@@ -1445,7 +1445,7 @@ float glow = 0.1 / (pow(sDist * 4.0,  0.5)        + GLOW_SOFT);   // 0.10</code>
           <text x="322" y="103" class="dg-t">samplesDirty</text>
           <line x1="484" y1="98" x2="516" y2="98" class="dg-line" marker-end="url(#ra)"/>
           <rect x="520" y="66" width="260" height="64" class="dg-box"/>
-          <text x="532" y="93"  class="dg-t">rebuildLoopSamples()</text>
+          <text x="532" y="93"  class="dg-t">NeonInputs::RebuildLoopSamples()</text>
           <text x="532" y="110" class="dg-t2">128 x GetPointOnRectangle(i/128)</text>
           <line x1="784" y1="98" x2="806" y2="98" class="dg-line" marker-end="url(#ra)"/>
           <rect x="810" y="66" width="230" height="64" class="dg-box"/>
@@ -1463,7 +1463,7 @@ float glow = 0.1 / (pow(sDist * 4.0,  0.5)        + GLOW_SOFT);   // 0.10</code>
           <text x="322" y="183" class="dg-t2">+ outsideCutoff</text>
           <line x1="484" y1="170" x2="516" y2="170" class="dg-line" marker-end="url(#ra)"/>
           <rect x="520" y="138" width="260" height="64" class="dg-box"/>
-          <text x="532" y="165" class="dg-t">setupGeometry()</text>
+          <text x="532" y="165" class="dg-t">NeonInputs::SetupGeometry()</text>
           <text x="532" y="182" class="dg-t2">quad = rect + margin, sharp</text>
           <line x1="784" y1="170" x2="806" y2="170" class="dg-line" marker-end="url(#ra)"/>
           <rect x="810" y="138" width="230" height="64" class="dg-box"/>
@@ -1521,7 +1521,7 @@ float glow = 0.1 / (pow(sDist * 4.0,  0.5)        + GLOW_SOFT);   // 0.10</code>
           <text x="20" y="450" class="dg-t2">NOT here: arc / segment positions, lengths, intensities and boosts. Those ride the UBOs, packed every frame and uploaded only when their bytes change.</text>
           <text x="20" y="466" class="dg-t2">No LUT bake, no texture upload - though moving them re-bakes the coverage table (pass 0b).</text>
         </svg>
-        <figcaption><b>Fig 3</b> The five dirty-gated rebuilds. Note that <code>samplesDirty</code> feeds <code>geometryDirty</code>: a geometry change re-sizes the draw quad as well as the sample ring. The five colour-bearing fields on the left are the only ones that touch a texture, which is why dragging a brightness slider costs nothing here. Not drawn: <code>fillDirty</code> rebuilds the opaque fill's band ring, and <code>ringDirty</code> - geometry, <code>resolutionScale</code>, <code>lineWidth</code>, <code>filamentFalloff</code> - rebuilds the two partition meshes, <code>mRingMesh</code> and <code>mBlitMesh</code>, in <code>setupRingGeometry</code>. Nor are the two GPU bakes, which re-run pass 0 and pass 0b in the next frame's <code>RenderOffscreen</code> (Fig 4): pass 0 is keyed on what it binds rather than on any flag set here (<code>makeEmissionKey</code>: its two uniforms by value, its three LUTs and two light blocks by version), so it re-bakes when a colour, arc or segment input moves and not under a brightness or geometry animation; and <code>mGlowCover.dirtyArcPieces</code> / <code>dirtySegmentPieces</code>, set only when the arcs, the segments, the rect's width, height, corner radius or winding, or <code>glowRadius</code> change - so animating an arc or a segment, free here, costs pass 0b every frame (0.14-0.27 ms on an AMD Radeon Pro 5300M for the whole table), while a brightness or colour animation does not. The flag is a mask, one bit per piece: a moved light re-bakes only the pieces its old and new supports reach.</figcaption>
+        <figcaption><b>Fig 3</b> The five dirty-gated rebuilds. Note that <code>samplesDirty</code> feeds <code>geometryDirty</code>: a geometry change re-sizes the draw quad as well as the sample ring. The five colour-bearing fields on the left are the only ones that touch a texture, which is why dragging a brightness slider costs nothing here. Not drawn: <code>fillDirty</code> rebuilds the opaque fill's band ring, and <code>ringDirty</code> - geometry, <code>resolutionScale</code>, <code>lineWidth</code>, <code>filamentFalloff</code> - rebuilds the two partition meshes, <code>mRingMesh</code> and <code>mBlitMesh</code>, in <code>NeonInputs::SetupRingGeometry</code>. Nor are the two GPU bakes, which re-run pass 0 and pass 0b in the next frame's <code>RenderOffscreen</code> (Fig 4): pass 0 is keyed on what it binds rather than on any flag set here (<code>makeEmissionKey</code>: its two uniforms by value, its three LUTs and two light blocks by version), so it re-bakes when a colour, arc or segment input moves and not under a brightness or geometry animation; and <code>mGlowCover.dirtyArcPieces</code> / <code>dirtySegmentPieces</code>, set only when the arcs, the segments, the rect's width, height, corner radius or winding, or <code>glowRadius</code> change - so animating an arc or a segment, free here, costs pass 0b every frame (0.14-0.27 ms on an AMD Radeon Pro 5300M for the whole table), while a brightness or colour animation does not. The flag is a mask, one bit per piece: a moved light re-bakes only the pieces its old and new supports reach.</figcaption>
       </figure>
 
       <h3>One frame's draw sequence</h3>
@@ -1552,7 +1552,7 @@ float glow = 0.1 / (pow(sDist * 4.0,  0.5)        + GLOW_SOFT);   // 0.10</code>
           <text x="530" y="176" class="dg-t2" text-anchor="middle">every layer&#8217;s, before any layer&#8217;s Render; returns at once with the layer off or opaqueOnly</text>
           <text x="200" y="216" class="dg-h">Phase 1 - offscreen, blending off, each pass only when stale</text>
           <rect x="200" y="226" width="660" height="46" class="dg-box"/>
-          <text x="212" y="246" class="dg-t">ensureGlowPrograms; packLightBlocks</text>
+          <text x="212" y="246" class="dg-t">ensureGlowPrograms; NeonInputs::PackLightBlocks</text>
           <text x="212" y="262" class="dg-t2">programs on first use; blocks packed every frame, uploaded if changed; target saved</text>
           <line x1="530" y1="272" x2="530" y2="286" class="dg-line" marker-end="url(#fa2)"/>
           <rect x="200" y="288" width="660" height="46" class="dg-box"/>
@@ -1641,7 +1641,7 @@ void main() {
     gl_Position = uMVP * vec4(aPos, 0.0, 1.0);
 }</code></pre>
 
-      <p>That is the whole thing, and its brevity is the point. <code>aPos</code> arrives already in <strong>rect-local pixels</strong> - <code>setupGeometry</code> wrote the quad corners as <code>+/-(halfSize + margin)</code> - so passing it through untouched gives every fragment its own position in exactly the space the SDF wants. No inverse transform, no screen-space reconstruction, no resolution uniform in the distance path. <code>uMVP</code> is used only to put the quad on screen.</p>
+      <p>That is the whole thing, and its brevity is the point. <code>aPos</code> arrives already in <strong>rect-local pixels</strong> - <code>NeonInputs::SetupGeometry</code> wrote the quad corners as <code>+/-(halfSize + margin)</code> - so passing it through untouched gives every fragment its own position in exactly the space the SDF wants. No inverse transform, no screen-space reconstruction, no resolution uniform in the distance path. <code>uMVP</code> is used only to put the quad on screen.</p>
 
       <p>The same vertex shader backs <code>black-rect.frag</code>, <code>neon-blit.frag</code>, the edge ring and both debug overlays - it is every renderer's vertex stage. The blit and the ring bind the same full-res <code>ortho * translate</code>, so <code>vPos</code> is rect-local pixels in both and the blit maps it to buffer UV with <code>uUVScale</code> / <code>uUVOffset</code>. They draw complementary vertex arrays built from the same floats, which is why <code>gl_Position</code> is declared <code>invariant</code>: GLSL promises two separately compiled programs the same result only then, and a disagreement would composite a pixel twice or not at all along the ring's edge. The fill binds a full-res <code>ortho * translate</code> to place its band ring, and is the one consumer that ignores <code>vPos</code> altogether - its shape comes from <code>gl_FragCoord</code>, which is what lets the ring bound it in the first place.</p>
 

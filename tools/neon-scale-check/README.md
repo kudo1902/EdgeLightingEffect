@@ -151,7 +151,7 @@ still tiles but is too narrow for the line passes here - that is a quality
 failure, and `check` catches it.
 
 What it rests on: the two vertex arrays are emitted from the same floats
-(`setupRingGeometry`), drawn through one full-res transform `Render` builds for
+(`NeonInputs::SetupRingGeometry`), drawn through one full-res transform `Render` builds for
 both, by programs that share `neon.vert`'s `invariant gl_Position`. Every edge
 is axis-aligned and the transform has no rotation, so collinear edges agree
 exactly even where they meet at T-junctions. Run this after touching any of
