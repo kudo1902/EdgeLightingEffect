@@ -18,8 +18,9 @@
 cmake_minimum_required(VERSION 3.15)
 
 # Where a header lives differs between checkouts: since E2 the public headers
-# are under lib/include, the GL kit's under lib/gl-kit/include and the concrete
-# renderers' under lib/internal; before it all of them were under lib/include.
+# are under lib/include, the GL kit's under lib/gl-kit/include (lib/include/gl
+# since 2026-12-24) and the concrete renderers' under lib/internal; before E2 all
+# of them were under lib/include.
 # el_find_header looks in the three, in that order of specificity, and falls
 # back to the lib/include path (which then does not exist) so a probe for a
 # header an old checkout lacks simply finds nothing.
@@ -63,7 +64,7 @@ if(NOT TARGET edge-lighting)
     add_library(glad STATIC IMPORTED)
     set_target_properties(glad PROPERTIES IMPORTED_LOCATION "${EL_BUILD}/libglad.a")
     # Every header root the checkout has: lib/include alone before E2, plus
-    # lib/internal and lib/gl-kit/include after it. The tool links glad itself
+    # lib/internal and (until 2026-12-24) lib/gl-kit/include after it. The tool links glad itself
     # (the library ships none since E2; before it the static library carried
     # no glad object either - it was linked from here - so the same line serves
     # both).

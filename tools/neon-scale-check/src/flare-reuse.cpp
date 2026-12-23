@@ -8,7 +8,7 @@
 #include "renderer/base-renderer.h"
 #include "renderer/lens-flare-renderer.h"
 #include "core/shared-buffer.h"
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 
 #include <algorithm>
 #include <chrono>

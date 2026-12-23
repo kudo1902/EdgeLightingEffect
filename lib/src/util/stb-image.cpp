@@ -1,5 +1,5 @@
 #define STB_IMAGE_IMPLEMENTATION
-#include "util/stb-image.h"
+#include "gl/stb-image.h"
 // stb_image_write.h is third-party code: its struct initialisers leave a field
 // out and it calls sprintf. Those warnings are not ours to fix (the header is
 // vendored verbatim), so they are silenced for this one include.

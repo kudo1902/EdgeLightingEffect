@@ -6,7 +6,7 @@
 #include "background-quad.h"
 #include "image-quad.h"
 #include "ui-controls.h"
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 #include "util/log-util.h"
 #include <memory>
 #include <string>

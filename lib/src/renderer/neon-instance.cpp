@@ -13,7 +13,7 @@
 #include "util/geometry-utils.h"
 #include "shaders.h"
 #include "util/log-util.h"
-#include "util/gl-utils.h"
+#include "gl/gl-utils.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 #include <array>

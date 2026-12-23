@@ -4,7 +4,7 @@
 #include "gl/gl-header.h"
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 #include "pass-recorder.h"
 // stb_image and stb_image_write are compiled into libedge-lighting
 // (lib/src/util/stb-image.cpp); only the declarations are needed here.

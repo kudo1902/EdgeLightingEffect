@@ -17,7 +17,7 @@
 #include "renderer/frame-context.h"
 #include "renderer/neon-instance.h"
 #include "renderer/neon-renderer.h"
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 
 #include <algorithm>
 #include <cstdint>

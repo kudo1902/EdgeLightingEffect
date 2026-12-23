@@ -11,7 +11,7 @@ namespace EdgeLighting
     /// texture it is, and how it is laid out. GL-free on purpose - the texture
     /// is a plain @c uint32_t name - so a host's renderer can include it with
     /// whatever GL header it uses. To sample the texture, the GL kit
-    /// (@c edge-lighting-gl-kit) adds @c BindSharedBuffer(view, unit).
+    /// (@c gl/bind-shared-buffer.h) adds @c BindSharedBuffer(view, unit).
     ///
     /// An abstract interface rather than a copied struct: a reader keeps the
     /// handle across frames and must see the producer's CURRENT state (ready or

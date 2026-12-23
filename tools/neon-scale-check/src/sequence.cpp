@@ -12,7 +12,7 @@
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
 #include "renderer/neon-renderer.h"
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 
 #include <algorithm>
 #include <cmath>

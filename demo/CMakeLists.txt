@@ -31,8 +31,8 @@ target_include_directories(edge-lighting-demo PRIVATE
 )
 
 target_link_libraries(edge-lighting-demo PRIVATE
-    edge-lighting-gl-kit
-    glad # the host owns glad; the kit links none
+    edge-lighting
+    glad # the host owns glad: lib/include/gl needs it and the library ships none
     glfw
 )
 

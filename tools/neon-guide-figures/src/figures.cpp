@@ -5,7 +5,7 @@
 #include "pass-recorder.h"
 
 #include "renderer/neon-tuning.h"
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 #include "util/geometry-utils.h"
 
 #include <algorithm>

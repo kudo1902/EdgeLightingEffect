@@ -1,7 +1,7 @@
 #include "border-color-picker.h"
 
 #include "util/log-util.h"
-#include "util/stb-image.h"
+#include "gl/stb-image.h"
 
 #include <algorithm>
 #include <cmath>

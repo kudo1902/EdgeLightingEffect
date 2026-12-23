@@ -137,13 +137,15 @@ if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(EDGE_LIGHTING_GLM_DIR "${EDGE_LIGHTING_GLM_DIR}" PARENT_SCOPE)
 endif()
 
-# The three header roots (E2):
-#   include/         PUBLIC. Core headers a host includes. They include no GL
+# The two header roots (E2; the GL kit folded into include/gl on 2026-12-24):
+#   include/         PUBLIC. Every header OUTSIDE include/gl includes no GL
 #                    header: a host with its own GL headers (or glad) can include
-#                    all of them in any order.
-#   gl-kit/include/  The GL kit: the GL wrappers (ShaderProgram, Framebuffer,
-#                    ...), gl-header.h and the capture helpers. Opt-in, through
-#                    edge-lighting-gl-kit.
+#                    all of them in any order. include/gl is the GL kit: the GL
+#                    wrappers (ShaderProgram, Framebuffer, ...), GLState,
+#                    BindSharedBuffer, gl-header.h and the capture helpers. It
+#                    includes glad's header, so a host that includes it links
+#                    its own glad (in this tree: `glad`) and includes no other
+#                    GL header.
 #   internal/        Concrete renderers, LUTs, shared buffers, tuning headers.
 #                    Not for hosts; tools and tests reach it through
 #                    edge-lighting-internal.
@@ -156,33 +158,21 @@ target_include_directories(edge-lighting
         $<BUILD_INTERFACE:${EDGE_LIGHTING_GLM_DIR}>
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/internal
-        ${CMAKE_CURRENT_SOURCE_DIR}/gl-kit/include
         ${SHADER_GEN_DIR}
         ${EXTERNAL_INC_DIR}
 )
 
 add_dependencies(edge-lighting edge-lighting-shaders)
 
-# The GL kit: headers only (their .cpp files are in edge-lighting). A host links
-# it TOGETHER WITH ITS OWN glad, which these headers need for <glad/glad.h> and
-# the glad_gl* pointers. The kit names no glad of its own - the host owns it -
-# so every consumer links its glad beside the kit (in this tree: `glad`).
-add_library(edge-lighting-gl-kit INTERFACE)
-add_library(edge-lighting::gl-kit ALIAS edge-lighting-gl-kit)
-target_include_directories(edge-lighting-gl-kit INTERFACE
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/gl-kit/include>
-)
-target_link_libraries(edge-lighting-gl-kit INTERFACE edge-lighting)
-
 # Everything a tool or a test needs to reach the library's internals: the
 # concrete renderers and the generated shaders.h. NOT FOR HOSTS. (lib/src
-# holds only definitions: every header is under include, gl-kit or internal.)
+# holds only definitions: every header is under include or internal.)
 add_library(edge-lighting-internal INTERFACE)
 target_include_directories(edge-lighting-internal INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal>
     $<BUILD_INTERFACE:${SHADER_GEN_DIR}>
 )
-target_link_libraries(edge-lighting-internal INTERFACE edge-lighting-gl-kit)
+target_link_libraries(edge-lighting-internal INTERFACE edge-lighting)
 # In-tree only: tools and tests are hosts that own this glad. Configured alone
 # there is no glad target, and a host links its own.
 if(TARGET glad)

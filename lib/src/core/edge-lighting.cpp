@@ -5,7 +5,7 @@
 #include "animation/clock.h"
 #include "core/config-fields.h"
 #include "util/log-util.h"
-#include "util/gl-utils.h"
+#include "gl/gl-utils.h"
 #include "gl/framebuffer.h"
 #include "gl/gl-state.h"
 #include <utility>   // std::swap - refreshActiveConfig swaps the composite scratch

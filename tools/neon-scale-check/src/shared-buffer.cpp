@@ -11,7 +11,7 @@
 #include "core/shared-buffer.h"
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 #include "util/geometry-utils.h"
 
 #include <algorithm>

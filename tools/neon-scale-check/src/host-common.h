@@ -10,7 +10,7 @@
 
 #include "gl/framebuffer.h"
 #include "gl/gl-header.h"
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 
 #include <algorithm>
 #include <cstdint>

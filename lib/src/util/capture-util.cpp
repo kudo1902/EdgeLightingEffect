@@ -1,4 +1,4 @@
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 
 #include "util/log-util.h"
 #include "stb/stb_image_write.h"

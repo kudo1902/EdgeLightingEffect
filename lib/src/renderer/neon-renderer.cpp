@@ -5,7 +5,7 @@
 #include "renderer/neon-batch-tiles.h"
 #include "gl/gl-state-scope.h"
 #include "gl/framebuffer.h"
-#include "util/gl-utils.h"
+#include "gl/gl-utils.h"
 #include "util/log-util.h"
 #include <algorithm>
 #include <vector>

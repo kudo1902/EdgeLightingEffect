@@ -7,7 +7,7 @@
 #include "renderer/neon/neon-geometry.h"
 #include "renderer/neon/neon-glow-cover-layout.h"
 #include "util/geometry-utils.h"
-#include "util/gl-utils.h"
+#include "gl/gl-utils.h"
 #include "util/log-util.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>

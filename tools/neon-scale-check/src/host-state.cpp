@@ -15,7 +15,7 @@
 #include "gl/gl-state.h"
 #include "renderer/base-renderer.h"
 #include "renderer/renderer-registry.h"
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 
 #include <cstdio>
 #include <cstdlib>

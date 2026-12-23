@@ -3,7 +3,7 @@
 
 #include "gl/texture.h"
 #include "gl/version-stamp.h"
-#include "util/stb-image.h"
+#include "gl/stb-image.h"
 
 namespace EdgeLighting
 {
