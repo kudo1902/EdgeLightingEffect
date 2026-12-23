@@ -5,6 +5,16 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-23 - Phase F, C6: sixteen rects
+
+Built (a29742a, 2254d36, 1def351; the plan's C6 note has the detail).
+`MAX_NEON_RECTS` is 16 (owner). The backmost four drawing rects sum; each
+later one composites over them the pre-C3 way, so a fifth rect no longer
+switches the first four back to over-compositing. 1-4 rects unchanged on every
+gate; 5-16 within 1 level of the four's effect with single-rect effects drawn
+over it. 16 rects: 49.8 MiB at 1080p, 142 at 4K (scale 0.5); hue frame 2.74 ms
+at 720p on the M2. Open: C7 (AMD and the device), `NeonInstance` not shrunk.
+
 ## 2026-12-23 - Phase F, C5: the multi-rect passes skip what did not move
 
 Built (7bc6e5f, fc695d1; the plan's C5 note has the detail). The crossing tiles
