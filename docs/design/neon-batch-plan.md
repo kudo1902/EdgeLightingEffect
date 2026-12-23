@@ -608,6 +608,45 @@ section is rewritten, since most of it describes per-instance passes.
 `NeonInstance` either goes or shrinks to the per-rect CPU state (keys,
 `LazyBake`s, layouts).
 
+*C6 built 2026-12-23 (a29742a, 2254d36, 1def351).* The owner chose 16
+rects and accepted that "the 5th and later rects over-composite instead of
+summing". Until then more than four drawing rects sent the WHOLE layer back to
+over-compositing, so adding a fifth rect changed how the first four looked. Now
+the backmost four drawing rects sum exactly as C3-C5 built it (2-4 rects:
+every sequence digest equal to C4's) and each later rect draws the pre-C3 way:
+its own tone-mapped buffer, fill, blit and ring, premultiplied over, in rect
+order, its cut and cutoffs on its own light. The blit keeps reading the pure
+sum; the shared buffer past four is `mWithOver`, the sum with the later
+buffers over it (keyed, a held frame draws nothing; not windowed, it redraws
+the union on any change; about 4 MiB at 1080p, 16 at 4K). `MAX_NEON_RECTS`
+16 sizes the emission atlas (32 rows), the debug renderer's per-rect hue
+phases, the field table's resize cap, `render-passes`, `instances --grid`,
+`animation-target` and the demo's picker. `NeonInstance` is not shrunk.
+
+Gates: `instances --many-only` at 5, 8 and 16 rects against the four summed
+rects in one effect with a single-rect effect per later rect drawn over it:
+worst 1 level over 768 frames (its intensity cases bake fields afresh, since a
+rect that has just joined the sum has another `LazyBake` history than the
+reference, and the tolerance grows by 5e-4 per rect composited over);
+`partition` over 5-16 rects (the four's predicate partition, each later rect
+tiling its own blit and ring); `shared-buffer` across the 4 -> 5 step and up to
+16; `sequence --extras 15`. One rect byte-identical on every gate.
+
+![eight rects: four summed, four over](../images/neon-batch/c6-eight-rects.png)
+
+Eight rects at scale 0.5: red, green, blue and yellow sum (where red's right
+edge lies on blue's left the two lines add to violet); magenta, cyan, orange
+and white draw over them, so their glow dims the lines below as every rect did
+before C3.
+
+GPU texture memory (grid, scale 0.5, MiB, still / hue): 4 rects 20.0 / 20.8 at
+1080p, 66.8 / 68.7 at 4K; 8 rects 32.0 / 33.0 and 103.3 / 105.8; 16 rects 49.8
+/ 52.5 and 142.0 / 147.4. Timing at 1280x720, M2 Pro, every rect animating,
+one effect against N effects in turn: 16 rects still 0.231 / 0.214 ms, hue
+2.740 / 2.698, intensity 0.754 / 1.014; one of 16 animating (a summed rect),
+hue 0.459 / 0.344, intensity 0.354 / 0.244. Untimed: a case where only a later
+rect animates.
+
 **C7 - other GPUs.** The AMD 5300M (timer queries are ratios there, about 3.85x
 wall clock) and the device: `time --mode still|hue|intensity|lights` at 1, 4
 and the F0 count, against the C2 tree.
