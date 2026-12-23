@@ -159,12 +159,12 @@ namespace EdgeLighting
 
         /// The glow coverage table's eight pieces, numbered as its bands hold
         /// them: piece 2b is band b's straight, piece 2b + 1 its corner. One
-        /// bit each in NeonInstance::mGlowCover's two dirty masks.
+        /// bit each in NeonRectState::mGlowCover's two dirty masks.
         inline constexpr int GLOW_COVER_PIECES = 8;
 
         inline constexpr uint32_t GLOW_COVER_ALL_PIECES = (1u << GLOW_COVER_PIECES) - 1u; ///< The mask with every piece dirty.
         static_assert(GLOW_COVER_ALL_PIECES == 0xFFu,
-                      "NeonInstance::mGlowCover's dirty masks start at 0xFF: every piece, which is this");
+                      "NeonRectState::mGlowCover's dirty masks start at 0xFF: every piece, which is this");
 
         /// Where one piece lies on the perimeter, in the same [0, 1) parameter
         /// the arcs and segments are placed in: it runs from @c start for
@@ -194,7 +194,7 @@ namespace EdgeLighting
             return GlowCoverPieceSpan{s - std::floor(s), -cwSigma, length};
         }
 
-        /// Every piece's span, from the same lengths renderGlowCoverPass hands
+        /// Every piece's span, from the same lengths RenderGlowCoverPass hands
         /// the bake and through the same placement - straightStart and
         /// cornerStart in neon-glow-cover.frag, mirrored here. The table's
         /// dirty pieces are only exact while the two agree: change where the
