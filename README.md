@@ -131,13 +131,14 @@ Same actions are also on the debug UI sliders.
 
 ```
 lib/                        core library
-  include/                  PUBLIC headers, no GL: core/ (effect, Config, field
+  include/                  PUBLIC headers: core/ (effect, Config, field
                             table, SharedBufferView, capacities), renderer/
                             (BaseRenderer, FrameContext, ids, registry),
                             animation/ (Modulator family, recipes), util/ (log,
-                            geometry, light ids)
-  gl-kit/include/           opt-in GL kit (edge-lighting-gl-kit): RAII wrappers
-                            (ShaderProgram, VAO, FBO, Texture, UBO), GLState,
+                            geometry, light ids) - none includes a GL header
+    gl/                     the GL kit, the one public folder that includes
+                            glad's header: RAII wrappers (ShaderProgram, VAO,
+                            FBO, Texture, UBO), GLState, BindSharedBuffer,
                             capture, stb-image - the host links its own glad
   internal/                 concrete renderers, LUTs, shared buffers, tuning
                             headers - tools and tests only (edge-lighting-internal)
