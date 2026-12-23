@@ -459,14 +459,6 @@ namespace EdgeLighting
         /// unconditionally; see the definition.
         void packLightBlocks(const InstanceConfig &config);
 
-        /// Bind this rect's segment and arc blocks to their binding points.
-        /// Binding points are context state shared by every rect, so each pass
-        /// that shades from the blocks and runs in the caller-framebuffer
-        /// phase - the edge ring - calls this itself: another rect's offscreen
-        /// phase has rebound them since this rect's own.
-        /// @ref packLightBlocks calls it too.
-        void bindLightBlocks();
-
         /// The body of @ref OnConfigChanged, over the config the instance built
         /// from its inputs (@c mNextConfig).
         void applyConfig(const InstanceConfig &config);
@@ -534,58 +526,6 @@ namespace EdgeLighting
         void setupRingGeometry(const InstanceConfig &config);
 
         // --- Uniform uploads the passes share --------------------------------
-        /// The transform and the rect's shape - uMVP, uRectSize,
-        /// uCornerRadius - for a program that has them as plain uniforms (the
-        /// two field composites) at @p scale.
-        /// @pre The program is in use.
-        void uploadShapeUniforms(NeonUniforms::Shape &shape, const glm::mat4 &mvp, float scale, const InstanceConfig &config);
-
-        /// Every SHADING uniform the neon programs read, through the handles @p u of
-        /// one program, at @p scale, fading against @p limits.quadMargin and
-        /// skipping corner arcs past @p limits.cornerSkip (px in the same space,
-        /// both). One copy for every program built from neon.frag, so the
-        /// variants cannot drift apart in what they are told. uGlowSide and
-        /// uGlowSideSoftness go to the field bake too: their only readers are
-        /// the cut after the bake's return and the culls the bake does not make
-        /// (V35), so a compiler that removes dead code removes both, and the
-        /// bake's handles for them are then null and ignore the write (I63,
-        /// UploadEdgeMaskUniforms). Not for neon-gather.frag, which
-        /// shades nothing - it takes @ref uploadShapeUniforms alone. The
-        /// gather's own inputs - the sample block, the count and the emission
-        /// table - are not here: only the gathering programs have them, and
-        /// @ref bindGatherInputs binds them. @p blitOwnsCut is true for a pass
-        /// the blit composites (pass 1b and its field bake), which leaves the
-        /// one-sided cut and the cutoffs to it, false for the edge ring and its
-        /// field bake, which apply both after the grade (uBlitOwnsCut).
-        /// @pre @p shader is in use.
-        ///
-        /// The per-rect values go into @p rectBlock (the RectBlock, packed from
-        /// the same @ref NeonShadeUniforms and bound at its binding point
-        /// here, so each instance rebinds it before each pass); the pass-level
-        /// ones (uMVP, uResolutionScale, uBlitOwnsCut) are plain uniforms.
-        void uploadNeonUniforms(NeonUniforms::Shade &u, UniformBuffer &rectBlock, const glm::mat4 &mvp, float scale,
-                                float huePhase, const ShadeLimits &limits, bool blitOwnsCut,
-                                const InstanceConfig &config);
-
-        /// The gather's block: the shape at @p scale and zeros for the rest of
-        /// the rect, which neon-gather.frag never reads. Bound here.
-        void uploadGatherRect(UniformBuffer &rectBlock, float scale, const InstanceConfig &config);
-
-        /// Bind the gather loop's own inputs - the sample block, the count and
-        /// the emission table - for @p shader, which is in use. Only the
-        /// gather pass runs the loop, so only it has them: @c mLoopSamplesBlock
-        /// at its binding, @c uNumSamples (clamped), and the emission atlas on
-        /// texture unit 3 as @c uEmission, with @c uEmissionRow the rect's first row.
-        void bindGatherInputs(NeonUniforms::Gather &u, const InstanceConfig &config);
-
-        /// Bind @c mGather.buffer's attachments for @p shader (a neon.frag
-        /// program, in use), with @p gatherUV, the map from the pass's vPos
-        /// onto the buffer's uv: attachment 0 on texture unit 3 as
-        /// @c uGather, attachment 1 - the segments' - on unit 4 as
-        /// @c uGatherSeg. With no segments unit 4 gets attachment 0 again,
-        /// never read but complete: Apple's driver warns about a sampler bound
-        /// to texture 0 whether or not it is read.
-        void bindGatherBuffer(NeonUniforms::GatherRead &u, const UVMap &gatherUV);
 
         // --- The passes, in the order Render runs them -----------------------
         // The order is the frame's (docs/pages/neon-shader-outputs.html), and the

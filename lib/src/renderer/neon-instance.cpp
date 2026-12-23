@@ -1,5 +1,7 @@
 #include "renderer/neon-instance.h"
 #include "renderer/neon-batch-cells.h"
+#include "renderer/neon-formats.h"
+#include "renderer/neon-passes.h"
 #include "renderer/neon-rect-block.h"
 #include "renderer/neon-tuning.h"
 #include "renderer/mesh-upload.h"
@@ -26,122 +28,13 @@ namespace EdgeLighting
         // neon/neon-glow-cover-layout.h; this file keeps what touches GL.
         using namespace NeonGeometry;
 
-        // The value types the header declares for NeonRenderer's members
-        // (neon-instance.h, NeonDetail), named here unqualified so the helpers
-        // below spell them the same way as the member definitions.
-        using NeonDetail::Annulus;
-        using NeonDetail::BufferRegion;
-        using NeonDetail::ReducedLayout;
-        using NeonDetail::GlowCoverLayout;
-        using NeonDetail::UVMap;
-        using NeonDetail::EdgeMaskValues;
-        using NeonDetail::GetEdgeMaskValues;
-
-        /// The uniform-block binding points, one per block and the same in
-        /// every program that declares it: NeonInstance::ensureProgram binds
-        /// each program's blocks to these by name, and the passes bind the
-        /// buffers to them (UniformBuffer::BindBase) before they draw. "The
-        /// bakes" below are the emission table's and the glow coverage
-        /// table's; "neon.frag" is every program built from it.
-        using NeonDetail::ARC_BLOCK_BINDING;
-
-        using NeonDetail::LOOP_SAMPLES_BLOCK_BINDING;
-    using NeonDetail::RECT_BLOCK_BINDING;
-
-        using NeonDetail::SEGMENT_BLOCK_BINDING;
-
-        /// One candidate texture format for a buffer that walks a list - the
-        /// emission table, the glow coverage table and the gather buffer (see
-        /// ResizeInBestFormat).
-        typedef struct TargetFormat
-        {
-            GLint internalFormat; ///< The sized internal format, e.g. GL_RGBA16F.
-            GLenum format;        ///< The pixel format of a transfer, e.g. GL_RGBA.
-            GLenum type;          ///< Its component type, e.g. GL_HALF_FLOAT.
-            const char *name;     ///< For the fallback log line.
-        } TargetFormat;
-
-        /// Emission-table formats in PREFERENCE ORDER, best first.
-        ///
-        /// RGBA16F leads because row 0 carries Arc::intensity and row 1 sums
-        /// stacked SegmentBoost::boost values, both of which exceed 1.0 in
-        /// ordinary use. GLES 3.0 exposes float colour-renderability only
-        /// through an extension, so RGBA8 follows for drivers that refuse it -
-        /// the picture is otherwise identical, but highlights above 1.0 clamp.
-        ///
-        /// Adding a candidate is adding a row; ResizeInBestFormat walks whatever
-        /// is here.
-        ///
-        /// WHY ONLY THIS BUFFER, GLOW_COVER_FORMATS, GATHER_FORMATS AND
-        /// ScaledTarget::DefaultFormats HAVE A LIST. They are the only ones that ask for a
-        /// format a conforming driver may refuse. RGBA8 - what
-        /// LensFlareRenderer's scaled buffer and OffscreenCapture take - is
-        /// mandatory colour-renderable in both GL 3.3 core and GLES 3.0, so
-        /// there is nothing for those to fall back FROM, and nothing to fall
-        /// back TO either: an RGBA8 failure is out-of-memory or a broken
-        /// driver, which no other format fixes. They bail instead, and should.
-        ///
-        /// This one stores arc intensity and stacked segment boosts, which
-        /// routinely exceed 1.0; the gather buffer stores data that a shading
-        /// pass re-amplifies; the reduced buffer stores output, in [0, 1], but
-        /// output the blit dithers on its way out (R7), which 8 bits of storage
-        /// would already have rounded - see ScaledTarget::DefaultFormats.
-        constexpr TargetFormat EMISSION_FORMATS[] = {
-            {GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, "RGBA16F"},
-            {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, "RGBA8"},
-        };
-
-        /// Glow-coverage-table formats in PREFERENCE ORDER, best first - walked
-        /// by @ref NeonInstance::ensureGlowCoverBuffer. Float for the same
-        /// reason as the emission table: the table stores arc coverage TIMES
-        /// Arc::intensity, which is unbounded. It is written encoded
-        /// c / (1 + c), as the gather buffer is, so the RGBA8 row loses
-        /// precision rather than clamping. Half float is texture-filterable in
-        /// GLES 3.0 core, which the consumer's linear fetch needs.
-        constexpr TargetFormat GLOW_COVER_FORMATS[] = {
-            {GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, "RGBA16F"},
-            {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, "RGBA8"},
-        };
-
-        /// The same list, row for row, with two channels: the table of a config
-        /// with no segments, whose .b / .a (the segments' halo and bloom
-        /// coverage) are zero at every texel - half the memory, and half the
-        /// bytes per fetch. A row's index is its precision tier in both lists,
-        /// so one refused tier (mGlowCover.format) holds for both.
-        constexpr TargetFormat GLOW_COVER_FORMATS_RG[] = {
-            {GL_RG16F, GL_RG, GL_HALF_FLOAT, "RG16F"},
-            {GL_RG8, GL_RG, GL_UNSIGNED_BYTE, "RG8"},
-        };
-
-        static_assert(std::size(GLOW_COVER_FORMATS) == std::size(GLOW_COVER_FORMATS_RG),
-                      "the glow coverage table's two format lists are walked by one index");
+        using namespace NeonDetail;
 
         /// How long, in seconds of frame time, the glow coverage table may go
         /// unread before Update releases it. Long enough that an arc animation
         /// passing through a full ring once per loop keeps it; short enough
         /// that a ring which has settled uniform gives back its 0.5-1 MB.
         constexpr float GLOW_COVER_RELEASE_SECONDS = 5.0f;
-
-        /// Gather-buffer formats in PREFERENCE ORDER, best first - walked by
-        /// ResizeInBestFormat, from @ref NeonInstance::renderGatherPass.
-        ///
-        /// RGBA16F leads because the gather's results are DATA that pass 1 and
-        /// the edge ring shade from - multiplied by intensity, the falloffs and
-        /// the bloom, then tone-mapped - so a storage step is amplified, not
-        /// hidden. Measured on the twelve scenes of `probe scenes`
-        /// (docs/design/neon-resolution-scale-plan.md section 13): RGBA8 holds 3/255
-        /// of the 1.0 render, RGBA16F 1-2, better than the 2-3 of the edge
-        /// ring before the gather was split out, which also stored it in
-        /// RGBA8. The buffer is usually one or two hundred texels a side
-        /// (0.08-0.4 MB at 1080p), so the doubled texel is cheap; the dear
-        /// case is a rect small enough to gather at resolutionScale itself
-        /// (1.1 MB for a 120 x 80 rect at 0.5). Half float is texture-filterable
-        /// in GLES 3.0 core; only RENDERING to it needs an extension, which is
-        /// what the RGBA8 row is for.
-        constexpr TargetFormat GATHER_FORMATS[] = {
-            {GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, "RGBA16F"},
-            {GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, "RGBA8"},
-        };
 
         /// Why the reduced buffer's formats are half float first, RGBA8 second
         /// (the list is ScaledTarget::DefaultFormats, walked by
@@ -162,55 +55,6 @@ namespace EdgeLighting
         /// viewport.
         constexpr const char *SCALED_CONSEQUENCE =
             "The glow's slow gradients are rounded to 8 bits before the blit dithers them.";
-
-        /// Allocate @p buffer at @p width x @p height in the best of the
-        /// @p count @p formats the driver will give: walk the list from
-        /// @p tier, resizing to each candidate until one allocates. The walk
-        /// of every buffer above that has a format list - the emission table,
-        /// the glow coverage table, the gather buffer and the reduced buffer.
-        ///
-        /// @p tier is where the walk resumes, and is left on the format that
-        /// allocated. Keep it beside the buffer and pass it back on every call:
-        /// re-asking for a format the driver refused would churn the
-        /// attachment - Framebuffer::Resize treats a format change as a
-        /// reallocation, and its failure path destroys what was there - and a
-        /// buffer that is released between uses cannot record the refusal in
-        /// its own attachment. So a driver that refused RGBA16F once, and gave
-        /// RGBA8, is not asked again, and logs the fallback once. When every
-        /// candidate is refused, @p tier goes back to 0 (I116): a total
-        /// failure is not evidence about the formats, and latching the last
-        /// tier made one transient failure an 8-bit buffer for the session.
-        ///
-        /// Each fallback is logged as "@p what target unavailable, falling
-        /// back to <next>. @p consequence".
-        /// @return false only if no candidate allocated, in which case there
-        ///         is no attachment at all.
-        inline bool ResizeInBestFormat(Framebuffer &buffer, const TargetFormat *formats, size_t count, size_t &tier,
-                                       int width, int height, GLint filter, int attachments, const char *what,
-                                       const char *consequence)
-        {
-            return WalkFormatTiers(
-                count, tier,
-                [&](size_t t) {
-                    const TargetFormat &f = formats[t];
-                    return buffer.Resize(width, height, f.internalFormat, f.format, f.type, filter, attachments);
-                },
-                [&](size_t t) {
-                    LOG_E("NeonRenderer: %s %s target unavailable, falling back to %s. %s", formats[t].name, what,
-                          formats[t + 1].name, consequence);
-                });
-        }
-
-        /// GL_NEAREST because the consumer reads the table with texelFetch:
-        /// adjacent texels are unrelated perimeter samples (and the two rows
-        /// are different quantities entirely), so filtering across them is
-        /// meaningless.
-        constexpr GLint EMISSION_FILTER = GL_NEAREST;
-
-        /// The emission table's two rows (arc term, segment term): a rect's
-        /// slice of the atlas is this many rows tall, starting at this times
-        /// its index.
-        constexpr int EMISSION_ROWS_PER_RECT = 2;
 
         /// Width of each segment's row in the segment gradient atlas. Half
         /// the base LUT is enough - a segment's visible span is short so
@@ -248,48 +92,6 @@ namespace EdgeLighting
                 LOG_E("NeonRenderer: %zu %s configured but only %d fit - the rest are ignored.",
                       now, what, cap);
             }
-        }
-
-        /// A field's render-target format.
-        typedef struct FieldFormat
-        {
-            GLint internalFormat; ///< GL_R16F or GL_RG16F.
-            GLenum format;        ///< GL_RED or GL_RG.
-        } FieldFormat;
-
-        /// The fields' format: Fa alone (R16F) without segments, Fa and Fs
-        /// (RG16F, twice the memory) with them - the composite's
-        /// uFieldSegments has to agree, so both read @p segments.
-        inline FieldFormat GetFieldFormat(const std::vector<SegmentBoost> &segments)
-        {
-            return segments.empty() ? FieldFormat{GL_R16F, GL_RED} : FieldFormat{GL_RG16F, GL_RG};
-        }
-
-        /// The one-sided cut and the cutoffs, for @p mask at @p scale: what
-        /// neon.frag and the ring field's composite (neon-ring-field.frag)
-        /// apply after their tone map, and so the same numbers
-        /// to both - the ring's composite has to multiply in exactly what the
-        /// ring's own shading would. Pixel-valued, so multiplied by @p scale,
-        /// as uploadShapeUniforms' are; a disabled cutoff at its sentinel.
-        ///
-        /// All six are set on every program that declares them. A compiler
-        /// that drops dead code drops some from a program that reads none of
-        /// them (Tizen's does: the field bake stops at the grade, ahead of the
-        /// cut, and makes no cull, so it never reads uGlowSide or
-        /// uGlowSideSoftness - I63; pass 1c's composite culls by side but never
-        /// applies the cut's softness). Their handles resolve null there and
-        /// the write is ignored, so no program is sent a uniform it lacks and
-        /// nothing logs "uniform '...' not found" - what the CutReads switch
-        /// used to guard by hand. Apple's GL keeps such a uniform.
-        inline void UploadEdgeMaskUniforms(NeonUniforms::EdgeMask &mask, float scale, const InstanceConfig &config)
-        {
-            const EdgeMaskValues v = GetEdgeMaskValues(scale, config);
-            mask.glowSide.Set(v.glowSide);
-            mask.glowSideSoftness.Set(v.glowSideSoftness);
-            mask.insideCutoff.Set(v.insideCutoff);
-            mask.insideCutoffSoftness.Set(v.insideCutoffSoftness);
-            mask.outsideCutoff.Set(v.outsideCutoff);
-            mask.outsideCutoffSoftness.Set(v.outsideCutoffSoftness);
         }
     }
 
@@ -833,7 +635,7 @@ namespace EdgeLighting
         if (mPlan.active && mPlan.glowReady && mPlan.glowCoverStale)
         {
             // The bake reads the arc and segment blocks: rebound, as above.
-            bindLightBlocks();
+            NeonPasses::BindLightBlocks(*this);
             renderGlowCoverPass(ctx, mCurrentConfig);
         }
     }
@@ -883,7 +685,7 @@ namespace EdgeLighting
         mPlan.gatherUVFull = GetRegionUVMap(gatherRegion, 1.0f);
         if (!mPlan.reuseOffscreen && !gatherCurrent)
         {
-            bindLightBlocks();
+            NeonPasses::BindLightBlocks(*this);
             mPlan.glowReady =
                 renderGatherPass(GetRegionProjection(gatherRegion, scale), gatherRegion.texels, scale, config);
             mGather.cache.key.Commit(gatherKey, mPlan.glowReady);
@@ -933,7 +735,7 @@ namespace EdgeLighting
         // Unblended: each of these passes applies PipelineState::Opaque
         // itself, so none depends on pass 1a having run - it is skipped on a
         // frame its inputs held.
-        bindLightBlocks();
+        NeonPasses::BindLightBlocks(*this);
         if (mPlan.field.bake)
         {
             // How pass 1f runs: bake the field over the field's own region - a
@@ -975,7 +777,7 @@ namespace EdgeLighting
             // --- Pass 1r: the edge ring's field, after the gather it reads.
             if (mPlan.ringField.bake && mPlan.glowReady)
             {
-                bindLightBlocks();
+                NeonPasses::BindLightBlocks(*this);
                 const bool baked = renderRingFieldPass(mPlan.gatherUVFull, mPlan.huePhase, config);
                 mRingField.schedule.OnBaked(baked, config.neon.intensity);
                 mPlan.ringField.use = mPlan.ringField.use && baked;
@@ -1190,7 +992,7 @@ namespace EdgeLighting
             u.ringRows.Set(glm::vec2(layout.rows));
             u.fieldGain.Set(mFrame.ringField.gain);
             u.fieldSegments.Set(config.neon.segmentBoosts.empty() ? 0 : 1);
-            bindGatherBuffer(u.gather, mFrame.gatherUVFull);
+            NeonPasses::BindGatherBuffer(*this, u.gather, mFrame.gatherUVFull);
             u.self.Set(self);
             for (int k = 0; k < NEON_BATCH_RECTS; ++k)
             {
@@ -1201,12 +1003,12 @@ namespace EdgeLighting
             mPrograms.batchRingField.Unuse();
             return;
         }
-        bindLightBlocks();
+        NeonPasses::BindLightBlocks(*this);
         NeonUniforms::BatchRing &u = mPrograms.batchRingUniforms;
         mPrograms.batchRing.Use();
-        uploadNeonUniforms(u.shade, mRectBlocks.ring, mvp, 1.0f, mFrame.huePhase, mRingLimits, false, config);
+        NeonPasses::UploadNeonUniforms(*this, u.shade, mRectBlocks.ring, mvp, 1.0f, mFrame.huePhase, mRingLimits, false, config);
         u.shade.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
-        bindGatherBuffer(u.shade.gather, mFrame.gatherUVFull);
+        NeonPasses::BindGatherBuffer(*this, u.shade.gather, mFrame.gatherUVFull);
         u.self.Set(self);
         for (int k = 0; k < NEON_BATCH_RECTS; ++k)
         {
@@ -1267,18 +1069,18 @@ namespace EdgeLighting
             u.ringRows.Set(glm::vec2(layout.rows));
             u.fieldGain.Set(mFrame.ringField.gain);
             u.fieldSegments.Set(config.neon.segmentBoosts.empty() ? 0 : 1);
-            bindGatherBuffer(u.gather, mFrame.gatherUVFull);
+            NeonPasses::BindGatherBuffer(*this, u.gather, mFrame.gatherUVFull);
             u.ceiling.Set(static_cast<float>(NEON_LINEAR_MAX));
             draw(u.mvp);
             mPrograms.batchTileField.Unuse();
             return true;
         }
-        bindLightBlocks();
+        NeonPasses::BindLightBlocks(*this);
         NeonUniforms::BatchTile &u = mPrograms.batchTileUniforms;
         mPrograms.batchTile.Use();
-        uploadNeonUniforms(u.shade, mRectBlocks.ring, glm::mat4(1.0f), 1.0f, mFrame.huePhase, mRingLimits, false,
-                           config);
-        bindGatherBuffer(u.shade.gather, mFrame.gatherUVFull);
+        NeonPasses::UploadNeonUniforms(*this, u.shade, mRectBlocks.ring, glm::mat4(1.0f), 1.0f, mFrame.huePhase, mRingLimits, false,
+                                       config);
+        NeonPasses::BindGatherBuffer(*this, u.shade.gather, mFrame.gatherUVFull);
         u.ceiling.Set(static_cast<float>(NEON_LINEAR_MAX));
         draw(u.shade.mvp);
         mPrograms.batchTile.Unuse();
@@ -1889,13 +1691,7 @@ namespace EdgeLighting
         // unconditional rather than being inferred from a flag this class
         // owns.
         packLightBlockData(config);
-        bindLightBlocks();
-    }
-
-    void NeonInstance::bindLightBlocks()
-    {
-        mLightBlocks.segment.BindBase(SEGMENT_BLOCK_BINDING);
-        mLightBlocks.arc.BindBase(ARC_BLOCK_BINDING);
+        NeonPasses::BindLightBlocks(*this);
     }
 
     void NeonInstance::packLightBlockData(const InstanceConfig &config)
@@ -2421,111 +2217,6 @@ namespace EdgeLighting
         mBlitMesh.Upload(blitVerts.data(), blitVerts.size());
     }
 
-    void NeonInstance::uploadShapeUniforms(NeonUniforms::Shape &shape, const glm::mat4 &mvp, float scale,
-                                           const InstanceConfig &config)
-    {
-        // Every pixel-valued uniform here and in uploadNeonUniforms is
-        // multiplied by `scale` - the reduced passes' scale, or 1.0 for the
-        // edge ring, which shades at full resolution. The shader converts
-        // neon-tuning.h's own full-res px constants with uResolutionScale to
-        // land in the same space.
-        shape.mvp.Set(mvp);
-        shape.rectSize.Set(glm::vec2(config.geometry.width * scale,
-                                     config.geometry.height * scale));
-        shape.cornerRadius.Set(GeometryUtils::GetEffectiveCornerRadius(config.geometry) * scale);
-    }
-
-    void NeonInstance::uploadGatherRect(UniformBuffer &rectBlock, float scale, const InstanceConfig &config)
-    {
-        // The gather reads the rect's size and corner radius, in the same
-        // scaled space as every other pass (see makeShadeUniforms).
-        NeonShadeUniforms u;
-        u.rectSize = glm::vec2(config.geometry.width * scale, config.geometry.height * scale);
-        u.cornerRadius = GeometryUtils::GetEffectiveCornerRadius(config.geometry) * scale;
-        const NeonRectBlockData block = PackNeonRect(u);
-        rectBlock.SetData(&block, sizeof(block));
-        rectBlock.BindBase(RECT_BLOCK_BINDING);
-    }
-
-    void NeonInstance::uploadNeonUniforms(NeonUniforms::Shade &u, UniformBuffer &rectBlock, const glm::mat4 &mvp,
-                                          float scale, float huePhase, const ShadeLimits &limits, bool blitOwnsCut,
-                                          const InstanceConfig &config)
-    {
-        const NeonShadeUniforms v = makeShadeUniforms(mvp, scale, huePhase, limits, blitOwnsCut, config);
-        u.mvp.Set(v.mvp);
-        u.resolutionScale.Set(v.resolutionScale);
-        u.blitOwnsCut.Set(v.blitOwnsCut);
-        // Every other value is the rect's: one block, one upload, skipped when
-        // its bytes are the ones already there. The field bake's cut handles
-        // used to be null on a compiler that drops dead code; a block member
-        // read by nothing costs nothing, so there is nothing to guard.
-        const NeonRectBlockData block = PackNeonRect(v);
-        rectBlock.SetData(&block, sizeof(block));
-        rectBlock.BindBase(RECT_BLOCK_BINDING);
-
-        // The three LUT atlases are no longer read by the gather (the emission
-        // pre-pass consumes them instead), but the pointwise path still samples
-        // them for the colour-stop alpha - see the alpha reads in neon.frag.
-        mGradientLUT.Bind(0);
-        u.gradientLUT.Set(0);
-        mSegmentLUT.Bind(1);
-        u.segmentLUT.Set(1);
-        mArcLUT.Bind(2);
-        u.arcLUT.Set(2);
-        // The glow coverage table from pass 0b, on its own unit - 3 and 4 are
-        // the emission table or the gather buffer, depending on the path.
-        //
-        // On a ring lit uniformly it may never have been allocated, and the
-        // shader's uniformCover branch then never reads it - IsGlowCoverUnread,
-        // which skips the allocation, is the stricter of the two tests. The
-        // unit still gets a COMPLETE texture rather than 0: Apple's driver logs
-        // a sampler bound to an unloadable texture at draw time whether or not
-        // it is read, and the direct path drew without that line before the
-        // table became lazy. The gradient ring stands in - already bound on
-        // unit 0 for this same program, so baked, and never a render target,
-        // so no feedback loop with any pass. Never sampled through this unit.
-        if (mGlowCover.buffer.IsValid())
-        {
-            mGlowCover.buffer.BindTexture(5);
-        }
-        else
-        {
-            mGradientLUT.Bind(5);
-        }
-        u.glowCover.Set(5);
-    }
-
-    void NeonInstance::bindGatherInputs(NeonUniforms::Gather &u, const InstanceConfig &config)
-    {
-        // Loop sample positions come from the LoopSamplesBlock UBO (see
-        // neon-gather.frag) - raw float32 vec4[N], .xy holds the perimeter point in
-        // the same scaled space as the transform.
-        mLoopSamplesBlock.BindBase(LOOP_SAMPLES_BLOCK_BINDING);
-        u.numSamples.Set(GetClampedNumSamples(config));
-        // Emission table from pass 0 on unit 3; the gather texelFetches both
-        // of its rows per sample.
-        mAtlas.buffer.BindTexture(3);
-        u.emission.Set(3);
-        u.emissionRow.Set(EMISSION_ROWS_PER_RECT * mIndex);
-    }
-
-    void NeonInstance::bindGatherBuffer(NeonUniforms::GatherRead &u, const UVMap &gatherUV)
-    {
-        // Attachment 1 exists only with segments. Without them the shader's
-        // uSegmentCount branch never reads uGatherSeg, but the unit still gets
-        // a COMPLETE texture - attachment 0 again - rather than texture 0:
-        // Apple's driver logs a sampler bound to an unloadable texture at draw
-        // time whether or not it is read (the I33 stand-in, for unit 5, has
-        // the same reason). Attachment 0 is this same frame's input, never a
-        // target of the pass that reads it, so there is no feedback loop.
-        mGather.buffer.BindTexture(3, 0);
-        u.gather.Set(3);
-        mGather.buffer.BindTexture(4, mGather.buffer.GetAttachmentCount() > 1 ? 1 : 0);
-        u.gatherSeg.Set(4);
-        u.uvScale.Set(gatherUV.scale);
-        u.uvOffset.Set(gatherUV.offset);
-    }
-
     void NeonInstance::BeginEmissionStage(GLState &state, NeonPrograms &programs, NeonDetail::EmissionAtlas &atlas)
     {
         // The emission table's axes are sample index and row, not pixels, so a
@@ -2563,7 +2254,7 @@ namespace EdgeLighting
         glViewport(0, firstRow, NEON_MAX_LOOP_SAMPLES, EMISSION_ROWS_PER_RECT);
         // The light blocks' binding points are the context's, and another
         // rect's draw (or its PrepareOffscreen) may have repointed them.
-        bindLightBlocks();
+        NeonPasses::BindLightBlocks(*this);
 
         mPrograms.emissionUniforms.huePhase.Set(mPlan.huePhase);
         // The SAME count the gather is given - texel i here has to be
@@ -2826,8 +2517,8 @@ namespace EdgeLighting
         // (NeonUniforms::Gather) hold only what its source declares.
         mPrograms.gather.Use();
         mPrograms.gatherUniforms.mvp.Set(mvp);
-        uploadGatherRect(mRectBlocks.gather, scale, config);
-        bindGatherInputs(mPrograms.gatherUniforms, config);
+        NeonPasses::UploadGatherRect(mRectBlocks.gather, scale, config);
+        NeonPasses::BindGatherInputs(*this, mPrograms.gatherUniforms, config);
         mGatherMesh.Draw();
         mPrograms.gather.Unuse();
         return true;
@@ -2862,9 +2553,9 @@ namespace EdgeLighting
         // Every uniform pass 1b takes, from the same upload, so the bake shades
         // exactly what that pass would, with the hue at 1.
         mPrograms.fieldBake.Use();
-        uploadNeonUniforms(mPrograms.fieldBakeUniforms, mRectBlocks.glow, mvp, scale, huePhase, mGlowLimits, true,
-                           config);
-        bindGatherBuffer(mPrograms.fieldBakeUniforms.gather, gatherUV);
+        NeonPasses::UploadNeonUniforms(*this, mPrograms.fieldBakeUniforms, mRectBlocks.glow, mvp, scale, huePhase, mGlowLimits, true,
+                                       config);
+        NeonPasses::BindGatherBuffer(*this, mPrograms.fieldBakeUniforms.gather, gatherUV);
         mGlowMesh.Draw();
         mPrograms.fieldBake.Unuse();
         return true;
@@ -2897,11 +2588,11 @@ namespace EdgeLighting
         // draws the caller's framebuffer blended (see ensureGlowPrograms).
         // The blit applies the cut and the cutoffs to what this writes.
         mPrograms.shade.Use();
-        uploadNeonUniforms(mPrograms.shadeUniforms, mRectBlocks.glow, mvp, scale, huePhase, mGlowLimits, true, config);
+        NeonPasses::UploadNeonUniforms(*this, mPrograms.shadeUniforms, mRectBlocks.glow, mvp, scale, huePhase, mGlowLimits, true, config);
         // After BeginWrite, which decides the buffer's format: an 8-bit
         // fallback cannot hold linear light.
         mPrograms.shadeUniforms.linearOut.Set(mLinearWanted && mScaled->HoldsSubLevels() ? 1 : 0);
-        bindGatherBuffer(mPrograms.shadeUniforms.gather, gatherUV);
+        NeonPasses::BindGatherBuffer(*this, mPrograms.shadeUniforms.gather, gatherUV);
 
         // Tight glow quad - opaque's far region is covered by the fill pass,
         // so the shading never runs fullscreen.
@@ -2942,10 +2633,10 @@ namespace EdgeLighting
         // Pass 1b's discards, which the composite repeats so the shared
         // buffer ends where pass 1b's does (I76) - the only ones, since the
         // bake makes none (V35).
-        uploadShapeUniforms(composite.shape, mvp, scale, config);
+        NeonPasses::UploadShapeUniforms(composite.shape, mvp, scale, config);
         composite.resolutionScale.Set(scale);
-        UploadEdgeMaskUniforms(composite.edge, scale, config);
-        bindGatherBuffer(composite.gather, gatherUV);
+        NeonPasses::UploadEdgeMaskUniforms(composite.edge, scale, config);
+        NeonPasses::BindGatherBuffer(*this, composite.gather, gatherUV);
         mGlowMesh.Draw();
         mPrograms.fieldComposite.Unuse();
         return true;
@@ -2978,9 +2669,9 @@ namespace EdgeLighting
         // exactly what pass 2c would - with the hue at 1. Only the transform
         // changes per strip.
         mPrograms.fieldBake.Use();
-        uploadNeonUniforms(mPrograms.fieldBakeUniforms, mRectBlocks.ring, glm::mat4(1.0f), 1.0f, huePhase,
-                           mRingLimits, false, config);
-        bindGatherBuffer(mPrograms.fieldBakeUniforms.gather, gatherUV);
+        NeonPasses::UploadNeonUniforms(*this, mPrograms.fieldBakeUniforms, mRectBlocks.ring, glm::mat4(1.0f), 1.0f, huePhase,
+                                       mRingLimits, false, config);
+        NeonPasses::BindGatherBuffer(*this, mPrograms.fieldBakeUniforms.gather, gatherUV);
 
         // One draw per strip: the strip's atlas rows as the viewport, and a
         // projection taking its rect-local px onto them at one texel per px -
@@ -3304,9 +2995,9 @@ namespace EdgeLighting
         // blocks are bound again here: binding points are shared by every rect,
         // and another rect's offscreen phase has rebound them since this
         // rect's packLightBlocks. The LUTs are bound by the upload.
-        bindLightBlocks();
+        NeonPasses::BindLightBlocks(*this);
         mPrograms.ring.Use();
-        uploadNeonUniforms(mPrograms.ringUniforms, mRectBlocks.ring, mvp, 1.0f, huePhase, mRingLimits, false, config);
+        NeonPasses::UploadNeonUniforms(*this, mPrograms.ringUniforms, mRectBlocks.ring, mvp, 1.0f, huePhase, mRingLimits, false, config);
         // Only this draw writes the caller's target through neon.frag (pass 1b
         // is undithered, so it never reads the origin): set here, not in the
         // shared upload.
@@ -3316,7 +3007,7 @@ namespace EdgeLighting
         // What the gather pass produced, in place of running the loop here -
         // the same buffer pass 1 shaded from, through the same region, here
         // mapped from full-res px.
-        bindGatherBuffer(mPrograms.ringUniforms.gather, gatherUV);
+        NeonPasses::BindGatherBuffer(*this, mPrograms.ringUniforms.gather, gatherUV);
 
         mRingMesh.Draw();
         mPrograms.ring.Unuse();
@@ -3332,8 +3023,8 @@ namespace EdgeLighting
         const RingFieldLayout &layout = mRingField.layout;
         mPrograms.ringFieldComposite.Use();
         NeonUniforms::RingFieldComposite &composite = mPrograms.ringFieldCompositeUniforms;
-        uploadShapeUniforms(composite.shape, mvp, 1.0f, config);
-        UploadEdgeMaskUniforms(composite.edge, 1.0f, config);
+        NeonPasses::UploadShapeUniforms(composite.shape, mvp, 1.0f, config);
+        NeonPasses::UploadEdgeMaskUniforms(composite.edge, 1.0f, config);
         composite.viewportOrigin.Set(glm::vec2(viewportOrigin));
         mRingField.buffer.BindTexture(7);
         composite.field.Set(7);
@@ -3342,7 +3033,7 @@ namespace EdgeLighting
         composite.ringRows.Set(glm::vec2(layout.rows));
         composite.fieldGain.Set(gain);
         composite.fieldSegments.Set(mCurrentConfig.neon.segmentBoosts.empty() ? 0 : 1);
-        bindGatherBuffer(composite.gather, gatherUV);
+        NeonPasses::BindGatherBuffer(*this, composite.gather, gatherUV);
         mRingMesh.Draw();
         mPrograms.ringFieldComposite.Unuse();
     }
