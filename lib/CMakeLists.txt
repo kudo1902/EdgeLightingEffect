@@ -85,6 +85,8 @@ add_library(edge-lighting STATIC
     src/renderer/renderer-registry.cpp
     src/renderer/builtin-renderers.cpp
     src/renderer/neon-renderer.cpp
+    src/renderer/neon-renderer-shared.cpp
+    src/renderer/neon-renderer-summed.cpp
     src/renderer/neon-instance.cpp
     src/renderer/neon-instance-prepare.cpp
     src/renderer/neon-instance-geometry.cpp
