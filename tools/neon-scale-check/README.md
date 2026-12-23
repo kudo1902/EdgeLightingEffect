@@ -35,7 +35,7 @@ cmake -S tools/neon-scale-check -B build/neon-scale-check-other -G Ninja -DEL_RO
 cmake --build build/neon-scale-check-other
 ```
 
-The tool uses only public headers (`core/`, `util/capture-util.h`, and for
+The tool uses only public headers (`core/`, `gl/capture-util.h`, and for
 `partition` `gl/shader-program.h` plus the generated `shaders.h`), taken from
 `EL_ROOT` and `EL_ROOT/build` so they match the library.
 

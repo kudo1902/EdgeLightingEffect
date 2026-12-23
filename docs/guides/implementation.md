@@ -343,7 +343,7 @@ its labels, ranges and enum names), attaches animations and calls `Update` and
 
 ## 10. GL resource handling
 
-[`lib/gl-kit/include/gl/`](../../lib/gl-kit/include/gl) provides move-only RAII wrappers:
+[`lib/include/gl/`](../../lib/include/gl) provides move-only RAII wrappers:
 `ShaderProgram` (which resolves each uniform once, after link, into a typed
 `Uniform<T>` handle that skips unchanged values; see CLAUDE.md, "Uniform handles"), `VertexArray`,
 `Framebuffer`, `UniformBuffer`, `Texture` / `Texture2D`. `gl-header.h` is the
@@ -358,7 +358,7 @@ Two rules that are easy to get wrong:
   The effect queries the bound FBO once per frame; no renderer does. During a
   frame capture the "backbuffer" is a real FBO, and binding the default one sends
   the composite to the window while the capture comes back empty.
-- **To grab pixels, use [`util/capture-util.h`](../../lib/gl-kit/include/util/capture-util.h)**
+- **To grab pixels, use [`gl/capture-util.h`](../../lib/include/gl/capture-util.h)**
   (`OffscreenCapture` plus `CaptureUtil::Read*` / `WritePNG`), never
   `glReadPixels` on the window's default framebuffer: post-swap backbuffer
   contents are undefined and its size follows the platform's HiDPI backing

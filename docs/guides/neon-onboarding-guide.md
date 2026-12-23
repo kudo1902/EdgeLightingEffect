@@ -616,7 +616,7 @@ masks (the full list is in `gl/pipeline-state.h`).
 ### 2.4 The GL wrappers
 
 Renderer code never calls `glGen*` / `glDelete*` directly. It uses move-only
-RAII wrappers in `lib/gl-kit/include/gl/`:
+RAII wrappers in `lib/include/gl/`:
 
 | Wrapper | Wraps | Things a newcomer trips on |
 | ------- | ----- | -------------------------- |
@@ -627,7 +627,7 @@ RAII wrappers in `lib/gl-kit/include/gl/`:
 | `Texture` / `Texture2D` | a 2D texture | Uploads switch the active unit to 0; `BaseLUT::Upload` saves and restores it. |
 | `RestoreTarget(ctx)` (in `framebuffer.h`) | the caller's framebuffer + viewport, from the `FrameContext` | Called after an offscreen pass; nothing is captured from GL. |
 
-`lib/gl-kit/include/util/capture-util.h` (`OffscreenCapture`, `CaptureUtil::Read*`,
+`lib/include/gl/capture-util.h` (`OffscreenCapture`, `CaptureUtil::Read*`,
 `WritePNG`) is how to grab pixels for debugging (Part 9.2).
 
 ### 2.5 How animated values reach the neon

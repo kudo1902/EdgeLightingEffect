@@ -927,6 +927,8 @@ objects. Now (C++ only):
 
 ## 20. Public, GL kit and internal headers; the host owns glad (E2)
 
+> The GL kit's own root and CMake target went on 2026-12-24: see section 24.
+
 Until E2 the whole of `lib/include/` was public and both libraries handed out
 glad: the static library through its `PUBLIC` link, the C dylib by exporting
 glad's ~4000 symbols (4508 exports in all, 89 of them the C ABI). Now:
@@ -1134,3 +1136,32 @@ rect only" rule went with it: `Config::GetPrimaryRect()` becomes
 `GetNeonRect(0)` and `GetPrimaryRectOrDefault()` becomes
 `GetNeonRectOrDefault(0)`, same results. The demo's shared panel sources moved
 from `demo-common/src/` into `demo/src/`.
+
+## 24. The GL kit is part of `lib/include` (2026-12-24)
+
+**What moved.** The GL kit's root, `lib/gl-kit/include/`, is gone: its headers
+are in `lib/include/gl/`. The `gl/...` include names are unchanged. The three
+kit headers that sat under `util/` are now in `gl/` with it:
+
+| Before | After |
+| ------ | ----- |
+| `util/capture-util.h` | `gl/capture-util.h` |
+| `util/gl-utils.h` | `gl/gl-utils.h` |
+| `util/stb-image.h` | `gl/stb-image.h` |
+
+`util/` (log, geometry, light ids, constants) holds GL-free headers only.
+
+**CMake.** The `edge-lighting-gl-kit` target and its `edge-lighting::gl-kit`
+alias are removed. All they added was the kit's include path, which
+`edge-lighting` now carries. A host that linked `edge-lighting::gl-kit` links
+`edge-lighting` instead, and still links its own glad beside it.
+
+**Why.** A separate root and target for 18 headers was one more include path
+for every consumer and one more thing to explain. The rule it held still holds,
+now inside one root: **everything under `lib/include/` outside `gl/` includes
+no GL header**, so a host can include it beside `<OpenGL/gl3.h>` or its own
+glad in any order. `gl/` includes glad's header, so a host that includes
+anything from it uses glad and no other GL header. The gates check exactly
+this. `public-headers-host` and `public-headers-closure` cover every header
+outside `gl/`, and the closure check fails if one of them reaches into `gl/`.
+`gl-kit-host` compiles everything, the kit included, on glad alone.

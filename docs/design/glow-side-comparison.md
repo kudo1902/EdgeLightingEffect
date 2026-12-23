@@ -66,7 +66,7 @@ The harness:
 
 - renders through `OffscreenCapture` at an explicit 640x480, never the window
   backbuffer, so the dump is DPI- and platform-independent (see
-  [`capture-util.h`](../../lib/gl-kit/include/util/capture-util.h));
+  [`capture-util.h`](../../lib/include/gl/capture-util.h));
 - **freezes `hueRotationRate` at zero** and ticks the clock once with
   `Update(0.0f)`, so neither run can drift;
 - clears to a blue-grey `0.11, 0.13, 0.19` rather than black, so "glow over bare
