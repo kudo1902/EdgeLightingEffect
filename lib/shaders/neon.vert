@@ -10,7 +10,7 @@ precision highp float;
 // spec's own example of what goes wrong without it is exactly this: geometry
 // misaligned between the passes of a multi-pass algorithm. Here that would be a
 // 1 px seam composited twice or not at all along the ring's edge. See
-// NeonRenderer::setupRingGeometry.
+// NeonInputs::SetupRingGeometry.
 //
 // Every renderer compiles this file, so the qualifier reaches them all. It
 // constrains how the compiler may evaluate the one expression below and is not

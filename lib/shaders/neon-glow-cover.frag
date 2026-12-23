@@ -90,7 +90,7 @@ precision highp float;
 
 out vec4 fragColor;
 
-// Same layout and binding as neon.frag's - see NeonRenderer::packLightBlocks.
+// Same layout and binding as neon.frag's - see NeonInputs::PackLightBlocks.
 layout(std140) uniform ArcBlock
 {
     int  uArcCount;

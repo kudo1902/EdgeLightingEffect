@@ -63,7 +63,7 @@
 //
 //         sigma >= SAMPLE_PX / pow(log2(1 / MIN_SHARE), 1/N)
 //
-//     which neon.frag and NeonRenderer::setupGeometry both evaluate.
+//     which neon.frag and NeonInputs::SetupGeometry both evaluate.
 //
 //     0.0625 and 1.0 are today's behaviour restated, not a retune: at the
 //     DEFAULT falloff (N = 2) the expression is exactly 0.5 buffer px, the
@@ -574,7 +574,7 @@
 //     docs/design/neon-resolution-scale-plan.md, step 2.
 //
 //     NOT used by the edge ring, whose masks and culls are its own. See
-//     neon.frag's cutGuard and NeonRenderer::setupGeometry's cutGuardPx. ---
+//     neon.frag's cutGuard and NeonInputs::SetupGeometry's cutGuardPx. ---
 #define BLIT_CUTOFF_GUARD_PX      2.0
 
 // --- Edge ring width. CPU only.
@@ -614,7 +614,7 @@
 //     taking the reduced pass's too, above), and at a small glowRadius pass 1's
 //     quad stopped short of R, so the ring read gather texels nothing wrote
 //     (fixed by covering the ring with the quad; since the gather was split
-//     out, the gather pass's own quad, built in setupRingGeometry, covers
+//     out, the gather pass's own quad, built in NeonInputs::SetupRingGeometry, covers
 //     it). ---
 #define RING_GUARD_TEXELS         1.0
 
@@ -701,8 +701,7 @@
 //     no longer exists. Geometry culls the far region instead, which is
 //     tiler-friendly, so what the factor sets is how far the glow is allowed to
 //     reach before the quad stops covering it. The locals it feeds already say
-//     so - `glowReach` in both setupGeometry implementations, `reach` in both
-//     shaders.
+//     so - `glowReach` in NeonInputs::SetupGeometry, `reach` in both shaders.
 //
 //     glowRadius only: the companion sampleSpacing * SPACING_FACTOR term is
 //     gone. sampleSpacing is perimeter / NEON_MAX_LOOP_SAMPLES, so it won on
@@ -711,7 +710,7 @@
 //     there track the rect size. The bloom's reach is a function of glowRadius
 //     alone, so that is all that sizes the quad.
 //
-//     Used by the renderers' setupGeometry AND by the shaders, which recompute
+//     Used by the renderers' NeonInputs::SetupGeometry AND by the shaders, which recompute
 //     the same expression to place the bloom pedestal that lets this margin
 //     stay tight without the truncation showing. Keep the two in step. ---
 #define GLOW_REACH_RADIUS_FACTOR  48.0
@@ -789,8 +788,8 @@
 //     pedestal-subtract the core at exactly this reach, so hitting the cap
 //     shortens the glow symmetrically on BOTH sides instead of showing a cliff
 //     on the outside. MIN_SIGMAS keeps a little room at very high falloff.
-//     Keep the expression in step across neon-tuning.h, both setupGeometry
-//     implementations, and both fragment shaders. ---
+//     Keep the expression in step across neon-tuning.h, NeonInputs::SetupGeometry
+//     and both fragment shaders. ---
 #define FILAMENT_CUTOFF           0.002
 #define FILAMENT_REACH_MIN_SIGMAS 2.0
 #define FILAMENT_REACH_MAX_SIGMAS 64.0

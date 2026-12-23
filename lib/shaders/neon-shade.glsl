@@ -329,7 +329,7 @@ float arcHeadAbut(float flags) { return floor(flags / 512.0) / 255.0; }
 
 // Continuous [0,1] coverage of a fragment for the arc [start, start+length],
 // which gates the sharp SDF filament. Feathered PER ENDPOINT, from the abut
-// flags packed into uArcs[].w (packLightBlocks):
+// flags packed into uArcs[].w (NeonInputs::PackLightBlocks):
 //
 //   FREE endpoint     -> ramp INWARD: exactly 0 at the endpoint,
 //                        so nothing outside the arc is lit.
@@ -618,11 +618,11 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     float ad = abs(d);
 
     // The far exterior is culled on the CPU: the draw quad is sized to rect +
-    // glowReach (NeonRenderer::setupGeometry), with a hole cut for
+    // glowReach (NeonInputs::SetupGeometry), with a hole cut for
     // GlowSide::OUTSIDE, an inside cutoff, or the depth past which the output
     // is provably under half a level (GetGlowInnerReach). The geometry is
     // conservative by a few px; the discards below place the edge exactly. So
-    // glowSide and insideCutoff are inputs to the QUAD, and in setupGeometry's
+    // glowSide and insideCutoff are inputs to the QUAD, and in NeonInputs::SetupGeometry's
     // dirty gate.
     //
     // The one-sided cut's antialiasing width: one DESTINATION pixel in this
@@ -714,7 +714,7 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     // through the arithmetic. It never binds the silhouette there, but it was
     // not harmless: on the scaled path it ate the blit's guard band (a dark
     // seam), and at full res it squared the shared boundary.
-    // NeonRenderer::setupGeometry mirrors this: the same redundant cutoff must
+    // NeonInputs::SetupGeometry mirrors this: the same redundant cutoff must
     // not shrink the quad's hole into the guard band either.
     float dOut;
     float dIn;
@@ -768,7 +768,7 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     // core() for sigma gives the expression. 0.5 buffer px at the default
     // falloff, under what the caller asked for at a soft one. Gated to the
     // scaled path: at 1.0 the filament stays exactly the width it was asked
-    // for. NeonRenderer::setupGeometry mirrors both the expression and the gate
+    // for. NeonInputs::SetupGeometry mirrors both the expression and the gate
     // when it sizes the quad. See docs/design/corner-crease-and-filament-nyquist.md
     // section 2.8.
     float nyquist   = (uResolutionScale < 1.0)
@@ -963,9 +963,9 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     float th2    =  straight.x - vPos.x;
 
     // Distance at which the emission has to be gone: the CPU's uncapped
-    // quad-sizing formula (setupGeometry), recomputed here, so the pedestals
+    // quad-sizing formula (NeonInputs::SetupGeometry), recomputed here, so the pedestals
     // are size-invariant even where the outside cutoff clamps the quad. The
-    // `sigma * reachSigmas` term is setupGeometry's filament-reach floor;
+    // `sigma * reachSigmas` term is NeonInputs::SetupGeometry's filament-reach floor;
     // without it `reach` is 0 at glowRadius 0 and the pedestal subtracts the
     // whole bloom.
     float reach = max(uGlowRadius * GLOW_REACH_RADIUS_FACTOR *
@@ -1184,7 +1184,7 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     // smoothstep is undefined in GLSL).
     float fadeFloor = uQuadMargin * QUAD_FADE_START_FRAC;
     // Where the band's emission ends: outMid + outHalf, plus cutGuard on the
-    // scaled path. NeonRenderer::setupGeometry caps uQuadMargin at the same end
+    // scaled path. NeonInputs::SetupGeometry caps uQuadMargin at the same end
     // (GetCutoffEnd, plus the same guard) plus 1 full-res px, so while that cap
     // holds cutEdge < uQuadMargin and the fade starts at the end.
     float cutEdge   = outMid + outHalf + cutGuard;

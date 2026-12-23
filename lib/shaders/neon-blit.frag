@@ -9,7 +9,7 @@ precision highp float;
 // the part of the frame outside the thin edge ring that pass 2c re-shades at
 // full resolution - and only where the glow can still be non-zero there: past
 // the cut, the cutoffs and the glow's own fade margin this shader would write
-// exactly 0, so NeonRenderer::setupRingGeometry, which builds both areas,
+// exactly 0, so NeonInputs::SetupRingGeometry, which builds both areas,
 // leaves those pixels out. The
 // opaque-mode silhouette is handled entirely by the black-rect fullscreen pass
 // drawn just before this blit in NeonRenderer::Render - the black quad's
@@ -81,7 +81,7 @@ out vec4 fragColor;
 uniform sampler2D uSource;
 
 // vPos -> uSource UV. This pass draws the EDGE RING'S COMPLEMENT (see
-// NeonRenderer::setupRingGeometry) in rect-local full-res px under a full-res
+// NeonInputs::SetupRingGeometry) in rect-local full-res px under a full-res
 // transform, so vPos is no longer NDC: the CPU uploads the reduced buffer's
 // region map, 1 / region.size and -region.origin / region.size (see
 // GetBufferRegion). For a buffer covering the whole viewport that is

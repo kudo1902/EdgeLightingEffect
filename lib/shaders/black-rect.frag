@@ -8,7 +8,7 @@ precision highp float;
 // rounded-box SDF read off gl_FragCoord (NOT an interpolated varying), so it
 // is independent of the geometry it is drawn on - which is what lets the CPU
 // bound this pass with a ring sized to the band (see
-// NeonRenderer::setupFillGeometry) instead of shading the whole viewport to
+// NeonInputs::SetupFillGeometry) instead of shading the whole viewport to
 // paint a 20 px band.
 //
 // highp + gl_FragCoord keeps the SDF exact on mobile GLES (Mali/Tizen), where
@@ -142,7 +142,7 @@ void main() {
     //
     // It buys nothing measurable HERE: restoring the discard and re-running
     // the 3840x2160 cases came back inside noise, because the ring in
-    // NeonRenderer::setupFillGeometry already keeps most zero-coverage
+    // NeonInputs::SetupFillGeometry already keeps most zero-coverage
     // fragments from being rasterised at all, and the cases it cannot bound
     // are the ones where coverage is 1 and the discard never fires anyway.
     // It is left out because a shader with no discard is the friendlier shape

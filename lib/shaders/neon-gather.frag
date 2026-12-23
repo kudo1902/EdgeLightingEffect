@@ -26,7 +26,7 @@
 // and the edge ring - whose own culls sit at their own guard distances, and a
 // texel culled here would hand their bilinear read a black hue just inside a
 // boundary they still draw. So the gather runs over its whole quad
-// (setupRingGeometry), which pass 1's geometry already bounds, and the cut is
+// (NeonInputs::SetupRingGeometry), which pass 1's geometry already bounds, and the cut is
 // drawn by the passes that shade.
 
 // --- The gather loop and everything it reads ---------------------------

@@ -9,7 +9,7 @@
 // fieldShade, are in neon-field-common.glsl, included ahead of this file.
 //
 // Its field is full resolution but holds only the ring, PACKED: the ring is an
-// axis-aligned annulus - a box minus a hole (setupRingGeometry) - so its
+// axis-aligned annulus - a box minus a hole (NeonInputs::SetupRingGeometry) - so its
 // pixels are four strips, stored one above the other on the viewport's pixel
 // grid: the bottom and the top as they are, the left and the right
 // transposed, so a side strip lies along the atlas's width rather than
@@ -29,7 +29,7 @@ uniform vec2      uRingRows;    ///< First atlas row of the left strip and of th
 void main() {
     // Bottom strip, then the top stacked on it, then the left and the right
     // transposed - the layout ComputeRingFieldLayout builds and
-    // renderRingFieldPass bakes. Keep the three together.
+    // NeonPasses::RenderRingFieldPass bakes. Keep the three together.
     ivec2 q    = ivec2(floor(vPos - uRingLo));
     ivec4 hole = ivec4(uRingHole);
     ivec2 texel;
