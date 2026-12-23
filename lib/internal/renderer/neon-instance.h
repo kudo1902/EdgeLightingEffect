@@ -173,12 +173,6 @@ namespace EdgeLighting
         /// @return true; a bool for the renderer's failure path.
         bool Initialize();
 
-        /// Allocates the emission atlas @p atlas in the best format the driver
-        /// gives (RGBA16F, then RGBA8), once, for every rect: the format list
-        /// and the walk are this file's. Called by NeonRenderer::Initialize.
-        /// @return false if no format allocates.
-        static bool AllocateEmissionAtlas(NeonDetail::EmissionAtlas &atlas);
-
         /// The context was lost: forget everything this rect remembers having
         /// built, drawn or uploaded, so the frames after the restore take the
         /// paths a fresh rect takes. Makes no GL call; the wrappers have
@@ -232,19 +226,6 @@ namespace EdgeLighting
         /// nothing and changes no framebuffer.
         void PrepareOffscreen(const FrameContext &ctx);
 
-        /// Stage 1, the emission table (P0), is a run of calls: the atlas
-        /// bound as the target, and the emission program in use, ONCE
-        /// (@ref BeginEmissionStage) - PipelineState::Opaque applied, no clear -
-        /// then @ref DrawEmissionSlice on each rect that wants one, a viewport
-        /// of its two rows and its uniforms and a draw, then
-        /// @ref EndEmissionStage, which hands the target back from the
-        /// context. One render pass for every rect's table.
-        static void BeginEmissionStage(GLState &state, NeonPrograms &programs, NeonDetail::EmissionAtlas &atlas);
-        /// Draws this rect's two rows of the atlas. Between Begin and End.
-        void DrawEmissionSlice();
-        static void EndEmissionStage(const FrameContext &ctx, NeonPrograms &programs);
-        /// Stage 1 for this rect alone: Begin, the slice if wanted, End.
-        void RenderEmissionStage(const FrameContext &ctx);
         /// Stage 2: the glow coverage table (P0b, P0s, P0f), if stale.
         void RenderCoverStage(const FrameContext &ctx);
         /// Stage 3: the gather (P1a), if stale.

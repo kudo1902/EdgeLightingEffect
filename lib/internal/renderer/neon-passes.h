@@ -97,6 +97,30 @@ namespace EdgeLighting
         /// nothing logs "uniform '...' not found" - what the CutReads switch
         /// used to guard by hand. Apple's GL keeps such a uniform.
         void UploadEdgeMaskUniforms(NeonUniforms::EdgeMask &mask, float scale, const InstanceConfig &config);
+        // --- Pass 0: the emission table ---
+
+        /// Stage 1, the emission table (P0), is a run of calls: the atlas
+        /// bound as the target, and the emission program in use, ONCE
+        /// (@ref BeginEmissionStage) - PipelineState::Opaque applied, no clear -
+        /// then @ref DrawEmissionSlice on each rect that wants one, a viewport
+        /// of its two rows and its uniforms and a draw, then
+        /// @ref EndEmissionStage, which hands the target back from the
+        /// context. One render pass for every rect's table.
+        void BeginEmissionStage(GLState &state, NeonPrograms &programs, NeonDetail::EmissionAtlas &atlas);
+
+        /// Draws this rect's two rows of the atlas. Between Begin and End.
+        void DrawEmissionSlice(NeonRectState &rect);
+
+        void EndEmissionStage(const FrameContext &ctx, NeonPrograms &programs);
+
+        /// Stage 1 for this rect alone: Begin, the slice if wanted, End.
+        void RenderEmissionStage(NeonRectState &rect, const FrameContext &ctx);
+
+        /// Allocates the emission atlas @p atlas in the best format the driver
+        /// gives (RGBA16F, then RGBA8), once, for every rect: the format list
+        /// and the walk are this file's. Called by NeonRenderer::Initialize.
+        /// @return false if no format allocates.
+        bool AllocateEmissionAtlas(NeonDetail::EmissionAtlas &atlas);
     } // namespace NeonPasses
 }
 

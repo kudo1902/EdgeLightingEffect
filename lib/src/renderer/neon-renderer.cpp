@@ -1,4 +1,5 @@
 #include "renderer/neon-renderer.h"
+#include "renderer/neon-passes.h"
 #include "renderer/neon-instance-retry.h"
 #include "renderer/neon-batch-cells.h"
 #include "renderer/neon-batch-tiles.h"
@@ -43,7 +44,7 @@ namespace EdgeLighting
         }
         // Every rect's emission table, once: the atlas is allocated here and
         // never revisited, as each rect's own table was in its Initialize.
-        if (!NeonInstance::AllocateEmissionAtlas(mEmissionAtlas))
+        if (!NeonPasses::AllocateEmissionAtlas(mEmissionAtlas))
         {
             LOG_E("Failed to allocate the emission table in any supported format.");
             return false;
@@ -192,14 +193,14 @@ namespace EdgeLighting
             }
             if (!emissionBegun)
             {
-                NeonInstance::BeginEmissionStage(*ctx.glState, mPrograms, mEmissionAtlas);
+                NeonPasses::BeginEmissionStage(*ctx.glState, mPrograms, mEmissionAtlas);
                 emissionBegun = true;
             }
-            instance->DrawEmissionSlice();
+            NeonPasses::DrawEmissionSlice(*instance);
         }
         if (emissionBegun)
         {
-            NeonInstance::EndEmissionStage(ctx, mPrograms);
+            NeonPasses::EndEmissionStage(ctx, mPrograms);
         }
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
