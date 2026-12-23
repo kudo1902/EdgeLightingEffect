@@ -73,6 +73,8 @@ namespace EdgeLighting
     ///     drawing changed or the viewport did (@ref NeonBypass::COMBINE
     ///     redraws it every frame, for verification);
     ///   - none drawing: not ready.
+    /// Past NEON_BATCH_RECTS drawing rects the shared buffer is the backmost
+    /// ones' sum with each later rect's buffer over it (@c mWithOver).
     /// Moving between the first two re-registers the slot (and logs it).
     ///
     /// Debug overlays (LUT strip, colour-stop markers) are NOT here - they are
@@ -235,7 +237,8 @@ namespace EdgeLighting
         bool mCombinedLive = false;
 
         // --- The summed glow (two or more rects) -------------------------------
-        /// With two or more rects drawing and half float, the glows ADD before
+        /// With two or more rects drawing and half float, the glows of the
+        /// backmost NEON_BATCH_RECTS of them ADD before
         /// one tone map: each rect's buffer holds its linear emission, they are
         /// summed into @c mSum and graded into @c mCombined, and Render draws
         /// one blit and each rect's ring under exact-weight masks
@@ -261,6 +264,17 @@ namespace EdgeLighting
         FrameMode mFrameMode = FrameMode::OVER;
         /// The rects of a summed frame, back to front: BatchBlock's order.
         std::vector<NeonInstance *> mSummed;
+        /// The drawing rects past the NEON_BATCH_RECTS the sum can read, back
+        /// to front; empty on a frame with no sum. Each draws as a rect alone
+        /// does, over the summed ones.
+        std::vector<NeonInstance *> mOverRects;
+        /// With @c mOverRects, the shared buffer: the sum's image with their
+        /// buffers composited over it. The sum's image (@c mCombined) cannot
+        /// take them itself, since the blit reads it under the summed rects'
+        /// masks. Released whenever it is not the shared buffer.
+        std::shared_ptr<SharedBuffer> mWithOver;
+        PassCache mWithOverCache;
+        bool mWithOverLive = false;
         /// Two or more rects draw (OnConfigChanged), so a sum is wanted.
         int mDrawingRects = 0;
         /// The driver could not hold linear light (no half float): over
@@ -276,6 +290,13 @@ namespace EdgeLighting
         /// Add @p ready's linear windows into @c mSum and tone-map that into
         /// @c mCombined. False if a buffer could not be allocated.
         bool renderResolvePass(const FrameContext &ctx, const std::vector<NeonInstance *> &ready);
+        bool isOverRect(const NeonInstance *instance) const;
+        /// Make @c mWithOver from @c mCombined and @p over's buffers.
+        void renderWithOverPass(const FrameContext &ctx, const std::vector<NeonInstance *> &over);
+        void releaseWithOver();
+        /// Copy @p w (grid texels) of @p source into the bound grid-wide
+        /// buffer; the combine program is in use.
+        void drawWindow(SharedBuffer &source, const glm::ivec4 &w);
         /// Draw each of @p ready's write windows, texel for texel, into the
         /// bound grid-wide buffer under the blend already applied.
         /// With @p clip (grid texels), only the part of each window inside it.
@@ -289,7 +310,8 @@ namespace EdgeLighting
         bool updateSummed(const FrameContext &ctx, const std::vector<NeonInstance *> &ready, const glm::ivec4 &bounds);
         /// No crossing tile in the atlas can be trusted.
         void invalidateTiles();
-        /// Phase 2 of a summed frame: the fills, the one blit, the rings.
+        /// Phase 2 of a summed frame: the summed rects' fills, the one blit,
+        /// their rings.
         void renderSummed(const FrameContext &ctx);
 
         /// @ref RenderOffscreen has run for this frame (and its viewport),
@@ -321,6 +343,10 @@ namespace EdgeLighting
         /// The rect count the host last configured, so the clamp to
         /// @ref MAX_NEON_RECTS logs once per change rather than per call.
         int mLoggedRectCount = 0;
+
+        /// More than NEON_BATCH_RECTS rects drew at the last change, so that
+        /// crossing the count logs once.
+        bool mLoggedPastSum = false;
 
         /// Whether a rect named a shape id no shape carries at the last change, so
         /// the fallback to the first shape logs once per change.

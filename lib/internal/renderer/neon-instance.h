@@ -775,6 +775,9 @@ namespace EdgeLighting
         /// the next offscreen phase on, for the renderer to add to the other
         /// rects'. Honoured only while the reduced buffer is half float.
         void SetLinearWanted(bool linear) { mLinearWanted = linear; }
+        /// Whether this rect's glow is one of the frame's: on, and not
+        /// replaced by the fill alone.
+        bool WillDraw() const { return mCurrentConfig.neon.enable && !mCurrentConfig.debug.opaqueOnly; }
         /// Whether this frame's reduced buffer holds that linear emission.
         bool IsFrameLinear() const { return mFrame.linear; }
         /// The layer's resolution scale, as this rect draws at it.

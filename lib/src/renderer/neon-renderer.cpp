@@ -20,6 +20,7 @@ namespace EdgeLighting
         mSum = std::make_shared<SharedBuffer>(
             "NeonRenderer.Sum", std::vector<SharedBuffer::Format>{{GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, "RGBA16F", true}},
             "the rects' glows are composited over each other rather than added");
+        mWithOver = NeonInstance::MakeSharedBuffer("NeonRenderer.SumAndOver");
     }
 
     NeonRenderer::~NeonRenderer()
@@ -30,6 +31,7 @@ namespace EdgeLighting
         releaseSlot();
         mCombined->Release();
         mSum->Release();
+        mWithOver->Release();
     }
 
     bool NeonRenderer::Initialize()
@@ -108,6 +110,10 @@ namespace EdgeLighting
         mSum->ForgetFormatTier();
         mSumRefused = false;
         mSummedImage.valid = false;
+        mWithOver->MarkNotReady();
+        mWithOver->ForgetFormatTier();
+        mWithOverCache.Invalidate();
+        mOverRects.clear();
         mFrameMode = FrameMode::OVER;
         mSummed.clear();
         mOffscreenDone = false;
@@ -144,11 +150,22 @@ namespace EdgeLighting
         const int viewportHeight = ctx.viewportSize.y;
         // Whether this frame sums the rects' glows. The programs are built on
         // the first such frame; a failure composites them over each other.
-        const bool linear = mDrawingRects >= 2 && mDrawingRects <= NEON_BATCH_RECTS && !mSumRefused &&
-                            mPrograms.EnsureCombineProgram() && mPrograms.EnsureBatchPrograms();
+        const bool linear = mDrawingRects >= 2 && !mSumRefused && mPrograms.EnsureCombineProgram() &&
+                            mPrograms.EnsureBatchPrograms();
+        // The sum reads NEON_BATCH_RECTS windows, so it takes the backmost
+        // that many drawing rects; each later one stays tone-mapped and goes
+        // over them, leaving how the first ones look unchanged.
+        mOverRects.clear();
+        int slot = 0;
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
-            instance->SetLinearWanted(linear);
+            const bool summedSlot = instance->WillDraw() && slot < NEON_BATCH_RECTS;
+            if (linear && instance->WillDraw() && !summedSlot)
+            {
+                mOverRects.push_back(instance.get());
+            }
+            slot += instance->WillDraw() ? 1 : 0;
+            instance->SetLinearWanted(linear && summedSlot);
         }
         // PASS-MAJOR (C2a): every rect's stage 0 (the decisions), then every
         // rect's emission, every rect's coverage tables, every rect's gather,
@@ -234,6 +251,12 @@ namespace EdgeLighting
             return;
         }
         renderSummed(ctx);
+        // The rects past the summed ones: each its own fill, blit and ring,
+        // premultiplied over everything below, as without a sum.
+        for (NeonInstance *instance : mOverRects)
+        {
+            instance->Render(ctx);
+        }
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
             instance->EndFrame();
@@ -247,7 +270,11 @@ namespace EdgeLighting
         // light by the mask (neon-batch.glsl) instead.
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
-            instance->RenderFill(ctx);
+            // A rect drawn over the sum brings its own fill with it (Render).
+            if (!isOverRect(instance.get()))
+            {
+                instance->RenderFill(ctx);
+            }
         }
         if (mFrameMode != FrameMode::SUMMED)
         {
@@ -420,7 +447,8 @@ namespace EdgeLighting
         mRegistered = buffer;
         mScaledShared = mClaimRegistry->Register(SharedBufferId::NEON, mRegistered);
         LOG_I("NeonRenderer: the shared neon buffer is now %s.",
-              buffer == mCombined ? "the combined buffer of the rects drawing" : "one rect's own reduced buffer");
+              buffer == mCombined || buffer == mWithOver ? "the combined buffer of the rects drawing"
+                                                         : "one rect's own reduced buffer");
     }
 
     void NeonRenderer::updateSharedBuffer(const FrameContext &ctx)
@@ -438,25 +466,40 @@ namespace EdgeLighting
         }
 
         // Linear buffers are never shared as they are: they are summed and
-        // tone-mapped into the combined buffer, one rect or several.
+        // tone-mapped into the combined buffer, one rect or several. The
+        // rects past the summed ones are tone-mapped already and go over it.
         mFrameMode = FrameMode::OVER;
         mSummed.clear();
+        std::vector<NeonInstance *> summed;
+        std::vector<NeonInstance *> over;
         size_t linear = 0;
         for (NeonInstance *instance : ready)
         {
             linear += instance->IsFrameLinear() ? 1 : 0;
+            (isOverRect(instance) ? over : summed).push_back(instance);
         }
         if (linear > 0)
         {
-            registerShared(mCombined);
-            if (linear == ready.size() && renderResolvePass(ctx, ready))
+            if (linear == summed.size() && renderResolvePass(ctx, summed))
             {
                 mFrameMode = FrameMode::SUMMED;
-                mSummed = ready;
+                mSummed = summed;
+                if (over.empty())
+                {
+                    registerShared(mCombined);
+                    releaseWithOver();
+                }
+                else
+                {
+                    registerShared(mWithOver);
+                    renderWithOverPass(ctx, over);
+                }
                 return;
             }
-            refuseSum(linear == ready.size() ? "the sum of the rects' glows could not be allocated"
-                                             : "a rect's buffer fell back to 8 bits");
+            registerShared(mCombined);
+            releaseWithOver();
+            refuseSum(linear == summed.size() ? "the sum of the rects' glows could not be allocated"
+                                              : "a rect's buffer fell back to 8 bits");
             mCombined->MarkNotReady();
             mCombineCache.Invalidate();
             mFrameMode = FrameMode::NO_GLOW;
@@ -470,6 +513,7 @@ namespace EdgeLighting
         if (ready.size() >= 2 || (ready.size() == 1 && !ready.front()->GetScaledBuffer()->IsGridWide()))
         {
             registerShared(mCombined);
+            releaseWithOver();
             if (!renderCombinePass(ctx, ready))
             {
                 mCombined->MarkNotReady();
@@ -492,6 +536,89 @@ namespace EdgeLighting
             mCombinedLive = false;
         }
         registerShared(ready.empty() ? mInstances.front()->GetScaledBuffer() : ready.front()->GetScaledBuffer());
+        releaseWithOver();
+    }
+
+    bool NeonRenderer::isOverRect(const NeonInstance *instance) const
+    {
+        return std::find(mOverRects.begin(), mOverRects.end(), instance) != mOverRects.end();
+    }
+
+    void NeonRenderer::releaseWithOver()
+    {
+        if (mWithOverLive)
+        {
+            mWithOver->Release();
+            mWithOverCache.Invalidate();
+            mWithOverLive = false;
+        }
+    }
+
+    void NeonRenderer::renderWithOverPass(const FrameContext &ctx, const std::vector<NeonInstance *> &over)
+    {
+        const glm::ivec2 viewport = ctx.viewportSize;
+        // Keyed as the combine is: the sum's image and each later rect's
+        // buffer are all it reads.
+        PassKey key;
+        key.Add(mCombined->GetId());
+        key.Add(mCombined->GetVersion());
+        for (NeonInstance *instance : over)
+        {
+            const SharedBuffer *buffer = instance->GetScaledBuffer().get();
+            key.Add(buffer->GetId());
+            key.Add(buffer->GetVersion());
+        }
+        key.Add(viewport);
+        if (mWithOver->IsReady() &&
+            mWithOverCache.Hit(key, (mBypass & static_cast<uint32_t>(NeonBypass::COMBINE)) != 0))
+        {
+            return;
+        }
+        mWithOverCache.Invalidate();
+        mWithOverLive = true;
+
+        // The box of every window: the sum's image is 0 outside its rects'.
+        const glm::ivec2 texels = mCombined->GetGrid();
+        glm::ivec4 bounds = over.front()->GetScaledBuffer()->GetWriteWindow();
+        const auto grow = [&bounds](const glm::ivec4 &w)
+        {
+            bounds = glm::ivec4(std::min(bounds.x, w.x), std::min(bounds.y, w.y), std::max(bounds.z, w.z),
+                                std::max(bounds.w, w.w));
+        };
+        for (NeonInstance *instance : over)
+        {
+            grow(instance->GetScaledBuffer()->GetWriteWindow());
+        }
+        for (const SummedWindow &summed : mSummedImage.windows)
+        {
+            grow(summed.window);
+        }
+        if ((mBypass & static_cast<uint32_t>(NeonBypass::CLEAR)) != 0)
+        {
+            mWithOver->ForgetContents();
+        }
+        if (!mWithOver->BeginWrite(*ctx.glState, texels, bounds))
+        {
+            mWithOver->MarkNotReady();
+            RestoreTarget(ctx);
+            return;
+        }
+        mPrograms.combine.Use();
+        mPrograms.combineUniforms.mvp.Set(glm::mat4(1.0f));
+        mPrograms.combineUniforms.source.Set(0);
+        ctx.glState->Apply(PipelineState::Opaque());
+        drawWindow(*mCombined, bounds);
+        ctx.glState->Apply(PipelineState::PremultipliedOver());
+        for (NeonInstance *instance : over)
+        {
+            const std::shared_ptr<SharedBuffer> &buffer = instance->GetScaledBuffer();
+            drawWindow(*buffer, buffer->GetWriteWindow());
+        }
+        mPrograms.combine.Unuse();
+        RestoreTarget(ctx);
+
+        mWithOver->MarkReady(viewport);
+        mWithOverCache.Commit(key, true);
     }
 
     bool NeonRenderer::renderCombinePass(const FrameContext &ctx, const std::vector<NeonInstance *> &ready)
@@ -569,20 +696,25 @@ namespace EdgeLighting
                 w = glm::ivec4(glm::max(glm::ivec2(w), glm::ivec2(*clip)),
                                glm::min(glm::ivec2(w.z, w.w), glm::ivec2(clip->z, clip->w)));
             }
-            if (w.z <= w.x || w.w <= w.y)
-            {
-                continue;
-            }
-            // The NDC quad fills the viewport, and gl_FragCoord is in the
-            // combined buffer's texel coordinates, which are the grid's, so
-            // only this window is copied, each texel from the one at its grid
-            // position less the source's origin.
-            buffer->BindTexture(0);
-            mPrograms.combineUniforms.sourceOrigin.Set(glm::vec2(buffer->GetOrigin()));
-            glViewport(w.x, w.y, w.z - w.x, w.w - w.y);
-            mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
+            drawWindow(*buffer, w);
         }
         mPrograms.combine.Unuse();
+    }
+
+    void NeonRenderer::drawWindow(SharedBuffer &source, const glm::ivec4 &w)
+    {
+        if (w.z <= w.x || w.w <= w.y)
+        {
+            return;
+        }
+        // The NDC quad fills the viewport, and gl_FragCoord is in the bound
+        // buffer's texel coordinates, which are the grid's, so only this
+        // window is copied, each texel from the one at its grid position less
+        // the source's origin.
+        source.BindTexture(0);
+        mPrograms.combineUniforms.sourceOrigin.Set(glm::vec2(source.GetOrigin()));
+        glViewport(w.x, w.y, w.z - w.x, w.w - w.y);
+        mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
     }
 
     bool NeonRenderer::renderResolvePass(const FrameContext &ctx, const std::vector<NeonInstance *> &ready)
@@ -903,6 +1035,14 @@ namespace EdgeLighting
         }
         layer.regionBuffers = drawing >= 2;
         mDrawingRects = drawing;
+        const bool pastSum = drawing > NEON_BATCH_RECTS;
+        if (pastSum && !mLoggedPastSum)
+        {
+            LOG_I("NeonRenderer: %d neon rects draw - the backmost %d add their glows, the rest are composited over "
+                  "them.",
+                  drawing, NEON_BATCH_RECTS);
+        }
+        mLoggedPastSum = pastSum;
         NeonRectConfig absent;
         absent.enable = false;
         const Shape &absentShape = config.ResolveShape(0);
