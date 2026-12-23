@@ -22,6 +22,11 @@ namespace NeonScaleCheck
         /// `--grid N`: the largest count of the grid layout (0: the case layout of the comparison).
         int gGridCount = 0;
 
+        /// `--one-rect`: in the timing table only rect 1 runs the motion and the
+        /// others hold, which is what the per-rect skips and the windowed
+        /// resolve are for.
+        bool gOneRect = false;
+
         /// The rects of a timing or memory case of @p count rects.
         std::vector<RectSpec> CaseRects(int count, float scale)
         {
@@ -189,7 +194,14 @@ namespace NeonScaleCheck
                 double cpu = 0.0;
                 auto draw = [&]()
                 {
-                    const std::vector<RectSpec> rects = RectsAt(base, motion, frame, 0, false);
+                    std::vector<RectSpec> rects = RectsAt(base, motion, frame, 0, false);
+                    for (size_t i = 0; gOneRect && i < rects.size(); ++i)
+                    {
+                        if (i != 1)
+                        {
+                            rects[i] = base[i];
+                        }
+                    }
                     const auto t0 = std::chrono::high_resolution_clock::now();
                     if (together)
                     {
@@ -244,7 +256,11 @@ namespace NeonScaleCheck
             {
                 for (Motion motion : {Motion::STILL, Motion::HUE, Motion::INTENSITY})
                 {
-                    for (int count = 1; count <= maxCount; ++count)
+                    if (gOneRect && motion == Motion::STILL)
+                    {
+                        continue;
+                    }
+                    for (int count = gOneRect ? 2 : 1; count <= maxCount; ++count)
                     {
                         double cpuTogether = 0.0;
                         double cpuTurn = 0.0;
@@ -602,6 +618,10 @@ namespace NeonScaleCheck
             else if (std::strcmp(argv[i], "--dither") == 0)
             {
                 dither = true;
+            }
+            else if (std::strcmp(argv[i], "--one-rect") == 0)
+            {
+                gOneRect = true;
             }
             else if (std::strcmp(argv[i], "--time-only") == 0)
             {

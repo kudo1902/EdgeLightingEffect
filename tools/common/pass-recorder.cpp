@@ -253,6 +253,16 @@ void main() { fragColor = uColor; }
                 glGetUniformfv(GLuint(program), mvp, glm::value_ptr(record.mvp));
             }
             glGetIntegerv(GL_VIEWPORT, glm::value_ptr(record.viewport));
+            record.clip = glm::ivec4(record.viewport.x, record.viewport.y, record.viewport.x + record.viewport.z,
+                                     record.viewport.y + record.viewport.w);
+            if (glIsEnabled(GL_SCISSOR_TEST))
+            {
+                glm::ivec4 box(0);
+                glGetIntegerv(GL_SCISSOR_BOX, glm::value_ptr(box));
+                record.clip = glm::ivec4(glm::max(glm::ivec2(record.clip), glm::ivec2(box)),
+                                         glm::min(glm::ivec2(record.clip.z, record.clip.w),
+                                                  glm::ivec2(box.x + box.z, box.y + box.w)));
+            }
             const GLint rectSize = glGetUniformLocation(GLuint(program), "uRectSize");
             if (rectSize >= 0)
             {

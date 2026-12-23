@@ -421,7 +421,7 @@ shipped):
 
 | run | bypassed | bound against `forced` |
 | --- | -------- | ---------------------- |
-| `forced` | everything (`NeonBypass::ALL`): every pass every frame, every pass 0b piece, every `OnConfigChanged` gate open, the shared buffer cleared whole, no field, the combined shared buffer redrawn on every frame (`NeonBypass::COMBINE`) | - (the reference) |
+| `forced` | everything (`NeonBypass::ALL`): every pass every frame, every crossing tile (`TILE_REUSE`), every resolve whole (`RESOLVE_WINDOWS`), every pass 0b piece, every `OnConfigChanged` gate open, the shared buffer cleared whole, no field, the combined shared buffer redrawn on every frame (`NeonBypass::COMBINE`) | - (the reference) |
 | `exact` | the reuses documented approximate (`APPROXIMATE`: the gather's held region, both fields) | byte-identical: every frame and every shared-buffer texel |
 | `normal` | nothing | 2 levels on any channel of the frame or the shared buffer (I55's held region within 1, a field's composite within 1); 6 on a frame whose intensity moved (I56's gain, up to 6 at bloom 1.5, the generator's ceiling) |
 
@@ -470,8 +470,15 @@ through the pass recorder: a rect 0 that is still, under a rect 1 that moves
 every frame, must draw none of the offscreen passes (emission, coverage
 tables, gather, shading, field bakes) that a renderer holding rect 1 alone
 does not - the two effects' per-frame counts of those draws are asserted
-equal - and a control frame where rect 0 moves too must draw more, so the
-count is known to see what it checks. Part of the exit code.
+equal - and every draw of the sum's resolve must lie inside the box of rect 1's
+old and new windows (read off the sum's own window draws; the pass recorder
+keeps each draw's viewport cut by its scissor). A control frame where rect 0
+moves too must draw more and resolve further, so both are known to see what
+they check. A **tile isolation check** follows: rect 1 crosses rect 0 and
+holds still, so every crossing tile is its own, and animating rect 0's
+intensity and hue (and, with three rects, rect 2's) must draw no tile while
+the resolve still runs; animating rect 1 is the control and must draw tiles.
+Part of the exit code.
 
 Each failing frame prints the run, the sequence and frame, the worst level and
 the pixel count, the frame's events and its config; the exit code is 1 if
@@ -542,12 +549,14 @@ Three additions close what the pixel comparison above could not see.
 **Skips must skip.** A key that always misses draws a correct frame, so no
 comparison fails (I47 was a 4.9x to 15x regression of exactly that kind).
 `exact` and `normal` are now recorded with `PassRecorder` (readback off, so no
-pixel and no digest moves) and every frame is counted by pass:
+pixel and no digest moves) and every frame is counted by pass. The offscreen
+passes counted include the combined buffer's window draws, its resolve and the
+crossing tiles:
 
 - *Nothing moved* - the config, viewport and shortcut bypass are those of the
   TWO frames before (`held >= 2`), no drawn rect rotates its hue, and no colour
   cross-fade can still be running - then the frame draws NO offscreen pass
-  (P0, P0b/s/f, P1b, P1f, P1c, Pcombine; P1a too, except on `exact`, whose
+  (P0, P0b/s/f, P1b, P1f, P1c, Pcombine, Presolve, Ptile; P1a too, except on `exact`, whose
   gather skip is bypassed by design). The allowance is one frame: the frame
   after a change is the `LazyBake` settle frame (`Decide` sets `settled`
   there), so the ring field's bake and composite run on `held == 1`. A
@@ -726,7 +735,7 @@ shortcut's own rounding allows.
 ## `instances`
 
 ```bash
-./build/tools/neon-scale-check/neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--dither] [--memory] [--grid N] [--dump DIR]
+./build/tools/neon-scale-check/neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--one-rect] [--dither] [--memory] [--grid N] [--dump DIR]
 ```
 
 The several-rects neon (rects 1.. of `NeonConfig::rects`) against N separate renderers.
@@ -783,7 +792,9 @@ failed on intensity-pulsing rects in the `RING_FIELD` bit only: a first-frame
 decision read from the shared programs; see the implementation document).
 `--time` appends the cost table: one effect holding N rects against N effects
 drawn in turn, still / hue / intensity, at both scales, with the CPU time of
-the calls before `glFinish`. `--dither` measures plan section 8's correlated
+the calls before `glFinish`. `--one-rect` (with `--time` or `--time-only`)
+animates rect 1 alone and holds the others, from two rects up: the case the
+per-rect skips and the windowed resolve serve. `--dither` measures plan section 8's correlated
 output dither: the noise variance of the glow's dark tail for one rect, two
 coincident rects, and one rect at twice the intensity. `--dump DIR` writes a failing frame from each
 side.

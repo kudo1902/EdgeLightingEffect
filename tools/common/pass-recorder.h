@@ -43,7 +43,7 @@ namespace NeonTools
         PCOMBINE, ///< The combined shared buffer's copy of one rect's reduced buffer (neon-combine.frag).
         P2C,      ///< Edge ring (neon.frag, onto the target), or its field's composite (P2r).
         PRESOLVE, ///< The summed glow's tone map into the combined shared buffer (neon-resolve.frag).
-        PTILE     ///< One crossing tile into the crossing atlas (neon-batch-tile*.frag); redrawn every summed frame, as the rings are.
+        PTILE     ///< One crossing tile into the crossing atlas (neon-batch-tile*.frag); drawn when something its rect's tiles read changed.
     } PassKind;
 
     /// What one colour attachment held right after a draw: RGBA floats, GL row
@@ -71,6 +71,10 @@ namespace NeonTools
         glm::vec2 uvScale{0.0f};          ///< The blit's uUVScale, when kind is P2B.
         glm::vec2 uvOffset{0.0f};         ///< The blit's uUVOffset, when kind is P2B.
         glm::ivec4 viewport{0};           ///< The viewport the draw ran under (x, y, width, height).
+        /// The pixels the draw could write: its viewport cut by the scissor,
+        /// x0, y0, x1, y1. A pass that redraws only part of a target says
+        /// which part here.
+        glm::ivec4 clip{0};
         glm::vec2 rectSize{0.0f};         ///< The program's uRectSize, when it has one: which rect drew.
         std::vector<Attachment> written;  ///< Every colour attachment of the target, after the draw (empty with readback off).
         GLuint timerQuery = 0;            ///< The draw's GL_TIME_ELAPSED query, with timing on, until ResolveTimes.

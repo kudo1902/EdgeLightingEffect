@@ -1653,13 +1653,13 @@ namespace NeonScaleCheck
         }
 
         /// The offscreen draws of a frame: every pass that writes a buffer of
-        /// the neon's own. @p withGather false leaves the gather out (the
+        /// the neon's own, the crossing tiles included. @p withGather false leaves the gather out (the
         /// `exact` run bypasses the gather's reuse, by design).
         int OffscreenTotal(const int (&counts)[PASS_KIND_SLOTS], bool withGather)
         {
             int n = 0;
             for (const PassKind kind : {PassKind::P0, PassKind::P0B, PassKind::P0S, PassKind::P0F, PassKind::P1B,
-                                        PassKind::P1F, PassKind::P1C, PassKind::PCOMBINE, PassKind::PRESOLVE})
+                                        PassKind::P1F, PassKind::P1C, PassKind::PCOMBINE, PassKind::PRESOLVE, PassKind::PTILE})
             {
                 n += Count(counts, kind);
             }
@@ -1773,8 +1773,8 @@ namespace NeonScaleCheck
             return n;
         }
 
-        /// One frame of @p effect with every draw recorded; the count of its offscreen draws.
-        int RecordedOffscreenDraws(EdgeLightingEffect &effect)
+        /// One frame of @p effect with every draw recorded.
+        std::vector<NeonTools::DrawRecord> RecordedDraws(EdgeLightingEffect &effect)
         {
             OffscreenCapture capture;
             capture.Begin(FRAME_WIDTH, FRAME_HEIGHT);
@@ -1784,15 +1784,47 @@ namespace NeonScaleCheck
             effect.Render(FRAME_WIDTH, FRAME_HEIGHT);
             NeonTools::PassRecorder::End();
             capture.End();
-            return OffscreenDraws(NeonTools::PassRecorder::GetDraws());
+            CheckFootprint("RecordedDraws");
+            return NeonTools::PassRecorder::GetDraws();
+        }
+
+        int CountKind(const std::vector<NeonTools::DrawRecord> &draws, NeonTools::PassKind kind)
+        {
+            return int(std::count_if(draws.begin(), draws.end(),
+                                     [kind](const NeonTools::DrawRecord &d) { return d.kind == kind; }));
+        }
+
+        bool Contains(const glm::ivec4 &outer, const glm::ivec4 &inner)
+        {
+            return inner.x >= outer.x && inner.y >= outer.y && inner.z <= outer.z && inner.w <= outer.w;
+        }
+
+        /// The window the sum drew the LAST rect's buffer in: the sum adds the
+        /// windows in rect order, each under a viewport that is the window
+        /// itself. Zero when no window was drawn.
+        glm::ivec4 LastSummedWindow(const std::vector<NeonTools::DrawRecord> &draws)
+        {
+            glm::ivec4 window(0);
+            for (const NeonTools::DrawRecord &d : draws)
+            {
+                if (d.kind == NeonTools::PassKind::PCOMBINE)
+                {
+                    window = glm::ivec4(d.viewport.x, d.viewport.y, d.viewport.x + d.viewport.z,
+                                        d.viewport.y + d.viewport.w);
+                }
+            }
+            return window;
         }
 
         /// Per-rect isolation, asserted from the draws themselves: a still rect
         /// 0 under a moving rect 1 draws NONE of the offscreen passes (emission,
         /// coverage tables, gather, shading, field bakes) that a renderer holding
         /// rect 1 alone does not - the two effects' counts per frame must be
-        /// equal. A control frame, where rect 0 moves too, must draw more, or the
-        /// count could not see what it is there to see. Returns the failures.
+        /// equal, and the sum's resolve writes only inside rect 1's old and new
+        /// windows: what rect 0 alone covers keeps its texels. A control frame,
+        /// where rect 0 moves too, must draw more and resolve further, or
+        /// neither check could see what it is there to see. Returns the
+        /// failures.
         int RectIsolationCheck()
         {
             NeonTools::PassRecorder::Install();
@@ -1819,6 +1851,7 @@ namespace NeonScaleCheck
             const int FRAMES = 20;
             const int FIRST_COMPARED = 8;
             const int CONTROL_FRAME = 16;
+            glm::ivec4 previousWindow(0);
             for (int f = 0; f < FRAMES; ++f)
             {
                 ToolShapes::Sh(mover, 0).geometry.position += glm::vec2(3.7f, 1.3f);
@@ -1835,11 +1868,35 @@ namespace NeonScaleCheck
                 both.Update(DT);
                 alone.SetConfig(mover);
                 alone.Update(DT);
-                const int a = RecordedOffscreenDraws(both);
-                const int b = RecordedOffscreenDraws(alone);
+                const std::vector<NeonTools::DrawRecord> draws = RecordedDraws(both);
+                const int a = OffscreenDraws(draws);
+                const int b = OffscreenDraws(RecordedDraws(alone));
+                const glm::ivec4 window = LastSummedWindow(draws);
+                const glm::ivec4 moved(glm::min(glm::ivec2(window), glm::ivec2(previousWindow)),
+                                       glm::max(glm::ivec2(window.z, window.w),
+                                                glm::ivec2(previousWindow.z, previousWindow.w)));
+                previousWindow = window;
                 if (f < FIRST_COMPARED)
                 {
                     continue;
+                }
+                int resolves = 0;
+                int outside = 0;
+                for (const NeonTools::DrawRecord &d : draws)
+                {
+                    if (d.kind == NeonTools::PassKind::PRESOLVE)
+                    {
+                        ++resolves;
+                        outside += Contains(moved, d.clip) ? 0 : 1;
+                    }
+                }
+                if (resolves == 0 || (f < CONTROL_FRAME ? outside > 0 : outside == 0))
+                {
+                    ++failures;
+                    std::printf("  isolation%s frame %d: %d resolve draw(s), %d reaching outside rect 1's windows "
+                                "(%d %d %d %d)\n",
+                                f < CONTROL_FRAME ? "" : " control", f, resolves, outside, moved.x, moved.y, moved.z,
+                                moved.w);
                 }
                 if (f < CONTROL_FRAME)
                 {
@@ -1865,6 +1922,84 @@ namespace NeonScaleCheck
             NeonTools::PassRecorder::Release();
             std::printf("rect isolation: %d frame(s) with only rect 1 moving compared with rect 1 alone, "
                         "%d control frame(s) with rect 0 moving too; %d failure(s)\n",
+                        compared, control, failures);
+            return failures;
+        }
+
+        /// A still rect's crossing tiles are redrawn only for what it reads:
+        /// rect 1 crosses rect 0 and holds still, so every tile is its own
+        /// (rect 0, the lowest, has none) and animating rect 0's intensity and
+        /// hue - which rect 1's light does not read - must draw no tile. Three
+        /// rects too: rect 2 animating leaves rect 1's tiles alone. A control
+        /// frame animating the tiled rect itself must draw tiles. Returns the
+        /// failures.
+        int TileIsolationCheck()
+        {
+            NeonTools::PassRecorder::Install();
+            NeonTools::PassRecorder::SetReadback(false);
+            auto rect = [](int scene, float x, float y, float w, float h)
+            {
+                Config c = BaseConfig();
+                SCENES[scene].apply(c);
+                ToolShapes::Sh(c, 0).geometry.position = glm::vec2(x, y);
+                ToolShapes::Sh(c, 0).geometry.width = w;
+                ToolShapes::Sh(c, 0).geometry.height = h;
+                c.neon.resolutionScale = 0.5f;
+                c.neon.rects[0].hueRotationRate = 0.0f;
+                return c;
+            };
+            const Config first = rect(9, 120.0f, 100.0f, 560.0f, 320.0f);
+            const Config second = rect(10, 420.0f, 260.0f, 520.0f, 300.0f);
+            // Beside them: crosses neither, so its tiles are none.
+            const Config apart = rect(9, 40.0f, 460.0f, 200.0f, 90.0f);
+            int failures = 0;
+            int compared = 0;
+            int control = 0;
+            const int FRAMES = 24;
+            const int FIRST_COMPARED = 8;
+            const int CONTROL_FRAME = 18;
+            for (const bool three : {false, true})
+            {
+                EdgeLightingEffect effect;
+                CreateEffect(effect);
+                for (int f = 0; f < FRAMES; ++f)
+                {
+                    Config multi = first;
+                    ToolShapes::AddRectOnShape(multi, second.neon.rects[0], ToolShapes::ShapeAt(second, 0));
+                    if (three)
+                    {
+                        ToolShapes::AddRectOnShape(multi, apart.neon.rects[0], ToolShapes::ShapeAt(apart, 0));
+                    }
+                    // The animated rect: the one that is not the tiled rect 1.
+                    NeonRectConfig &animated = multi.neon.rects[three ? 2 : 0];
+                    animated.intensity *= 1.0f - 0.02f * float(f);
+                    animated.hueRotationRate = 0.25f;
+                    if (f >= CONTROL_FRAME)
+                    {
+                        multi.neon.rects[1].intensity *= 1.0f - 0.02f * float(f);
+                    }
+                    effect.SetConfig(multi);
+                    effect.Update(DT);
+                    const std::vector<NeonTools::DrawRecord> draws = RecordedDraws(effect);
+                    if (f < FIRST_COMPARED)
+                    {
+                        continue;
+                    }
+                    const int tiles = CountKind(draws, NeonTools::PassKind::PTILE);
+                    const bool isControl = f >= CONTROL_FRAME;
+                    ++(isControl ? control : compared);
+                    if (isControl ? tiles == 0 : (tiles != 0 || CountKind(draws, NeonTools::PassKind::PRESOLVE) == 0))
+                    {
+                        ++failures;
+                        std::printf("  tiles%s, %d rects, frame %d: %d tile draw(s), %d resolve(s)\n",
+                                    isControl ? " control" : "", three ? 3 : 2, f, tiles,
+                                    CountKind(draws, NeonTools::PassKind::PRESOLVE));
+                    }
+                }
+            }
+            NeonTools::PassRecorder::Release();
+            std::printf("tile isolation: %d frame(s) animating a rect the tiled one does not read, %d control "
+                        "frame(s) animating the tiled one; %d failure(s)\n",
                         compared, control, failures);
             return failures;
         }
@@ -2301,7 +2436,7 @@ namespace NeonScaleCheck
 #ifdef NEON_SCALE_CHECK_INSTANCES
         if (only < 0)
         {
-            isolationFailures = RectIsolationCheck();
+            isolationFailures = RectIsolationCheck() + TileIsolationCheck();
             failures += isolationFailures;
         }
 #endif
