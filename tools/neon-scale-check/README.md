@@ -643,7 +643,7 @@ is the business of `shapes`, not of this comparison.
 ```
 
 The neon's CPU mirrors of shader terms, checked against the shader. Four
-functions in `lib/src/renderer/neon/neon-geometry.h` let the renderer SKIP
+functions in `lib/internal/renderer/neon/neon-geometry.h` let the renderer SKIP
 work it has proved invisible, and each proof is a hand copy of a shader term:
 if the copy drifts, a faint tail of glow is clipped and nothing else notices.
 Each has a bit in `NeonBypass::SHORTCUTS` that turns the shortcut off (the bits
@@ -672,8 +672,8 @@ four of eight variants that must NOT engage; all at scales 1.0, 0.5, 0.35.)
 whether the shortcut ENGAGES, per case, computed on the CPU from the very
 functions the renderer calls (`GetGlowInnerReach` below the sentinel and a hole
 of positive extent on both axes, `GetCornerSkip` below the sentinel,
-`IsPerimeterUnread`, `IsGlowCoverUnread` - the tool puts `lib/src` on its
-private include path for this). `engaged` is those cases out of all, and in
+`IsPerimeterUnread`, `IsGlowCoverUnread` - the tool reaches them through
+`lib/internal`, `lib/src` for a checkout from before the move). `engaged` is those cases out of all, and in
 brackets how many of them moved a pixel. A shortcut fails if fewer than a
 quarter of its cases engage (a predicate refactored to always-false), and for
 the hole and the corner skip also if NO engaged case moved a pixel: the CPU
