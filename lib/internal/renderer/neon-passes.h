@@ -121,6 +121,22 @@ namespace EdgeLighting
         /// and the walk are this file's. Called by NeonRenderer::Initialize.
         /// @return false if no format allocates.
         bool AllocateEmissionAtlas(NeonDetail::EmissionAtlas &atlas);
+        // --- Pass 0b: the glow coverage table ---
+
+        /// Pass 0b: bake the glow coverage table into @c mGlowCover.buffer -
+        /// for each piece of the emitter, the arcs' and the segments' coverage
+        /// over that piece's own extent, weighted by the halo's and the bloom's
+        /// kernel about a fragment's foot on it (neon-glow-cover.frag, V20 and
+        /// V21 in docs/records/review-findings.md).
+        /// Retargets the framebuffer and viewport, so it restores both before
+        /// returning, and clears both of @c mGlowCover's dirty masks on the
+        /// way out. Bakes only the pieces they name, by drawing its quad onto
+        /// their rectangles of the table - all of it in one draw when all are
+        /// dirty - and, for a piece only one light type dirtied, integrates
+        /// that type alone and writes its channels under @c glColorMask,
+        /// restoring the host's mask after.
+        /// @pre Blending disabled, and the light blocks packed this frame.
+        void RenderGlowCoverPass(NeonRectState &inst, const FrameContext &ctx, const InstanceConfig &config);
     } // namespace NeonPasses
 }
 

@@ -89,6 +89,7 @@ add_library(edge-lighting STATIC
     src/renderer/neon-rect-state.cpp
     src/renderer/neon-rect-keys.cpp
     src/renderer/neon-programs.cpp
+    src/renderer/neon-pass-cover.cpp
     src/renderer/neon-pass-emission.cpp
     src/renderer/neon-pass-uniforms.cpp
     src/renderer/debug-renderer.cpp
