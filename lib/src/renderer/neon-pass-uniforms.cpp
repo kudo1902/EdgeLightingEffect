@@ -40,11 +40,11 @@ namespace EdgeLighting
             shape.cornerRadius.Set(GeometryUtils::GetEffectiveCornerRadius(config.geometry) * scale);
         }
 
-        void UploadNeonUniforms(NeonRectState &rect, NeonUniforms::Shade &u, UniformBuffer &rectBlock, const glm::mat4 &mvp,
+        void UploadNeonUniforms(NeonRectState &inst, NeonUniforms::Shade &u, UniformBuffer &rectBlock, const glm::mat4 &mvp,
                                 float scale, float huePhase, const ShadeLimits &limits, bool blitOwnsCut,
                                 const InstanceConfig &config)
         {
-            const NeonShadeUniforms v = rect.makeShadeUniforms(mvp, scale, huePhase, limits, blitOwnsCut, config);
+            const NeonShadeUniforms v = inst.makeShadeUniforms(mvp, scale, huePhase, limits, blitOwnsCut, config);
             u.mvp.Set(v.mvp);
             u.resolutionScale.Set(v.resolutionScale);
             u.blitOwnsCut.Set(v.blitOwnsCut);
@@ -59,11 +59,11 @@ namespace EdgeLighting
             // The three LUT atlases are no longer read by the gather (the emission
             // pre-pass consumes them instead), but the pointwise path still samples
             // them for the colour-stop alpha - see the alpha reads in neon.frag.
-            rect.mGradientLUT.Bind(0);
+            inst.mGradientLUT.Bind(0);
             u.gradientLUT.Set(0);
-            rect.mSegmentLUT.Bind(1);
+            inst.mSegmentLUT.Bind(1);
             u.segmentLUT.Set(1);
-            rect.mArcLUT.Bind(2);
+            inst.mArcLUT.Bind(2);
             u.arcLUT.Set(2);
             // The glow coverage table from pass 0b, on its own unit - 3 and 4 are
             // the emission table or the gather buffer, depending on the path.
@@ -77,13 +77,13 @@ namespace EdgeLighting
             // table became lazy. The gradient ring stands in - already bound on
             // unit 0 for this same program, so baked, and never a render target,
             // so no feedback loop with any pass. Never sampled through this unit.
-            if (rect.mGlowCover.buffer.IsValid())
+            if (inst.mGlowCover.buffer.IsValid())
             {
-                rect.mGlowCover.buffer.BindTexture(5);
+                inst.mGlowCover.buffer.BindTexture(5);
             }
             else
             {
-                rect.mGradientLUT.Bind(5);
+                inst.mGradientLUT.Bind(5);
             }
             u.glowCover.Set(5);
         }
@@ -100,21 +100,21 @@ namespace EdgeLighting
             rectBlock.BindBase(RECT_BLOCK_BINDING);
         }
 
-        void BindGatherInputs(NeonRectState &rect, NeonUniforms::Gather &u, const InstanceConfig &config)
+        void BindGatherInputs(NeonRectState &inst, NeonUniforms::Gather &u, const InstanceConfig &config)
         {
             // Loop sample positions come from the LoopSamplesBlock UBO (see
             // neon-gather.frag) - raw float32 vec4[N], .xy holds the perimeter point in
             // the same scaled space as the transform.
-            rect.mLoopSamplesBlock.BindBase(LOOP_SAMPLES_BLOCK_BINDING);
+            inst.mLoopSamplesBlock.BindBase(LOOP_SAMPLES_BLOCK_BINDING);
             u.numSamples.Set(GetClampedNumSamples(config));
             // Emission table from pass 0 on unit 3; the gather texelFetches both
             // of its rows per sample.
-            rect.mAtlas.buffer.BindTexture(3);
+            inst.mAtlas.buffer.BindTexture(3);
             u.emission.Set(3);
-            u.emissionRow.Set(EMISSION_ROWS_PER_RECT * rect.mIndex);
+            u.emissionRow.Set(EMISSION_ROWS_PER_RECT * inst.mIndex);
         }
 
-        void BindGatherBuffer(NeonRectState &rect, NeonUniforms::GatherRead &u, const UVMap &gatherUV)
+        void BindGatherBuffer(NeonRectState &inst, NeonUniforms::GatherRead &u, const UVMap &gatherUV)
         {
             // Attachment 1 exists only with segments. Without them the shader's
             // uSegmentCount branch never reads uGatherSeg, but the unit still gets
@@ -123,18 +123,18 @@ namespace EdgeLighting
             // time whether or not it is read (the I33 stand-in, for unit 5, has
             // the same reason). Attachment 0 is this same frame's input, never a
             // target of the pass that reads it, so there is no feedback loop.
-            rect.mGather.buffer.BindTexture(3, 0);
+            inst.mGather.buffer.BindTexture(3, 0);
             u.gather.Set(3);
-            rect.mGather.buffer.BindTexture(4, rect.mGather.buffer.GetAttachmentCount() > 1 ? 1 : 0);
+            inst.mGather.buffer.BindTexture(4, inst.mGather.buffer.GetAttachmentCount() > 1 ? 1 : 0);
             u.gatherSeg.Set(4);
             u.uvScale.Set(gatherUV.scale);
             u.uvOffset.Set(gatherUV.offset);
         }
 
-        void BindLightBlocks(NeonRectState &rect)
+        void BindLightBlocks(NeonRectState &inst)
         {
-            rect.mLightBlocks.segment.BindBase(SEGMENT_BLOCK_BINDING);
-            rect.mLightBlocks.arc.BindBase(ARC_BLOCK_BINDING);
+            inst.mLightBlocks.segment.BindBase(SEGMENT_BLOCK_BINDING);
+            inst.mLightBlocks.arc.BindBase(ARC_BLOCK_BINDING);
         }
 
         void UploadEdgeMaskUniforms(NeonUniforms::EdgeMask &mask, float scale, const InstanceConfig &config)

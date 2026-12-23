@@ -49,7 +49,7 @@ namespace EdgeLighting
         /// the same @ref NeonShadeUniforms and bound at its binding point
         /// here, so each instance rebinds it before each pass); the pass-level
         /// ones (uMVP, uResolutionScale, uBlitOwnsCut) are plain uniforms.
-        void UploadNeonUniforms(NeonRectState &rect, NeonUniforms::Shade &u, UniformBuffer &rectBlock, const glm::mat4 &mvp, float scale,
+        void UploadNeonUniforms(NeonRectState &inst, NeonUniforms::Shade &u, UniformBuffer &rectBlock, const glm::mat4 &mvp, float scale,
                                 float huePhase, const ShadeLimits &limits, bool blitOwnsCut,
                                 const InstanceConfig &config);
 
@@ -62,7 +62,7 @@ namespace EdgeLighting
         /// gather pass runs the loop, so only it has them: @c mLoopSamplesBlock
         /// at its binding, @c uNumSamples (clamped), and the emission atlas on
         /// texture unit 3 as @c uEmission, with @c uEmissionRow the rect's first row.
-        void BindGatherInputs(NeonRectState &rect, NeonUniforms::Gather &u, const InstanceConfig &config);
+        void BindGatherInputs(NeonRectState &inst, NeonUniforms::Gather &u, const InstanceConfig &config);
 
         /// Bind @c mGather.buffer's attachments for @p shader (a neon.frag
         /// program, in use), with @p gatherUV, the map from the pass's vPos
@@ -71,7 +71,7 @@ namespace EdgeLighting
         /// @c uGatherSeg. With no segments unit 4 gets attachment 0 again,
         /// never read but complete: Apple's driver warns about a sampler bound
         /// to texture 0 whether or not it is read.
-        void BindGatherBuffer(NeonRectState &rect, NeonUniforms::GatherRead &u, const UVMap &gatherUV);
+        void BindGatherBuffer(NeonRectState &inst, NeonUniforms::GatherRead &u, const UVMap &gatherUV);
 
         /// Bind this rect's segment and arc blocks to their binding points.
         /// Binding points are context state shared by every rect, so each pass
@@ -79,7 +79,7 @@ namespace EdgeLighting
         /// phase - the edge ring - calls this itself: another rect's offscreen
         /// phase has rebound them since this rect's own.
         /// @ref packLightBlocks calls it too.
-        void BindLightBlocks(NeonRectState &rect);
+        void BindLightBlocks(NeonRectState &inst);
         /// The one-sided cut and the cutoffs, for @p mask at @p scale: what
         /// neon.frag and the ring field's composite (neon-ring-field.frag)
         /// apply after their tone map, and so the same numbers
@@ -109,12 +109,12 @@ namespace EdgeLighting
         void BeginEmissionStage(GLState &state, NeonPrograms &programs, NeonDetail::EmissionAtlas &atlas);
 
         /// Draws this rect's two rows of the atlas. Between Begin and End.
-        void DrawEmissionSlice(NeonRectState &rect);
+        void DrawEmissionSlice(NeonRectState &inst);
 
         void EndEmissionStage(const FrameContext &ctx, NeonPrograms &programs);
 
         /// Stage 1 for this rect alone: Begin, the slice if wanted, End.
-        void RenderEmissionStage(NeonRectState &rect, const FrameContext &ctx);
+        void RenderEmissionStage(NeonRectState &inst, const FrameContext &ctx);
 
         /// Allocates the emission atlas @p atlas in the best format the driver
         /// gives (RGBA16F, then RGBA8), once, for every rect: the format list
