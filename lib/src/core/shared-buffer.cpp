@@ -108,6 +108,19 @@ namespace EdgeLighting
         return true;
     }
 
+    bool SharedBuffer::BeginUpdate(GLState &gl, const glm::ivec2 &texels, const glm::ivec4 &window)
+    {
+        if (!mBuffer.IsValid() || !mDirtyKnown || GetTexels() != texels || !IsGridWide())
+        {
+            return false;
+        }
+        gl.Apply(PipelineState::Opaque());
+        mBuffer.Bind();
+        mDirty = window;
+        ++mVersion;
+        return true;
+    }
+
     void SharedBuffer::MarkReady(const glm::ivec2 &viewport)
     {
         mViewport = viewport;

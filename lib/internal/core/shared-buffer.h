@@ -175,6 +175,23 @@ namespace EdgeLighting
         bool BeginWrite(GLState &gl, const glm::ivec2 &texels, const glm::ivec4 &window,
                         const glm::ivec2 &origin = glm::ivec2(0), const glm::ivec2 &grid = glm::ivec2(0));
 
+        /// Redraw parts of a buffer that covers its grid and keep the rest:
+        /// bind it and move the version, clearing nothing. The caller clears
+        /// (@ref ClearTexels) and draws each part that changed. @p window is
+        /// the box of everything that may be non-zero AFTER those draws, which
+        /// is what a later write's clear and a reader of @ref GetWriteWindow
+        /// go by.
+        /// @return false, having bound nothing, when the buffer does not hold
+        ///         a defined image of @p texels: write it whole instead.
+        bool BeginUpdate(GLState &gl, const glm::ivec2 &texels, const glm::ivec4 &window);
+
+        /// Clear @p box (x0, y0, x1, y1 texels) of the buffer bound by
+        /// @ref BeginUpdate.
+        void ClearTexels(GLState &gl, const glm::ivec4 &box) const
+        {
+            mBuffer.ClearBufferRect(gl, box.x, box.y, box.z - box.x, box.w - box.y);
+        }
+
         /// Treat the texels as undefined: the next @ref BeginWrite clears the
         /// whole buffer rather than two windows. Moves nothing else. For
         /// verification (NeonBypass::CLEAR) - a producer never needs it.

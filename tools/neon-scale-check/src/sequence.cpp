@@ -1086,6 +1086,14 @@ namespace NeonScaleCheck
                 {
                     return "ring-field";
                 }
+                case NeonBypass::TILE_REUSE:
+                {
+                    return "tile-reuse";
+                }
+                case NeonBypass::RESOLVE_WINDOWS:
+                {
+                    return "resolve-windows";
+                }
                 case NeonBypass::FIELD_REBAKE:
                 {
                     return "field-rebake";
@@ -1985,7 +1993,11 @@ namespace NeonScaleCheck
         {
             for (uint32_t bit = 1; bit <= uint32_t(NeonBypass::ALL); bit <<= 1)
             {
-                addRun("normal-no-" + BypassName(bit), bit, Bound::NORMAL);
+                // ALL has gaps: the bits between are not skips.
+                if ((bit & uint32_t(NeonBypass::ALL)) != 0)
+                {
+                    addRun("normal-no-" + BypassName(bit), bit, Bound::NORMAL);
+                }
             }
             for (uint32_t bit = 1; bit <= uint32_t(NeonBypass::ALL); bit <<= 1)
             {

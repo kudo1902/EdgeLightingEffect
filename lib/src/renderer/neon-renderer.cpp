@@ -107,6 +107,7 @@ namespace EdgeLighting
         mSum->MarkNotReady();
         mSum->ForgetFormatTier();
         mSumRefused = false;
+        mSummedImage.valid = false;
         mFrameMode = FrameMode::OVER;
         mSummed.clear();
         mOffscreenDone = false;
@@ -312,11 +313,13 @@ namespace EdgeLighting
         }
         if ((mBypass & static_cast<uint32_t>(NeonBypass::CROSSING_TILES)) != 0)
         {
+            invalidateTiles();
             return;
         }
         const int tiles = NeonBatchTiles::Build(mBatch, glm::vec2(ctx.viewportSize));
         if (tiles == 0)
         {
+            invalidateTiles();
             return;
         }
         const glm::ivec2 need = NeonBatchTiles::Pack(mBatch, tiles);
@@ -329,18 +332,72 @@ namespace EdgeLighting
             {
                 rect.tiles = glm::vec4(0.0f);
             }
+            invalidateTiles();
+            return;
+        }
+        // The atlas persists, so only the rects whose tiles moved or changed
+        // draw. A rect with no tile this frame - or out of the sum - forgets
+        // its own: the others may be packed over them.
+        for (const std::unique_ptr<NeonInstance> &instance : mInstances)
+        {
+            if (std::find(mSummed.begin(), mSummed.end(), instance.get()) == mSummed.end())
+            {
+                instance->InvalidateBatchTiles();
+            }
+        }
+        bool stale[NEON_BATCH_RECTS] = {};
+        int tiled = 0;
+        int redrawn = 0;
+        for (int i = 0; i < count; ++i)
+        {
+            NeonInstance &instance = *mSummed[static_cast<size_t>(i)];
+            if (mBatch.rects[i].tiles.y == 0.0f)
+            {
+                instance.InvalidateBatchTiles();
+                continue;
+            }
+            ++tiled;
+            stale[i] = !instance.AreBatchTilesCurrent(mBatch, i, mTileAtlas);
+            redrawn += stale[i] ? 1 : 0;
+        }
+        if (redrawn == 0)
+        {
             return;
         }
         mTileAtlas.Bind();
         ctx.glState->Apply(PipelineState::Opaque());
-        // Whole: nothing reads outside a tile, but an unclear target is a load
-        // on a tiler.
-        mTileAtlas.ClearBuffer();
+        // Whole when every tile is redrawn: nothing reads outside a tile, but
+        // an unclear target is a load on a tiler. With tiles to keep, none:
+        // each draw covers its tile exactly.
+        if (redrawn == tiled)
+        {
+            mTileAtlas.ClearBuffer();
+        }
         for (int i = 0; i < count; ++i)
         {
-            mSummed[static_cast<size_t>(i)]->RenderBatchTiles(mBatch, i);
+            NeonInstance &instance = *mSummed[static_cast<size_t>(i)];
+            if (!stale[i])
+            {
+                continue;
+            }
+            if (instance.RenderBatchTiles(mBatch, i))
+            {
+                instance.CommitBatchTiles(mBatch, i, mTileAtlas);
+            }
+            else
+            {
+                instance.InvalidateBatchTiles();
+            }
         }
         RestoreTarget(ctx);
+    }
+
+    void NeonRenderer::invalidateTiles()
+    {
+        for (const std::unique_ptr<NeonInstance> &instance : mInstances)
+        {
+            instance->InvalidateBatchTiles();
+        }
     }
 
     void NeonRenderer::refuseSum(const char *why)
@@ -431,6 +488,7 @@ namespace EdgeLighting
             mSum->Release();
             mTileAtlas.Release();
             mCombineCache.Invalidate();
+            mSummedImage.valid = false;
             mCombinedLive = false;
         }
         registerShared(ready.empty() ? mInstances.front()->GetScaledBuffer() : ready.front()->GetScaledBuffer());
@@ -497,7 +555,7 @@ namespace EdgeLighting
         return true;
     }
 
-    void NeonRenderer::drawWindows(const std::vector<NeonInstance *> &ready)
+    void NeonRenderer::drawWindows(const std::vector<NeonInstance *> &ready, const glm::ivec4 *clip)
     {
         mPrograms.combine.Use();
         mPrograms.combineUniforms.mvp.Set(glm::mat4(1.0f));
@@ -505,7 +563,12 @@ namespace EdgeLighting
         for (NeonInstance *instance : ready)
         {
             const std::shared_ptr<SharedBuffer> &buffer = instance->GetScaledBuffer();
-            const glm::ivec4 w = buffer->GetWriteWindow();
+            glm::ivec4 w = buffer->GetWriteWindow();
+            if (clip)
+            {
+                w = glm::ivec4(glm::max(glm::ivec2(w), glm::ivec2(*clip)),
+                               glm::min(glm::ivec2(w.z, w.w), glm::ivec2(clip->z, clip->w)));
+            }
             if (w.z <= w.x || w.w <= w.y)
             {
                 continue;
@@ -552,6 +615,25 @@ namespace EdgeLighting
             bounds = glm::ivec4(std::min(bounds.x, w.x), std::min(bounds.y, w.y), std::max(bounds.z, w.z),
                                 std::max(bounds.w, w.w));
         }
+        mSummedNow.clear();
+        for (NeonInstance *instance : ready)
+        {
+            const SharedBuffer *buffer = instance->GetScaledBuffer().get();
+            mSummedNow.push_back({buffer->GetId(), buffer->GetVersion(), buffer->GetWriteWindow()});
+        }
+        // Only where a rect's part changed, when the sum and the image of the
+        // last resolve are still there to keep. The other bits redraw this
+        // pass for their own reasons, and each means all of it.
+        const uint32_t whole = static_cast<uint32_t>(NeonBypass::RESOLVE_WINDOWS) |
+                               static_cast<uint32_t>(NeonBypass::COMBINE) | static_cast<uint32_t>(NeonBypass::CLEAR);
+        if ((mBypass & whole) == 0 && mSummedImage.valid && mSummedImage.viewport == viewport &&
+            mSummedImage.grid == texels && mCombined->IsReady() && mSum->GetVersion() == mSummedImage.sumVersion &&
+            mCombined->GetVersion() == mSummedImage.combinedVersion && updateSummed(ctx, ready, bounds))
+        {
+            mCombineCache.Commit(key, true);
+            return true;
+        }
+        mSummedImage.valid = false;
         if ((mBypass & static_cast<uint32_t>(NeonBypass::CLEAR)) != 0)
         {
             mSum->ForgetContents();
@@ -587,6 +669,138 @@ namespace EdgeLighting
 
         mCombined->MarkReady(viewport);
         mCombineCache.Commit(key, true);
+        mSummedImage.valid = true;
+        mSummedImage.viewport = viewport;
+        mSummedImage.grid = texels;
+        mSummedImage.sumVersion = mSum->GetVersion();
+        mSummedImage.combinedVersion = mCombined->GetVersion();
+        mSummedImage.windows = mSummedNow;
+        return true;
+    }
+
+    void NeonRenderer::findDirtyBoxes()
+    {
+        mDirtyBoxes.clear();
+        const auto empty = [](const glm::ivec4 &b) { return b.z <= b.x || b.w <= b.y; };
+        const auto join = [&](const glm::ivec4 &a, const glm::ivec4 &b)
+        {
+            if (empty(a))
+            {
+                return b;
+            }
+            if (empty(b))
+            {
+                return a;
+            }
+            return glm::ivec4(glm::min(glm::ivec2(a), glm::ivec2(b)),
+                              glm::max(glm::ivec2(a.z, a.w), glm::ivec2(b.z, b.w)));
+        };
+        const auto find = [](const std::vector<SummedWindow> &in, uint64_t id) -> const SummedWindow *
+        {
+            for (const SummedWindow &w : in)
+            {
+                if (w.id == id)
+                {
+                    return &w;
+                }
+            }
+            return nullptr;
+        };
+        const auto push = [&](const glm::ivec4 &box)
+        {
+            if (!empty(box))
+            {
+                mDirtyBoxes.push_back(box);
+            }
+        };
+        for (const SummedWindow &now : mSummedNow)
+        {
+            const SummedWindow *before = find(mSummedImage.windows, now.id);
+            if (!before)
+            {
+                push(now.window);
+            }
+            else if (before->version != now.version)
+            {
+                push(join(before->window, now.window));
+            }
+        }
+        for (const SummedWindow &before : mSummedImage.windows)
+        {
+            if (!find(mSummedNow, before.id))
+            {
+                push(before.window);
+            }
+        }
+        // Boxes that share a texel become their bounding box, so none is
+        // resolved twice.
+        for (size_t a = 0; a < mDirtyBoxes.size(); ++a)
+        {
+            for (size_t b = a + 1; b < mDirtyBoxes.size(); ++b)
+            {
+                const glm::ivec4 &p = mDirtyBoxes[a];
+                const glm::ivec4 &q = mDirtyBoxes[b];
+                if (p.x < q.z && q.x < p.z && p.y < q.w && q.y < p.w)
+                {
+                    mDirtyBoxes[a] = join(p, q);
+                    mDirtyBoxes.erase(mDirtyBoxes.begin() + static_cast<std::ptrdiff_t>(b));
+                    a = static_cast<size_t>(-1);
+                    break;
+                }
+            }
+        }
+    }
+
+    bool NeonRenderer::updateSummed(const FrameContext &ctx, const std::vector<NeonInstance *> &ready,
+                                    const glm::ivec4 &bounds)
+    {
+        findDirtyBoxes();
+        // Nothing to redraw: neither buffer is written, so neither version
+        // moves, and no reader of the shared buffer sees a new one.
+        if (!mDirtyBoxes.empty())
+        {
+            if (!mSum->BeginUpdate(*ctx.glState, mSummedImage.grid, bounds))
+            {
+                return false;
+            }
+            // As the whole resolve: every rect's window added, here only
+            // inside the box, in the same order, over a cleared box.
+            for (const glm::ivec4 &box : mDirtyBoxes)
+            {
+                mSum->ClearTexels(*ctx.glState, box);
+                ctx.glState->Apply(PipelineState::Opaque().WithBlend(GL_ONE, GL_ONE, GL_ONE, GL_ONE));
+                drawWindows(ready, &box);
+                ctx.glState->Apply(PipelineState::Opaque());
+            }
+            if (!mCombined->BeginUpdate(*ctx.glState, mSummedImage.grid, bounds))
+            {
+                RestoreTarget(ctx);
+                return false;
+            }
+            mPrograms.resolve.Use();
+            mPrograms.resolveUniforms.mvp.Set(glm::mat4(1.0f));
+            mSum->BindTexture(0);
+            mPrograms.resolveUniforms.sum.Set(0);
+            for (const glm::ivec4 &box : mDirtyBoxes)
+            {
+                // Outside the bounds the texels are the clear's 0, as after a
+                // whole resolve.
+                mCombined->ClearTexels(*ctx.glState, box);
+                const glm::ivec2 lo = glm::max(glm::ivec2(box), glm::ivec2(bounds));
+                const glm::ivec2 hi = glm::min(glm::ivec2(box.z, box.w), glm::ivec2(bounds.z, bounds.w));
+                if (hi.x > lo.x && hi.y > lo.y)
+                {
+                    glViewport(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y);
+                    mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
+                }
+            }
+            mPrograms.resolve.Unuse();
+            RestoreTarget(ctx);
+        }
+        mCombined->MarkReady(mSummedImage.viewport);
+        mSummedImage.sumVersion = mSum->GetVersion();
+        mSummedImage.combinedVersion = mCombined->GetVersion();
+        mSummedImage.windows = mSummedNow;
         return true;
     }
 

@@ -435,10 +435,12 @@ namespace EdgeLighting
         GLOW_COVER_UNREAD = 1u << 12,  ///< The coverage table always baked and read (IsGlowCoverUnread).
         FIELD_REBAKE = 1u << 13,       ///< A held field is baked afresh before its composite, on every frame it would be reused (gain 1); not in EXACT / APPROXIMATE / ALL / SHORTCUTS. `sequence`'s field-key check.
         CROSSING_TILES = 1u << 14,     ///< No crossing tiles: where rings cross the drawing ring reads the other rects from their windows. Not in EXACT / APPROXIMATE / ALL / SHORTCUTS: `batch-reference`'s control.
+        TILE_REUSE = 1u << 15,         ///< Every rect's crossing tiles redrawn on every summed frame.
+        RESOLVE_WINDOWS = 1u << 16,    ///< A resolve that runs sums and tone-maps the whole union, never only the windows that moved.
         SHORTCUTS = 0x1e00u,           ///< GLOW_HOLE | CORNER_SKIP | PERIMETER_UNREAD | GLOW_COVER_UNREAD; not in ALL.
-        EXACT = 0x11fu,       ///< EMISSION | GLOW_COVER | OFFSCREEN | CLEAR | REBUILD | COMBINE.
+        EXACT = 0x1811fu,     ///< EMISSION | GLOW_COVER | OFFSCREEN | CLEAR | REBUILD | COMBINE | TILE_REUSE | RESOLVE_WINDOWS.
         APPROXIMATE = 0xe0u,  ///< GATHER | GLOW_FIELD | RING_FIELD.
-        ALL = 0x1ffu,
+        ALL = 0x181ffu,       ///< EXACT | APPROXIMATE.
     } NeonBypass;
 
     /// One neon rect: everything that describes ONE rect's glow - its tables,
@@ -790,7 +792,16 @@ namespace EdgeLighting
         /// the bound atlas: its ring's light, linear and unmasked, from the
         /// ring field when the ring is drawn from it this frame and shaded
         /// otherwise. Needs what RenderBatchRing needs but the windows.
-        void RenderBatchTiles(const NeonBatchBlockData &block, int self);
+        bool RenderBatchTiles(const NeonBatchBlockData &block, int self);
+        /// Whether @p atlas still holds exactly what @ref RenderBatchTiles
+        /// would draw for this rect now, so that it need not run.
+        /// @pre the rect has tiles in @p block, and @p atlas is allocated.
+        bool AreBatchTilesCurrent(const NeonBatchBlockData &block, int self, const Framebuffer &atlas) const;
+        /// Record that @ref RenderBatchTiles drew them.
+        void CommitBatchTiles(const NeonBatchBlockData &block, int self, const Framebuffer &atlas);
+        /// The atlas no longer holds this rect's tiles: it had none this frame,
+        /// so another rect's may lie where they were.
+        void InvalidateBatchTiles() { mTileCache.Invalidate(); }
         /// The summed frame's blit where this rect alone, or no mask, is at
         /// play: its ordinary blit of @p sum, the shared buffer, over
         /// @p vertices (effect-frame px, a NeonBatchCells::Plan list).
@@ -1586,6 +1597,10 @@ namespace EdgeLighting
         ///      are part of the key.
         const PassKey &makeEmissionKey(float huePhase, const InstanceConfig &config) const;
 
+        /// Every input of this rect's crossing tiles: what
+        /// @ref RenderBatchTiles uploads, binds and places.
+        const PassKey &makeTileKey(const NeonBatchBlockData &block, int self, const Framebuffer &atlas) const;
+
         /// Whether the rect's emission slice's contents still describe this frame,
         /// i.e. whether pass 0 has to run at all.
         ///
@@ -1991,7 +2006,7 @@ namespace EdgeLighting
         /// reads straight after the call.
         struct KeyScratch
         {
-            PassKey emission, gather, shade, field, ringField;
+            PassKey emission, gather, shade, field, ringField, tiles;
         };
         mutable KeyScratch mKeyScratch;
 
@@ -2119,6 +2134,10 @@ namespace EdgeLighting
         /// (ScaledTarget::DefaultFormats). Shared with the effect's registry, so a reader
         /// never outlives it; released when the layer is disabled.
         ScaledTarget mScaled;
+
+        /// What this rect's crossing tiles in the renderer's atlas were drawn
+        /// from: @ref makeTileKey.
+        PassCache mTileCache;
 
         /// What this frame's @ref RenderOffscreen left for @ref Render - see
         /// @ref FrameState.

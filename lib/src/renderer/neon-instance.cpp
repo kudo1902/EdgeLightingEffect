@@ -430,6 +430,7 @@ namespace EdgeLighting
 
     void NeonInstance::OnContextLost()
     {
+        mTileCache.Invalidate();
         // Every record of a pass drawn, a program built or a table uploaded
         // describes objects that no longer exist. The Framebuffers, LUT
         // textures, UBOs and meshes forgot their names on their own and read as
@@ -1240,13 +1241,13 @@ namespace EdgeLighting
         mPrograms.batchRing.Unuse();
     }
 
-    void NeonInstance::RenderBatchTiles(const NeonBatchBlockData &block, int self)
+    bool NeonInstance::RenderBatchTiles(const NeonBatchBlockData &block, int self)
     {
         const int first = static_cast<int>(block.rects[self].tiles.x);
         const int count = static_cast<int>(block.rects[self].tiles.y);
         if (count == 0)
         {
-            return;
+            return false;
         }
         std::vector<float> vertices;
         for (int i = first; i < first + count; ++i)
@@ -1257,7 +1258,7 @@ namespace EdgeLighting
         const glm::ivec2 viewport = mFrame.viewport;
         if (!uploadFrameVertices(mBatchTileMesh, viewport, vertices))
         {
-            return;
+            return false;
         }
         const glm::vec2 centre = frameCentre(viewport);
 
@@ -1294,7 +1295,7 @@ namespace EdgeLighting
             u.ceiling.Set(static_cast<float>(NEON_LINEAR_MAX));
             draw(u.mvp);
             mPrograms.batchTileField.Unuse();
-            return;
+            return true;
         }
         bindLightBlocks();
         NeonUniforms::BatchTile &u = mPrograms.batchTileUniforms;
@@ -1305,6 +1306,76 @@ namespace EdgeLighting
         u.ceiling.Set(static_cast<float>(NEON_LINEAR_MAX));
         draw(u.shade.mvp);
         mPrograms.batchTile.Unuse();
+        return true;
+    }
+
+    const PassKey &NeonInstance::makeTileKey(const NeonBatchBlockData &block, int self,
+                                             const Framebuffer &atlas) const
+    {
+        // Everything RenderBatchTiles draws from. Add an input to that draw (or
+        // to the two tile programs) and it belongs here, or a still crossing
+        // keeps the light of the frame before the input moved.
+        //
+        // SHADOWING, as in makeShadeKey:
+        //  - the viewport vs the centre and the boxes: it only places them.
+        //  - a tile's offset vs the other tiles' boxes: NeonBatchTiles::Pack
+        //    is a function of the whole set, so a rect whose own tiles held
+        //    still is redrawn when another's moved them.
+        //  - the atlas stamp vs a change of size: it also covers a release and
+        //    a new context, which nothing else here would see.
+        //  - on the field path, the ring field's layout vs its produced stamp
+        //    (a layout change re-bakes the field).
+        //  - on the shading path, the LUT and block versions vs the gather's
+        //    stamp: what re-bakes the emission table redraws the gather.
+        PassKey &key = mKeyScratch.tiles;
+        key.Clear();
+        key.Add(atlas.GetStamp());
+        const int first = static_cast<int>(block.rects[self].tiles.x);
+        const int count = static_cast<int>(block.rects[self].tiles.y);
+        for (int i = first; i < first + count; ++i)
+        {
+            key.Add(block.tiles[i].box);
+            key.Add(block.tiles[i].offset);
+        }
+        key.Add(frameCentre(mFrame.viewport));
+        key.Add(mFrame.viewport);
+        key.Add(mFrame.ringField.use ? 1 : 0);
+        key.Add(mGather.produced.stamp);
+        key.Add(mFrame.gatherUVFull.scale);
+        key.Add(mFrame.gatherUVFull.offset);
+        const InstanceConfig &config = mCurrentConfig;
+        if (mFrame.ringField.use)
+        {
+            const RingFieldLayout &layout = mRingField.layout;
+            key.Add(layout.origin);
+            key.Add(layout.hole);
+            key.Add(layout.rows);
+            key.Add(mRingField.produced.stamp);
+            key.Add(mFrame.ringField.gain);
+            key.Add(config.neon.segmentBoosts.empty() ? 0 : 1);
+            return key;
+        }
+        // The ring's shading: every uniform (the transform is per tile, and
+        // the boxes and centre above stand for it), the textures and blocks by
+        // version.
+        makeShadeUniforms(glm::mat4(1.0f), 1.0f, mFrame.huePhase, mRingLimits, false, config).AppendTo(key);
+        key.Add(mGradientLUT.GetVersion());
+        key.Add(mSegmentLUT.GetVersion());
+        key.Add(mArcLUT.GetVersion());
+        key.Add(mLightBlocks.segment.GetVersion());
+        key.Add(mLightBlocks.arc.GetVersion());
+        key.Add(mGlowCover.produced.stamp);
+        return key;
+    }
+
+    bool NeonInstance::AreBatchTilesCurrent(const NeonBatchBlockData &block, int self, const Framebuffer &atlas) const
+    {
+        return mTileCache.Hit(makeTileKey(block, self, atlas), bypasses(NeonBypass::TILE_REUSE));
+    }
+
+    void NeonInstance::CommitBatchTiles(const NeonBatchBlockData &block, int self, const Framebuffer &atlas)
+    {
+        mTileCache.Commit(makeTileKey(block, self, atlas), true);
     }
 
     void NeonInstance::RenderBatchPlain(const FrameContext &ctx, const std::vector<float> &vertices,

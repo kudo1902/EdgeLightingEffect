@@ -203,6 +203,34 @@ namespace EdgeLighting
         /// combined buffer kept the removed rect where it was. Invalid while
         /// @c mCombined holds nothing.
         PassCache mCombineCache;
+
+        /// One rect's part of the sum, as last resolved.
+        typedef struct SummedWindow
+        {
+            uint64_t id = 0;      ///< SharedBuffer::GetId of the rect's buffer.
+            uint64_t version = 0; ///< Its version when it was added.
+            glm::ivec4 window{0}; ///< Its write window, grid texels.
+        } SummedWindow;
+
+        /// What @c mSum and @c mCombined hold since the last resolve, so that
+        /// the next can redraw only where a rect's part changed. Trusted only
+        /// while both buffers are still at the versions it left them at: a
+        /// combine, a release or anything else that writes one moves its
+        /// version.
+        typedef struct SummedImage
+        {
+            bool valid = false;
+            glm::ivec2 viewport{0};
+            glm::ivec2 grid{0};
+            uint64_t sumVersion = 0;
+            uint64_t combinedVersion = 0;
+            std::vector<SummedWindow> windows;
+        } SummedImage;
+        SummedImage mSummedImage;
+        /// This frame's windows and the boxes to redraw, kept for their capacity.
+        std::vector<SummedWindow> mSummedNow;
+        std::vector<glm::ivec4> mDirtyBoxes;
+
         /// A combine has been attempted since the buffer was last released.
         bool mCombinedLive = false;
 
@@ -225,8 +253,9 @@ namespace EdgeLighting
         /// The summed frame's rects and crossing tiles, built by
         /// @ref prepareBatch and uploaded by renderSummed.
         NeonBatchBlockData mBatch;
-        /// The crossing tiles' atlas (RGBA16F), redrawn every summed frame as
-        /// the rings are; released with @c mCombined.
+        /// The crossing tiles' atlas (RGBA16F). It persists between frames: a
+        /// rect's tiles are redrawn only when something they are drawn from
+        /// changed (NeonInstance::makeTileKey). Released with @c mCombined.
         Framebuffer mTileAtlas{"NeonRenderer.CrossingAtlas"};
         UniformBuffer mBatchBlock;
         FrameMode mFrameMode = FrameMode::OVER;
@@ -249,7 +278,17 @@ namespace EdgeLighting
         bool renderResolvePass(const FrameContext &ctx, const std::vector<NeonInstance *> &ready);
         /// Draw each of @p ready's write windows, texel for texel, into the
         /// bound grid-wide buffer under the blend already applied.
-        void drawWindows(const std::vector<NeonInstance *> &ready);
+        /// With @p clip (grid texels), only the part of each window inside it.
+        void drawWindows(const std::vector<NeonInstance *> &ready, const glm::ivec4 *clip = nullptr);
+        /// Fill @c mDirtyBoxes with disjoint boxes holding every texel where
+        /// @c mSummedNow and the last resolve's windows may differ: the old and
+        /// new window of each rect that changed, appeared or left.
+        void findDirtyBoxes();
+        /// Sum and tone-map @c mDirtyBoxes alone. False, having drawn nothing,
+        /// when the kept image cannot be updated.
+        bool updateSummed(const FrameContext &ctx, const std::vector<NeonInstance *> &ready, const glm::ivec4 &bounds);
+        /// No crossing tile in the atlas can be trusted.
+        void invalidateTiles();
         /// Phase 2 of a summed frame: the fills, the one blit, the rings.
         void renderSummed(const FrameContext &ctx);
 
