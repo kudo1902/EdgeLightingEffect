@@ -184,11 +184,11 @@ namespace EdgeLighting
         mRingField.box.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
 
         NeonInputs::RebuildLoopSamples(*this, mCurrentConfig);
-        setupGeometry(mCurrentConfig);
-        setupFillGeometry(mCurrentConfig);
-        // After setupGeometry: the blit's outer frame reads the glow margin it
+        NeonInputs::SetupGeometry(*this, mCurrentConfig);
+        NeonInputs::SetupFillGeometry(*this, mCurrentConfig);
+        // After SetupGeometry: the blit's outer frame reads the glow margin it
         // computes.
-        setupRingGeometry(mCurrentConfig);
+        NeonInputs::SetupRingGeometry(*this, mCurrentConfig);
         NeonInputs::BakeLUTs(*this, mCurrentConfig);
 
         mInitialized = true;
@@ -380,7 +380,7 @@ namespace EdgeLighting
                                    config.neon.glowRadius != mCurrentConfig.neon.glowRadius ||
                                    config.neon.bloomStrength != mCurrentConfig.neon.bloomStrength ||
                                    config.neon.intensity != mCurrentConfig.neon.intensity ||
-                                   // lineWidth feeds setupGeometry's filament-reach floor, which is
+                                   // lineWidth feeds SetupGeometry's filament-reach floor, which is
                                    // what sizes the quad whenever glowRadius is small. Miss it and a
                                    // widened filament keeps the old, tighter margin and gets clipped
                                    // on the OUTSIDE only (the quad bounds the exterior; the interior
@@ -389,14 +389,14 @@ namespace EdgeLighting
                                    // lineWidth / 10.4 the glow term wins the max() anyway.
                                    config.neon.lineWidth != mCurrentConfig.neon.lineWidth ||
                                    // filamentFalloff sets how many sigmas the filament
-                                   // reaches, so it sizes the quad too (see setupGeometry).
+                                   // reaches, so it sizes the quad too (see SetupGeometry).
                                    config.neon.filamentFalloff != mCurrentConfig.neon.filamentFalloff ||
                                    config.neon.outsideCutoff != mCurrentConfig.neon.outsideCutoff ||
                                    // glowSide and insideCutoff BOUND THE QUAD NOW. They did not
                                    // when this gate was written - the quad was rect + glow reach
                                    // whatever the glow did with its own interior, so both of these
-                                   // moved only the shader's discards. @ref setupGeometry now caps
-                                   // the margin under GlowSide::INSIDE and cuts a hole for the
+                                   // moved only the shader's discards. @ref NeonInputs::SetupGeometry
+                                   // now caps the margin under GlowSide::INSIDE and cuts a hole for the
                                    // other two, so a change to either has to rebuild it.
                                    //
                                    // Missing them does not under-draw, it draws the PREVIOUS
@@ -599,18 +599,18 @@ namespace EdgeLighting
 
         if (geometryDirty || emissionDirty)
         {
-            setupGeometry(config);
-            // The blit / ring partition, after setupGeometry because the blit's
+            NeonInputs::SetupGeometry(*this, config);
+            // The blit / ring partition, after SetupGeometry because the blit's
             // outer frame reads the glow margin it computes. Gated on the same
             // set: the ring is sized by the filament and the scale and clipped
             // by glowSide and the cutoffs, and the blit is bounded by the glow
             // margin too - all of them in geometryDirty already.
-            setupRingGeometry(config);
+            NeonInputs::SetupRingGeometry(*this, config);
         }
 
         if (fillDirty)
         {
-            setupFillGeometry(config);
+            NeonInputs::SetupFillGeometry(*this, config);
         }
 
         NeonInputs::BakeLUTs(*this, config);

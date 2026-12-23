@@ -325,7 +325,7 @@ namespace EdgeLighting
         key.Add(mGlowCover.produced.stamp);
         key.Add(mGather.produced.stamp);
         // The quad it draws (the hole, the margin, the bounds all go through
-        // setupGeometry's upload) and the window of the buffer it writes.
+        // SetupGeometry's upload) and the window of the buffer it writes.
         key.Add(mGlowMesh.stamp);
         key.Add(window);
         key.Add(layout.origin);

@@ -74,7 +74,7 @@ namespace EdgeLighting
                             : CUTOFF_DISABLED_SIZE;
         }
 
-        /// Slack, in full-res px, on the bounds @ref NeonInstance::setupGeometry
+        /// Slack, in full-res px, on the bounds @ref NeonInputs::SetupGeometry
         /// derives for the glow quad's inner hole and for its outer edge under
         /// GlowSide::INSIDE.
         ///
@@ -85,7 +85,7 @@ namespace EdgeLighting
         /// the extra fragments shade to coverage 0, which this pass's
         /// premultiplied blend leaves the destination untouched by. Rounding
         /// inward would clip the glow, so this errs outward on purpose, exactly
-        /// as FILL_EDGE_SAFETY does in @ref NeonInstance::setupFillGeometry.
+        /// as FILL_EDGE_SAFETY does in @ref NeonInputs::SetupFillGeometry.
         ///
         /// NOT applied to the outside-cutoff cap, which keeps its own +1: that
         /// one feeds the shader's fadeStart floor through uQuadMargin, so its
@@ -106,7 +106,7 @@ namespace EdgeLighting
         /// Trace it: a disabled cutoff arrives as CUTOFF_DISABLED_SIZE, so in
         /// black-rect.frag dIn = d + 1e6 is hugely positive and dOut = d - 1e6
         /// hugely negative, both smoothsteps saturate, and coverage is exactly
-        /// 1 at every fragment. @ref setupFillGeometry independently
+        /// 1 at every fragment. @ref NeonInputs::SetupFillGeometry independently
         /// degenerates its ring to a solid +-1e6 quad in the same case (the
         /// hole collapses to zero extent). The two together were drawing the
         /// whole viewport through the shader to write what a clear writes -
@@ -381,7 +381,7 @@ namespace EdgeLighting
 
         /// @ref FilamentExtent for @p config at @p scale. The glow quad needs
         /// it to clear the filament (@ref GetGlowMargin), and the edge ring
-        /// sizes itself from the full-res one (@ref NeonInstance::setupRingGeometry).
+        /// sizes itself from the full-res one (@ref NeonInputs::SetupRingGeometry).
         /// One function so the two cannot drift from each other or from
         /// neon.frag, whose sigma / reachSigmas this mirrors.
         inline FilamentExtent GetFilamentExtent(const InstanceConfig &config, float scale)
@@ -450,7 +450,7 @@ namespace EdgeLighting
         /// is capped. RING_GUARD_TEXELS then adds the reduced buffer's bilinear
         /// footprint. See neon-tuning.h for the calibration.
         ///
-        /// Asked by @ref NeonInstance::setupRingGeometry to build the ring (and,
+        /// Asked by @ref NeonInputs::SetupRingGeometry to build the ring (and,
         /// through it, the gather pass's quad, which covers the ring).
         inline float GetRingWidth(const InstanceConfig &config, float scale)
         {
@@ -472,7 +472,7 @@ namespace EdgeLighting
         }
 
         /// How far past the rect edge the glow quad reaches, in the px space
-        /// of @p scale: the margin @ref NeonInstance::setupGeometry builds the
+        /// of @p scale: the margin @ref NeonInputs::SetupGeometry builds the
         /// quad with and hands neon.frag as uQuadMargin. At @p scale 1.0 and
         /// without the blit's guard (@p blitOwnsCut false) it is the margin the
         /// edge ring fades against.
@@ -852,7 +852,7 @@ namespace EdgeLighting
         /// corner radius @p r): that set is a rounded box grown by @p dist with
         /// its radius grown to match, and its largest inscribed rectangle clears
         /// the corner arc by CORNER_INSET_FACTOR of that radius. The hole
-        /// construction setupFillGeometry and the glow quad have always used,
+        /// construction SetupFillGeometry and the glow quad have always used,
         /// for either sign of @p dist. Clamped at 0.
         inline glm::vec2 GetInscribedBox(float hw, float hh, float r, float dist)
         {
@@ -878,7 +878,7 @@ namespace EdgeLighting
         ///
         /// Every edge comes straight from the two boxes' own floats, so two
         /// calls that share a box share its edges bit for bit. That is what
-        /// lets NeonInstance::setupRingGeometry split the screen between the
+        /// lets NeonInputs::SetupRingGeometry split the screen between the
         /// ring and the blit with no pixel drawn by both and none by neither.
         inline void PushAnnulus(std::vector<float> &v, glm::vec2 outer, glm::vec2 inner)
         {
@@ -927,7 +927,7 @@ namespace EdgeLighting
         /// cutoff on the side glowSide culls is neutralised exactly as those
         /// shaders neutralise it. So beyond this extent, plus LIT_EDGE_SAFETY,
         /// every pass that composites the glow writes 0 - and drawing there is
-        /// pure cost, which is what @ref NeonInstance::setupRingGeometry stops
+        /// pure cost, which is what @ref NeonInputs::SetupRingGeometry stops
         /// paying for.
         inline EdgeExtent GetLitExtent(const InstanceConfig &config)
         {

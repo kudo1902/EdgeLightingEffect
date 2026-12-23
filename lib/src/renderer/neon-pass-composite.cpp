@@ -56,7 +56,7 @@ namespace EdgeLighting
                                        static_cast<float>(viewportHeight) - config.geometry.position.y - halfRectH);
 
             // A shaped mode reaching the shader below draws the band ring built by
-            // @ref setupFillGeometry, which is in full-res rect-local pixels and so
+            // @ref NeonInputs::SetupFillGeometry, which is in full-res rect-local pixels and so
             // needs a full-res transform to place it. A coverage-1 mode that could
             // not take the clear draws the identity-MVP fullscreen quad instead,
             // which is what `ring` selects between - no ring was built for it. The
@@ -68,13 +68,13 @@ namespace EdgeLighting
             // leaves exactly uOpaqueColor.rgb and alpha 1, which is what glClear
             // writes - and a clear costs no fragments, no blending and no vertex
             // work. Measured here at 3840x2160 it takes ~0.4 ms off the pass, the
-            // one case @ref setupFillGeometry's ring cannot help with because the
+            // one case @ref NeonInputs::SetupFillGeometry's ring cannot help with because the
             // coverage really is the whole screen.
             //
             // The test is @ref FillsWholeViewport, not `mode == ALL`: BOTH with
             // both cutoffs disabled produces identical output, and that is the
             // DEFAULT cutoff state, so it was the common way into this cost rather
-            // than a corner case. @ref setupFillGeometry asks the same function, so
+            // than a corner case. @ref NeonInputs::SetupFillGeometry asks the same function, so
             // a coverage-1 mode always arrives with an empty mFillMesh.
             //
             // Measured on that BOTH case with debug.opaqueOnly isolating the pass,
@@ -173,7 +173,7 @@ namespace EdgeLighting
             fill.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
             // The FILL's own cutoff pair, never the glow's - see
             // NeonRectConfig::opaqueInsideCutoff. Same size, sentinel and softness as
-            // setupFillGeometry reads, so the ring bounds exactly what this
+            // SetupFillGeometry reads, so the ring bounds exactly what this
             // shades. Softness goes up as configured, exactly as neon.frag's does:
             // black-rect.frag treats a negative one as 0 when placing the fade and
             // floors its width at `aa`, so a CPU-side clamp would add nothing.
@@ -219,7 +219,7 @@ namespace EdgeLighting
             // where the edge ring puts them. See neon-blit.frag.
             // The area this pass covers can be EMPTY - a one-sided glow, or a
             // cutoff band no wider than the ring, leaves nothing outside the ring
-            // that can be lit (setupRingGeometry). That is not a failure to fall
+            // that can be lit (SetupRingGeometry). That is not a failure to fall
             // back from: drawing anything here would draw over the ring.
             if (mesh.count == 0)
             {
@@ -234,7 +234,7 @@ namespace EdgeLighting
             // measures in destination pixels, the gather measures in buffer ones.
             //
             // The area this pass covers is everything outside the edge ring that
-            // can still be lit (setupRingGeometry) - mBlitMesh, in full-res
+            // can still be lit (SetupRingGeometry) - mBlitMesh, in full-res
             // rect-local px. vPos is then rect-local px rather than NDC, and maps
             // onto the reduced buffer through @p scaledUV - the map of its region,
             // the whole viewport (GetViewportRegion), which RenderOffscreen derives

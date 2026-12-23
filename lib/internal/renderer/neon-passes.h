@@ -287,7 +287,8 @@ namespace EdgeLighting
         /// @c opaqueMode != NONE.
         ///
         /// Draws @c mFillMesh (the band ring from
-        /// @ref setupFillGeometry) for every mode whose coverage is shaped.
+        /// @ref NeonInputs::SetupFillGeometry) for every mode whose coverage is
+        /// shaped.
         /// A fill that covers every pixel at coverage 1 runs no shader: it is
         /// a scissored @c glClear, bounded by the intersection of the viewport
         /// with the host's own clip (from the state cache). The composite state

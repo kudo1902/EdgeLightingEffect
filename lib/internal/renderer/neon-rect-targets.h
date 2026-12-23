@@ -34,9 +34,9 @@ namespace EdgeLighting
         /// @ref Upload does not repeat it.
         ///
         /// @par Lifetime
-        /// The geometry builders (@ref NeonInstance::setupGeometry,
-        /// @ref NeonInstance::setupFillGeometry,
-        /// @ref NeonInstance::setupRingGeometry) @ref Upload a mesh whenever
+        /// The geometry builders (@ref NeonInputs::SetupGeometry,
+        /// @ref NeonInputs::SetupFillGeometry,
+        /// @ref NeonInputs::SetupRingGeometry) @ref Upload a mesh whenever
         /// the geometry it bounds changes, @c GL_DYNAMIC_DRAW. A Mesh holds a
         /// VertexArray, which creates its GL names on first use, so
         /// constructing the renderer touches no GL, and
@@ -272,7 +272,7 @@ namespace EdgeLighting
         /// quad's fade margin and the corner-arc skip, in the px of the pass
         /// that draws. One for pass 1b and its field's bake, scaled
         /// (@c mGlowLimits), one for the edge ring and its field's bake, at
-        /// scale 1.0 (@c mRingLimits) - both set by @ref setupGeometry and
+        /// scale 1.0 (@c mRingLimits) - both set by @ref NeonInputs::SetupGeometry and
         /// handed to @ref UploadNeonUniforms together.
         typedef struct ShadeLimits
         {

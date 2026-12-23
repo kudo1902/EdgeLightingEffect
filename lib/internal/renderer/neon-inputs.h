@@ -56,6 +56,53 @@ namespace EdgeLighting
         /// bitmask. An upload that repeats the last bytes is skipped and
         /// moves no version (@ref NeonRectState::makeEmissionKey).
         void PackLightBlockData(NeonRectState &inst, const InstanceConfig &config);
+
+        // --- Geometry: the meshes the passes draw ----------------------------
+        /// Build @c mGlowMesh, pass 1b's quad - the rect plus the glow's reach,
+        /// in scaled rect-local px, with a hole where the glow cannot reach -
+        /// and the margins, corner skips and inner reach the shading fades and
+        /// skips against (@c mGlowLimits.quadMargin, @c mRingLimits.quadMargin, @c mGlowLimits.cornerSkip,
+        /// @c mRingLimits.cornerSkip, @c mGlowInnerReach), plus @c mGlowBounds.
+        void SetupGeometry(NeonRectState &inst, const InstanceConfig &config);
+
+        /// Build @c mFillMesh: the geometry that BOUNDS the opaque
+        /// fill, as a rectangular annulus in full-resolution rect-local pixels.
+        ///
+        /// The fill used to rasterise the whole viewport and let the fragment
+        /// shader @c discard everything outside the band. That is the pattern
+        /// @ref SetupGeometry exists to avoid ("geometry bounds the far region
+        /// instead of a per-fragment discard"), and it cost the same whether
+        /// the band was 20 px or the entire screen - measurably, a fixed
+        /// full-viewport charge on every frame with @c opaqueMode set.
+        ///
+        /// Builds nothing (@c mFillMesh count 0) whenever the fill's coverage
+        /// is 1 at every pixel - @c ALL by definition, and @c BOTH with both
+        /// of the fill's cutoffs (@c NeonRectConfig::opaqueInsideCutoff /
+        /// @c opaqueOutsideCutoff) disabled by arithmetic (their default state,
+        /// so the common way in). Those modes need no bounding geometry either way:
+        /// @ref RenderFillPass clears for them, and on the rare state where
+        /// a clear would not clip like a draw it falls back to the static
+        /// fullscreen quad, never to a ring. Both passes ask one shared
+        /// predicate so they cannot disagree; see @c FillsWholeViewport.
+        void SetupFillGeometry(NeonRectState &inst, const InstanceConfig &config);
+
+        /// Build the two FULL-RES partition meshes, from one set
+        /// of box coordinates: @c mRingMesh, a rectangular annulus over
+        /// the edge ring (GetRingWidth either side of the edge, clipped to the
+        /// band the glow can still be lit in), which pass 2c re-shades at full
+        /// resolution; and @c mBlitMesh, which pass 2b composites the
+        /// reduced buffer over - the ring's complement, bounded to where the
+        /// glow can be non-zero (its lit band and its fade margin), and so
+        /// possibly empty.
+        ///
+        /// The two share their boundary vertices bit for bit, so the rasteriser
+        /// gives every pixel to at most one of them - both composite
+        /// premultiplied-over, and a pixel drawn by both would composite twice.
+        /// It also builds the gather pass's quad (@c mGatherMesh), and records
+        /// the ring's and the gather quad's boxes (@c mRingBounds,
+        /// @c mGatherBounds). Reads
+        /// @c mGlowLimits.quadMargin, so it runs after @ref SetupGeometry.
+        void SetupRingGeometry(NeonRectState &inst, const InstanceConfig &config);
     } // namespace NeonInputs
 }
 

@@ -66,15 +66,15 @@ namespace EdgeLighting
         /// compare directly. A mesh built from one is in its own pass's space: the
         /// edge ring's and the blit's in full-res rect-local px, the same
         /// units, but the gather's and the glow quad's in SCALED px - which is
-        /// why setupRingGeometry pushes the gather quad as
+        /// why SetupRingGeometry pushes the gather quad as
         /// <tt>outer * scale</tt> while @c mGatherBounds keeps the full-res
         /// values.
         ///
         /// Used for @c mGlowBounds (pass 1b's quad, the hole where the glow
-        /// cannot reach - @ref NeonInstance::setupGeometry), @c mRingBounds (the
+        /// cannot reach - @ref NeonInputs::SetupGeometry), @c mRingBounds (the
         /// edge ring's band) and @c mGatherBounds (the gather quad, also cached
         /// in @c GatherCache::bounds) - the last two built by
-        /// @ref NeonInstance::setupRingGeometry.
+        /// @ref NeonInputs::SetupRingGeometry.
         typedef struct Annulus
         {
             glm::vec2 outer{0.0f}; ///< The box's half width and half height, full-res px from the rect's centre.
@@ -139,7 +139,7 @@ namespace EdgeLighting
         } BufferRegion;
 
         /// How the ring's pixels are packed into @c mRingField.buffer. The ring
-        /// is an axis-aligned annulus (setupRingGeometry's PushAnnulus), so a
+        /// is an axis-aligned annulus (SetupRingGeometry's PushAnnulus), so a
         /// box of pixels minus a hole: its bottom and top strips are stored as
         /// they are, one above the other, and its left and right strips
         /// TRANSPOSED above those, so each runs along the atlas's width. Every

@@ -385,13 +385,13 @@ namespace EdgeLighting
         if (mFrame.glowReady)
         {
             // --- Pass 2b / 2c: the blit and the edge ring. They cover
-            // disjoint areas (setupRingGeometry), so their order between
+            // disjoint areas (SetupRingGeometry), so their order between
             // themselves does not matter for the result.
             //
             // ONE full-res transform, built here and handed to both. Their
             // partition holds only if the edges they share land on
             // bit-identical pixel positions, which takes the same vertex
-            // floats (setupRingGeometry), the same vertex stage (neon.vert's
+            // floats (SetupRingGeometry), the same vertex stage (neon.vert's
             // invariant gl_Position) and the same uMVP. Two copies of one
             // expression gave the same bits too, until someone edited one
             // of them; a single matrix cannot drift. tools/neon-scale-check

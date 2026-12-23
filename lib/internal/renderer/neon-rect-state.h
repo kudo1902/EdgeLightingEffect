@@ -327,19 +327,19 @@ namespace EdgeLighting
         /// Same shape and purpose as mSegmentLUT.
         SpanAtlasLUT<Arc> mArcLUT;
 
-        // --- Geometry: built by the setup*Geometry methods -------------------
+        // --- Geometry: built by the Setup*Geometry functions -------------------
         /// Pass 1b's quad (rect + glow reach), scaled rect-local px: 6 vertices
-        /// for the plain quad, 24 when @ref setupGeometry cuts a hole - by a
-        /// cutoff, the one-sided cut, or the glow's own reach on a rect larger
-        /// than twice it.
+        /// for the plain quad, 24 when @ref NeonInputs::SetupGeometry
+        /// cuts a hole - by a cutoff, the one-sided cut, or the glow's own reach
+        /// on a rect larger than twice it.
         Mesh mGlowMesh{"NeonRenderer.Glow", 6};
 
         /// The opaque fill's band ring (rect +- the fill's cutoffs), FULL-RES
         /// rect-local px: 24 vertices, or none when the fill covers every pixel
-        /// (@ref setupFillGeometry) - a count that doubles as the "is it built"
-        /// flag, so the fill and its geometry cannot disagree.
+        /// (@ref NeonInputs::SetupFillGeometry) - a count that doubles as the "is
+        /// it built" flag, so the fill and its geometry cannot disagree.
         Mesh mFillMesh{"NeonRenderer.Fill"};
-        Mesh mRingMesh{"NeonRenderer.Ring"};                           ///< The edge ring's annulus, FULL-RES rect-local px; see setupRingGeometry.
+        Mesh mRingMesh{"NeonRenderer.Ring"};                           ///< The edge ring's annulus, FULL-RES rect-local px; see SetupRingGeometry.
         Mesh mBlitMesh{"NeonRenderer.BlitArea"};                       ///< The lit area outside the ring, the same; empty whenever nothing there can be lit.
         /// The ring grown a pixel each way, for a summed frame, where the
         /// shader's predicate and not the mesh decides a pixel's owner.
@@ -351,19 +351,19 @@ namespace EdgeLighting
         Mesh mBatchPlainMesh{"NeonRenderer.BatchPlain"};
         Mesh mBatchMixedMesh{"NeonRenderer.BatchMixed"};
         std::vector<float> mScratchVertices; ///< UploadFrameVertices' work, kept for its capacity.
-        Annulus mBlitBounds; ///< The lit band (mBlitMesh's outer box and hole); setupRingGeometry.
+        Annulus mBlitBounds; ///< The lit band (mBlitMesh's outer box and hole); SetupRingGeometry.
         bool mLinearWanted = false;
         Mesh mGatherMesh{"NeonRenderer.GatherArea"};                   ///< The gather pass's quad - pass 1b's and the ring's, padded - in SCALED rect-local px.
-        Annulus mGlowBounds;                                           ///< Pass 1b's quad; setupGeometry.
-        Annulus mGatherBounds;                                         ///< The gather quad; setupRingGeometry.
-        Annulus mRingBounds;                                           ///< The edge ring; setupRingGeometry.
+        Annulus mGlowBounds;                                           ///< Pass 1b's quad; SetupGeometry.
+        Annulus mGatherBounds;                                         ///< The gather quad; SetupRingGeometry.
+        Annulus mRingBounds;                                           ///< The edge ring; SetupRingGeometry.
         ShadeLimits mGlowLimits;                                       ///< Pass 1b and its field bake, scaled px; see @ref ShadeLimits.
         ShadeLimits mRingLimits;                                       ///< The edge ring and its field bake, full-res px.
 
         /// How deep inside the edge the glow can still write a non-zero pixel,
         /// FULL-RES px - the interior counterpart of @c mGlowLimits.quadMargin, which
-        /// @ref setupGeometry cuts the quad's hole at and @ref setupRingGeometry
-        /// bounds the blit with. See GetGlowInnerReach.
+        /// @ref NeonInputs::SetupGeometry cuts the quad's hole at and
+        /// @ref NeonInputs::SetupRingGeometry bounds the blit with. See GetGlowInnerReach.
         float mGlowInnerReach = 0.0f;
 
         /// The emission bound mGlowInnerReach was solved for (GetGlowEmissionBound).
