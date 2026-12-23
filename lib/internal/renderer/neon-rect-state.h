@@ -124,8 +124,8 @@ namespace EdgeLighting
         /// Every input of pass 0 as @ref DrawEmissionSlice would upload and
         /// bind it now, the hue phase included: compared against the last
         /// bake's by @ref isEmissionTableStale, and recorded by the bake.
-        /// @pre @ref packLightBlocks has run this frame: the blocks' versions
-        ///      are part of the key.
+        /// @pre @ref NeonInputs::PackLightBlocks has run this frame: the blocks'
+        ///      versions are part of the key.
         const PassKey &makeEmissionKey(float huePhase, const InstanceConfig &config) const;
 
         /// Every input of this rect's crossing tiles: what
@@ -163,8 +163,8 @@ namespace EdgeLighting
         /// It used to be "any config change" (@c mEmissionDirty), deliberately
         /// wide because a field list would drift from the shader; the version
         /// numbers have no field list. See docs/design/emission-prepass.md section 3.
-        /// @pre @ref packLightBlocks has run this frame: the blocks' counts
-        ///      are part of the key, and only the pack moves them.
+        /// @pre @ref NeonInputs::PackLightBlocks has run this frame: the blocks'
+        ///      counts are part of the key, and only the pack moves them.
         bool isEmissionTableStale(float huePhase, const InstanceConfig &config) const;
 
         /// Pass 1a's inputs besides its region and quad, as

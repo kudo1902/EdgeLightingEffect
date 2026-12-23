@@ -1,4 +1,5 @@
 #include "renderer/neon-instance.h"
+#include "renderer/neon-inputs.h"
 #include "renderer/neon-batch-cells.h"
 #include "renderer/neon-formats.h"
 #include "renderer/neon-passes.h"
@@ -182,13 +183,13 @@ namespace EdgeLighting
         mGatherMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mRingField.box.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
 
-        rebuildLoopSamples(mCurrentConfig);
+        NeonInputs::RebuildLoopSamples(*this, mCurrentConfig);
         setupGeometry(mCurrentConfig);
         setupFillGeometry(mCurrentConfig);
         // After setupGeometry: the blit's outer frame reads the glow margin it
         // computes.
         setupRingGeometry(mCurrentConfig);
-        bakeLUTs(mCurrentConfig);
+        NeonInputs::BakeLUTs(*this, mCurrentConfig);
 
         mInitialized = true;
         return true;
@@ -265,7 +266,7 @@ namespace EdgeLighting
         // time, so it stands still with the clock; a ring that did not move
         // uploads nothing (GradientRingLUT::Show compares bytes).
         mClockTime = time;
-        showGradientRing(config);
+        NeonInputs::ShowGradientRing(*this, config);
 
         // Give the glow coverage table back once nothing has read it for
         // GLOW_COVER_RELEASE_SECONDS: a ring lit uniformly (or a disabled
@@ -519,7 +520,7 @@ namespace EdgeLighting
         const float directShare = static_cast<float>(GLOW_COVER_SEG_DIRECT_SHARE) * (mGlowCover.segDirect ? 1.0f : 1.2f);
         mGlowCover.segWantedDirect = mGlowCover.fillUnavailable || config.neon.segmentBoosts.empty() ||
                                      float(mGlowCover.segWantedWidth) >= directShare * float(mGlowCover.wantedWidth);
-        // The light blocks have no gate here: packLightBlocks packs them on
+        // The light blocks have no gate here: PackLightBlocks packs them on
         // every frame and UniformBuffer::SetData skips an upload whose bytes
         // match the last one. They used to be gated on segmentsDirty ||
         // arcsDirty, which missed the perimeter - PackArcFlags turns the
@@ -593,7 +594,7 @@ namespace EdgeLighting
 
         if (samplesDirty)
         {
-            rebuildLoopSamples(config);
+            NeonInputs::RebuildLoopSamples(*this, config);
         }
 
         if (geometryDirty || emissionDirty)
@@ -612,7 +613,7 @@ namespace EdgeLighting
             setupFillGeometry(config);
         }
 
-        bakeLUTs(config);
+        NeonInputs::BakeLUTs(*this, config);
 
         // The field goes with any config that cannot use it: a hue that
         // stopped rotating with the intensity still. Not on the ring's opacity, which is the upload's rather

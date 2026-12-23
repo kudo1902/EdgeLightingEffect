@@ -90,6 +90,7 @@ add_library(edge-lighting STATIC
     src/renderer/neon-instance.cpp
     src/renderer/neon-instance-prepare.cpp
     src/renderer/neon-instance-geometry.cpp
+    src/renderer/neon-inputs.cpp
     src/renderer/neon-rect-state.cpp
     src/renderer/neon-rect-keys.cpp
     src/renderer/neon-programs.cpp

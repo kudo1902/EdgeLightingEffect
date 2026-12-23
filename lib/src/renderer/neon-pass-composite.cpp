@@ -286,7 +286,7 @@ namespace EdgeLighting
             // the ring's own margin rather than pass 1b's. The segment and arc
             // blocks are bound again here: binding points are shared by every rect,
             // and another rect's offscreen phase has rebound them since this
-            // rect's packLightBlocks. The LUTs are bound by the upload.
+            // rect's PackLightBlocks. The LUTs are bound by the upload.
             BindLightBlocks(inst);
             inst.mPrograms.ring.Use();
             UploadNeonUniforms(inst, inst.mPrograms.ringUniforms, inst.mRectBlocks.ring, mvp, 1.0f, huePhase,

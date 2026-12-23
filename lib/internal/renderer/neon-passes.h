@@ -107,7 +107,7 @@ namespace EdgeLighting
         /// that shades from the blocks and runs in the caller-framebuffer
         /// phase - the edge ring - calls this itself: another rect's offscreen
         /// phase has rebound them since this rect's own.
-        /// @ref packLightBlocks calls it too.
+        /// @ref NeonInputs::PackLightBlocks calls it too.
         void BindLightBlocks(NeonRectState &inst);
         /// The one-sided cut and the cutoffs, for @p mask at @p scale: what
         /// neon.frag and the ring field's composite (neon-ring-field.frag)

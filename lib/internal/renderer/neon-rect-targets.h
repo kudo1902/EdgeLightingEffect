@@ -282,7 +282,7 @@ namespace EdgeLighting
 
         /// The two light blocks - the segments and the arcs - Read by the emission pre-pass,
         /// the coverage bake and every neon.frag program; packed by
-        /// @ref packLightBlocks.
+        /// @ref NeonInputs::PackLightBlocks.
         typedef struct LightBlocks
         {
             /// Backs neon.frag's std140 `SegmentBlock` (DALi-compatible uniform

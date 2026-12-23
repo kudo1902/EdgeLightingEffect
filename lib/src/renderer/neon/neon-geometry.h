@@ -1000,7 +1000,7 @@ namespace EdgeLighting
         /// The ONLY test of it: neon.frag takes this decision as a uniform
         /// (uUniformCover) rather than making its own, so the bake it skips
         /// and the reads the shader skips cannot fall out of step. It reads
-        /// the inputs packLightBlockData packs - the segments and
+        /// the inputs PackLightBlockData packs - the segments and
         /// the arcs - and keeps its threshold a hair above arcCoverContinuous's
         /// full-ring 1 - 1e-6, so a length between the two counts as partial:
         /// the table is baked and read, which is the exact path, rather than
