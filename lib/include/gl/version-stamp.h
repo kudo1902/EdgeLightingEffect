@@ -9,28 +9,14 @@
 namespace EdgeLighting
 {
     /// Identity and content version of ONE resource (a texture, a buffer, a mesh,
-    /// the image a pass last drew), so that "has this changed since I last looked"
-    /// is a comparison of two small integers rather than a rule someone has to
-    /// remember to clear. A pass's reuse key (@ref PassKey) names every input by
-    /// its (id, version) pair.
+    /// the image a pass last drew), so "has it changed" is a comparison of two
+    /// integers; a @ref PassKey names each input by its (id, version).
     ///
-    /// The id says WHICH resource and is unique among every Stamp the process
-    /// ever made, never reused: a resource destroyed and a new one made at the
-    /// same address (or with the same GL name) cannot match the old one's key,
-    /// which an address or a GL name can - that was how a removed neon rect
-    /// stayed in the combined buffer (SharedBuffer::GetId, CombineKey). The
-    /// version says WHICH CONTENT, and moves only through @ref Bump.
-    ///
-    /// Not copyable: a copy would be a second owner of one identity, and one of
-    /// the two would then Bump a version the other's keys never see. A move
-    /// carries the identity to the new owner, the resource having moved with it
-    /// (the GL name goes along); the moved-from object takes a fresh identity,
-    /// so a stale holder can never match.
-    ///
-    /// A context loss (@ref GLContext::Lost) renews EVERY stamp, whatever it
-    /// stamps: the next time one is read or bumped it takes a new id, so every
-    /// key that named the old one misses. It is done here, once, so no wrapper
-    /// has to renew its own and none can forget.
+    /// The id is unique among every Stamp the process made, never reused - unlike
+    /// an address or a GL name, which a new resource can share with a destroyed
+    /// one. The version moves only through @ref Bump. Move-only: a move carries
+    /// the identity and leaves the source a fresh one. A context loss renews
+    /// every stamp (a new id on its next use), so every key naming one misses.
     class Stamp
     {
     public:

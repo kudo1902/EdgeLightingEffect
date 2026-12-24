@@ -12,39 +12,22 @@
 
 namespace EdgeLighting
 {
-    /// RAII wrapper around a GL framebuffer + its colour attachment(s).
+    /// RAII wrapper around a GL framebuffer and its colour attachment(s): one by
+    /// default, up to @ref MAX_COLOR_ATTACHMENTS, all of one size, format and
+    /// filter (RGBA8 / LINEAR unless @ref Resize is told otherwise). Move-only;
+    /// name it (@c Framebuffer mFoo{"MyPass.Foo"};) so log lines say which.
     ///
-    /// The attachment defaults to RGBA8 / LINEAR; @ref Resize takes explicit
-    /// format and filter parameters for callers that need otherwise (the
-    /// emission pre-pass asks for RGBA16F / NEAREST). It also takes a count:
-    /// one attachment by default, up to @ref MAX_COLOR_ATTACHMENTS for a pass
-    /// that writes several outputs from one draw. All attachments of one
-    /// framebuffer share its size, format and filter.
-    ///
-    /// Typical use is "render to texture, then sample it in a later pass".
-    /// Restore the caller's target from the context rather than assuming the
-    /// default framebuffer or a viewport at the origin - under an
-    /// @c OffscreenCapture it is a real FBO, and a host may draw into a
-    /// sub-rectangle:
     /// @code
-    ///     // ctx is the FrameContext the renderer was handed: its target, not a query of GL
-    ///     mBuffer.Resize(w, h);   // no-op when size unchanged
-    ///     mBuffer.Bind();         // sets framebuffer AND viewport
+    ///     mBuffer.Resize(w, h);   // no-op when nothing changed
+    ///     mBuffer.Bind();         // sets the framebuffer AND the viewport
     ///     // ... draw ...
-    ///     RestoreTarget(ctx);     // Bind() changed both; put them back from the context
-    ///     mBuffer.BindTexture(0); // sample the result in the next pass
+    ///     RestoreTarget(ctx);     // the target from the FrameContext, never 0
+    ///     mBuffer.BindTexture(0); // sample it in the next pass
     /// @endcode
     ///
-    /// Move-only ownership. Pass a @p name (e.g. via brace-init at declaration:
-    /// @c Framebuffer mFoo{"MyPass.Foo"}; ) so log lines are attributable when
-    /// several FBOs live in one process.
-    ///
-    /// Context loss (see @ref GLContext): the FBO and its textures are a stale
-    /// group once the context is lost. They are forgotten - never deleted, by
-    /// the destructor, @ref Release or @ref Resize - the first time anything
-    /// asks, and the object then reads as one that was never allocated
-    /// (@ref IsValid false, size 0), so the next @ref Resize allocates for real
-    /// whatever size it is asked for. The stamp has been renewed by then.
+    /// After a context loss (@ref GLContext) the FBO and its textures are
+    /// forgotten, never deleted, the first time anything asks; the object then
+    /// reads as never allocated and its stamp is renewed.
     class Framebuffer
     {
     public:
@@ -114,48 +97,20 @@ namespace EdgeLighting
             return *this;
         }
 
-        /// Allocates or resizes the colour attachment(s) to @p width × @p height.
-        /// No-op when the FBO already exists at the requested size **and** the
-        /// same format / filter / attachment count - safe to call every frame
-        /// from the render loop.
-        /// Logs a warning with the FBO's name if the framebuffer ends up
-        /// incomplete.
+        /// Allocates or resizes the attachment(s) to @p width x @p height; a no-op
+        /// when the size, format, filter and attachment count all match, so it is
+        /// safe every frame. A change of any of them reallocates. Logs a warning
+        /// with the FBO's name if the result is incomplete.
         ///
-        /// The format parameters default to the historical RGBA8 / LINEAR
-        /// behaviour, so existing callers are unaffected. They exist for the
-        /// emission pre-pass, which needs @c GL_RGBA16F (segment boosts stack
-        /// above 1.0) and @c GL_NEAREST (its consumer uses @c texelFetch, and a
-        /// filtered read across sample boundaries would blend neighbouring
-        /// perimeter samples together).
-        ///
-        /// @p colorAttachments is how many colour attachments to give the FBO,
-        /// 1 to @ref MAX_COLOR_ATTACHMENTS, attached at
-        /// @c GL_COLOR_ATTACHMENT0 + i and written by fragment output location
-        /// i. Above 1, @c glDrawBuffers is set once here, at creation - draw
-        /// buffers are framebuffer state, so they persist with the FBO and
-        /// cost nothing per frame. At 1 it is not called at all and the FBO is
-        /// exactly the one this class has always built. Outside that range the
-        /// call is refused, like an invalid size, rather than clamped: a pass
-        /// whose shader writes three outputs into a two-attachment buffer has a
-        /// bug worth hearing about. So is a driver that reports fewer draw
-        /// buffers than asked for, which is checked on the allocation path only.
-        ///
-        /// @warning Every attachment is blended by the one blend state - GLES 3.0
-        ///          has no per-attachment blend. A pass that writes DATA rather
-        ///          than colour to an extra attachment must disable blending
-        ///          for that draw, or premultiplied-over will mix it with
-        ///          whatever the attachment held.
-        ///
-        /// @note Format, filter and attachment count are tracked alongside the
-        ///       size, so a caller that changes any of them on an existing FBO
-        ///       forces a reallocation instead of silently keeping the old one.
-        /// @note Leaves the draw framebuffer binding exactly as it found it,
-        ///       including on the failure path. It binds this FBO internally to
-        ///       attach and validate, then puts the caller's target back - it
-        ///       must NOT settle on 0, because "the target I was handed" is a
-        ///       real FBO under an @c OffscreenCapture, and a caller that reads
-        ///       @ref GetBoundId after calling this would otherwise capture 0
-        ///       and redirect its later passes to the window.
+        /// @p colorAttachments (1 to @ref MAX_COLOR_ATTACHMENTS) are attached at
+        /// @c GL_COLOR_ATTACHMENT0 + i, with @c glDrawBuffers set once at creation
+        /// above 1. Out of range is refused, not clamped, as is a driver reporting
+        /// fewer draw buffers.
+        /// @warning Every attachment takes the one blend state (GLES 3.0 has no
+        ///          per-attachment blend), so a pass writing DATA draws unblended.
+        /// @note Leaves the draw framebuffer binding as it found it, failure
+        ///       included - never 0, which under an @c OffscreenCapture is not the
+        ///       caller's target.
         /// @return @c true on success (or no-op); @c false on failure.
         bool Resize(int width, int height,
                     GLint internalFormat = GL_RGBA8, GLenum format = GL_RGBA,
@@ -270,31 +225,12 @@ namespace EdgeLighting
             return true;
         }
 
-        /// Free the FBO and its colour attachment(s), returning the object to the
-        /// state a fresh construction leaves it in. A no-op when nothing is
-        /// allocated, so it is safe to call every time the owner's gate says
-        /// the buffer is not wanted rather than only on the transition.
-        ///
-        /// This is the counterpart @ref Resize needs to be useful for a buffer
-        /// whose need comes and goes: an offscreen colour target is
-        /// @c width * height * 4 bytes, so a renderer that allocated one for a
-        /// scaled pass and was then switched off holds megabytes it will never
-        /// read. Resize alone cannot give that back - it only ever trades one
-        /// allocation for another.
-        ///
-        /// Re-arming costs exactly one @ref Resize on the next frame that
-        /// draws, which is already the path every scaled pass takes; Resize's
-        /// own early-out means a buffer that is still wanted at the same size
-        /// is never reallocated, so this cannot introduce per-frame churn on
-        /// its own. What it CAN do is churn under a caller that toggles its
-        /// gate every frame - that is the caller's to avoid, and none of the
-        /// gates in this library move faster than a UI action.
-        ///
-        /// @pre A GL context is current - this deletes GL objects.
-        /// @note If this framebuffer is the one currently BOUND, GL reverts the
-        ///       binding to 0 as it is deleted, which under an
-        ///       @c OffscreenCapture is not the target the caller was drawing
-        ///       into. Call it outside a pass, not in the middle of one.
+        /// Free the FBO and its attachment(s), back to a fresh construction's state;
+        /// a no-op when nothing is allocated, so an owner may call it whenever its
+        /// gate says the buffer is not wanted. The next @ref Resize re-arms it.
+        /// @note Deleting the BOUND framebuffer reverts the binding to 0, which is
+        ///       not the caller's target under an @c OffscreenCapture: call it
+        ///       outside a pass.
         void Release()
         {
             forgetIfStale();
@@ -323,30 +259,12 @@ namespace EdgeLighting
             glViewport(0, 0, mWidth, mHeight);
         }
 
-        /// Clear every colour attachment - transparent black by default, which
-        /// is what a premultiplied-alpha layer wants under it, and what an
-        /// extra data attachment wants where its pass draws nothing.
-        ///
-        /// @c glClearBufferfv, not @c glClearColor + @c glClear: the colour is
-        /// an ARGUMENT, so no global clear-colour state is saved, overwritten
-        /// and put back. GL 3.0 / GLES 3.0 core.
-        ///
-        /// @pre @ref Bind has run. A clear acts on whatever is BOUND, not on
-        ///      the object it is called through, so without the bind this
-        ///      wipes the framebuffer the caller was drawing into - under an
-        ///      @c OffscreenCapture, the capture. Keep the two calls adjacent;
-        ///      detecting it here would cost a @c glGetIntegerv per clear.
-        ///
-        /// @note The early-out covers the other half of that: @ref Resize
-        ///       destroys the attachment when it fails, and a @ref Bind on the
-        ///       wreckage binds framebuffer 0. No attachment, nothing to clear.
-        ///
-        /// @note SCISSOR still applies, and on an offscreen target it is
-        ///       almost never wanted - the host's box is in the CALLER's
-        ///       coordinate space, which this attachment is not in. Wrap the
-        ///       whole excursion in a state with the scissor off
-        ///       (@ref PipelineState::Opaque, applied through @ref GLState);
-        ///       this method cannot, because that has to cover the draws too.
+        /// Clear every colour attachment, transparent black by default, with
+        /// @c glClearBufferfv (no global clear colour touched). Does nothing with no
+        /// attachment (a failed @ref Resize).
+        /// @pre @ref Bind has run: a clear acts on whatever is bound. The scissor
+        ///      still applies, so apply a state with it off (@ref PipelineState::Opaque)
+        ///      around the whole excursion.
         void ClearBuffer(GLfloat r = 0.0f, GLfloat g = 0.0f,
                          GLfloat b = 0.0f, GLfloat a = 0.0f) const
         {
@@ -408,23 +326,11 @@ namespace EdgeLighting
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
         }
 
-        /// The id currently bound for drawing; 0 means the window's default
-        /// framebuffer. Note this is the DRAW binding
-        /// (GL_FRAMEBUFFER_BINDING is GL_DRAW_FRAMEBUFFER_BINDING) - code that
-        /// splits read from draw, as the capture readback does, must save the
-        /// read binding separately.
-        ///
-        /// @note This is a GL state query, and a state query can force a driver
-        ///       sync - on a tile-based GPU (the Mali / Tizen targets) that is
-        ///       the kind of call that stalls a pipeline. The effect asks it ONCE
-        ///       per frame (@c EdgeLightingEffect::Render(w, h)) and hands the
-        ///       answer to every renderer in the @ref FrameContext; no renderer
-        ///       queries it (review finding I5).
-        ///
-        ///       Do NOT "optimise" it back to @ref BindDefault. The reason this
-        ///       exists is that "the target I was handed" is a real FBO under an
-        ///       @c OffscreenCapture, and assuming 0 sends the renderer's output
-        ///       to the window while the capture comes back empty.
+        /// The id bound for DRAWING (0 is the window's default framebuffer). A state
+        /// query, which can stall a tiler: the effect asks it once per frame and
+        /// hands the answer to every renderer in the @ref FrameContext (I5). Never
+        /// replace it with @ref BindDefault: under an @c OffscreenCapture the target
+        /// is a real FBO.
         static GLuint GetBoundId()
         {
             GLint id = 0;

@@ -9,42 +9,22 @@
 
 namespace EdgeLighting
 {
-    /// The fixed-function state a draw (or a clear) depends on, as ONE value.
+    /// The fixed-function state a draw (or a clear) depends on, as ONE value (D4):
+    /// a pass names its WHOLE state - @ref Opaque, @ref PremultipliedOver,
+    /// @ref Screen, with the modifiers below - and @ref GLState issues only the
+    /// calls for fields that differ, so the host's state is never a precondition.
+    /// Plain integers with no padding, compared byte for byte.
     ///
-    /// Why it exists (D4 of docs/design/render-kit-plan.md): every pass used to
-    /// set the few calls it remembered it needed and rely on the host for the
-    /// rest, so a host with culling on, an alpha-less colour mask, a stray blend
-    /// equation or a stencil test drew a wrong frame. A pass now names its WHOLE
-    /// state - @ref Opaque, @ref PremultipliedOver, @ref Screen, with the
-    /// modifiers below - and @ref GLState applies it, issuing only the GL calls
-    /// for the fields that differ from what it knows.
+    /// A preset leaves depth, stencil, culling and the scissor OFF, the colour
+    /// mask open and blending per its name; a composite onto the caller's
+    /// framebuffer takes the host's scissor back (@ref GLState::OnCaller).
     ///
-    /// The value is plain data, compared byte for byte: every field is an
-    /// integer, there is no padding (@c static_assert below) and the reserved
-    /// bytes are always 0, so two states are equal exactly when their bytes are.
-    ///
-    /// Not here, on purpose: polygon mode, @c GL_FRAMEBUFFER_SRGB and
-    /// sample-alpha-to-coverage do not exist on OpenGL ES 3.0, which this
-    /// library also targets, and nothing in it draws with them. The viewport and
-    /// the framebuffer are the effect's own (@ref FrameContext, @c RestoreTarget);
-    /// the program, vertex array, texture bindings and array buffer are not
-    /// captured (they are bound before every draw that reads them).
-    ///
-    /// Also not here, and so neither set nor captured nor restored: the depth
-    /// function, the stencil function, operations and masks, polygon offset,
-    /// @c GL_RASTERIZER_DISCARD, sample alpha-to-coverage and sample coverage,
-    /// dither, and the indexed per-draw-buffer blend and colour masks. The
-    /// library changes none of these, so they must be sane in the host: a host's
-    /// rasterizer discard, alpha-to-coverage or indexed masks still reach every
-    /// draw (the enabled tests above are off, so the depth and stencil
-    /// functions are never consulted).
-    ///
-    /// A preset sets every field and always leaves depth test, stencil test,
-    /// culling and the scissor OFF, blending per its name and the colour mask
-    /// open. The scissor is the one field a pass sets back from the host: a draw
-    /// onto the caller's framebuffer is clipped by the host's own box
-    /// (@ref GLState::GetHostClip), which is what lets a host confine the effect
-    /// to a panel.
+    /// Not here, so never set, captured or restored - the host must keep them
+    /// sane: the depth and stencil functions, operations and masks, polygon
+    /// offset, @c GL_RASTERIZER_DISCARD, alpha-to-coverage and sample coverage,
+    /// dither, indexed per-draw-buffer blend and masks (polygon mode and sRGB
+    /// framebuffers are not in GLES 3.0). The viewport and framebuffer are the
+    /// effect's own; the program, vertex array and bindings are bound per draw.
     typedef struct PipelineState
     {
         // Blend (GL_BLEND factors and equations are two pairs: colour and alpha).
