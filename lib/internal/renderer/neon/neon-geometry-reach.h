@@ -90,7 +90,8 @@ namespace EdgeLighting
         /// that filament has fallen to FILAMENT_CUTOFF of its gain, about 2/255
         /// after the grade, so the reach itself is the right width and nothing
         /// is capped. RING_GUARD_TEXELS then adds the reduced buffer's bilinear
-        /// footprint. See neon-tuning.h for the calibration.
+        /// footprint. The calibration is in docs/design/tuning-notes.md,
+        /// "Edge ring width".
         ///
         /// Asked by @ref NeonInputs::SetupRingGeometry to build the ring (and,
         /// through it, the gather pass's quad, which covers the ring).
