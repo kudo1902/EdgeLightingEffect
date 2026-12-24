@@ -18,37 +18,15 @@ namespace EdgeLighting
     /// targets and the frame's plan - as @ref NeonRectState's members.
     namespace NeonDetail
     {
-        /// A vertex array and how many vertices it holds: the geometry of every
-        /// quad and @ref Annulus this renderer draws - @c mGlowMesh,
-        /// @c mFillMesh, @c mRingMesh, @c mBlitMesh and @c mGatherMesh.
-        ///
-        /// @par Format
-        /// Triangles (@c GL_TRIANGLES), one @c vec2 position per vertex at
-        /// attribute 0, tightly packed - so @c count is the number of floats
-        /// over two, and a quad is 6 vertices. The positions are rect-local px
-        /// in the space of the pass that draws the mesh: SCALED px for the glow
-        /// quad and the gather quad, FULL-RES px for the fill, the edge ring
-        /// and the blit (see each member). The attribute format is declared
-        /// once, on @c vertexArray, by @ref NeonInstance::Initialize: a VAO
-        /// remembers it and the buffer it reads, and neither changes, so an
-        /// @ref Upload does not repeat it.
-        ///
-        /// @par Lifetime
-        /// The geometry builders (@ref NeonInputs::SetupGeometry,
-        /// @ref NeonInputs::SetupFillGeometry,
-        /// @ref NeonInputs::SetupRingGeometry) @ref Upload a mesh whenever
-        /// the geometry it bounds changes, @c GL_DYNAMIC_DRAW. A Mesh holds a
-        /// VertexArray, which creates its GL names on first use, so
-        /// constructing the renderer touches no GL, and
-        /// which is move-only, so a Mesh cannot be copied.
-        ///
-        /// @par An empty mesh
-        /// A @c count of 0 draws nothing, and is how a builder says there is
-        /// nothing to draw: the blit's area when no pixel outside the ring can
-        /// be lit, the fill's band when there is no fill or it covers every
-        /// pixel and a clear draws it instead (set straight to 0, no upload).
-        /// The passes test @c count to skip their work, so keep it in step
-        /// with what was uploaded - @ref Upload does that.
+        /// A vertex array and how many vertices it holds: every quad and
+        /// @ref Annulus a rect draws (@c mGlowMesh, @c mFillMesh, @c mRingMesh,
+        /// @c mBlitMesh, @c mGatherMesh). Triangles, one @c vec2 per vertex at
+        /// attribute 0, in rect-local px of the pass that draws it - SCALED for the
+        /// glow and gather quads, FULL-RES for the fill, ring and blit. The format is
+        /// declared once, by @ref NeonInstance::Initialize; the geometry builders
+        /// (@ref NeonInputs) re-upload a mesh when its bounds move. A @c count of 0
+        /// is how a builder says there is nothing to draw (an empty blit area, a
+        /// fill a clear stands in for), and the passes skip on it.
         typedef struct Mesh
         {
             /// @p name labels the vertex array in log messages. @p initialCount is
@@ -75,74 +53,18 @@ namespace EdgeLighting
             std::vector<float> last; ///< The last upload's floats, for @ref Upload's identical-vertices skip.
         } Mesh;
 
-        // What pass 0 last wrote into the emission atlas: the record that lets
-        // a frame skip the pass when nothing it reads has moved.
-        //
-        // The key
-        // NeonRectState::makeEmissionKey: what the pass binds - its value
-        // uniform uNumSamples by value, the three LUTs and the two light
-        // blocks by their versions (a LUT counts every upload, a block only an
-        // upload that changed its bytes) - and the hue phase, the one form
-        // time takes in the shader (`si - uHuePhase`; at a rate of 0 it is 0 at
-        // every time, so time alone never re-bakes the table). Keyed on what
-        // the pass BINDS rather than on config fields, so no field list can
-        // fall out of step with the shader: an intensity, bloom, glow,
-        // geometry or other-layer animation moves none of these.
-        //
-        // Written
-        // Only by NeonPasses::DrawEmissionSlice, on its way out, after
-        // the draw - the only thing that ever writes the slice, in an atlas
-        // allocated once in NeonRenderer::Initialize and never released.
-        //
-        // WARNING: Add an input to DrawEmissionSlice and it belongs in
-        // NeonRectState::makeEmissionKey, or the table goes stale
-        // whenever that input alone moves.
 
-        /// What pass 1a last drew into @c mGather.buffer, so a frame whose
-        /// gather would draw the same values can skip it (Render).
-        ///
-        /// @par The key
-        /// @ref NeonRectState::makeGatherKey: everything pass 1a reads besides
-        /// the region it draws and the quad it draws over - the emission
-        /// table by its produced stamp, the sample block by its version, the
-        /// shape as the pass uploads it (in SCALED px), the clamped sample
-        /// count, the attachment count (2 with segments, which also picks the
-        /// shader's second loop body), and the viewport and the rect's centre,
-        /// which are no uniform at all but place the buffer's texel grid (it
-        /// is anchored to the viewport's corner, so a texel holds the same
-        /// value only while the rect sits at the same place in the same
-        /// viewport). The time reaches the gather only through the table.
-        ///
-        /// @par The region
-        /// Left out of the key and covered by @c bounds instead, so that a
-        /// quad that only grows or shrinks (an animation of the glow's reach -
-        /// intensity, bloom, glow radius, a cutoff sweep) does not make the
-        /// gather run: every texel is a function of its position and the key
-        /// alone, so the buffer answers any quad inside @c bounds, and readers
-        /// read it through @c region. The quad settles on the widest one the
-        /// animation reaches and the gather stops running.
-        ///
-        /// @par When the buffer still answers
-        /// @ref NeonPasses::RenderGatherStage skips pass 1a, and reads the buffer
-        /// through @c region, when all of these hold:
-        ///   - @c key hits: the last gather succeeded (a failed one is
-        ///     committed inexact) and drew under this frame's key;
-        ///   - @c mGather.buffer is still allocated - it is released when the
-        ///     layer is disabled, which the key alone would not see;
-        ///   - @c bounds covers this frame's @c mGatherBounds (AnnulusCovers):
-        ///     the quad the readers need lies inside the one that was drawn.
-        ///
-        /// Otherwise the gather runs over this frame's quad and region, and the
-        /// cache is replaced whole with what it drew.
-        ///
-        /// @par Not byte-identical
-        /// A held region reaches the same texels through another projection,
-        /// so a frame that reuses the buffer reads within 1 level of one that
-        /// gathers afresh, not bit for bit (I55).
-        ///
-        /// @warning Add an input to @ref RenderGatherPass and it belongs in
-        /// @ref NeonRectState::makeGatherKey, or the gather is skipped on a
-        /// frame that input alone moved: a stale image, not wasted work.
+        /// What pass 1a last drew into @c mGather.buffer. The key
+        /// (@ref NeonRectState::makeGatherKey) is everything the pass reads but its
+        /// quad: the emission table's stamp, the sample block's version, the scaled
+        /// shape, the sample and attachment counts, and the viewport and rect centre,
+        /// which place the texel grid. The quad is covered by @c bounds instead, so
+        /// an animation of the glow's reach settles on its widest quad and stops
+        /// gathering. Held while the key hits, the buffer is allocated and @c bounds
+        /// covers this frame's quad (AnnulusCovers); within 1 level of a fresh
+        /// gather, not byte-identical (I55).
+        /// @warning An input added to @ref RenderGatherPass belongs in
+        /// makeGatherKey, or a frame that input alone moved draws stale.
         typedef struct GatherCache
         {
             PassCache key;       ///< What it was drawn from. Inexact after a failed gather.
@@ -150,68 +72,19 @@ namespace EdgeLighting
             BufferRegion region; ///< The region it was laid out over (GetBufferRegion).
         } GatherCache;
 
-        /// When a field is baked and when it is read - the schedule the
-        /// shading's field (@c mGlowField.schedule) and the edge ring's (@c mRingField.schedule)
-        /// share. A field outlives the frame it was baked on; a config change
-        /// (@ref OnConfigChanged calls @ref Invalidate), the viewport and a
-        /// gradient ring upload - a cross-fade frame - invalidate it.
-        ///
-        /// The bake is LAZY: only a config that has held for a frame is baked
-        /// (@c settled), so an animation that changes the config every frame
-        /// keeps shading directly and never pays a bake it cannot reuse - a
-        /// bake AND a composite on every frame measured 5-7% slower than
-        /// shading directly.
-        ///
-        /// Except on the FIRST frame a renderer draws a config the field can
-        /// serve, which builds the field's programs and bakes it at once,
-        /// while still shading directly. Building alone is not enough: this
-        /// driver finishes a program's compile on its first DRAW, in the
-        /// target and blend state it draws with, so a bake program only linked
-        /// there left a ~125 ms stall on the bake frame after it (~155 ms all
-        /// told, AMD Radeon Pro 5300M). And that frame still shades directly
-        /// so that the shading program's first draw lands there too -
-        /// compositing instead deferred THAT stall to the first config change.
-        /// The price is one bake an animated config may not reuse, once per
-        /// renderer.
-        ///
-        /// The neon's INTENSITY is the one config change that does not
-        /// invalidate a field (I56): neon.frag's output is near enough
-        /// I * G with G fixed while only the intensity moves, so a field baked
-        /// at intensity I0 serves intensity I as Fa * I / I0 (@c Decision::gain).
-        /// Near enough, not exactly: the bloom's reach and the quad's fade and
-        /// hole also follow the intensity, and the field holds them as they
-        /// were at I0 - up to 2 levels on the default look across
-        /// IntensityPulse's 0.4-1.0, 6 on a 1.5 bloom (docs/neon-reduced-scale-
-        /// plan.md, D1). So only while the intensity is MOVING, and only below
-        /// I0, whose quad covers every dimmer one's; a brighter frame bakes
-        /// again at its own intensity, so a pulse settles on its peak after
-        /// one cycle; and the frame the intensity stops on bakes again too,
-        /// exactly - a held config never shows a scaled field.
-        ///
-        /// @par One frame
-        /// @ref Decide, in this order - the first row that holds decides:
-        /// | State                                      | Decision            | Why |
-        /// | ------------------------------------------ | ------------------- | --- |
-        /// | viewport or gradient upload count moved    | (invalidates, then reads on) | what the buffer holds was drawn for another frame |
-        /// | @c current, intensity unchanged            | use                 | the field still describes this frame |
-        /// | @c current, intensity moving, 0 <= I < I0  | use, gain I / I0    | serve the dimmer frame scaled (I56) |
-        /// | @c current, any other intensity            | bake + use          | brighter, or stopped: bake again, exactly |
-        /// | @c settled                                 | bake + use          | the config held for a frame: a bake now is reused |
-        /// | @p firstFrame                              | bake                | warm the programs' first draws; still shade directly |
-        /// | otherwise                                  | nothing; sets @c settled | the config just changed: shade directly, bake next frame if it holds |
-        ///
-        /// @par Who calls what
-        ///   - @ref NeonInstance::PrepareOffscreen calls @ref Decide once a frame, and
-        ///     only for a config the field can serve and a field not
-        ///     @c unavailable; then, after a bake, @ref OnBaked.
-        ///   - @ref NeonInstance::OnConfigChanged calls @ref Invalidate on any
-        ///     change to the neon or the geometry but the intensity alone, and
-        ///     clears @c current itself when it releases the buffer for a
-        ///     config that cannot use it.
-        ///   - A failed program build sets @c unavailable
-        ///     (@ref NeonInstance::ensureFieldPrograms,
-        ///     @ref NeonInstance::ensureRingFieldPrograms), as a failed bake
-        ///     does through @ref OnBaked: no half-float target on this driver.
+        /// When a field is baked and when it is used: one schedule type for the
+        /// glow's field (@c mGlowField.schedule) and the ring's
+        /// (@c mRingField.schedule), so the two cannot drift apart. Only a config
+        /// that has held for a frame is baked (@c settled) - except on the first
+        /// frame a config the field can serve is drawn, which bakes while still
+        /// shading directly, so every program's first-draw stall lands on one
+        /// frame. An intensity moving below the one baked at is served scaled
+        /// (@c Decision::gain = I / I0, I56); the frame it stops on bakes again.
+        /// @ref NeonInstance::PrepareOffscreen calls @ref Invalidate when the
+        /// field's key (makeFieldKey / makeRingFieldKey) misses, then @ref Decide,
+        /// then @ref OnBaked after a bake; a failed program or bake sets
+        /// @c unavailable for good. The decision table, the state diagram and the
+        /// measurements: docs/pages/cpp-design.html, section 11.
         typedef struct LazyBake
         {
             /// What @ref Decide says a frame does with the field:
@@ -241,13 +114,13 @@ namespace EdgeLighting
             /// @p frameGradientVersion and the neon at @p frameIntensity, which
             /// a config change moved since the last frame if
             /// @p intensityMoving; @p firstFrame when the field's programs were
-            /// not built before this frame. See the table above. Records the
+            /// not built before this frame. See the table in cpp-design.html. Records the
             /// viewport and the upload count, and may set @c settled; the bake
             /// itself is recorded by @ref OnBaked.
             Decision Decide(const glm::ivec2 &frameViewport, uint64_t frameGradientVersion, bool firstFrame,
                             float frameIntensity, bool intensityMoving);
 
-            /// The config changed: what the buffer holds is stale, and the
+            /// What the field is a function of changed: the buffer is stale, and the
             /// next frame is not settled - so the frame after it shades
             /// directly, and the bake waits for a config that holds.
             void Invalidate()
@@ -303,7 +176,10 @@ namespace EdgeLighting
             /// Written by @ref DrawEmissionSlice and read by the gather with
             /// texelFetch. Rebuilt only when @ref isEmissionTableStale says its
             /// inputs moved - the atlas is allocated once and nothing else
-            /// writes the slice, so its contents survive between frames.
+            /// writes the slice, so its contents survive between frames. The
+            /// key is what the pass BINDS (uNumSamples, the LUTs' and blocks'
+            /// versions) and the hue phase, not a list of config fields: add an
+            /// input to DrawEmissionSlice and it belongs in makeEmissionKey.
             PassCache cache; ///< The key the slice was baked under (@ref makeEmissionKey). Invalid until the first bake.
             ProducedImage produced; ///< Marked drawn by @ref DrawEmissionSlice: the slice's version, which the gather's key names.
         } EmissionTable;
@@ -313,19 +189,15 @@ namespace EdgeLighting
         /// it has gone unread.
         typedef struct GlowCoverTable
         {
-            /// Glow coverage table, @c layout.width wide by four bands of
-            /// GLOW_COVER_ROWS, each holding one straight and one corner, which
-            /// share its columns in proportion to their lengths (GetGlowCoverSplit):
-            /// for each piece of the emitter and each fragment position round it,
-            /// how lit the arcs and the segments make that piece as each layer sees
-            /// it - see neon-glow-cover.frag, laid out in neon-pieces.glsl. Written by @ref RenderGlowCoverPass, read by every
-            /// neon.frag program with one filtered fetch per piece. Allocated on
-            /// the first frame that bakes it (@ref ensureGlowCoverBuffer), never
-            /// for a ring lit uniformly, and released when the layer is disabled
-            /// or once nothing has read it for GLOW_COVER_RELEASE_SECONDS
-            /// (@ref Update); two channels while the config has no segments. Its
-            /// lengths are ratios that scale together, so every resolution scale
-            /// shares it.
+            /// The glow coverage table: four bands of GLOW_COVER_ROWS, each one straight
+            /// and one corner sharing @c layout's columns (GetGlowCoverSplit) - per
+            /// piece of the emitter, how lit the arcs and segments make it as each layer
+            /// sees it (neon-glow-cover.frag, laid out in neon-pieces.glsl). Read by
+            /// every neon.frag program, one fetch per piece. Allocated on the first
+            /// frame that bakes it (never for a uniformly lit ring), two channels
+            /// without segments; released with the layer or after
+            /// GLOW_COVER_RELEASE_SECONDS unread. Lengths are ratios, so every
+            /// resolution scale shares it.
             Framebuffer buffer{"NeonRenderer.GlowCover"};
 
             /// The column layout @c buffer was allocated at and is baked and
@@ -395,43 +267,18 @@ namespace EdgeLighting
             /// tier: a refused RG16F there says nothing about the main table.
             size_t segFormat = 0;
 
-            /// Which pieces of @c mGlowCover.buffer have to be re-baked: bit 2b is
-            /// band b's straight, bit 2b + 1 its corner, all eight when the shape
-            /// moves. NOT set on every config change, as the emission table's
-            /// flag used to be: the bake
-            /// reads the two light blocks (the arcs and the effective segments),
-            /// the rect's width, height, corner radius and winding, and the glow
-            /// radius - every one of them in @ref RenderGlowCoverPass or the
-            /// blocks it binds - so @ref OnConfigChanged gates it on exactly
-            /// those, as the light blocks once were gated. The bake is the costly
-            /// pass (0.14-0.27 ms on an AMD Radeon Pro 5300M), and "any change"
-            /// re-ran it every frame under an intensity or colour animation, or an
-            /// animation of another LAYER's fields, none of which it reads.
-            ///
-            /// Per PIECE because each piece's texels integrate the lights over that
-            /// piece alone: a changed arc or segment dirties only the pieces its
-            /// old and new supports reach (GetGlowCoverDirtyArcPieces,
-            /// GetGlowCoverDirtySegmentPieces), so a segment
-            /// travelling along one straight re-bakes that band rather than the
-            /// table - 1.18-1.91x on such frames on an Apple M2 Pro
-            /// (neon-perf-plan.md, item 5). The shape, the winding and the
-            /// glow radius dirty all eight, as do the brightest arc's intensity
-            /// and any light covering the whole ring.
-            ///
-            /// Accumulated, never assigned, because OnConfigChanged can run more than once between frames, and
-            /// cleared only by the bake - so a change made while the bake is
-            /// skipped (a ring lit uniformly) is still pending when it next runs.
-            /// Also set whole by @ref ensureGlowCoverBuffer on a fresh allocation.
-            /// Never depends on time. Starts with every piece - the buffer holds
-            /// undefined texels until the first bake.
-            ///
-            /// And per LIGHT TYPE: a piece's arc channels (.r / .g) depend on the
-            /// arcs and the geometry alone, its segment channels (.b / .a) on the
-            /// segments alone. So the two kinds keep separate masks, and the bake
-            /// integrates and writes only the kind a piece needs - arcs animating
-            /// over still segments no longer re-integrate every segment's bell
-            /// in each dirty piece (1.35 -> 0.36 ms of bake with 4 + 4 on an AMD
-            /// Radeon Pro 5300M). The geometry dirties both.
+            /// Which pieces need a bake, per light type: bit 2b is band b's straight,
+            /// 2b + 1 its corner. A piece's arc channels (.r / .g) depend on the arcs
+            /// and the geometry, its segment channels (.b / .a) on the segments, so the
+            /// bake integrates and writes only the kind a dirty piece needs. Set by
+            /// @ref OnConfigChanged from exactly what the bake reads (the light blocks,
+            /// width, height, corner radius, winding, glow radius), a changed light
+            /// dirtying only the pieces its old and new supports reach
+            /// (GetGlowCoverDirtyArcPieces, GetGlowCoverDirtySegmentPieces); the
+            /// geometry, the brightest arc's intensity and a full-ring light dirty all
+            /// eight. Accumulated across config changes and cleared only by the bake, so
+            /// a change made while the bake is skipped stays pending; set whole on a
+            /// fresh allocation. Never time.
             uint32_t dirtyArcPieces = 0xFFu;     ///< Pieces whose arc channels need a bake; GLOW_COVER_ALL_PIECES.
             uint32_t dirtySegmentPieces = 0xFFu; ///< Pieces whose segment channels need a bake, likewise.
 
@@ -545,42 +392,16 @@ namespace EdgeLighting
             float huePhase = 0.0f;        ///< The hue's phase this frame (mHuePhase), for the ring's uHuePhase.
         } FrameState;
 
-        /// Whether pass 1b's buffer (@c mScaled) still holds exactly what this
-        /// frame's pass 1b would draw into it, so @ref Render can skip the
-        /// pass and never leave the caller's framebuffer.
-        ///
-        /// @par The key
-        /// @ref NeonRectState::makeShadeKey: every uniform the shading is
-        /// handed (@ref NeonShadeUniforms - one list that both uploads and
-        /// keys them), the map onto the gather buffer, the layout and window
-        /// it writes, the viewport, and a stamp for every resource it reads or
-        /// writes: the three LUTs, the three light blocks, the glow coverage
-        /// table, the gather buffer, the glow quad's mesh, and the shared
-        /// buffer itself (its id and version, which a release moves). So a
-        /// change of anything pass 1b reads misses, by whichever path it
-        /// arrives - a config change, a LUT re-baked by a colour cross-fade,
-        /// a rect removed and added back, a viewport change and back - and a
-        /// change of anything it does not read (another layer's config, an
-        /// opaque fill's cutoffs) hits. It used to be a flag cleared on ANY
-        /// change to the neon's config or the geometry, which was wide on
-        /// purpose, and failed the other way round: an input that moved with
-        /// no config change was not cleared.
-        ///
-        /// @par Exactness
-        /// Committed inexact when the buffer holds the field's composite
-        /// rather than the shading (I56: the frame the intensity stops on
-        /// redraws pass 1b exactly), so it is never reused.
-        ///
-        /// @par Honoured
-        /// Only on a frame whose emission table is current (@ref
-        /// isEmissionTableStale), whose glow coverage table needs no bake, and
-        /// whose gather would be held (the key and the quad covered): those
-        /// draw before this key is read, so they are predicted, not named.
-        /// Byte-identical. With the gather's own skip in place, a still frame
-        /// without this is 4.2x slower at scale 0.5 (3.1-5.5x across
-        /// neon-scale-check's twelve scenes), 10.3x at 1.0 and 2.1x at 0.125
-        /// (AMD Radeon Pro 5300M, 1920 x 1080, 2026-10-08). First built as
-        /// neon-perf-plan.md item 4.
+        /// Whether @c mScaled still holds exactly what this frame's pass 1b would
+        /// draw, so the pass is skipped and the frame never leaves the caller's
+        /// framebuffer. The key (@ref NeonRectState::makeShadeKey) is every uniform
+        /// the shading is handed (@ref NeonShadeUniforms, the list that also uploads
+        /// them), the gather map, the layout, window and viewport, and the stamp of
+        /// every resource it reads or writes, @c mScaled included - so a change
+        /// misses by whatever path it arrives, and one pass 1b does not read hits.
+        /// The tables drawn earlier in the frame are predicted, not named. Committed
+        /// inexact when the buffer holds the field's composite, which is never
+        /// reused. Byte-identical; 4.2x on a still frame at 0.5 (AMD 5300M).
         typedef struct OffscreenState
         {
             PassCache cache; ///< The key pass 1b last drew under.
