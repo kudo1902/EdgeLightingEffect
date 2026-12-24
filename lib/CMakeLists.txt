@@ -78,6 +78,9 @@ add_library(edge-lighting STATIC
     src/config/config-sanitize.cpp
     src/config/capacities-check.cpp
     src/core/edge-lighting.cpp
+    src/core/edge-lighting-config.cpp
+    src/core/edge-lighting-context.cpp
+    src/core/edge-lighting-renderers.cpp
     src/buffer/shared-buffer-registry.cpp
     src/buffer/scaled-target.cpp
     src/buffer/shared-buffer.cpp
