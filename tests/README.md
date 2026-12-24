@@ -66,7 +66,8 @@ One file per unit, `*-test.cpp`:
 The test target links `edge-lighting-internal`, which puts `lib/internal` on
 its include path: that is how the two neon files reach
 `renderer/neon/neon-geometry.h` (one include for the `neon-geometry-*.h`
-family) and `renderer/neon/neon-glow-cover-layout.h`. A test's expected value comes from the
+family) and `renderer/neon/neon-glow-cover-layout.h` (the same for
+`neon-glow-cover-table.h`, `-pieces.h` and `-dirty.h`). A test's expected value comes from the
 function's own comment, `CLAUDE.md` or a hand computation written beside it -
 never from the formula re-implemented - and the dirty-piece masks are tested
 exactly on hand-derived cases, not only as a subset of the supports, since a
