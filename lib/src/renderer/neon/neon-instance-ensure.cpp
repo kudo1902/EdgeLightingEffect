@@ -13,7 +13,7 @@
 #include "renderer/neon/neon-geometry.h"
 #include "renderer/neon/neon-glow-cover-layout.h"
 #include "animation/clock.h"
-#include "core/format-tier-walk.h"
+#include "buffer/format-tier-walk.h"
 #include "util/geometry-utils.h"
 #include "shaders.h"
 #include "util/log-util.h"

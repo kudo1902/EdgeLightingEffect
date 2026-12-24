@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_SHARED_BUFFER_H_
 #define _EDGE_LIGHTING_SHARED_BUFFER_H_
 
-#include "core/shared-buffer-view.h"
+#include "buffer/shared-buffer-view.h"
 #include "gl/framebuffer.h"
 #include <glm/glm.hpp>
 #include <algorithm>

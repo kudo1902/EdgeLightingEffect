@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_GEOMETRY_UTILS_H_
 #define _EDGE_LIGHTING_GEOMETRY_UTILS_H_
 
-#include "core/config.h"
+#include "config/config.h"
 #include "util/constants.h"
 #include <glm/glm.hpp>
 #include <algorithm>

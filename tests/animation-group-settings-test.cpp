@@ -3,7 +3,7 @@
 // of duration 0 completes on its first Update. CPU only, no GL.
 
 #include "animation/animation.h"
-#include "core/config.h"
+#include "config/config.h"
 
 #include <gtest/gtest.h>
 

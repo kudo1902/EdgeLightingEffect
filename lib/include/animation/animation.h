@@ -2,7 +2,7 @@
 #define _EDGE_LIGHTING_ANIMATION_H_
 
 #include "animation/clock.h"
-#include "core/config.h"
+#include "config/config.h"
 #include "util/log-util.h"
 #include <algorithm>
 #include <cmath>

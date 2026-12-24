@@ -14,7 +14,7 @@
 // Each scene also carries where the page looks at it: the crop rect its tiles
 // show, and the column its cross-section is taken down.
 
-#include "core/config.h"
+#include "config/config.h"
 #include "config-shapes.h"
 
 namespace NeonScaleCheck

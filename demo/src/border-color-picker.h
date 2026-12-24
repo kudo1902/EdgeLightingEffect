@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_DEMO_BORDER_COLOR_PICKER_H_
 #define _EDGE_LIGHTING_DEMO_BORDER_COLOR_PICKER_H_
 
-#include "core/config.h"
+#include "config/config.h"
 
 #include <cstdint>
 #include <string>

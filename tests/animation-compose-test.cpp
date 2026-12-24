@@ -6,7 +6,7 @@
 #include "animation/channel-compose.h"
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"
-#include "core/config.h"
+#include "config/config.h"
 
 #include "util/light-ids.h"
 

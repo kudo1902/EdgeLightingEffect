@@ -1,5 +1,5 @@
-#include "core/config.h"
-#include "core/config-fields.h"
+#include "config/config.h"
+#include "config/config-fields.h"
 
 #include <gtest/gtest.h>
 

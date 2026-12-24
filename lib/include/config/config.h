@@ -1,8 +1,8 @@
 #ifndef _EDGE_LIGHTING_CONFIG_H_
 #define _EDGE_LIGHTING_CONFIG_H_
 
-#include "core/color-transition.h"
-#include "core/capacities.h" // MAX_SEGMENT_BOOSTS + MAX_ARCS, tied to the shaders by lib/src/core/capacities-check.cpp
+#include "config/color-transition.h"
+#include "config/capacities.h" // MAX_SEGMENT_BOOSTS + MAX_ARCS, tied to the shaders by lib/src/config/capacities-check.cpp
 #include <glm/glm.hpp>
 #include <cstdint>
 #include <vector>
@@ -109,7 +109,7 @@ namespace EdgeLighting
         float size = 32.0f;
         float softness = 4.0f;
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const Cutoff &o) const;
         bool operator!=(const Cutoff &o) const { return !(*this == o); }
     } Cutoff;
@@ -219,7 +219,7 @@ namespace EdgeLighting
         /// Whether the inside of the area survives, or the outside.
         ClipMode mode = ClipMode::KEEP_INSIDE;
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const ClipArea &o) const;
         bool operator!=(const ClipArea &o) const { return !(*this == o); }
     } ClipArea;
@@ -240,7 +240,7 @@ namespace EdgeLighting
         float position;  ///< Normalised position along the perimeter [0-1].
         glm::vec4 color; ///< RGB colour + alpha emission scale at this stop.
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const ColorStop &o) const;
         bool operator!=(const ColorStop &o) const { return !(*this == o); }
     } ColorStop;
@@ -278,7 +278,7 @@ namespace EdgeLighting
         /// Compared by operator== (the table derives it) but never read by the renderer.
         uint32_t id = 0;
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const SegmentBoost &o) const;
         bool operator!=(const SegmentBoost &o) const { return !(*this == o); }
     } SegmentBoost;
@@ -310,7 +310,7 @@ namespace EdgeLighting
         /// The default arc of @c NeonRectConfig::arcs carries id 1.
         uint32_t id = 0;
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const Arc &o) const;
         bool operator!=(const Arc &o) const { return !(*this == o); }
     } Arc;
@@ -341,7 +341,7 @@ namespace EdgeLighting
         /// CCW starts at top-left and goes left → bottom → right → top (counter-clockwise).
         Winding winding = Winding::COUNTER_CLOCKWISE;
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const RectGeometry &o) const;
         bool operator!=(const RectGeometry &o) const { return !(*this == o); }
     } RectGeometry;
@@ -405,7 +405,7 @@ namespace EdgeLighting
         /// @c Cutoff::softness so the two feathers can be tuned independently.
         float glowSideSoftness = 0.0f;
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const Shape &o) const;
         bool operator!=(const Shape &o) const { return !(*this == o); }
     } Shape;
@@ -615,7 +615,7 @@ namespace EdgeLighting
         /// renderers and the effect's change detection.
         ColorTransition colorTransition;
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const NeonRectConfig &o) const;
         bool operator!=(const NeonRectConfig &o) const { return !(*this == o); }
     } NeonRectConfig;
@@ -719,7 +719,7 @@ namespace EdgeLighting
         /// The rects, back to front. See the type's comment for the empty case.
         std::vector<NeonRectConfig> rects = std::vector<NeonRectConfig>(1);
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const NeonConfig &o) const;
         bool operator!=(const NeonConfig &o) const { return !(*this == o); }
     } NeonConfig;
@@ -833,7 +833,7 @@ namespace EdgeLighting
         /// exposed through the C API.
         bool opaqueOnly = false;
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const DebugConfig &o) const;
         bool operator!=(const DebugConfig &o) const { return !(*this == o); }
     } DebugConfig;
@@ -889,7 +889,7 @@ namespace EdgeLighting
         /// it, and a disabled shape hides the layer.
         uint32_t followShape = 0;
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const DropletsConfig &o) const;
         bool operator!=(const DropletsConfig &o) const { return !(*this == o); }
     } DropletsConfig;
@@ -1001,7 +1001,7 @@ namespace EdgeLighting
         /// A disabled shape hides the layer.
         uint32_t followShape = 0;
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const LensFlareConfig &o) const;
         bool operator!=(const LensFlareConfig &o) const { return !(*this == o); }
     } LensFlareConfig;
@@ -1149,7 +1149,7 @@ namespace EdgeLighting
         /// blanks the lamp. Set the rectangle first.
         bool clipped = false;
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const SpotLight &o) const;
         bool operator!=(const SpotLight &o) const { return !(*this == o); }
     } SpotLight;
@@ -1236,7 +1236,7 @@ namespace EdgeLighting
         /// @c Shape::id, 0 meaning the first shape.
         uint32_t clipShape = 0;
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const SpotlightConfig &o) const;
         bool operator!=(const SpotlightConfig &o) const { return !(*this == o); }
     } SpotlightConfig;
@@ -1377,7 +1377,7 @@ namespace EdgeLighting
             return false;
         }
 
-        /// Derived from the field table (core/config-fields.h), defined in config-equality.cpp.
+        /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
         bool operator==(const Config &o) const;
         bool operator!=(const Config &o) const { return !(*this == o); }
     } Config;

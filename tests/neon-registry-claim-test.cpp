@@ -3,7 +3,7 @@
 // registry. CPU only: the claim is NeonRenderer::ClaimSharedSlot, the registry
 // step of Initialize, called directly (the rest of Initialize compiles shaders).
 #include "core/edge-lighting.h"
-#include "core/shared-buffer-registry.h"
+#include "buffer/shared-buffer-registry.h"
 #include "renderer/base-renderer.h"
 #include "renderer/neon/neon-renderer.h"
 #include "renderer/renderer-registry.h"

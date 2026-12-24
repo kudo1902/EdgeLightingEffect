@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_CHANNEL_COMPOSE_H_
 #define _EDGE_LIGHTING_CHANNEL_COMPOSE_H_
 
-#include "core/config-fields.h"
+#include "config/config-fields.h"
 
 #include <vector>
 

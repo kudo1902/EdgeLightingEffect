@@ -5,7 +5,7 @@
 #include "animation/clock.h"
 #include "gl/shader-program.h"
 #include "gl/vertex-array.h"
-#include "core/scaled-target.h"
+#include "buffer/scaled-target.h"
 #include "gl/framebuffer.h"
 #include "gl/uniform-buffer.h"
 
@@ -35,7 +35,7 @@ namespace EdgeLighting
     /// 1.0 the flare dithers its own write to the caller's 8-bit target; below
     /// it, it draws undithered into a half-float buffer and the blit
     /// (lens-flare-blit.frag) dithers once per destination pixel. See
-    /// ScaledTarget::DefaultFormats (core/scaled-target.h).
+    /// ScaledTarget::DefaultFormats (buffer/scaled-target.h).
     ///
     /// @see LensFlareConfig for configuration options.
     class LensFlareRenderer : public BaseRenderer

@@ -2,8 +2,8 @@
 #define _NEON_SCALE_CHECK_BUFFER_PROBE_H_
 
 #include "probe-id.h"
-#include "core/shared-buffer-registry.h"
-#include "core/shared-buffer.h"
+#include "buffer/shared-buffer-registry.h"
+#include "buffer/shared-buffer.h"
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
 

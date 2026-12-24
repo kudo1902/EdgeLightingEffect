@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_NEON_RENDERER_H_
 #define _EDGE_LIGHTING_NEON_RENDERER_H_
 
-#include "core/shared-buffer.h"
+#include "buffer/shared-buffer.h"
 #include "gl/pass-key.h"
 #include "gl/framebuffer.h"
 #include "gl/uniform-buffer.h"

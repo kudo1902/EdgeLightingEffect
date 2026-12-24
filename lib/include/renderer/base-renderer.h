@@ -1,8 +1,8 @@
 #ifndef _EDGE_LIGHTING_BASE_RENDERER_H_
 #define _EDGE_LIGHTING_BASE_RENDERER_H_
 
-#include "core/config.h"
-#include "core/shared-buffer-registry.h"
+#include "config/config.h"
+#include "buffer/shared-buffer-registry.h"
 #include "renderer/frame-context.h"
 #include "renderer/renderer-id.h"
 #include <memory>

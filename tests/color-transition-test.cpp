@@ -2,7 +2,7 @@
 // (transition, target ring, clock time). Expected values are worked out by
 // hand. CPU only, no GL.
 
-#include "core/color-transition.h"
+#include "config/color-transition.h"
 #include "util/color-utils.h"
 
 #include <gtest/gtest.h>

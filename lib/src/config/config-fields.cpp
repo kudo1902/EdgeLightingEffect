@@ -1,6 +1,6 @@
-#include "core/config-fields.h"
+#include "config/config-fields.h"
 
-#include "core/capacities.h" // MAX_ARCS, MAX_SEGMENT_BOOSTS, SPOT_MAX_LAMPS
+#include "config/capacities.h" // MAX_ARCS, MAX_SEGMENT_BOOSTS, SPOT_MAX_LAMPS
 
 #include "util/color-utils.h"
 #include "util/light-ids.h"

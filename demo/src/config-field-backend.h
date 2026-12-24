@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_DEMO_CONFIG_FIELD_BACKEND_H_
 #define _EDGE_LIGHTING_DEMO_CONFIG_FIELD_BACKEND_H_
 
-#include "core/config-fields.h"
+#include "config/config-fields.h"
 #include "field-backend.h"
 
 #include <vector>

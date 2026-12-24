@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_NEON_RECT_TYPES_H_
 #define _EDGE_LIGHTING_NEON_RECT_TYPES_H_
 
-#include "core/config.h"
+#include "config/config.h"
 #include "gl/framebuffer.h"
 #include "renderer/neon/neon-tuning.h"
 #include <glm/glm.hpp>

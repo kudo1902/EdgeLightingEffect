@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_SPAN_ATLAS_LUT_H_
 #define _EDGE_LIGHTING_SPAN_ATLAS_LUT_H_
 
-#include "core/config.h"
+#include "config/config.h"
 #include "renderer/lut/base-lut.h"
 #include "util/color-utils.h"
 #include <algorithm>

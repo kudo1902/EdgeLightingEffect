@@ -1,4 +1,4 @@
-#include "core/config-fields.h"
+#include "config/config-fields.h"
 
 #include "util/log-util.h"
 

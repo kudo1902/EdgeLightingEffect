@@ -1,4 +1,4 @@
-#include "core/scaled-target.h"
+#include "buffer/scaled-target.h"
 #include <algorithm>
 #include <utility>
 

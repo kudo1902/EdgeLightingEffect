@@ -16,10 +16,10 @@
 //
 // The layout is picked by the build: neon-scale-check's CMake defines
 // EL_TOOLS_PRE_SHAPES when the library it links has no `Shape` (it probes
-// core/config.h, as it does for every other optional mode). The modes that only
+// config/config.h, as it does for every other optional mode). The modes that only
 // make sense with shapes are compiled out the same way.
 
-#include "core/config.h"
+#include "config/config.h"
 
 #include <algorithm>
 #include <type_traits>

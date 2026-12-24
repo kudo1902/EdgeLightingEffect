@@ -73,14 +73,14 @@ add_library(edge-lighting STATIC
     src/animation/channel-compose.cpp
     src/animation/easing-function.cpp
     src/animation/field-bound-animation.cpp
-    src/core/config-equality.cpp
-    src/core/config-fields.cpp
-    src/core/config-sanitize.cpp
-    src/core/capacities-check.cpp
+    src/config/config-equality.cpp
+    src/config/config-fields.cpp
+    src/config/config-sanitize.cpp
+    src/config/capacities-check.cpp
     src/core/edge-lighting.cpp
-    src/core/shared-buffer-registry.cpp
-    src/core/scaled-target.cpp
-    src/core/shared-buffer.cpp
+    src/buffer/shared-buffer-registry.cpp
+    src/buffer/scaled-target.cpp
+    src/buffer/shared-buffer.cpp
     src/renderer/base-renderer.cpp
     src/renderer/renderer-registry.cpp
     src/renderer/builtin-renderers.cpp

@@ -1,7 +1,7 @@
 // CPU tests for the format-tier walk (I116): which tier a buffer latches after
 // an allocation succeeds or fails. A fake allocate callback stands in for the
 // driver, so no GL is touched.
-#include "core/format-tier-walk.h"
+#include "buffer/format-tier-walk.h"
 
 #include <gtest/gtest.h>
 #include <vector>

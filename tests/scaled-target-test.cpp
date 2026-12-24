@@ -1,7 +1,7 @@
 // CPU tests for ScaledTarget's GL-free parts: sizing, the format list and its
 // holdsSubLevels flag, the frame core, and the reuse gate on a buffer that is
 // not allocated (no GL context exists here, so nothing can allocate).
-#include "core/scaled-target.h"
+#include "buffer/scaled-target.h"
 
 #include <glm/glm.hpp>
 #include <gtest/gtest.h>

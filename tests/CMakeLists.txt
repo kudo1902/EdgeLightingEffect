@@ -96,7 +96,7 @@ add_subdirectory(public-headers)
 if(Python3_FOUND AND EDGE_LIGHTING_CLANG)
     set(_fields_check_args
         --clang "${EDGE_LIGHTING_CLANG}"
-        --config-header "${PROJECT_SOURCE_DIR}/lib/include/core/config.h"
+        --config-header "${PROJECT_SOURCE_DIR}/lib/include/config/config.h"
         --paths-binary $<TARGET_FILE:config-field-paths>
         -I "${PROJECT_SOURCE_DIR}/lib/include"
         -I "${PROJECT_SOURCE_DIR}/external/include")
@@ -107,8 +107,9 @@ if(Python3_FOUND AND EDGE_LIGHTING_CLANG)
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-config-fields.py" ${_fields_check_args})
 endif()
 
-# Core (lib/src/core, lib/include/core) must not name a concrete
-# renderer: adding a built-in layer touches builtin-renderers.cpp, not core.
+# Core (core/, config/ and buffer/ in lib/src, lib/include and lib/internal)
+# must not name a concrete renderer: adding a built-in layer touches
+# builtin-renderers.cpp and a sub-config, never the effect.
 if(Python3_FOUND)
     add_test(NAME core-renderer-free
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-core-renderer-free.py")

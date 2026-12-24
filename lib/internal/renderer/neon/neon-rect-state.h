@@ -9,8 +9,8 @@
 #include "renderer/lut/span-atlas-lut.h"
 #include "renderer/lut/gradient-ring-lut.h"
 #include "animation/clock.h"
-#include "core/scaled-target.h"
-#include "core/shared-buffer.h"
+#include "buffer/scaled-target.h"
+#include "buffer/shared-buffer.h"
 #include "gl/gl-state.h"
 #include <glm/glm.hpp>
 #include <cstdint>

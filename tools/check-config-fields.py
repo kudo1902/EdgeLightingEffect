@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Completeness check for the Config field table (lib/include/core/config-fields.h).
+"""Completeness check for the Config field table (lib/include/config/config-fields.h).
 
 C++17 cannot enumerate a struct's members, so this asks clang: it dumps the
 record layouts of config.h (-Xclang -fdump-record-layouts-complete), walks them

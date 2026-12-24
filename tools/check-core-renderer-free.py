@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Fails if the effect's core names a concrete renderer.
 
-Core is lib/src/core, lib/include/core, and lib/internal/core. Adding a
-built-in layer must touch none of it: the effect asks RendererRegistry for a
+Core is the effect (core/), the configuration (config/) and the shared
+buffers (buffer/), in lib/src, lib/include and lib/internal. Adding a built-in
+layer must touch none of it but config/ (a new sub-config), and config/ too
+names no renderer: the effect asks RendererRegistry for a
 renderer by id, and the one file that names the classes is
 lib/src/renderer/builtin-renderers.cpp. So core may include only the renderer
 interface headers (base-renderer.h, renderer-id.h, renderer-registry.h,
-frame-context.h) - and, in the one file that ties core/capacities.h to them,
+frame-context.h) - and, in the one file that ties config/capacities.h to them,
 the shader tuning headers - and may not use a concrete
 renderer's name in code (comments are ignored).
 """
@@ -15,10 +17,14 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CORE_DIRS = ["lib/src/core", "lib/include/core", "lib/internal/core"]
+CORE_DIRS = [
+    f"lib/{tree}/{module}"
+    for tree in ("src", "include", "internal")
+    for module in ("core", "config", "buffer")
+]
 # The one file of core that may include the shader tuning headers: it ties the
-# public capacities (core/capacities.h) to them. A public header never does.
-TUNING_ALLOWED_IN = {"lib/src/core/capacities-check.cpp"}
+# public capacities (config/capacities.h) to them. A public header never does.
+TUNING_ALLOWED_IN = {"lib/src/config/capacities-check.cpp"}
 ALLOWED_INCLUDES = {
     "base-renderer.h",
     "renderer-id.h",

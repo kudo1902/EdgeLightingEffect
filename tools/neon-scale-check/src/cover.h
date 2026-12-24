@@ -19,7 +19,7 @@
 // the other winding, arcs with colour stops). Change one and every stored
 // `cover` directory stops describing it.
 
-#include "core/config.h"
+#include "config/config.h"
 #include "config-shapes.h"
 
 #include <cmath>

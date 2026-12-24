@@ -6,7 +6,7 @@
 #include "gl/shader-program.h"
 #include "gl/vertex-array.h"
 #include "renderer/lut/gradient-ring-lut.h"
-#include "core/config.h"
+#include "config/config.h"
 #include <glm/glm.hpp>
 #include <array>
 

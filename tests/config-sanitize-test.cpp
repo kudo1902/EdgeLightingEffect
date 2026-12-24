@@ -2,7 +2,7 @@
 // clamps everything else to [min, max], over every numeric leaf of every
 // collection; the effect applies it to what a host sets. CPU only, no GL.
 
-#include "core/config-fields.h"
+#include "config/config-fields.h"
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"
 #include "core/edge-lighting.h"

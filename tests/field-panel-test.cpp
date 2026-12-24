@@ -7,7 +7,7 @@
 // collection node that lost its collection id.
 
 #include "config-field-backend.h"
-#include "core/config.h"
+#include "config/config.h"
 #include "field-panel.h"
 #include "util/light-ids.h"
 #include "panel-labels.h"

@@ -1,5 +1,5 @@
-#include "core/shared-buffer.h"
-#include "core/format-tier-walk.h"
+#include "buffer/shared-buffer.h"
+#include "buffer/format-tier-walk.h"
 #include "util/log-util.h"
 #include <atomic>
 #include <utility>

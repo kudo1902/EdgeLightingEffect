@@ -2,7 +2,7 @@
 #define _NEON_SCALE_CHECK_PRESETS_CASES_H_
 
 #include "animation/animation.h"
-#include "core/config.h"
+#include "config/config.h"
 #include "core/edge-lighting.h"
 
 #include <functional>

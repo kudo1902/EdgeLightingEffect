@@ -5,7 +5,7 @@
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"
 #include "animation/animation-recipes.h"
-#include "core/config.h"
+#include "config/config.h"
 
 #include <cstdio>
 #include <cstring>

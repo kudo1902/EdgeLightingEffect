@@ -800,7 +800,7 @@ namespace NeonScaleCheck
                 gGridCount = std::atoi(argv[++i]);
                 if (gGridCount < 1 || gGridCount > MAX_NEON_RECTS)
                 {
-                    std::fprintf(stderr, "--grid N: N must be 1 to %d (MAX_NEON_RECTS, core/config.h); raise that to go further\n",
+                    std::fprintf(stderr, "--grid N: N must be 1 to %d (MAX_NEON_RECTS, config/config.h); raise that to go further\n",
                                  MAX_NEON_RECTS);
                     return 2;
                 }

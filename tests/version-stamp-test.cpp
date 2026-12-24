@@ -1,7 +1,7 @@
 // CPU tests for the render kit's versioned-resource types (Stamp, PassKey,
 // PassCache, the UniformSet X-macro). Header-only and GL-free.
 #include "gl/framebuffer.h"
-#include "core/shared-buffer-view.h"
+#include "buffer/shared-buffer-view.h"
 #include "gl/pass-key.h"
 #include "gl/texture-2d.h"
 #include "gl/uniform-set.h"

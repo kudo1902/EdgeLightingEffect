@@ -3,7 +3,7 @@
 #include "renderer/renderer-registry.h"
 #include "util/color-utils.h"
 #include "animation/clock.h"
-#include "core/config-fields.h"
+#include "config/config-fields.h"
 #include "util/log-util.h"
 #include "gl/gl-utils.h"
 #include "gl/framebuffer.h"

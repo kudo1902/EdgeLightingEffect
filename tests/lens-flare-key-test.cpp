@@ -3,7 +3,7 @@
 // leaf the table lists under lensFlare, a different value must change the key
 // bytes, so a leaf added to the table and left out of the function fails here.
 // No GL.
-#include "core/config-fields.h"
+#include "config/config-fields.h"
 #include "renderer/lens-flare/lens-flare-key.h"
 
 #include <glm/glm.hpp>

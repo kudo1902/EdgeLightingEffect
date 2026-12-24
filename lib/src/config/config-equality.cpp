@@ -1,4 +1,4 @@
-#include "core/config-fields.h"
+#include "config/config-fields.h"
 
 #include <algorithm>
 #include <cstdint>

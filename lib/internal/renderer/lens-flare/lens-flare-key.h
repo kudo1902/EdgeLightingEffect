@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_LENS_FLARE_KEY_H_
 #define _EDGE_LIGHTING_LENS_FLARE_KEY_H_
 
-#include "core/config.h"
+#include "config/config.h"
 #include "gl/pass-key.h"
 
 namespace EdgeLighting

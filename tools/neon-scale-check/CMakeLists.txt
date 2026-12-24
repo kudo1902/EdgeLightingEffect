@@ -29,7 +29,8 @@ if(EL_ROOT)
 else()
     set(_el_checkout "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 endif()
-# Headers whose include name changed: the GL kit's util/ headers
+# Headers whose include name changed (core/ split into core/, config/ and
+# buffer/ on 2026-12-24 too): the GL kit's util/ headers
 # became gl/ and the renderer headers moved into one folder per layer
 # (2026-12-24). Each entry is "new|old". The tool's sources use the new names;
 # built standalone against a checkout from before, a forwarding header per name
@@ -65,6 +66,15 @@ set(_el_renamed_headers
     "renderer/neon/neon-uniforms.h|renderer/neon-uniforms.h"
     "renderer/spotlight/spotlight-renderer.h|renderer/spotlight-renderer.h"
     "renderer/spotlight/spotlight-tuning.h|renderer/spotlight-tuning.h"
+    "buffer/format-tier-walk.h|core/format-tier-walk.h"
+    "buffer/scaled-target.h|core/scaled-target.h"
+    "buffer/shared-buffer-registry.h|core/shared-buffer-registry.h"
+    "buffer/shared-buffer-view.h|core/shared-buffer-view.h"
+    "buffer/shared-buffer.h|core/shared-buffer.h"
+    "config/capacities.h|core/capacities.h"
+    "config/color-transition.h|core/color-transition.h"
+    "config/config-fields.h|core/config-fields.h"
+    "config/config.h|core/config.h"
     "gl/capture-util.h|util/capture-util.h"
     "gl/gl-utils.h|util/gl-utils.h"
     "gl/stb-image.h|util/stb-image.h"
@@ -241,7 +251,7 @@ else()
     # on the rect: the tool is then built with EL_TOOLS_PRE_SHAPES, which makes
     # tools/common/config-shapes.h read and write the outline there, and without the
     # `shapes` mode and the shape cases of `animation-target` and `presets`.
-    el_find_header(_el_config_header core/config.h)
+    el_find_header(_el_config_header config/config.h)
     file(STRINGS "${_el_config_header}" _el_has_shapes REGEX "} Shape;")
     if(_el_has_shapes)
         target_sources(neon-scale-check PRIVATE src/shapes-check.cpp)
@@ -251,7 +261,7 @@ else()
 
     # `instances` needs NeonRectConfig (the per-rect group), which a checkout from before the
     # several-rects neon does not have.
-    el_find_header(_el_config_header core/config.h)
+    el_find_header(_el_config_header config/config.h)
     file(STRINGS "${_el_config_header}" _el_has_extra_neons REGEX "NeonRectConfig")
     if(_el_has_extra_neons)
         target_sources(neon-scale-check PRIVATE src/instances.cpp src/notch.cpp)
@@ -277,7 +287,7 @@ else()
     endif()
 
     # `presets` needs the field table (config-fields.h) to dump every leaf of the active config.
-    el_find_header(_el_fields_header core/config-fields.h)
+    el_find_header(_el_fields_header config/config-fields.h)
     if(EXISTS "${_el_fields_header}" AND _el_has_neon_target)
         target_sources(neon-scale-check PRIVATE src/presets.cpp src/presets-cases.cpp src/presets-cases-common.cpp src/presets-cases-restore.cpp)
         target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_PRESETS=1)

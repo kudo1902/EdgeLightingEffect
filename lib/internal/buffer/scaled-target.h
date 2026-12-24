@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_SCALED_TARGET_H_
 #define _EDGE_LIGHTING_SCALED_TARGET_H_
 
-#include "core/shared-buffer.h"
+#include "buffer/shared-buffer.h"
 #include "gl/pass-key.h"
 #include <glm/glm.hpp>
 #include <memory>

@@ -3,7 +3,7 @@
 
 #include "animation/animation.h"
 #include "animation/channel-compose.h"
-#include "core/config.h"
+#include "config/config.h"
 #include <vector>
 
 namespace EdgeLighting

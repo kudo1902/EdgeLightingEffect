@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_SHARED_BUFFER_REGISTRY_H_
 #define _EDGE_LIGHTING_SHARED_BUFFER_REGISTRY_H_
 
-#include "core/shared-buffer-view.h"
+#include "buffer/shared-buffer-view.h"
 
 #include <array>
 #include <cstddef>
@@ -13,7 +13,7 @@ namespace EdgeLighting
     // Declared, not included: SharedBuffer is the PRODUCER's type (it owns the GL
     // framebuffer, so its header brings the GL loader). A reader never needs it:
     // @ref SharedBufferRegistry::Find hands out the GL-free
-    // @ref SharedBufferView. A producer includes core/shared-buffer.h itself.
+    // @ref SharedBufferView. A producer includes buffer/shared-buffer.h itself.
     class SharedBuffer;
 
     /// Which layer's offscreen image a @ref SharedBuffer is: one value per

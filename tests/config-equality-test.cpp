@@ -1,8 +1,8 @@
 // B2: the per-struct operator== is derived from the field table
-// (lib/src/core/config-equality.cpp). This file holds it to the hand-written
+// (lib/src/config/config-equality.cpp). This file holds it to the hand-written
 // operators it replaced, which are frozen below, with a differential test over
 // seeded random configs and a handful of explicit cases. No GL.
-#include "core/config-fields.h"
+#include "config/config-fields.h"
 
 #include <gtest/gtest.h>
 
@@ -20,8 +20,8 @@ namespace
 {
     // ---------------------------------------------------------------------
     // The frozen reference. These are the operator== bodies of
-    // lib/include/core/config.h at 5166b2c, the commit before B2
-    // (`git show 5166b2c:lib/include/core/config.h`), copied with `member == o.member` turned into
+    // lib/include/config/config.h at 5166b2c, the commit before B2
+    // (`git show 5166b2c:lib/include/config/config.h`), copied with `member == o.member` turned into
     // `a.member == b.member`, a struct member into LegacyEqual and a vector into
     // LegacyEqualVector (std::vector::operator== is size, then each element).
     // FROZEN: never update this block, whatever Config grows - with ONE deliberate

@@ -35,10 +35,10 @@ ALLOWED = [
     ("lib/src/renderer/neon/", "the neon layer itself"),
     ("lib/internal/renderer/neon/", "the neon layer itself, its tuning header included"),
     ("lib/src/renderer/debug/debug-renderer.cpp", "the one named exception: annotates a rect (strip, stops, hue)"),
-    ("lib/src/core/config", "the config's own field table and equality: they describe every field"),
+    ("lib/src/config/config-", "the config's own field table, equality and sanitiser: they describe every field"),
     ("lib/src/core/edge-lighting.cpp", "the effect: stamps colour transitions per rect and counts drawn rects"),
     ("lib/src/animation/", "animations write the neon rect their target names"),
-    ("lib/include/core/config.h", "defines NeonConfig and NeonRectConfig, the config's own types"),
+    ("lib/include/config/config.h", "defines NeonConfig and NeonRectConfig, the config's own types"),
 ]
 # The public root (lib/include) is scanned too: it names the neon in comments
 # and documentation only, which this check ignores, so config.h is the one entry
@@ -101,9 +101,9 @@ def self_test():
             bad += 1
     # The allow-list: the public root is held, config.h alone is let through.
     for rel, expect in (
-        ("lib/include/core/config.h", True),
+        ("lib/include/config/config.h", True),
         ("lib/include/animation/animation.h", False),
-        ("lib/include/core/config-fields.h", False),
+        ("lib/include/config/config-fields.h", False),
     ):
         if is_allowed(rel) != expect:
             print(f"self-test FAILED: is_allowed({rel}) is not {expect}")

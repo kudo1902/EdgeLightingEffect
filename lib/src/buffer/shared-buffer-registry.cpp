@@ -1,5 +1,5 @@
-#include "core/shared-buffer-registry.h"
-#include "core/shared-buffer.h"
+#include "buffer/shared-buffer-registry.h"
+#include "buffer/shared-buffer.h"
 #include "util/log-util.h"
 
 namespace EdgeLighting

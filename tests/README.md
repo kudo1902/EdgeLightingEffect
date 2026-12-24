@@ -100,7 +100,7 @@ every rule passing) so a checker that stopped checking fails too:
   `check-neon-isolation.py`); the self-test holds that, plus the include and
   name rules.
 - `neon-isolation` also scans `lib/include` (the public root) and catches `::neon` member-pointer forms such as `&Config::neon`.
-  The one allow-list entry added is `lib/include/core/config.h`, which defines
+  The one allow-list entry added is `lib/include/config/config.h`, which defines
   the neon types; every other mention in those roots (`config-fields.h`, the
   animation headers) is a comment, which the check ignores, so no
   further file needed an entry. The self-test covers the member pointer and the

@@ -1,11 +1,11 @@
 #ifndef _EDGE_LIGHTING_EDGE_LIGHTING_H_
 #define _EDGE_LIGHTING_EDGE_LIGHTING_H_
 
-#include "core/config.h"
+#include "config/config.h"
 #include "animation/clock.h"
 #include "animation/animation.h"
 #include "renderer/base-renderer.h"
-#include "core/shared-buffer-registry.h"
+#include "buffer/shared-buffer-registry.h"
 #include "core/gl-context.h"
 #include <vector>
 #include <memory>

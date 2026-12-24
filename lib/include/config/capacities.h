@@ -5,7 +5,7 @@
 // The capacities a host can see: how many lights a rect or the spotlight takes
 // before the rest are ignored. They are plain constants, so a host reads them
 // without a shader tuning header (those are internal, and the shaders embed
-// them as text). lib/src/core/capacities-check.cpp ties each to its tuning macro, so the
+// them as text). lib/src/config/capacities-check.cpp ties each to its tuning macro, so the
 // two cannot drift apart.
 //
 // The names are the macros' (MAX_ARCS, ...), written under push_macro so this

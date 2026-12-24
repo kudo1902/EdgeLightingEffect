@@ -1,8 +1,8 @@
 #ifndef _EDGE_LIGHTING_NEON_FORMATS_H_
 #define _EDGE_LIGHTING_NEON_FORMATS_H_
 
-#include "core/config.h"
-#include "core/format-tier-walk.h"
+#include "config/config.h"
+#include "buffer/format-tier-walk.h"
 #include "gl/framebuffer.h"
 #include "util/log-util.h"
 #include <iterator>

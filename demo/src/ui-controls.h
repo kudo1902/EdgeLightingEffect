@@ -2,7 +2,7 @@
 #define _EDGE_LIGHTING_DEMO_UI_CONTROLS_H_
 
 #include "core/edge-lighting.h"
-#include "core/capacities.h" // SPOT_MAX_LAMPS + SPOT_BLOOM_WINDOW_OUTER
+#include "config/capacities.h" // SPOT_MAX_LAMPS + SPOT_BLOOM_WINDOW_OUTER
 #include "util/geometry-utils.h"       // sun placement, shared with the renderer
 #include <iostream>
 #include <iomanip>

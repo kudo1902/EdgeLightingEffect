@@ -2,7 +2,7 @@
 #define _EDGE_LIGHTING_NEON_RECT_TARGETS_H_
 
 #include "renderer/neon/neon-rect-types.h"
-#include "core/scaled-target.h"
+#include "buffer/scaled-target.h"
 #include "gl/framebuffer.h"
 #include "gl/pass-key.h"
 #include "gl/uniform-buffer.h"

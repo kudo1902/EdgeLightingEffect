@@ -9,7 +9,7 @@
 #include "animation/animation.h"
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"
-#include "core/config.h"
+#include "config/config.h"
 
 #include <gtest/gtest.h>
 

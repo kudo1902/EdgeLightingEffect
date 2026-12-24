@@ -2,8 +2,8 @@
 // clamp where the colour ring is baked and where the effect compares widths.
 // CPU only; the effect is never initialised.
 
-#include "core/capacities.h"
-#include "core/config-fields.h"
+#include "config/capacities.h"
+#include "config/config-fields.h"
 #include "core/edge-lighting.h"
 #include "util/color-utils.h"
 

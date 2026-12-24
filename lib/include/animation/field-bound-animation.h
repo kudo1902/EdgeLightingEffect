@@ -4,7 +4,7 @@
 #include "animation/animation.h"
 #include "animation/channel-compose.h"
 #include "animation/modulator.h"
-#include "core/config-fields.h"
+#include "config/config-fields.h"
 #include <cstdint>
 #include <functional>
 #include <utility>
@@ -16,7 +16,7 @@ namespace EdgeLighting
     ///        binding modulators to CHANNELS of the field table.
     ///
     /// A channel is one float of a @ref Config: a FLOAT leaf of the field table
-    /// (core/config-fields.h), or one component of a VEC2 / VEC3 / VEC4 leaf,
+    /// (config/config-fields.h), or one component of a VEC2 / VEC3 / VEC4 leaf,
     /// at the element a @ref FieldIndex names. There is one binding call,
     /// @ref Bind, for every animatable value in the library - a neon scalar, a
     /// segment's boost, an arc's start, a colour stop's green, a lamp's angle,

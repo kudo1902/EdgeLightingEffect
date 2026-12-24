@@ -4,7 +4,7 @@
 #include "renderer/base-renderer.h"
 #include "gl/shader-program.h"
 #include "gl/vertex-array.h"
-#include "core/scaled-target.h"
+#include "buffer/scaled-target.h"
 #include "gl/framebuffer.h"
 
 #include <vector>

@@ -6,7 +6,7 @@
 // the one quad) that bounds it. No GL calls, so the strips can be tested
 // without a context (tests/droplets-band-test.cpp).
 
-#include "core/config.h"
+#include "config/config.h"
 #include "renderer/droplets/droplets-tuning.h"
 #include "util/geometry-utils.h"
 #include <algorithm>

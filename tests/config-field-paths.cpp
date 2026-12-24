@@ -1,7 +1,7 @@
 // Prints the field table for tools/check-config-fields.py (the completeness
 // ctest): "leaf PATH TYPE OWNER" per descriptor (OWNER is the C++ struct that
 // directly holds the leaf) and "child OWNER MEMBER" per FieldChild. No GL.
-#include "core/config-fields.h"
+#include "config/config-fields.h"
 
 #include <cstdio>
 

@@ -5,7 +5,7 @@
 #include "renderer/droplets/droplets-band.h"
 #include "animation/clock.h"
 #include "util/geometry-utils.h"
-#include "core/capacities.h"
+#include "config/capacities.h"
 #include "shaders.h"
 #include "util/log-util.h"
 #include <glm/gtc/matrix_transform.hpp>
