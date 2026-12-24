@@ -125,7 +125,7 @@ off at `SPOT_BLOOM_WINDOW_OUTER` radii so its support is finite and the CPU can 
 it. This is the same problem `GetGhostBloomRadius` solves for the lens flare's
 ghosts, and it is solved the same way.
 
-## Part 1 - Config (`lib/include/core/config.h`)
+## Part 1 - Config (`lib/include/config/config.h`)
 
 ```cpp
 /// One spotlight. Position and direction are the caller's to set; nothing

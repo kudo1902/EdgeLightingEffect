@@ -35,7 +35,7 @@ for one rect, 13.09 MiB for four; at 4K, 16.1 and 38.6 MiB. Nothing has been
 measured on the AMD Radeon Pro 5300M or on the target device with several
 rects.
 
-`MAX_NEON_RECTS` is 4 (`core/config.h`). Nothing in the code needs it to be 4:
+`MAX_NEON_RECTS` is 4 (`config/config.h`). Nothing in the code needs it to be 4:
 it bounds `NeonRenderer`'s instances and `DebugRenderer::mHuePhases`.
 
 ## 2. The two triggers, and what each actually needs

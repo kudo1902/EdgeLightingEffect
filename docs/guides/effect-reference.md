@@ -8,7 +8,7 @@ This document is a reader-facing complement to
 [`implementation.md`](implementation.md) (which explains *how* the code is put
 together) - here we focus on *what the parameters do to the picture*.
 
-Field defaults come from [`lib/include/core/config.h`](../../lib/include/core/config.h);
+Field defaults come from [`lib/include/config/config.h`](../../lib/include/config/config.h);
 tuning constants from
 [`lib/internal/renderer/neon/neon-tuning.h`](../../lib/internal/renderer/neon/neon-tuning.h).
 When a doc value drifts from those headers, the headers win.

@@ -557,7 +557,7 @@
           <text x="344" y="494" class="dg-t2" text-anchor="middle">ring, span atlas</text>
           <rect x="448" y="452" width="164" height="58" class="dg-box"/>
           <text x="530" y="476" class="dg-t" text-anchor="middle">SharedBuffer</text>
-          <text x="530" y="494" class="dg-t2" text-anchor="middle">core/shared-buffer.h</text>
+          <text x="530" y="494" class="dg-t2" text-anchor="middle">buffer/shared-buffer.h</text>
           <rect x="634" y="452" width="164" height="58" class="dg-box"/>
           <text x="716" y="476" class="dg-t" text-anchor="middle">util/</text>
           <text x="716" y="494" class="dg-t2" text-anchor="middle">geometry, colour, capture</text>
@@ -821,7 +821,7 @@
       </ul>
 
       <h3>The frame-state pattern</h3>
-      <p>The three renderers with an offscreen phase (neon, flare, spotlight) keep one small frame struct from <code>core/scaled-target.h</code> (<code>ScaledFrame</code> for the flare and the spotlight; the neon's <code>FrameState</code> extends <code>FrameCore</code> with its own members): <code>RenderOffscreen</code> resets it, sets <code>prepared</code> and the viewport, and leaves what <code>Render</code> needs (whether the scaled buffer is ready; for the neon, the UV maps and the ring's decision). <code>Render</code> consumes it, and runs <code>RenderOffscreen</code> itself when no call for this viewport came first - which <code>EdgeLightingEffect</code> never does, but a host driving one renderer directly might.</p>
+      <p>The three renderers with an offscreen phase (neon, flare, spotlight) keep one small frame struct from <code>buffer/scaled-target.h</code> (<code>ScaledFrame</code> for the flare and the spotlight; the neon's <code>FrameState</code> extends <code>FrameCore</code> with its own members): <code>RenderOffscreen</code> resets it, sets <code>prepared</code> and the viewport, and leaves what <code>Render</code> needs (whether the scaled buffer is ready; for the neon, the UV maps and the ring's decision). <code>Render</code> consumes it, and runs <code>RenderOffscreen</code> itself when no call for this viewport came first - which <code>EdgeLightingEffect</code> never does, but a host driving one renderer directly might.</p>
 
       <h3>GL state: who owns what</h3>
       <div class="tbl-wrap">
@@ -850,7 +850,7 @@
     <section id="s6">
       <h2 class="sec"><span class="num">06</span> Configuration and change detection</h2>
 
-      <p><code>Config</code> (<code>lib/include/core/config.h</code>) is five sub-structs - <code>neon</code> (the group of rects), <code>debug</code>, <code>droplets</code>, <code>lensFlare</code>, <code>spotlight</code> - each a plain value with <code>operator==</code> and <code>operator!=</code> covering every field, down through the nested types (<code>Cutoff</code>, <code>ColorStop</code>, <code>SegmentBoost</code>, <code>Arc</code>, <code>SpotLight</code>, <code>ClipArea</code>, ...). Two mechanisms rest on those operators: the effect's decision to notify at all, and every renderer's decision about what to rebuild. <strong>A field missing from its <code>operator==</code> breaks both silently</strong> - the most common way to introduce a bug here, and nothing but review catches it.</p>
+      <p><code>Config</code> (<code>lib/include/config/config.h</code>) is five sub-structs - <code>neon</code> (the group of rects), <code>debug</code>, <code>droplets</code>, <code>lensFlare</code>, <code>spotlight</code> - each a plain value with <code>operator==</code> and <code>operator!=</code> covering every field, down through the nested types (<code>Cutoff</code>, <code>ColorStop</code>, <code>SegmentBoost</code>, <code>Arc</code>, <code>SpotLight</code>, <code>ClipArea</code>, ...). Two mechanisms rest on those operators: the effect's decision to notify at all, and every renderer's decision about what to rebuild. <strong>A field missing from its <code>operator==</code> breaks both silently</strong> - the most common way to introduce a bug here, and nothing but review catches it.</p>
 
       <p>Inside the renderers, three styles of gate decide what work a change causes. They trade differently between precision and the risk of going stale, and the code chooses deliberately between them:</p>
 
@@ -1151,9 +1151,9 @@
       <p>Three types, split across two headers on purpose:</p>
       <ul class="body">
         <li><strong><code>SharedBufferId</code></strong> - one value per shared image; <code>NEON</code> today, then <code>COUNT</code>.</li>
-        <li><strong><code>SharedBufferRegistry</code></strong> (<code>core/shared-buffer-registry.h</code>) - a directory: one slot per id, holding its producer's buffer. It allocates, draws and schedules nothing. <code>Register</code> lets one producer claim a slot (a second is refused and logged), <code>Unregister</code> gives it back if the caller is the holder, <code>Find</code> hands a reader a <code>shared_ptr&lt;const SharedBuffer&gt;</code>. This header only <em>declares</em> <code>SharedBuffer</code>: it reaches every host through <code>base-renderer.h</code> and <code>edge-lighting.h</code>, and the full type would drag in the GL loader, which collides with a host's own GL headers.</li>
-        <li><strong><code>SharedBuffer</code></strong> (<code>core/shared-buffer.h</code>) - the GL buffer and the state that says what it holds: format tier, last write window, viewport, version, ready. Producers and readers include it themselves.</li>
-        <li><strong><code>ScaledTarget</code></strong> (<code>core/scaled-target.h</code>, D3) - a <code>SharedBuffer</code> plus a <code>PassCache</code>: the one reduced-resolution target the neon, the lens flare and the spotlight draw into. It owns the one format list (<code>DefaultFormats</code>: RGBA16F, then RGBA8), the one size rule (<code>SizeFor</code>: truncate, at least 1), <code>Begin</code> (size, bind, clear, forget the key), <code>Reusable</code> / <code>Commit</code>, and <code>HoldsSubLevels</code> (whether the pass may write undithered). The blit stays in each layer, which reads the buffer its own way. The neon keeps its keys in <code>mOffscreen.cache</code> and leaves the target's cache unused; its <code>SharedBuffer</code> is the one it registers (<code>Share()</code>).</li>
+        <li><strong><code>SharedBufferRegistry</code></strong> (<code>buffer/shared-buffer-registry.h</code>) - a directory: one slot per id, holding its producer's buffer. It allocates, draws and schedules nothing. <code>Register</code> lets one producer claim a slot (a second is refused and logged), <code>Unregister</code> gives it back if the caller is the holder, <code>Find</code> hands a reader a <code>shared_ptr&lt;const SharedBuffer&gt;</code>. This header only <em>declares</em> <code>SharedBuffer</code>: it reaches every host through <code>base-renderer.h</code> and <code>edge-lighting.h</code>, and the full type would drag in the GL loader, which collides with a host's own GL headers.</li>
+        <li><strong><code>SharedBuffer</code></strong> (<code>buffer/shared-buffer.h</code>) - the GL buffer and the state that says what it holds: format tier, last write window, viewport, version, ready. Producers and readers include it themselves.</li>
+        <li><strong><code>ScaledTarget</code></strong> (<code>buffer/scaled-target.h</code>, D3) - a <code>SharedBuffer</code> plus a <code>PassCache</code>: the one reduced-resolution target the neon, the lens flare and the spotlight draw into. It owns the one format list (<code>DefaultFormats</code>: RGBA16F, then RGBA8), the one size rule (<code>SizeFor</code>: truncate, at least 1), <code>Begin</code> (size, bind, clear, forget the key), <code>Reusable</code> / <code>Commit</code>, and <code>HoldsSubLevels</code> (whether the pass may write undithered). The blit stays in each layer, which reads the buffer its own way. The neon keeps its keys in <code>mOffscreen.cache</code> and leaves the target's cache unused; its <code>SharedBuffer</code> is the one it registers (<code>Share()</code>).</li>
       </ul>
 
       <figure>
@@ -1256,7 +1256,7 @@
       </ul>
 
 <pre><code>// A reader: any renderer's Render (phase 2), wherever it sits in the order.
-#include "core/shared-buffer.h"
+#include "buffer/shared-buffer.h"
 
 std::shared_ptr&lt;const SharedBuffer&gt; neon;
 if (GetSharedBufferRegistry())

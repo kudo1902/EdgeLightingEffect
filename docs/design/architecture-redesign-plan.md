@@ -177,7 +177,7 @@ two survived the first sweep and got their own tests.
 
 ### Phase B - one field table (F1, F6)
 
-**B1. The descriptor table (Built.)** `config-fields.h` (`lib/include/core/`, with the table in `lib/src/core/config-fields.cpp`; named for `Config`, which is not renamed to `Scene` until a later phase) declares one descriptor per
+**B1. The descriptor table (Built.)** `config-fields.h` (`lib/include/core/`, with the table in `lib/src/config/config-fields.cpp`; named for `Config`, which is not renamed to `Scene` until a later phase) declares one descriptor per
 leaf field (id, dotted path such as `neon.rects[].glowRadius`, type, min,
 max, default, dirty domain) and an accessor pair. Hand-written first. C++17
 cannot enumerate a struct's members, so no `static_assert` can prove the
@@ -225,7 +225,7 @@ be missing from equality. Done when the field-coverage test passes and
 `sequence` is byte-identical.
 
 (Built.) `operator==` of each of the 15 structs is declared in `config.h` and
-defined once in `lib/src/core/config-equality.cpp` as `FieldsEqual(owner, a, b)`:
+defined once in `lib/src/config/config-equality.cpp` as `FieldsEqual(owner, a, b)`:
 the leaf descriptors owned by the struct (a member named by several rows, as a
 `Cutoff`'s or a `ColorStop`'s, once), then its `FieldChild` rows. The table
 gained those rows (`GetFieldChildren`; 20 of them: Config's five layers,
@@ -758,7 +758,7 @@ the model - `FlareInputs`), then the neon's `mScaled`. Done when
 byte-identical.
 
 Built (2026-12-17), `1b77fdb`..`5c91020`: `ScaledTarget`
-(`core/scaled-target.h`) is a `SharedBuffer` plus a `PassCache` and nothing
+(`buffer/scaled-target.h`) is a `SharedBuffer` plus a `PassCache` and nothing
 else; `ScaledTarget::DefaultFormats()` is the one list (RGBA16F with
 `holdsSubLevels`, then RGBA8), `SizeFor` the one size rule, and `FrameCore` /
 `ScaledFrame` the one frame struct. The flare (`a96afd4`) keys its reuse with
@@ -984,8 +984,8 @@ Built (2026-12-19), `578cd76`..`968ade1`, with three owner decisions the
 paragraph above did not have: the library ships NO glad at all (the host owns
 and loads it); the concrete renderer headers are internal; no
 `edge-lighting/` prefix (include names unchanged, only the roots moved). Roots:
-`lib/include/` public and GL-free (plus `core/capacities.h`,
-`core/shared-buffer-view.h`, `core/gl-context.h` moved from `gl/`),
+`lib/include/` public and GL-free (plus `config/capacities.h`,
+`buffer/shared-buffer-view.h`, `core/gl-context.h` moved from `gl/`),
 `lib/gl-kit/include/` the opt-in `edge-lighting-gl-kit` (INTERFACE, headers
 only, no glad of its own), `lib/internal/` reached through
 `edge-lighting-internal` (tools and tests). The C dylib links

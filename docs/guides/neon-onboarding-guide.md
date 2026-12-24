@@ -51,7 +51,7 @@ library; [`config-reference.md`](config-reference.md) and
 `neon-renderer.h` is `lib/internal/renderer/neon/neon-renderer.h`; `neon.frag`,
 `neon.vert`, `neon-emission.frag`, `neon-blit.frag` and `black-rect.frag` live
 in `lib/shaders/`; `neon-tuning.h` is `lib/internal/renderer/neon/neon-tuning.h`;
-`config.h` is `lib/include/core/config.h`. Line numbers are deliberately left
+`config.h` is `lib/include/config/config.h`. Line numbers are deliberately left
 out: they move with every commit. Search for the function or constant name.
 
 **Units.** Three pixel units appear everywhere, and confusing them is the most

@@ -8,7 +8,7 @@ For why the renderer is built the way it is - the solved strip bound, the
 vertex-attribute per-lamp data, the resolution paths - see
 [`spotlight-renderer-plan.md`](../design/spotlight-renderer-plan.md). When either
 disagrees with [`renderer/spotlight/spotlight-renderer.h`](../../lib/internal/renderer/spotlight/spotlight-renderer.h)
-or [`core/config.h`](../../lib/include/core/config.h), the headers win.
+or [`config/config.h`](../../lib/include/config/config.h), the headers win.
 
 ---
 
@@ -458,7 +458,7 @@ large radius does not pay the full disc.)
 One rounded-rectangle region, in the same app coordinates as everything else in
 section 3, that cuts light off. Its type is **`ClipArea`** (with `ClipMode`
 beside it), a *shared* shape declared with `Cutoff` and `BlendSpace` at the top
-of [`config.h`](../../lib/include/core/config.h) rather than inside
+of [`config.h`](../../lib/include/config/config.h) rather than inside
 `SpotlightConfig` - nothing about a region and which side of it to keep is
 specific to this layer, so any renderer that wants an explicit bound can take
 one. The spotlight is currently the only consumer. **The area is per layer; honouring it is per

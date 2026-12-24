@@ -179,7 +179,7 @@ The pre-pass evaluates the arc-local coordinate at the gather samples -
 arc's own gradient is resolved to `numSamples * length` distinct levels rather
 than the atlas row's full width. `NeonRenderer` always walks
 `NEON_MAX_LOOP_SAMPLES` = 128; `OptimizedNeonConfig::numSamples`
-([`config.h` OptimizedNeonConfig](../../lib/include/core/config.h)) defaults to 64.
+([`config.h` OptimizedNeonConfig](../../lib/include/config/config.h)) defaults to 64.
 At `length 0.5` that is 32 levels across a 128-texel row.
 
 It shows at the endpoints rather than mid-span because that is where the gather

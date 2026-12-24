@@ -44,7 +44,7 @@ builds. Every scene writes a rect's outline - geometry, one-sided cut and its
 softness - through `tools/common/config-shapes.h` (`Sh(config, i)`, `ShapeAt`,
 `ShapeOf`, `AssignShape`, `AddRectOnShape`), which maps it to `Config::shapes`
 with E1 and onto the rect itself without. The CMake file probes the checkout's
-`core/config.h` for `Shape` and defines `EL_TOOLS_PRE_SHAPES` when it has none;
+`config/config.h` for `Shape` and defines `EL_TOOLS_PRE_SHAPES` when it has none;
 that also compiles out the modes that only make sense with shapes (`shapes`
 below, and the shape case of `animation-target`). The convention both layouts
 share is "rect i sits on shape i", which is what lets an old rect stand in for

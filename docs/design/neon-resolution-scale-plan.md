@@ -1016,7 +1016,7 @@ or step 5, which the original list missed.
   caveat. *New:* the reading list now carries the proposal, this plan and the
   comparison page.
 - `lib/internal/renderer/neon/neon-renderer.h`: done in step 5.
-- `lib/include/core/config.h`: the `resolutionScale` comment says what the
+- `lib/include/config/config.h`: the `resolutionScale` comment says what the
   ring does, the quality (within 2/255 to 0.125 but for a tiny rect) and that
   it is not a guaranteed saving. *New, stale since step 2:* the `Cutoff`
   comment no longer claims a buffer-pixel floor or the 63% edge blur.

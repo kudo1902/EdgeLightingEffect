@@ -488,7 +488,7 @@ queries is unmeasured. Next: D6, context loss (C++ only for now).
 ## 2026-12-17 - D3: one reduced-resolution target
 
 The neon, the lens flare and the spotlight draw their reduced-resolution
-buffers through one `ScaledTarget` (`core/scaled-target.h`; 1b77fdb..5c91020):
+buffers through one `ScaledTarget` (`buffer/scaled-target.h`; 1b77fdb..5c91020):
 one format list (`ScaledTarget::DefaultFormats`), one size rule, one frame
 struct (`FrameCore` / `ScaledFrame`), and for the flare a `PassKey`
 (`makeFlareKey`) in place of the hand-written `FlareInputs`. Three copies of
@@ -1270,7 +1270,7 @@ uncommitted. AMD Radeon Pro 5300M.
   shared with the library's other renderers, with no extra draw: the buffer
   the neon already renders, handed out as a `Framebuffer`.
 - **What changed.** A core registry, `SharedBufferRegistry`
-  (`core/shared-buffer-registry.h`), owned by `EdgeLightingEffect` and handed to every
+  (`buffer/shared-buffer-registry.h`), owned by `EdgeLightingEffect` and handed to every
   renderer it registers (`BaseRenderer::GetSharedBufferRegistry`). The neon publishes
   `SharedBufferId::NEON` on every frame that draws the glow - its own
   `mScaledBuffer`, the uv map from `gl_FragCoord`, the viewport and a version
@@ -1319,7 +1319,7 @@ uncommitted. AMD Radeon Pro 5300M.
   cutoff, where the blit masks them to 0). The windowed clear is
   byte-identical to a full clear.
 - **Cleaner architecture.** The buffer is now a core object, `SharedBuffer`
-  (`core/shared-buffer.h`): it owns the GL buffer, its format tier, the
+  (`buffer/shared-buffer.h`): it owns the GL buffer, its format tier, the
   windowed clear, the version and a ready flag, where `NeonRenderer` held four
   loose members and three methods for them. `SharedBufferRegistry` is two calls -
   `Register` (once, from `Initialize`; a second producer is refused) and `Find`
@@ -1341,7 +1341,7 @@ uncommitted. AMD Radeon Pro 5300M.
   key `SharedBufferId`, and the directory of them `SharedBufferRegistry` (it
   allocates and draws nothing, so not "the buffers"), with `Register` /
   `Unregister` / `Find` and `BaseRenderer::GetSharedBufferRegistry`; files
-  `core/shared-buffer.h` and `core/shared-buffer-registry.h`. They were
+  `buffer/shared-buffer.h` and `buffer/shared-buffer-registry.h`. They were
   `SharedTarget`, `SharedBuffers`, `Produce` / `Read` - two nouns, "buffer"
   and "target", for the one thing, and the only plural class name in `lib/`.
 - **Rechecked.** `core/edge-lighting.h` had started pulling in glad and the

@@ -957,14 +957,14 @@ glad's ~4000 symbols (4508 exports in all, 89 of them the C ABI). Now:
   includable: add them with `AddRenderer(RendererId)` /
   `AddRenderer(RendererLayer)` and configure them through `Config`.
 - **Reading the neon's shared buffer** goes through
-  `core/shared-buffer-view.h`: `Find` returns
+  `buffer/shared-buffer-view.h`: `Find` returns
   `std::shared_ptr<const SharedBufferView>` (`IsReady`, `GetTextureId`,
   `GetViewport`, ...); bind `GetTextureId()` with your GL or the kit's
   `BindSharedBuffer(view, unit)`. A host renderer can no longer PRODUCE a
   shared buffer (`SharedBuffer` is internal).
 - **The capacities are constants, not macros.** `MAX_ARCS`,
   `MAX_SEGMENT_BOOSTS`, `SPOT_MAX_LAMPS` and `NEON_MAX_LOOP_SAMPLES` are
-  `EdgeLighting::` constants in `core/capacities.h`; `SPOT_BLOOM_WINDOW_OUTER`
+  `EdgeLighting::` constants in `config/capacities.h`; `SPOT_BLOOM_WINDOW_OUTER`
   is `EdgeLighting::Limits::SPOT_BLOOM_SUPPORT`. The tuning headers are
   internal.
 - **CMake.** Link `edge-lighting` (core) and, for the wrappers,
@@ -1072,7 +1072,7 @@ infinity, a negative step or a zero duration. A host that never did sees no
 difference: every valid config renders and records exactly as before.
 
 - **`SetConfig` sanitises.** `SanitizeConfig(Config &)` (declared in
-  `core/config-fields.h`, GL-free) walks every numeric, writable leaf of the
+  `config/config-fields.h`, GL-free) walks every numeric, writable leaf of the
   field table, collections included: a NaN becomes the field's default (the
   default `Config`'s value, or the default element a resize seeds for a field in
   a collection), an infinity becomes the row's max or min, and any other value
@@ -1125,7 +1125,7 @@ demo's generic panel.
 
 **What a C or FFI host does.** Nothing in this tree serves it any more. Either
 write a C shim of its own over the C++ API (`EdgeLightingEffect`, `Config`, the
-field table in `core/config-fields.h`, `FieldBoundAnimation`) and link it
+field table in `config/config-fields.h`, `FieldBoundAnimation`) and link it
 against `libedge-lighting.a`, or stay on a commit before the removal: **`e366b58`
 is the last commit that has the C ABI**, `lib/capi` and `demo-capi` included.
 A host that stays there loses everything after that commit.

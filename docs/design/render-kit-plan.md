@@ -16,7 +16,7 @@ Abbreviations: NI = src/renderer/neon/neon-instance.cpp, NIH = include/renderer/
    (include/gl/uniform-buffer.h:76-84, skips on memcmp of mCache). BaseLUT::Upload (include/renderer/base-lut.h:162)
    bumps on EVERY call; the "only when bytes changed" filter lives in the callers (GradientRingLUT::Show quantised
    bytes, SpanAtlasLUT dirty check at span-atlas-lut.h:146-158). The accessor is named GetUploadCount, not GetVersion;
-   the only GetVersion is SharedBuffer's (include/core/shared-buffer.h:86), which also has a process-unique GetId (:96).
+   the only GetVersion is SharedBuffer's (include/buffer/shared-buffer.h:86), which also has a process-unique GetId (:96).
 2. D2 lists five passes. It omits the two LazyBakes (NIH:1005, Decide at NI:1336) and the ring-field layout, which are
    the two schedules that are NOT pure keys (a settle-then-bake policy and an intensity gain I/I0). They must stay a
    policy on top of a key; see 2.D2. It also says "applyConfig no longer clears any reuse flag" but applyConfig does
@@ -432,5 +432,5 @@ the note at the top).
 - lib/src/renderer/neon/neon-instance.cpp
 - lib/internal/renderer/neon/neon-instance.h
 - lib/gl-kit/include/gl/shader-program.h
-- lib/internal/core/shared-buffer.h
+- lib/internal/buffer/shared-buffer.h
 - tools/neon-scale-check/src/host.cpp

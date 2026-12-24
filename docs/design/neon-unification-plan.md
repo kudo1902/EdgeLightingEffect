@@ -122,7 +122,7 @@ optimized-neon C ABI kept as deprecated shims so no downstream host breaks.
 
 ## Part 1 - Config
 
-`lib/include/core/config.h`
+`lib/include/config/config.h`
 
 **`NeonConfig` gains** the three perf knobs, with defaults that reproduce today's
 full-res behaviour exactly:

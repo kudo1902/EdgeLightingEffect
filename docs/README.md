@@ -39,7 +39,7 @@ pass and shader stage, with renders from the library itself.
 | [`implementation.md`](guides/implementation.md) | The library's structure and the per-frame flow. Start here. |
 | [`neon-onboarding-guide.md`](guides/neon-onboarding-guide.md) | The long on-ramp: GPU concepts, then the neon field by field, pass by pass, shader by shader. Ends with pitfalls, recipes and exercises. |
 | [`effect-reference.md`](guides/effect-reference.md) | What each neon parameter does to the picture, with recipes. |
-| [`config-reference.md`](guides/config-reference.md) | Every field of `lib/include/core/config.h`: type, unit, default, range. The lookup table; `effect-reference.md` is the explanation. |
+| [`config-reference.md`](guides/config-reference.md) | Every field of `lib/include/config/config.h`: type, unit, default, range. The lookup table; `effect-reference.md` is the explanation. |
 | [`spotlight-renderer.md`](guides/spotlight-renderer.md) | The spotlight layer: every `SpotLight` field, the app-coordinate convention, the measured cost of its resolution scale. |
 | [`upgrade-notes.md`](guides/upgrade-notes.md) | What a host moving from `main` has to change, silent changes first. Read before calling an upgrade drop-in. |
 

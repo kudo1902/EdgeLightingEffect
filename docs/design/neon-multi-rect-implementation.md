@@ -229,7 +229,7 @@ composited over in z-order. The shared buffer is still instance 0's (step 3).
 
 | file | change |
 | ---- | ------ |
-| `lib/include/core/config.h` | `MAX_NEON_RECTS` (4), `NeonRect`, `Config::extraNeons` (in `operator==`), `GetNeonCount` / `GetNeonGeometry(i)` / `GetNeon(i)` (const and not), `IsAnyNeonEnabled()`; the D2 note on `NeonConfig::resolutionScale` |
+| `lib/include/config/config.h` | `MAX_NEON_RECTS` (4), `NeonRect`, `Config::extraNeons` (in `operator==`), `GetNeonCount` / `GetNeonGeometry(i)` / `GetNeon(i)` (const and not), `IsAnyNeonEnabled()`; the D2 note on `NeonConfig::resolutionScale` |
 | `lib/internal/renderer/neon/neon-renderer.h`, `lib/src/renderer/neon/neon-renderer.cpp` | `resizeInstances`, the new `OnConfigChanged` (cap, layer inputs, per-instance dispatch, initialising instances added after `Initialize`), `Render` in index order; `Update` / `RenderOffscreen` / `Render` no longer hand the instances a whole `Config` |
 | `lib/internal/renderer/neon/neon-instance.h`, `lib/src/renderer/neon/neon-instance.cpp` | `NeonLayerInputs`; `NeonInstance(programs, index)`; narrowed `OnConfigChanged` / `Update` / `RenderOffscreen` / `Render`; `mNextConfig` / `mConfigured`; `bindLightBlocks`; `nameObjects`; per-rect field-program flags |
 | `lib/gl-kit/include/gl/vertex-array.h`, `lib/gl-kit/include/gl/uniform-buffer.h` | `SetName` on the two wrappers that could not be renamed after construction |
@@ -521,7 +521,7 @@ saw before. The adapter is not public API.
 
 | file | change |
 | ---- | ------ |
-| `lib/include/core/config.h` | `NeonRectConfig`, the new `NeonConfig`, `MAX_NEON_RECTS`, `Config` without `geometry` / `extraNeons`, the accessors above |
+| `lib/include/config/config.h` | `NeonRectConfig`, the new `NeonConfig`, `MAX_NEON_RECTS`, `Config` without `geometry` / `extraNeons`, the accessors above |
 | `lib/internal/renderer/neon/neon-instance.h`, `lib/src/renderer/neon/neon-instance.cpp` | `InstanceNeon`, `InstanceConfig`, `NeonLayerInputs` with the scale, `OnConfigChanged(rect, layer)` |
 | `lib/src/renderer/neon/neon-renderer.cpp`, `lib/internal/renderer/neon/neon-renderer.h` | per-rect dispatch from `rects`, instance 0 kept for an empty group, docs |
 | `lib/src/renderer/{droplets,lens-flare,debug,spotlight}-renderer.cpp` | `GetPrimaryGeometry()` / `GetPrimaryRectOrDefault()` |
@@ -1063,7 +1063,7 @@ touches a target gets exactly the one-rect behaviour it had.
 
 | file | change |
 | ---- | ------ |
-| `lib/include/core/config.h` | `Config::GetNeonRect(i)` / `GetNeonRectOrDefault(i)` - the ONE place a target index becomes a rect (`nullptr` for a negative index or one past the group). `GetPrimaryRect()` / `GetPrimaryRectOrDefault()` are now `GetNeonRect(0)` / `...OrDefault(0)` |
+| `lib/include/config/config.h` | `Config::GetNeonRect(i)` / `GetNeonRectOrDefault(i)` - the ONE place a target index becomes a rect (`nullptr` for a negative index or one past the group). `GetPrimaryRect()` / `GetPrimaryRectOrDefault()` are now `GetNeonRect(0)` / `...OrDefault(0)` |
 | `lib/include/animation/animation.h` | `Animation::SetNeonTarget(int)` (virtual) / `GetNeonTarget()`, default 0; `AnimationGroup::SetNeonTarget` forwards to the children it holds |
 | `lib/include/animation/neon-animations.h`, `lib/src/animation/field-bound-animation.cpp` | every `GetPrimaryRect()` / `...OrDefault()` became `GetNeonRect(GetNeonTarget())` / `...OrDefault(GetNeonTarget())`; the file-local helpers of `field-bound-animation.cpp` (`writeScalar`, `segmentSlot`, `arcSlot`, ...) take the index as a parameter |
 | `lib/capi/capi-internal.h` | `el_effect_handle_impl::neonTarget`; `static_assert(MAX_NEON_RECTS == EL_MAX_NEON_RECTS)` |
