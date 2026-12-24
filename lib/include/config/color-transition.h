@@ -21,7 +21,7 @@ namespace EdgeLighting
     ///
     /// The TARGET ring is not stored: it is the same rect's colourStops and
     /// blendSpace baked by @c ColorUtils::BakeRing, so there is one copy of that
-    /// data. @ref from is a ring, not a stop list, because a retarget in flight
+    /// data. @ref ColorTransition::from "from" is a ring, not a stop list, because a retarget in flight
     /// starts from a blend no stop set describes.
     ///
     /// A runtime member of NeonRectConfig outside the field table (it is derived

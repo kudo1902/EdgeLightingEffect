@@ -78,7 +78,7 @@ namespace EdgeLighting
     /// writes anything at all, and every lamp's strip goes into one VBO drawn
     /// with one @c glDrawArrays. The bound is SOLVED, not guessed: the
     /// renderer inverts spotlight.frag's own falloff to find where it drops
-    /// below half an 8-bit step (@ref SolveConeAcross), shared across the
+    /// below half an 8-bit step (@c SolveConeAcross), shared across the
     /// enabled lamps, and stops there. Measured at 1280x720, a typical single
     /// lamp rasterises 12-44% of the viewport and a five-lamp fan 123%;
     /// flattening the taper into an oriented bounding box of the same solve
@@ -213,7 +213,7 @@ namespace EdgeLighting
         /// is more likely to be showing the driver than the solve.
         ///
         /// If the solve ever IS the cost, ~88% of those calls are the
-        /// @c WIDEN_SUBSAMPLES loop - 208 @ref SupportAt evaluations per lamp
+        /// @c WIDEN_SUBSAMPLES loop - 208 @c SupportAt evaluations per lamp
         /// against 13 for the sampling it corrects. Read the comment there
         /// first: it buys a guarantee, not an image, and it has never changed
         /// a pixel in any verification scene.

@@ -180,7 +180,7 @@ namespace EdgeLighting
         /// The same list addressed by @ref RendererId instead of by pointer,
         /// so a host can build and reorder the stack without holding on to the
         /// renderers. Every order here is BOTTOM FIRST. The ids are the ones
-        /// of @ref RendererRegistry: a built-in's is its @ref RendererLayer
+        /// of @ref RendererRegistry "RendererRegistry": a built-in's is its @ref RendererLayer
         /// bit, a host's own renderer has one from @c Register / @c AllocateId.
         /// The layer calls cover every registered renderer, customs included,
         /// as ONE permutation.

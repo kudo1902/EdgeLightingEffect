@@ -47,7 +47,7 @@ namespace EdgeLighting
     }
 
     /// Whether @p id is in the library's own range (a layer bit), as opposed
-    /// to one a host registered. @ref RendererId::NONE is neither.
+    /// to one a host registered. @c RendererId::NONE is neither.
     constexpr bool IsBuiltin(RendererId id)
     {
         return id != RendererId::NONE && (static_cast<uint32_t>(id) & CUSTOM_ID_BIT) == 0;

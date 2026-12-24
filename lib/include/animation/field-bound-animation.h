@@ -15,7 +15,7 @@ namespace EdgeLighting
     /// @brief An animation that binds modulators to CHANNELS of the field table,
     ///        all phase-locked on its one elapsed time.
     ///
-    /// A channel is one float of a @ref Config: a FLOAT leaf of the table
+    /// A channel is one float of a @ref Config "Config": a FLOAT leaf of the table
     /// (config/config-fields.h), or one component of a VEC2 / VEC3 / VEC4 leaf, at
     /// the element a @ref FieldIndex names. @ref Bind is the one call for every
     /// animatable value; bool, int, uint, enum and read-only leaves are refused.
@@ -35,8 +35,8 @@ namespace EdgeLighting
     /// a required collection is snapshotted and restored whole by a standalone
     /// RESTORE. The recipes of animation/animation-recipes.h are built from these.
     ///
-    /// Each binding has a @ref ComposeMode: OVERRIDE writes at once (last writer
-    /// wins), ADD and MULTIPLY are resolved after every animation as
+    /// Each binding has a @ref ComposeMode "ComposeMode": OVERRIDE writes at once
+    /// (last writer wins), ADD and MULTIPLY are resolved after every animation as
     /// (v + sum(ADD)) * product(MULTIPLY). For independent rates use separate
     /// animations in an @ref AnimationGroup.
     ///

@@ -263,8 +263,8 @@ namespace EdgeLighting
         /// @c glClearBufferfv (no global clear colour touched). Does nothing with no
         /// attachment (a failed @ref Resize).
         /// @pre @ref Bind has run: a clear acts on whatever is bound. The scissor
-        ///      still applies, so apply a state with it off (@ref PipelineState::Opaque)
-        ///      around the whole excursion.
+        ///      still applies, so apply a state with it off
+        ///      (@ref PipelineState::Opaque) around the whole excursion.
         void ClearBuffer(GLfloat r = 0.0f, GLfloat g = 0.0f,
                          GLfloat b = 0.0f, GLfloat a = 0.0f) const
         {
@@ -326,11 +326,11 @@ namespace EdgeLighting
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
         }
 
-        /// The id bound for DRAWING (0 is the window's default framebuffer). A state
-        /// query, which can stall a tiler: the effect asks it once per frame and
-        /// hands the answer to every renderer in the @ref FrameContext (I5). Never
-        /// replace it with @ref BindDefault: under an @c OffscreenCapture the target
-        /// is a real FBO.
+        /// The id bound for DRAWING (0 is the window's default framebuffer). A
+        /// state query, which can stall a tiler: the effect asks it once per frame
+        /// and hands the answer to every renderer in the @ref FrameContext (I5).
+        /// Never replace it with @ref BindDefault "BindDefault": under an
+        /// @c OffscreenCapture the target is a real FBO.
         static GLuint GetBoundId()
         {
             GLint id = 0;
@@ -339,8 +339,8 @@ namespace EdgeLighting
         }
 
         /// Binds a raw framebuffer id for both reading and drawing. Inverse of
-        /// @ref GetBoundId: pair them to save and restore the caller's target
-        /// around an offscreen pass. Does NOT touch the viewport.
+        /// @ref GetBoundId "GetBoundId": pair them to save and restore the caller's
+        /// target around an offscreen pass. Does NOT touch the viewport.
         static void BindId(GLuint id)
         {
             glBindFramebuffer(GL_FRAMEBUFFER, id);

@@ -146,7 +146,7 @@ namespace EdgeLighting
         /// texel sits on one of the viewport's pixels, so the composite reads
         /// the texel of its own pixel.
         /// neon-ring-field.frag reads this layout and
-        /// @ref RenderRingFieldPass bakes it: change the three together.
+        /// @ref NeonPasses::RenderRingFieldPass bakes it: change the three together.
         ///
         /// @par The box and its strips
         /// In box px, y up, with @c hole = (x0, y0, x1, y1):
@@ -232,7 +232,7 @@ namespace EdgeLighting
         } ReducedLayout;
 
         /// How a reader finds its texel in a buffer that covers a
-        /// @ref BufferRegion: per axis, <tt>uv = px * scale + offset</tt>,
+        /// @ref NeonDetail::BufferRegion "BufferRegion": per axis, <tt>uv = px * scale + offset</tt>,
         /// where @c px is the reader's own @c vPos - rect-local px, from the
         /// rect's centre, y up.
         ///
@@ -273,7 +273,7 @@ namespace EdgeLighting
         ///
         /// (g a guard texel.) @c inner is per band and per config
         /// (GetGlowCoverSplit); everything here is per TABLE. The shaders take
-        /// it as one vec4, @ref AsUniform, and @c width is the texture's own
+        /// it as one vec4, @ref GlowCoverLayout::AsUniform, and @c width is the texture's own
         /// width, so the forward maps divide by the texture they read.
         ///
         /// @par The invariant
@@ -322,7 +322,7 @@ namespace EdgeLighting
         } EdgeMaskValues;
     }
 
-    /// What a rect is handed besides its own @ref NeonRectConfig: the inputs
+    /// What a rect is handed besides its own @ref NeonRectConfig "NeonRectConfig": the inputs
     /// that belong to the LAYER, which @ref NeonRenderer derives from the whole
     /// config and every instance reads the same way. Everything an instance
     /// reads of @c Config is these and its own rect, so a change to another
@@ -352,7 +352,7 @@ namespace EdgeLighting
         /// @ref NeonRenderer, which alone knows the other rects, before any
         /// instance draws; the instance reads it as an input like the rest, so a
         /// change of it re-lays the buffer out and ends every reuse of the
-        /// old one (@ref ReducedLayout).
+        /// old one (@ref NeonDetail::ReducedLayout).
         bool regionBuffers = false;
     } NeonLayerInputs;
 

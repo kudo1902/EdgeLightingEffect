@@ -76,9 +76,9 @@ namespace EdgeLighting
         /// Show the strip's ring for @p config's annotated rect (DebugConfig::rect) at @c mClockTime.
         void showRing(const Config &config);
         /// Upload the static unit quad every colour-stop marker is drawn from.
-        /// Called once from @ref Initialize: the geometry reaches each marker
-        /// through its own model matrix, so unlike @ref setupGeometry's quads
-        /// the vertices never change.
+        /// Called once from @ref Initialize "Initialize": the geometry reaches each
+        /// marker through its own model matrix, so unlike @ref setupGeometry's
+        /// quads the vertices never change.
         void setupStopMarkerQuad();
         /// Size the strip and the bounding box to the current geometry. The
         /// markers are not here - see @ref setupStopMarkerQuad.

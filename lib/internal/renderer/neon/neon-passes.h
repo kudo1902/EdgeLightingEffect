@@ -120,13 +120,12 @@ namespace EdgeLighting
 
         /// Draws this rect's two rows of the atlas. Between Begin and End.
         ///
-        /// Pass 0 is this draw: it bakes the fragment-invariant
-        /// half of the gather into this rect's rows of the atlas, at the clamped
-        /// sample count so texel i here is sample i in the gather - see
-        /// docs/design/emission-prepass.md. It records what it baked
-        /// (@c mEmission.cache) on the way out, so @ref isEmissionTableStale
-        /// reads a snapshot written by the only thing that ever writes the
-        /// slice.
+        /// Pass 0 is this draw: it bakes the fragment-invariant half of the gather
+        /// into this rect's rows of the atlas, at the clamped sample count so texel
+        /// i here is sample i in the gather - see docs/design/emission-prepass.md.
+        /// It records what it baked (@c mEmission.cache) on the way out, so
+        /// @ref NeonRectState::isEmissionTableStale reads a snapshot written by the
+        /// only thing that ever writes the slice.
         void DrawEmissionSlice(NeonRectState &inst);
 
         void EndEmissionStage(const FrameContext &ctx, NeonPrograms &programs);
@@ -158,7 +157,7 @@ namespace EdgeLighting
         /// gather region's projection from pass 1's scaled rect-local space.
         /// Takes no time:
         /// the loop reads time only through the emission table. Leaves the
-        /// buffer bound; @ref RenderOffscreen restores the target.
+        /// buffer bound; @ref NeonInstance::RenderOffscreen restores the target.
         /// @return false if the buffer could not be allocated, in which case
         ///         every later glow pass must be skipped.
         bool RenderGatherPass(NeonRectState &inst, const glm::mat4 &mvp, const glm::ivec2 &texels, float scale,
@@ -176,7 +175,7 @@ namespace EdgeLighting
         /// reading the gather through
         /// @p gatherUV, as pass 1b reads it. R16F, Fa alone - RG16F, Fa and Fs,
         /// with segments (GetFieldFormat). Leaves the buffer bound;
-        /// @ref RenderOffscreen restores the target.
+        /// @ref NeonInstance::RenderOffscreen restores the target.
         /// @pre Pass 1a has run or its buffer is current.
         /// @return false if the buffer could not be allocated - the field is
         ///         then never used.
@@ -190,8 +189,8 @@ namespace EdgeLighting
         /// projection), the quad landing in @p window, in grid texels (see
         /// SharedBuffer::BeginWrite), with
         /// @c mPrograms.shade, reading @c mGather.buffer through @p gatherUV. Clears that
-        /// buffer and leaves it bound; @ref RenderOffscreen restores the target
-        /// before phase 2.
+        /// buffer and leaves it bound; @ref NeonInstance::RenderOffscreen restores
+        /// the target before phase 2.
         /// @return false if the reduced target could not be allocated, in
         ///         which case nothing was drawn and passes 2b and 2c must be
         ///         skipped too - they would otherwise composite a stale or
@@ -226,7 +225,7 @@ namespace EdgeLighting
         /// box quad @c mRingField.box, not the ring, so every texel of every
         /// strip is baked. Reads
         /// the gather through the full-res map @p gatherUV. Leaves the buffer
-        /// bound; @ref RenderOffscreen restores the target.
+        /// bound; @ref NeonInstance::RenderOffscreen restores the target.
         /// @pre Pass 1a has run or its buffer is current.
         /// @return false if the buffer could not be allocated.
         bool RenderRingFieldPass(NeonRectState &inst, const UVMap &gatherUV, float huePhase,
@@ -355,7 +354,7 @@ namespace EdgeLighting
 
         /// Stage 5: the edge ring's field bake (P1r), then the target back
         /// from @p ctx, the skip records and the shared buffer's readiness,
-        /// and what @ref Render needs in @c mFrame.
+        /// and what @ref NeonInstance::Render needs in @c mFrame.
         void FinishOffscreen(NeonRectState &inst, const FrameContext &ctx);
     } // namespace NeonPasses
 }

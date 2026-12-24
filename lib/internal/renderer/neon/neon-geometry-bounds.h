@@ -23,9 +23,9 @@ namespace EdgeLighting
         ///
         ///     intensity * A + S * max(A, min(S, 1))
         ///
-        /// the second term being segmentGlow at those two maxima. Takes the
-        /// arcs as the shader is handed them (the first MAX_ARCS) and the segments
-        /// likewise (the first MAX_SEGMENT_BOOSTS). A dark arc or a negative boost can only
+        /// the second term being segmentGlow at those two maxima. Takes the arcs as
+        /// the shader is handed them (the first MAX_ARCS) and the segments likewise
+        /// (the first MAX_SEGMENT_BOOSTS). A dark arc or a negative boost can only
         /// lower what the shader computes, so counting one high is safe.
         inline float GetGlowEmissionBound(const InstanceConfig &config, const std::vector<SegmentBoost> &segments)
         {
@@ -252,14 +252,14 @@ namespace EdgeLighting
         /// neon.frag may skip that arc altogether (uCornerSkip, addCornerPiece)
         /// for a glow whose emission is at most @p emission.
         ///
-        /// Every point of an arc's development lies at least length(w) - r
-        /// from the fragment, so @ref GetCornerArcBound bounds what the arc
-        /// adds there. This is the smallest such distance at which that bound
-        /// is under a QUARTER of @ref GetGlowInvisibleLevel: a fragment can be
-        /// that far from all four arcs at once, and four skipped arcs together
-        /// then add less than half an 8-bit level. The tone map is concave, so
-        /// light that small moves no pixel by more than the rounding of the
-        /// one it lands on - wherever it lands, over however much other light.
+        /// Every point of an arc's development lies at least length(w) - r from the
+        /// fragment, so @ref GetCornerArcBound bounds what the arc adds there. This
+        /// is the smallest such distance at which that bound is under a QUARTER of
+        /// @ref GetGlowInvisibleLevel "GetGlowInvisibleLevel": a fragment can be
+        /// that far from all four arcs at once, and four skipped arcs together then
+        /// add less than half an 8-bit level. The tone map is concave, so light
+        /// that small moves no pixel by more than the rounding of the one it lands
+        /// on - wherever it lands, over however much other light.
         ///
         /// The bloom term is what places it in practice: past this distance it
         /// is exactly 0, and the halo's 1/c^3 tail is already far under the

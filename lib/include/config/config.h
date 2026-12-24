@@ -21,7 +21,7 @@ namespace EdgeLighting
     // Top-level configuration
     // -----------------------------------------------------------------------
 
-    /// The shapes of a default @ref Config: ONE, of id 1 and every default.
+    /// The shapes of a default @ref Config "Config": ONE, of id 1 and every default.
     inline std::vector<Shape> DefaultShapes()
     {
         Shape shape;

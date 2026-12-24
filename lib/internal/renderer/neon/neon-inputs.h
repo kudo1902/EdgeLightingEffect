@@ -13,12 +13,12 @@ namespace EdgeLighting
     {
         // --- CPU-side inputs: rebuilt on a config change ---------------------
         /// Place @c NeonRectConfig::numSamples points (clamped) evenly by arc
-        /// length round the perimeter, from @c t = 0, in scaled rect-local px,
-        /// and upload them to @c mLoopSamplesBlock as @c vec4(x, y, 0, 0).
-        /// Entries past the count stay 0 and are never read - the gather's
-        /// loop stops at the same count - so lowering the count spreads the
-        /// samples rather than cutting the walk short. An upload that repeats
-        /// the last bytes moves no upload count (@ref NeonRectState::makeGatherKey). Called by
+        /// length round the perimeter, from @c t = 0, in scaled rect-local px, and
+        /// upload them to @c mLoopSamplesBlock as @c vec4(x, y, 0, 0). Entries past
+        /// the count stay 0 and are never read - the gather's loop stops at the
+        /// same count - so lowering the count spreads the samples rather than
+        /// cutting the walk short. An upload that repeats the last bytes moves no
+        /// upload count (@ref NeonRectState::makeGatherKey). Called by
         /// @ref NeonInstance::Initialize, and by
         /// @ref NeonInstance::OnConfigChanged when the geometry, the
         /// resolution scale or the sample count moves.
@@ -80,10 +80,10 @@ namespace EdgeLighting
         /// of the fill's cutoffs (@c NeonRectConfig::opaqueInsideCutoff /
         /// @c opaqueOutsideCutoff) disabled by arithmetic (their default state,
         /// so the common way in). Those modes need no bounding geometry either way:
-        /// @ref RenderFillPass clears for them, and on the rare state where
-        /// a clear would not clip like a draw it falls back to the static
-        /// fullscreen quad, never to a ring. Both passes ask one shared
-        /// predicate so they cannot disagree; see @c FillsWholeViewport.
+        /// @ref NeonPasses::RenderFillPass clears for them, and on the rare state
+        /// where a clear would not clip like a draw it falls back to the static
+        /// fullscreen quad, never to a ring. Both passes ask one shared predicate
+        /// so they cannot disagree; see @c FillsWholeViewport.
         void SetupFillGeometry(NeonRectState &inst, const InstanceConfig &config);
 
         /// Build the two FULL-RES partition meshes, from one set

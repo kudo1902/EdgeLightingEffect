@@ -70,7 +70,7 @@ namespace EdgeLighting
 
     /// @brief Base class for all animations.
     ///
-    /// Two-phase: @ref Update(dt) advances elapsed while PLAYING, @ref Apply
+    /// Two-phase: @ref Update advances elapsed while PLAYING, @ref Apply
     /// writes into a @ref Config - @ref ApplyAt at the current elapsed while
     /// PLAYING or PAUSED, per @ref EndAction while STOPPED. @ref Play, @ref Pause,
     /// @ref Stop move between the states (@ref AnimationState); @ref Reset writes
@@ -495,7 +495,7 @@ namespace EdgeLighting
         std::function<void(AnimationState /*prev*/, AnimationState /*now*/)> OnStateChanged;
 
     protected:
-        /// @brief Subclass hook - write the modulator@elapsed value into @p cfg.
+        /// @brief Subclass hook - write the modulators' value at @p elapsed into @p cfg.
         /// @details @ref Apply routes through here for PLAYING / PAUSED and
         ///          for the STOPPED @c HOLD_* dispatches; @ref Reset invokes
         ///          it with @c elapsed = 0. Subclasses should keep this pure

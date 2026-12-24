@@ -23,7 +23,7 @@ namespace EdgeLighting
     ///
     /// Names and ids are process-wide and never forgotten (an effect may hold
     /// one): register each renderer ONCE and reuse the id (@ref Find first; a
-    /// second @ref Register of a name returns @ref RendererId::NONE). Each binary
+    /// second @ref Register of a name returns @c RendererId::NONE). Each binary
     /// carrying the library has its own registry.
     class RendererRegistry
     {
@@ -47,7 +47,7 @@ namespace EdgeLighting
         static RendererRegistry &Instance();
 
         /// Registers a host's renderer under a fresh id (bit 31 set).
-        /// @return the id, or @ref RendererId::NONE for an empty or already
+        /// @return the id, or @c RendererId::NONE for an empty or already
         ///         used name, a null factory, or when the custom ids (bit 31
         ///         set, 2^31 - 1 of them) are exhausted.
         RendererId Register(const std::string &name, Factory factory);
@@ -73,7 +73,7 @@ namespace EdgeLighting
         /// value: the registry may grow while the caller holds it).
         std::string GetName(RendererId id) const;
 
-        /// The id registered under @p name, or @ref RendererId::NONE.
+        /// The id registered under @p name, or @c RendererId::NONE.
         RendererId Find(const std::string &name) const;
 
         /// The built-ins in @ref RegisterBuiltin order: the default

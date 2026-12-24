@@ -13,7 +13,7 @@ namespace EdgeLighting
     /// format policy lives.
     ///
     /// Three invariants are the reason this class exists rather than each LUT
-    /// holding its own @ref Texture2D:
+    /// holding its own @ref Texture2D "Texture2D":
     ///
     ///   - **RGBA8, never float.** Edge devices often lack float-texture
     ///     support, so every LUT here bakes on the CPU and quantises through

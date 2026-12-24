@@ -119,13 +119,13 @@ namespace EdgeLighting
         /// (NeonRenderer's combine key, mCombineCache).
         uint64_t GetId() const override { return mId; }
 
-        /// The window of the last write, x0, y0, x1, y1, in the texels of the
-        /// GRID (@ref GetGrid) - not the buffer's own, which differ by
-        /// @ref GetOrigin: every grid texel outside it is 0. In grid texels so
-        /// that a reader, and the neon's combine pass, which draws only this
-        /// part of each buffer into one that is a whole grid, never has to
-        /// know whether a buffer is the grid or a window of it. Meaningful
-        /// while @ref IsReady.
+        /// The window of the last write, x0, y0, x1, y1, in the texels of the GRID
+        /// (@ref GetGrid) - not the buffer's own, which differ by
+        /// @ref GetOrigin "GetOrigin": every grid texel outside it is 0. In grid
+        /// texels so that a reader, and the neon's combine pass, which draws only
+        /// this part of each buffer into one that is a whole grid, never has to
+        /// know whether a buffer is the grid or a window of it. Meaningful while
+        /// @ref IsReady.
         glm::ivec4 GetWriteWindow() const { return mDirty; }
 
         /// The texel grid the buffer is a part of: the texels of the whole

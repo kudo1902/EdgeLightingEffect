@@ -213,7 +213,7 @@ namespace EdgeLighting
         /// animatable float - integrated over the clock's time
         /// (PhaseAccumulator). Advanced in @ref Update, read by @ref drawFlare.
         PhaseAccumulator mRotation;
-        /// @ref SetBypass: never reuse @c mScaled.
+        /// @ref SetBypass "SetBypass": never reuse @c mScaled.
         bool mBypass = false;
     };
 }

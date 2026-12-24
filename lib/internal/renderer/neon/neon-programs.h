@@ -122,10 +122,10 @@ namespace EdgeLighting
         /// with two or more rects drawing.
         bool EnsureBatchPrograms();
 
-        /// Upload the static NDC quad the fullscreen passes draw. Called once
-        /// from @ref NeonRenderer::Initialize: the quad is in clip space, so
-        /// it is independent of every rect's geometry, the viewport and the
-        /// resolution scale, and never needs rebuilding.
+        /// Upload the static NDC quad the fullscreen passes draw. Called once from
+        /// @ref NeonRenderer::Initialize "NeonRenderer::Initialize": the quad is in
+        /// clip space, so it is independent of every rect's geometry, the viewport
+        /// and the resolution scale, and never needs rebuilding.
         void SetupFullscreenQuad();
 
         /// The context was lost: every program is stale (the wrappers forgot

@@ -13,7 +13,7 @@ namespace EdgeLighting
     /// same frame, in the part the neon, the lens flare and the spotlight all
     /// keep: whether the phase ran for this frame and the viewport it ran for.
     /// A host that calls Render without RenderOffscreen (EdgeLightingEffect
-    /// never does) gets the phase run first, when @ref NeedsPrepare.
+    /// never does) gets the phase run first, when @ref FrameCore::NeedsPrepare.
     typedef struct FrameCore
     {
         bool prepared = false;  ///< RenderOffscreen ran for this frame and Render has not consumed it.

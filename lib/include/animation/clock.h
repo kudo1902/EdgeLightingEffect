@@ -30,7 +30,8 @@ namespace EdgeLighting
         return 0.0f;
     }
 
-    /// @brief Play/pause time accumulator, owned by @ref EdgeLightingEffect: a
+    /// @brief Play/pause time accumulator, owned by
+    ///        @ref EdgeLightingEffect "EdgeLightingEffect": a
     ///        paused clock's @ref Update returns 0, so every animation freezes in
     ///        lockstep.
     ///
@@ -61,7 +62,8 @@ namespace EdgeLighting
         void Reset() { mTime = 0.0; }
 
         /// @brief Advance the clock by @p deltaTime.
-        /// @param deltaTime Frame delta in seconds; a non-finite or negative one advances nothing.
+        /// @param deltaTime Frame delta in seconds; a non-finite or negative one
+        ///                  advances nothing.
         /// @return How far the clock advanced this call - @p deltaTime while
         ///         playing, 0 while paused. Lets callers drive animations in
         ///         lockstep with the clock's play state.

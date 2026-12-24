@@ -12,20 +12,6 @@
 
 namespace EdgeLighting
 {
-    /// Every input of one pass, flattened to 32-bit words, so that "did anything
-    /// the pass reads move" is one comparison of two keys.
-    ///
-    /// Compared BYTEWISE and never hashed: a hash collision is a silent stale
-    /// frame that no gate reproduces, and a memcmp over a few hundred bytes
-    /// costs what hashing them would. Bitwise is stricter than operator== on
-    /// floats (-0.0 and 0.0 differ, a NaN equals itself) and a stricter key can
-    /// only miss, so it can never reuse what a comparison by value would not.
-    ///
-    /// The word vector keeps its capacity across @ref Clear, so a key that is
-    /// RETAINED, cleared and rebuilt to the same length allocates only the
-    /// first time. A fresh local PassKey allocates on every build (it grows
-    /// by resize from empty): a pass that builds its key every frame keeps a
-    /// scratch key and clears it (I125).
     namespace PassKeyDetail
     {
         /// glm's vectors and matrices are tightly packed floats and ints, but
@@ -57,6 +43,20 @@ namespace EdgeLighting
         };
     } // namespace PassKeyDetail
 
+    /// Every input of one pass, flattened to 32-bit words, so that "did anything
+    /// the pass reads move" is one comparison of two keys.
+    ///
+    /// Compared BYTEWISE and never hashed: a hash collision is a silent stale
+    /// frame that no gate reproduces, and a memcmp over a few hundred bytes
+    /// costs what hashing them would. Bitwise is stricter than operator== on
+    /// floats (-0.0 and 0.0 differ, a NaN equals itself) and a stricter key can
+    /// only miss, so it can never reuse what a comparison by value would not.
+    ///
+    /// The word vector keeps its capacity across @ref Clear, so a key that is
+    /// RETAINED, cleared and rebuilt to the same length allocates only the
+    /// first time. A fresh local PassKey allocates on every build (it grows
+    /// by resize from empty): a pass that builds its key every frame keeps a
+    /// scratch key and clears it (I125).
     class PassKey
     {
     public:

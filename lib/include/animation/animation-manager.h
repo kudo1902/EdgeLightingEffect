@@ -8,7 +8,8 @@
 
 namespace EdgeLighting
 {
-    /// @brief The animations that overlay a @ref Config: a plain list, no base
+    /// @brief The animations that overlay a @ref Config "Config": a plain list, no
+    ///            base
     ///        config and no effect. @ref EdgeLightingEffect embeds one.
     ///
     /// @code

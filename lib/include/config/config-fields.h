@@ -181,14 +181,14 @@ namespace EdgeLighting
     typedef enum class FieldCollection
     {
         NONE,               ///< No collection: Config's own layers (neon.enable, debug.*, ...)
-        NEON_RECTS,         ///< neon.rects[rect].<leaf>
-        ARCS,               ///< neon.rects[rect].arcs[item].<leaf>
-        SEGMENTS,           ///< neon.rects[rect].segmentBoosts[item].<leaf>
-        RECT_STOPS,         ///< neon.rects[rect].colorStops[stop].<leaf>
-        ARC_STOPS,          ///< neon.rects[rect].arcs[item].colorStops[stop].<leaf>
-        SEGMENT_STOPS,      ///< neon.rects[rect].segmentBoosts[item].colorStops[stop].<leaf>
-        LAMPS,              ///< spotlight.lamps[item].<leaf>
-        SHAPES              ///< shapes[item].<leaf> (E1; addressed by item, like a lamp)
+        NEON_RECTS,         ///< neon.rects[rect].\<leaf\>
+        ARCS,               ///< neon.rects[rect].arcs[item].\<leaf\>
+        SEGMENTS,           ///< neon.rects[rect].segmentBoosts[item].\<leaf\>
+        RECT_STOPS,         ///< neon.rects[rect].colorStops[stop].\<leaf\>
+        ARC_STOPS,          ///< neon.rects[rect].arcs[item].colorStops[stop].\<leaf\>
+        SEGMENT_STOPS,      ///< neon.rects[rect].segmentBoosts[item].colorStops[stop].\<leaf\>
+        LAMPS,              ///< spotlight.lamps[item].\<leaf\>
+        SHAPES              ///< shapes[item].\<leaf\> (E1; addressed by item, like a lamp)
     } FieldCollection;
 
     /// The indices a locator reads; the ones the field's collection does not use

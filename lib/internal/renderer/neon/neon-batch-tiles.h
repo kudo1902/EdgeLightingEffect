@@ -13,9 +13,9 @@
 /// Where two or more edge rings cross, the lowest index draws the pixel and
 /// would read the other rects from their reduced windows: their lines go soft
 /// for a ring's width. These are the pieces of each rect's ring that a LOWER
-/// ring draws, computed on the CPU from the same @ref NeonBatchCells::Snap'ed
-/// boxes the shaders test, so that rect's full-resolution light can be shaded
-/// into a tile of a crossing atlas and read from there.
+/// ring draws, computed on the CPU from the boxes the shaders test (snapped by
+/// @ref EdgeLighting::NeonBatchCells::Snap), so that rect's full-resolution
+/// light can be shaded into a tile of a crossing atlas and read from there.
 ///
 /// A tile belongs to a rect, not to a crossing: E_k at full resolution is the
 /// same whichever lower ring reads it, so no crossing needs an owner of its

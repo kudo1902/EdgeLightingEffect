@@ -10,9 +10,11 @@
 namespace EdgeLighting
 {
     /// The fixed-function state a draw (or a clear) depends on, as ONE value (D4):
-    /// a pass names its WHOLE state - @ref Opaque, @ref PremultipliedOver,
-    /// @ref Screen, with the modifiers below - and @ref GLState issues only the
-    /// calls for fields that differ, so the host's state is never a precondition.
+    /// a pass names its WHOLE state - @ref PipelineState::Opaque "Opaque",
+    /// @ref PipelineState::PremultipliedOver "PremultipliedOver",
+    /// @ref PipelineState::Screen "Screen", with the modifiers below - and
+    /// @ref GLState issues only the calls for fields that differ, so the host's
+    /// state is never a precondition.
     /// Plain integers with no padding, compared byte for byte.
     ///
     /// A preset leaves depth, stencil, culling and the scissor OFF, the colour

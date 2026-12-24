@@ -94,10 +94,10 @@ namespace EdgeLighting
             float out; ///< Outward reach; CUTOFF_DISABLED_SIZE when nothing bounds it.
         } EdgeExtent;
 
-        /// Slack, in full-res px, on @ref GetLitExtent: the half pixel the
-        /// one-sided cut reaches back across the line (up to 0.71 px on a
-        /// diagonal, where fwidth is 1.41), the ~0.2 px a diagonal moves a
-        /// cutoff ramp's end past what CUTOFF_FLOOR_PX predicts, and rounding.
+        /// Slack, in full-res px, on @ref GetLitExtent "GetLitExtent": the half
+        /// pixel the one-sided cut reaches back across the line (up to 0.71 px on a
+        /// diagonal, where fwidth is 1.41), the ~0.2 px a diagonal moves a cutoff
+        /// ramp's end past what CUTOFF_FLOOR_PX predicts, and rounding.
         inline constexpr float LIT_EDGE_SAFETY = 2.0f;
 
         /// The glow's lit band, @ref EdgeExtent. Mirrors exactly what the

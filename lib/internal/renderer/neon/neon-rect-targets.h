@@ -48,7 +48,7 @@ namespace EdgeLighting
             void Draw();
 
             VertexArray vertexArray; ///< The VAO and its one VBO.
-            Stamp stamp;             ///< Bumped by every @ref Upload: which vertices the mesh holds. A Mesh is never released, only replaced whole, and its stamp goes with it.
+            Stamp stamp;             ///< Bumped by every @ref Upload "Upload": which vertices the mesh holds. A Mesh is never released, only replaced whole, and its stamp goes with it.
             int count = 0;           ///< Vertices in it; 0 when there is nothing to draw.
             std::vector<float> last; ///< The last upload's floats, for @ref Upload's identical-vertices skip.
         } Mesh;
@@ -63,7 +63,7 @@ namespace EdgeLighting
         /// gathering. Held while the key hits, the buffer is allocated and @c bounds
         /// covers this frame's quad (AnnulusCovers); within 1 level of a fresh
         /// gather, not byte-identical (I55).
-        /// @warning An input added to @ref RenderGatherPass belongs in
+        /// @warning An input added to @ref NeonPasses::RenderGatherPass belongs in
         /// makeGatherKey, or a frame that input alone moved draws stale.
         typedef struct GatherCache
         {
@@ -80,11 +80,12 @@ namespace EdgeLighting
         /// shading directly, so every program's first-draw stall lands on one
         /// frame. An intensity moving below the one baked at is served scaled
         /// (@c Decision::gain = I / I0, I56); the frame it stops on bakes again.
-        /// @ref NeonInstance::PrepareOffscreen calls @ref Invalidate when the
-        /// field's key (makeFieldKey / makeRingFieldKey) misses, then @ref Decide,
-        /// then @ref OnBaked after a bake; a failed program or bake sets
-        /// @c unavailable for good. The decision table, the state diagram and the
-        /// measurements: docs/pages/cpp-design.html, section 11.
+        /// @ref NeonInstance::PrepareOffscreen calls @ref LazyBake::Invalidate
+        /// when the field's key (makeFieldKey / makeRingFieldKey) misses, then
+        /// @ref LazyBake::Decide, then @ref LazyBake::OnBaked after a bake; a
+        /// failed program or bake sets @c unavailable for good. The decision
+        /// table, the state diagram and the measurements:
+        /// docs/pages/cpp-design.html, section 11.
         typedef struct LazyBake
         {
             /// What @ref Decide says a frame does with the field:
@@ -141,20 +142,20 @@ namespace EdgeLighting
             }
         } LazyBake;
 
-        /// The two limits a neon.frag program shades within, as a pair: the
-        /// quad's fade margin and the corner-arc skip, in the px of the pass
-        /// that draws. One for pass 1b and its field's bake, scaled
-        /// (@c mGlowLimits), one for the edge ring and its field's bake, at
-        /// scale 1.0 (@c mRingLimits) - both set by @ref NeonInputs::SetupGeometry and
-        /// handed to @ref UploadNeonUniforms together.
+        /// The two limits a neon.frag program shades within, as a pair: the quad's
+        /// fade margin and the corner-arc skip, in the px of the pass that draws.
+        /// One for pass 1b and its field's bake, scaled (@c mGlowLimits), one for
+        /// the edge ring and its field's bake, at scale 1.0 (@c mRingLimits) - both
+        /// set by @ref NeonInputs::SetupGeometry and handed to
+        /// @ref NeonPasses::UploadNeonUniforms together.
         typedef struct ShadeLimits
         {
             float quadMargin = 0.0f; ///< uQuadMargin: the draw quad's margin past the rect edge; the shader fades the bloom out by here.
             float cornerSkip = 0.0f; ///< uCornerSkip: a corner arc is skipped whole this far from its circle - see GetCornerSkip.
         } ShadeLimits;
 
-        /// The two light blocks - the segments and the arcs - Read by the emission pre-pass,
-        /// the coverage bake and every neon.frag program; packed by
+        /// The two light blocks - the segments and the arcs - Read by the emission
+        /// pre-pass, the coverage bake and every neon.frag program; packed by
         /// @ref NeonInputs::PackLightBlocks.
         typedef struct LightBlocks
         {
@@ -171,17 +172,18 @@ namespace EdgeLighting
         typedef struct EmissionTable
         {
             /// The perimeter emission table, NEON_MAX_LOOP_SAMPLES x 2 (see
-            /// neon-emission.frag for the row packing), is this rect's two rows
-            /// of the renderer's atlas (@c mAtlas, rows 2 * index and one on).
-            /// Written by @ref DrawEmissionSlice and read by the gather with
-            /// texelFetch. Rebuilt only when @ref isEmissionTableStale says its
-            /// inputs moved - the atlas is allocated once and nothing else
-            /// writes the slice, so its contents survive between frames. The
-            /// key is what the pass BINDS (uNumSamples, the LUTs' and blocks'
-            /// versions) and the hue phase, not a list of config fields: add an
-            /// input to DrawEmissionSlice and it belongs in makeEmissionKey.
-            PassCache cache; ///< The key the slice was baked under (@ref makeEmissionKey). Invalid until the first bake.
-            ProducedImage produced; ///< Marked drawn by @ref DrawEmissionSlice: the slice's version, which the gather's key names.
+            /// neon-emission.frag for the row packing), is this rect's two rows of
+            /// the renderer's atlas (@c mAtlas, rows 2 * index and one on). Written
+            /// by @ref NeonPasses::DrawEmissionSlice and read by the gather with
+            /// texelFetch. Rebuilt only when
+            /// @ref NeonRectState::isEmissionTableStale says its inputs moved - the
+            /// atlas is allocated once and nothing else writes the slice, so its
+            /// contents survive between frames. The key is what the pass BINDS
+            /// (uNumSamples, the LUTs' and blocks' versions) and the hue phase, not
+            /// a list of config fields: add an input to DrawEmissionSlice and it
+            /// belongs in makeEmissionKey.
+            PassCache cache; ///< The key the slice was baked under (@ref NeonRectState::makeEmissionKey). Invalid until the first bake.
+            ProducedImage produced; ///< Marked drawn by @ref NeonPasses::DrawEmissionSlice "DrawEmissionSlice": the slice's version, which the gather's key names.
         } EmissionTable;
 
         /// Pass 0b's target and its state: the glow coverage table, the format
@@ -203,13 +205,13 @@ namespace EdgeLighting
             /// The column layout @c buffer was allocated at and is baked and
             /// read through - see @ref GlowCoverLayout for why it lives here
             /// rather than being derived at each use. Set by
-            /// @ref ensureGlowCoverBuffer with the allocation.
+            /// @ref NeonInstance::ensureGlowCoverBuffer with the allocation.
             GlowCoverLayout layout;
 
             /// The width the current config wants (GetGlowCoverWidth), set by
-            /// @ref OnConfigChanged and applied by @ref ensureGlowCoverBuffer,
-            /// which keeps a wider table within two GLOW_COVER_WIDTH_STEPs of
-            /// it rather than reallocate.
+            /// @ref NeonInstance::OnConfigChanged and applied by
+            /// @ref NeonInstance::ensureGlowCoverBuffer, which keeps a wider table
+            /// within two GLOW_COVER_WIDTH_STEPs of it rather than reallocate.
             int wantedWidth = GLOW_COVER_MAX_WIDTH;
 
             /// uGlowCoverSplit as the last bake computed it
@@ -236,20 +238,22 @@ namespace EdgeLighting
             glm::vec2 segSplit{0.0f};
 
             /// The segment table's width the current config wants, set by
-            /// @ref OnConfigChanged and applied by @ref ensureGlowCoverBuffer
-            /// with the main table's hysteresis.
+            /// @ref NeonInstance::OnConfigChanged and applied by
+            /// @ref NeonInstance::ensureGlowCoverBuffer with the main table's
+            /// hysteresis.
             int segWantedWidth = GLOW_COVER_SEG_MIN_WIDTH;
 
             /// Whether the current config's segments are better baked straight
             /// into @c buffer - no segments, segments so short their table
             /// would be nearly as wide as the main one, or a fill program that
-            /// would not build. Set by @ref OnConfigChanged.
+            /// would not build. Set by @ref NeonInstance::OnConfigChanged.
             bool segWantedDirect = true;
 
-            /// Whether @c buffer's .b / .a are baked directly (true) or copied
-            /// from @c segBuffer (false): the mode the table is IN, which
-            /// @ref ensureGlowCoverBuffer moves to @c segWantedDirect, marking
-            /// every segment piece dirty when it changes.
+            /// Whether @c buffer's .b / .a are baked directly (true) or copied from
+            /// @c segBuffer (false): the mode the table is IN, which
+            /// @ref NeonInstance::ensureGlowCoverBuffer moves to
+            /// @c segWantedDirect, marking every segment piece dirty when it
+            /// changes.
             bool segDirect = true;
 
             /// The fill program failed to build: segments are baked directly
@@ -260,34 +264,36 @@ namespace EdgeLighting
             /// format the driver has not refused: the tier ResizeInBestFormat
             /// resumes from, one for both lists of the MAIN table. Advances
             /// only past a refusal a lower tier survives (I116) - see
-            /// @ref ensureGlowCoverBuffer.
+            /// @ref NeonInstance::ensureGlowCoverBuffer.
             size_t format = 0;
 
             /// The same for the segment table (@c segBuffer), which has its own
             /// tier: a refused RG16F there says nothing about the main table.
             size_t segFormat = 0;
 
-            /// Which pieces need a bake, per light type: bit 2b is band b's straight,
-            /// 2b + 1 its corner. A piece's arc channels (.r / .g) depend on the arcs
-            /// and the geometry, its segment channels (.b / .a) on the segments, so the
-            /// bake integrates and writes only the kind a dirty piece needs. Set by
-            /// @ref OnConfigChanged from exactly what the bake reads (the light blocks,
-            /// width, height, corner radius, winding, glow radius), a changed light
-            /// dirtying only the pieces its old and new supports reach
-            /// (GetGlowCoverDirtyArcPieces, GetGlowCoverDirtySegmentPieces); the
-            /// geometry, the brightest arc's intensity and a full-ring light dirty all
-            /// eight. Accumulated across config changes and cleared only by the bake, so
-            /// a change made while the bake is skipped stays pending; set whole on a
-            /// fresh allocation. Never time.
+            /// Which pieces need a bake, per light type: bit 2b is band b's
+            /// straight, 2b + 1 its corner. A piece's arc channels (.r / .g) depend
+            /// on the arcs and the geometry, its segment channels (.b / .a) on the
+            /// segments, so the bake integrates and writes only the kind a dirty
+            /// piece needs. Set by @ref NeonInstance::OnConfigChanged from exactly
+            /// what the bake reads (the light blocks, width, height, corner radius,
+            /// winding, glow radius), a changed light dirtying only the pieces its
+            /// old and new supports reach (GetGlowCoverDirtyArcPieces,
+            /// GetGlowCoverDirtySegmentPieces); the geometry, the brightest arc's
+            /// intensity and a full-ring light dirty all eight. Accumulated across
+            /// config changes and cleared only by the bake, so a change made while
+            /// the bake is skipped stays pending; set whole on a fresh allocation.
+            /// Never time.
             uint32_t dirtyArcPieces = 0xFFu;     ///< Pieces whose arc channels need a bake; GLOW_COVER_ALL_PIECES.
             uint32_t dirtySegmentPieces = 0xFFu; ///< Pieces whose segment channels need a bake, likewise.
 
-            /// Seconds of frame time @c mGlowCover.buffer has gone unread - the ring
-            /// lit uniformly, or the layer off. @ref Update releases the table at
-            /// GLOW_COVER_RELEASE_SECONDS (neon-perf-plan.md item 10).
+            /// Seconds of frame time @c mGlowCover.buffer has gone unread - the
+            /// ring lit uniformly, or the layer off. @ref NeonInstance::Update
+            /// releases the table at GLOW_COVER_RELEASE_SECONDS (neon-perf-plan.md
+            /// item 10).
             float unreadSeconds = 0.0f;
 
-            ProducedImage produced; ///< Marked drawn by @ref RenderGlowCoverPass; nothing reads it yet.
+            ProducedImage produced; ///< Marked drawn by @ref NeonPasses::RenderGlowCoverPass; nothing reads it yet.
         } GlowCoverTable;
 
         /// Pass 1a's target and its state: the gather buffer, the format the
@@ -309,7 +315,7 @@ namespace EdgeLighting
             /// released and cannot record it. Only ever advances.
             size_t format = 0;
             GatherCache cache; ///< What @c buffer holds - see @ref GatherCache.
-            ProducedImage produced; ///< Marked drawn by @ref RenderGatherPass: the gather's version, which pass 1b's key names.
+            ProducedImage produced; ///< Marked drawn by @ref NeonPasses::RenderGatherPass "RenderGatherPass": the gather's version, which pass 1b's key names.
         } GatherTarget;
 
         /// The glow's hue-invariant field (pass 1f, read by 1c): its buffer,
@@ -346,7 +352,7 @@ namespace EdgeLighting
             glm::vec2 origin{0.0f};     ///< The region's lower-left corner, scaled rect-local px.
             glm::vec2 texelScale{1.0f}; ///< Texels per scaled px: 1 but on an axis capped to the viewport, whose texel count is truncated.
 
-            ProducedImage produced; ///< Marked drawn by @ref RenderFieldPass; nothing reads it yet.
+            ProducedImage produced; ///< Marked drawn by @ref NeonPasses::RenderFieldPass; nothing reads it yet.
         } GlowField;
 
         /// The edge ring's field (pass 1r, read by 2r): its buffer, how the
@@ -356,17 +362,17 @@ namespace EdgeLighting
         {
             /// The edge ring's field (pass 1r): Fa, R16F - Fa and Fs, RG16F, with
             /// segments - at full resolution over the ring alone, packed as
-            /// @c mRingField.layout. Only for a config @ref Render finds eligible
-            /// (a colour-stop alpha time cannot move). Released with the conditions
-            /// that want it - see OnConfigChanged.
+            /// @c mRingField.layout. Only for a config @ref NeonInstance::Render
+            /// finds eligible (a colour-stop alpha time cannot move). Released with
+            /// the conditions that want it - see OnConfigChanged.
             Framebuffer buffer{"NeonRenderer.RingField"};
             RingFieldLayout layout{}; ///< The packing it was baked with.
 
-            /// The layout's box as one quad, FULL-RES rect-local px, a pixel
-            /// past it each side: what pass 1r draws for every strip, so each
-            /// strip's viewport alone decides which texels are baked - all of
-            /// them. Uploaded with each bake; see @ref RenderRingFieldPass for
-            /// why not the ring's own mesh.
+            /// The layout's box as one quad, FULL-RES rect-local px, a pixel past
+            /// it each side: what pass 1r draws for every strip, so each strip's
+            /// viewport alone decides which texels are baked - all of them.
+            /// Uploaded with each bake; see @ref NeonPasses::RenderRingFieldPass
+            /// for why not the ring's own mesh.
             Mesh box{"NeonRenderer.RingFieldBox"};
 
             /// When @c mRingField.buffer is baked and read - see @ref LazyBake.
@@ -375,12 +381,12 @@ namespace EdgeLighting
             /// What the schedule last saw: @ref NeonRectState::makeRingFieldKey.
             PassCache keys;
 
-            ProducedImage produced; ///< Marked drawn by @ref RenderRingFieldPass; nothing reads it yet.
+            ProducedImage produced; ///< Marked drawn by @ref NeonPasses::RenderRingFieldPass; nothing reads it yet.
         } RingField;
 
-        /// What @ref RenderOffscreen leaves for @ref Render in the same frame:
-        /// whether the composites draw, and the maps they read the offscreen
-        /// buffers through.
+        /// What @ref NeonInstance::RenderOffscreen leaves for
+        /// @ref NeonInstance::Render in the same frame: whether the composites
+        /// draw, and the maps they read the offscreen buffers through.
         typedef struct FrameState : FrameCore
         {
             bool linear = false; ///< The reduced buffer holds linear emission.
@@ -407,10 +413,10 @@ namespace EdgeLighting
             PassCache cache; ///< The key pass 1b last drew under.
         } OffscreenState;
 
-        /// What @ref PrepareOffscreen decided and the later stages carry out:
-        /// the locals the offscreen phase used to hold across its passes. Reset
-        /// by every PrepareOffscreen; @c active false (the layer off, or
-        /// opaqueOnly) makes every later stage do nothing.
+        /// What @ref NeonInstance::PrepareOffscreen decided and the later stages
+        /// carry out: the locals the offscreen phase used to hold across its
+        /// passes. Reset by every PrepareOffscreen; @c active false (the layer off,
+        /// or opaqueOnly) makes every later stage do nothing.
         typedef struct OffscreenPlan
         {
             bool active = false;

@@ -20,7 +20,7 @@ namespace EdgeLighting
     /// (rect i is instance i, at most MAX_NEON_RECTS; instance 0 always exists,
     /// disabled while @c rects is empty, since it owns the shared buffer), and
     /// what no rect owns: @ref NeonPrograms, the emission atlas, the shared
-    /// buffer (@ref SharedBufferId::NEON) and the bypass mask.
+    /// buffer (@c SharedBufferId::NEON) and the bypass mask.
     ///
     /// @ref OnConfigChanged narrows the @ref Config to what an instance may read
     /// - its @ref NeonRectConfig, its @ref Shape and the @ref NeonLayerInputs -
@@ -58,7 +58,7 @@ namespace EdgeLighting
 
         /// Builds the emission program (the one every frame uses), allocates the
         /// emission atlas, initialises each instance, uploads the NDC quad and
-        /// claims @ref SharedBufferId::NEON for instance 0's reduced buffer (a
+        /// claims @c SharedBufferId::NEON for instance 0's reduced buffer (a
         /// second neon in one effect is refused, and keeps its buffer to itself).
         /// Every other program is built on first use.
         /// @return false if the emission program fails to build, or no format
@@ -98,14 +98,14 @@ namespace EdgeLighting
         virtual void OnContextLost() override;
         virtual bool OnContextRestored() override;
 
-        /// @return the id of @ref RendererLayer::NEON.
+        /// @return the id of @c RendererLayer::NEON.
         virtual RendererId GetRendererId() const override { return ToId(RendererLayer::NEON); }
 
         /// Bypass the skips and reuses @p mask names (bits of @ref NeonBypass)
         /// from the next frame on, in every instance - a verification hook;
-        /// see @ref NeonBypass. @ref NeonBypass::REBUILD acts in
+        /// see @ref NeonBypass. @c NeonBypass::REBUILD acts in
         /// @ref OnConfigChanged, so on the next config change. The
-        /// @ref NeonBypass::SHORTCUTS bits (GLOW_HOLE, CORNER_SKIP,
+        /// @c NeonBypass::SHORTCUTS bits (GLOW_HOLE, CORNER_SKIP,
         /// PERIMETER_UNREAD, GLOW_COVER_UNREAD) turn off a CPU mirror's
         /// shortcut instead of a skip; they are not in @c ALL, may move
         /// pixels by up to a level, and act where the geometry is built, so

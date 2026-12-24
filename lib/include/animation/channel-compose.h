@@ -11,7 +11,7 @@ namespace EdgeLighting
     ///        @ref FieldBoundAnimation::Bind), so two animations on one channel
     ///        have a defined result.
     ///
-    /// Under an @ref AnimationManager:
+    /// Under an @ref AnimationManager "AnimationManager":
     /// @code
     ///     value = (v + sum(ADD values)) * product(MULTIPLY values)
     /// @endcode

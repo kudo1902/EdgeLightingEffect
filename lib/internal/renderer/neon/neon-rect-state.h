@@ -64,7 +64,7 @@ namespace EdgeLighting
         bool WantsEmission() const { return mPlan.active && mPlan.glowReady && mPlan.emissionStale; }
 
         /// The reduced buffer, which is the neon's shared buffer
-        /// (@ref SharedBufferId::NEON). @ref NeonInstance claims it in the
+        /// (@c SharedBufferId::NEON). @ref NeonInstance claims it in the
         /// effect's registry; the instance owns the buffer and releases it.
         std::shared_ptr<SharedBuffer> GetScaledBuffer() const { return mScaled.Share(); }
 
@@ -90,10 +90,10 @@ namespace EdgeLighting
         /// The frame is composited; the next one needs its offscreen phase.
         void EndFrame() { mFrame.prepared = false; }
 
-        /// Bypass the skips and reuses @p mask names (bits of @ref NeonBypass)
-        /// from the next frame on - a verification hook; see @ref NeonBypass.
-        /// @ref NeonBypass::REBUILD acts in @ref OnConfigChanged, so on the
-        /// next config change.
+        /// Bypass the skips and reuses @p mask names (bits of @ref NeonBypass) from
+        /// the next frame on - a verification hook; see @ref NeonBypass.
+        /// @c NeonBypass::REBUILD acts in @ref NeonInstance::OnConfigChanged, so on
+        /// the next config change.
         void SetBypass(uint32_t mask) { mBypass = mask; }
 
         /// @return The mask @ref SetBypass last set; 0 by default.
@@ -103,8 +103,8 @@ namespace EdgeLighting
         /// Whether @ref SetBypass named @p bit.
         bool bypasses(NeonBypass bit) const { return (mBypass & static_cast<uint32_t>(bit)) != 0; }
 
-        /// Every rebuild gate of @ref OnConfigChanged open: the bypass, or the
-        /// one config call after a context loss (@ref mRebuildOnce).
+        /// Every rebuild gate of @ref NeonInstance::OnConfigChanged open: the
+        /// bypass, or the one config call after a context loss (@ref mRebuildOnce).
         bool rebuilding() const { return mRebuildOnce || bypasses(NeonBypass::REBUILD); }
 
         /// IsGlowCoverUnread, unless NeonBypass::GLOW_COVER_UNREAD makes every
@@ -121,22 +121,23 @@ namespace EdgeLighting
         // and returns it: the vector keeps its capacity, so a key rebuilt every
         // frame allocates only on the first (I125). The reference is valid
         // until the SAME function is called again, so use or copy it before.
-        /// Every input of pass 0 as @ref DrawEmissionSlice would upload and
-        /// bind it now, the hue phase included: compared against the last
+        /// Every input of pass 0 as @ref NeonPasses::DrawEmissionSlice would upload
+        /// and bind it now, the hue phase included: compared against the last
         /// bake's by @ref isEmissionTableStale, and recorded by the bake.
         /// @pre @ref NeonInputs::PackLightBlocks has run this frame: the blocks'
         ///      versions are part of the key.
         const PassKey &makeEmissionKey(float huePhase, const InstanceConfig &config) const;
 
         /// Every input of this rect's crossing tiles: what
-        /// @ref RenderBatchTiles uploads, binds and places.
+        /// @ref NeonPasses::RenderBatchTiles uploads, binds and places.
         const PassKey &makeTileKey(const NeonBatchBlockData &block, int self, const Framebuffer &atlas) const;
 
         /// Whether the rect's emission slice's contents still describe this frame,
         /// i.e. whether pass 0 has to run at all.
         ///
-        /// The table is a pure function of what @ref DrawEmissionSlice hands
-        /// neon-emission.frag - the same invariant the pre-pass itself rests on
+        /// The table is a pure function of what @ref NeonPasses::DrawEmissionSlice
+        /// hands neon-emission.frag - the same invariant the pre-pass itself rests
+        /// on
         /// - and the buffer is allocated once for the renderer's lifetime and
         /// written by nothing else, so a frame whose inputs all match the last
         /// bake's can read what is already in it. The pre-pass hoists the
@@ -168,15 +169,17 @@ namespace EdgeLighting
         bool isEmissionTableStale(float huePhase, const InstanceConfig &config) const;
 
         /// Pass 1a's inputs besides its region and quad, as
-        /// @ref RenderGatherPass would hand them over now, for a viewport of
+        /// @ref NeonPasses::RenderGatherPass would hand them over now, for a
+        /// viewport of
         /// @p viewportWidth x @p viewportHeight.
         /// @pre Pass 0 has run this frame if it is going to: the table's
         ///      version is part of the key.
         const PassKey &makeGatherKey(const InstanceConfig &config, int viewportWidth, int viewportHeight) const;
 
-        /// The values @ref UploadNeonUniforms sends, as one @ref NeonShadeUniforms:
-        /// the upload sets its handles from this, and @ref makeShadeKey keys it,
-        /// so a uniform that is uploaded is a uniform that is keyed.
+        /// The values @ref NeonPasses::UploadNeonUniforms sends, as one
+        /// @ref NeonShadeUniforms "NeonShadeUniforms": the upload sets its handles
+        /// from this, and @ref makeShadeKey keys it, so a uniform that is uploaded
+        /// is a uniform that is keyed.
         NeonShadeUniforms makeShadeUniforms(const glm::mat4 &mvp, float scale, float huePhase,
                                             const ShadeLimits &limits, bool blitOwnsCut,
                                             const InstanceConfig &config) const;
@@ -201,34 +204,38 @@ namespace EdgeLighting
         const PassKey &makeRingFieldKey(const RingFieldLayout &layout, const InstanceConfig &config) const;
 
         /// Every input of pass 1b (and of its composite's reuse), as
-        /// @ref RenderShadePass would draw it now - see @ref OffscreenState.
+        /// @ref NeonPasses::RenderShadePass would draw it now - see
+        /// @ref OffscreenState.
         const PassKey &makeShadeKey(const glm::mat4 &mvp, float scale, float huePhase, const ReducedLayout &layout,
                              const glm::ivec4 &window, const UVMap &gatherUV, const glm::ivec2 &viewport,
                              const InstanceConfig &config) const;
 
         // --- Lifecycle, and what a config change leaves for the next frame ----
-        /// The configuration the last @ref OnConfigChanged was handed. That
-        /// call compares the next one against it, field by field, to tell
-        /// what moved and so what to rebuild; @ref Initialize builds the
-        /// geometry and the LUTs from it. The passes take the frame's config
-        /// as an argument instead - the effect hands every call the same
+        /// The configuration the last @ref NeonInstance::OnConfigChanged was
+        /// handed. That call compares the next one against it, field by field, to
+        /// tell what moved and so what to rebuild; @ref NeonInstance::Initialize
+        /// builds the geometry and the LUTs from it. The passes take the frame's
+        /// config as an argument instead - the effect hands every call the same
         /// composited config.
         ///
         /// Narrowed to what this rect reads: its geometry and neon, and
         /// @c debug.opaqueOnly; every other field is the default. The neon is
-        /// the EFFECTIVE one (see @ref OnConfigChanged: the layer's
+        /// the EFFECTIVE one (see
+        /// @ref NeonInstance::OnConfigChanged "OnConfigChanged": the layer's
         /// resolution scale, ALL demoted where it may not run).
         InstanceConfig mCurrentConfig;
 
-        /// Scratch for the config @ref OnConfigChanged builds before it
+        /// Scratch for the config @ref NeonInstance::OnConfigChanged builds before it
         /// compares - member so the copy reuses its capacity.
         InstanceConfig mNextConfig;
 
-        /// @ref OnConfigChanged has run at least once: until then there is
-        /// nothing to compare against, and the body runs whatever it is given.
+        /// @ref NeonInstance::OnConfigChanged has run at least once: until then
+        ///      there is nothing to compare against, and the body runs whatever it
+        ///      is given.
         bool mConfigured = false;
-        /// Set by @ref OnContextLost: the next @ref OnConfigChanged runs every
-        /// rebuild, as under NeonBypass::REBUILD, then clears it.
+        /// Set by @ref NeonInstance::OnContextLost "OnContextLost": the next
+        /// @ref NeonInstance::OnConfigChanged runs every rebuild, as under
+        /// NeonBypass::REBUILD, then clears it.
         bool mRebuildOnce = false;
 
         /// The rect's @c OpaqueMode::ALL is being read as NONE (D8) - what the
@@ -249,21 +256,24 @@ namespace EdgeLighting
         /// this instance's own log lines.
         std::string mLabel;
 
-        /// Set at the end of @ref Initialize. Gates the rebuilds in
-        /// @ref OnConfigChanged, which can run before it; the neon.frag programs
-        /// cannot be that gate any more, since they are built on first draw.
+        /// Set at the end of @ref NeonInstance::Initialize. Gates the rebuilds in
+        /// @ref NeonInstance::OnConfigChanged, which can run before it; the
+        /// neon.frag programs cannot be that gate any more, since they are built on
+        /// first draw.
         bool mInitialized = false;
 
         /// The hue's phase: NeonRectConfig::hueRotationRate integrated over the
         /// clock's time (see PhaseAccumulator - `time * rate`, which it equals
         /// while the rate holds, raced whenever the rate moved). Advanced in
-        /// @ref Update and read in @ref RenderOffscreen; the debug strip keeps
-        /// its own, fed the same times and rates, so the two agree.
+        /// @ref NeonInstance::Update and read in
+        /// @ref NeonInstance::RenderOffscreen; the debug strip keeps its own, fed
+        /// the same times and rates, so the two agree.
         PhaseAccumulator mHuePhase;
 
         /// A config change since the last frame moved NeonRectConfig::intensity.
-        /// Set by @ref OnConfigChanged, consumed by the next @ref Render: the
-        /// fields serve a scaled intensity only while it moves (LazyBake).
+        /// Set by @ref NeonInstance::OnConfigChanged, consumed by the next
+        /// @ref NeonInstance::Render "Render": the fields serve a scaled intensity
+        /// only while it moves (LazyBake).
         bool mIntensityMoving = false;
 
         /// Scratch keys, one per key kind, cleared and rebuilt by the make*Key
@@ -313,9 +323,9 @@ namespace EdgeLighting
         /// behind them - see @ref GradientRingLUT.
         GradientRingLUT mGradientLUT;
 
-        /// The clock time of the last @ref Update: the instant the ring's
-        /// cross-fade is evaluated at when a config change (not a frame)
-        /// bakes it, so that bake shows the ring the last frame showed.
+        /// The clock time of the last @ref NeonInstance::Update "Update": the
+        /// instant the ring's cross-fade is evaluated at when a config change (not
+        /// a frame) bakes it, so that bake shows the ring the last frame showed.
         double mClockTime = 0.0;
 
         /// Per-segment gradient atlas (SEGMENT_LUT_WIDTH x MAX_SEGMENT_BOOSTS),
@@ -363,13 +373,15 @@ namespace EdgeLighting
         /// How deep inside the edge the glow can still write a non-zero pixel,
         /// FULL-RES px - the interior counterpart of @c mGlowLimits.quadMargin, which
         /// @ref NeonInputs::SetupGeometry cuts the quad's hole at and
-        /// @ref NeonInputs::SetupRingGeometry bounds the blit with. See GetGlowInnerReach.
+        /// @ref NeonInputs::SetupRingGeometry bounds the blit with. See
+        ///      GetGlowInnerReach.
         float mGlowInnerReach = 0.0f;
 
-        /// The emission bound mGlowInnerReach was solved for (GetGlowEmissionBound).
-        /// It moves with the arcs' intensities and the segments' boosts, which
-        /// are not otherwise geometry inputs - @ref OnConfigChanged compares
-        /// against it rather than rebuilding on every arc or segment change.
+        /// The emission bound mGlowInnerReach was solved for
+        /// (GetGlowEmissionBound). It moves with the arcs' intensities and the
+        /// segments' boosts, which are not otherwise geometry inputs -
+        /// @ref NeonInstance::OnConfigChanged compares against it rather than
+        /// rebuilding on every arc or segment change.
         float mGlowEmission = 0.0f;
 
         // --- Offscreen buffers, in pass order, each with what it holds ------
@@ -404,7 +416,8 @@ namespace EdgeLighting
         /// from: @ref makeTileKey.
         PassCache mTileCache;
 
-        /// What this frame's @ref RenderOffscreen left for @ref Render - see
+        /// What this frame's @ref NeonInstance::RenderOffscreen left for
+        /// @ref NeonInstance::Render - see
         /// @ref FrameState.
         FrameState mFrame;
         OffscreenPlan mPlan;
