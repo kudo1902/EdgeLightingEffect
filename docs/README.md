@@ -13,6 +13,7 @@ The folders sort the documents by what they are for:
 | [`perf/`](perf/) | the lens flare's performance review, with its measurements | you are about to change the flare for speed |
 | [`records/`](records/) | the progress log, the review findings, the naming audit and the 2026-12-20 deep audit | you want to know where the work stands or why something is the way it is |
 | [`images/`](images/) | every figure, shared by all of the above; written by `tools/` | - |
+| [`doxygen/`](doxygen/) | the `Doxyfile` for an HTML reference of every header, and how to keep its references resolving | you want the API by type and member, or your `@ref` fails the `doxygen-refs` gate |
 
 The plans in `design/` are **historical**: each one says at its top that it has
 been built, and what it describes may have moved since. They are
