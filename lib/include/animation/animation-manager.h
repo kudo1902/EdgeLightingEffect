@@ -8,83 +8,24 @@
 
 namespace EdgeLighting
 {
-    /// @brief The set of animations that overlay a @ref Config.
-    ///
-    /// A manager is a plain value type: it owns only the animation list, not a
-    /// base config and not an effect. @ref EdgeLightingEffect embeds one and
-    /// drives it each frame - the effect owns the base config, so per-frame the
-    /// flow is:
+    /// @brief The animations that overlay a @ref Config: a plain list, no base
+    ///        config and no effect. @ref EdgeLightingEffect embeds one.
     ///
     /// @code
-    ///     manager.Update(clockDelta);   // tick every animation
-    ///     Config active = base;         // start from the untouched base
-    ///     manager.Apply(active);        // layer every animation on top
-    ///     // ... hand `active` to the renderers
+    ///     manager.Update(clockDelta); // tick every animation
+    ///     Config active = base;       // a config rebuilt from the base...
+    ///     manager.Apply(active);      // ...with every animation layered on it
     /// @endcode
     ///
-    /// The manager keeps no per-animation bookkeeping - each @ref Animation owns
-    /// its own play state, elapsed accumulator, and completion/hold behaviour.
-    ///
-    /// ## Field lifetime (the three phases)
-    ///
-    ///   Before Play - field == base value (never-played animations no-op in Apply).
-    ///   During Play - field == modulator output.
-    ///   After Stop  - field settles at whatever the animation's
-    ///                 @ref Animation::EndAction specifies (HOLD_CURRENT by
-    ///                 default: the value the modulator was writing at the
-    ///                 moment of stop). HOLD_END / HOLD_START pick
-    ///                 other resting values. RESTORE writes nothing: the base
-    ///                 config (and earlier animations) show through, which is
-    ///                 the "revert" mode; @ref Detach gives the same result.
-    ///
-    /// ## Contract: apply to a config rebuilt from the base
-    ///
-    /// @ref Apply must be given a config rebuilt from the base every time (as
-    /// @c EdgeLightingEffect does each frame): ADD terms are summed into the
-    /// channel and would accumulate on a persistent config, and a stopped RESTORE
-    /// animation relies on the base being what it finds (it writes nothing).
-    /// The manager tells its animations so by passing a composer (see
-    /// @ref Animation::Apply).
-    ///
-    /// An @ref AnimationGroup is itself an @ref Animation, so a whole group can
-    /// be @ref Attach ed as a single phase-locked unit.
-    ///
-    /// ## Composition: attach order for OVERRIDE, none for ADD / MULTIPLY
-    ///
-    /// Two animations that move one channel need a rule. @ref Apply gives each
-    /// kind of write the rule that suits it (B5b of
-    /// docs/design/architecture-redesign-plan.md):
-    ///   - A direct write (a custom Animation subclass) and a
-    ///     @ref ComposeMode::OVERRIDE binding of a @ref FieldBoundAnimation are
-    ///     applied at once, in attach order: the last writer wins. "Last wins"
-    ///     is an order, so attach order is the right rule for it, and the
-    ///     result is what it was before B5.
-    ///   - ADD and MULTIPLY bindings do not write: they are collected per channel
-    ///     and applied after the last animation has run, as
-    ///     @code value = (v + sum(ADD)) * product(MULTIPLY) @endcode
-    ///     where @c v is the channel after every direct and OVERRIDE write. Sum
-    ///     and product are commutative, so attach order cannot change the
-    ///     result (the terms are summed in ascending order of value, so not even
-    ///     float rounding depends on it). A heartbeat attached before or after a
-    ///     breathing pulse gives the same frame; two ADD wobbles on one lamp's
-    ///     angle add up instead of one erasing the other.
-    /// An animation applied to a Config outside a manager has nothing to
-    /// collect into and applies ADD / MULTIPLY at once to the value it finds.
-    ///
-    /// ## Callbacks may change the list
-    ///
-    /// @ref Animation::OnComplete and @ref Animation::OnStateChanged fire from
-    /// inside @ref Update, and attaching the next animation or detaching the
-    /// finished one from there is the obvious way to chain them. So
-    /// @ref Update walks a snapshot of the list, not the list itself:
-    ///   - an animation attached from a callback is first advanced on the
-    ///     NEXT Update;
-    ///   - one detached from a callback (itself, a later one, or all of them
-    ///     through @ref DetachAll) is not advanced again, and stays alive
-    ///     until the walk is done even if the list held its last reference.
-    /// Walking the list itself, either of those freed or overran the vector
-    /// under the loop (heap-use-after-free / container-overflow under
-    /// AddressSanitizer). A callback that calls @ref Update again is ignored.
+    /// @ref Apply must be handed a config rebuilt from the base every time: ADD
+    /// terms would accumulate on a persistent one, and a stopped RESTORE animation
+    /// writes nothing, relying on the base being underneath. Direct writes and
+    /// OVERRIDE bindings apply in attach order (last wins); ADD and MULTIPLY are
+    /// collected per channel and resolved after the last animation (see
+    /// @ref ComposeMode), so attach order cannot change them. An
+    /// @ref AnimationGroup attaches as one unit. @ref Update walks a snapshot of
+    /// the list, so a callback may attach (advanced from the next Update) or
+    /// detach (kept alive until the walk ends); a nested Update is ignored.
     class AnimationManager
     {
     public:

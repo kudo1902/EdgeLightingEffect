@@ -7,51 +7,27 @@
 
 namespace EdgeLighting
 {
-    /// @brief How a bound channel combines with the value the config already
-    ///        holds (see @ref FieldBoundAnimation::Bind).
+    /// @brief How a bound channel combines with the value the config holds (see
+    ///        @ref FieldBoundAnimation::Bind), so two animations on one channel
+    ///        have a defined result.
     ///
-    /// The three modes exist so that two animations moving the same channel have
-    /// a defined, predictable result - an overlay the base never had to know
-    /// about (a heartbeat riding on top of a breathing pulse) is an ADD or a
-    /// MULTIPLY, not a fight over who writes last.
-    ///
-    /// Composition under an @ref AnimationManager (the formula, B5b):
-    ///
+    /// Under an @ref AnimationManager:
     /// @code
     ///     value = (v + sum(ADD values)) * product(MULTIPLY values)
     /// @endcode
+    /// where @c v is the channel after every direct and OVERRIDE write in attach
+    /// order. ADD and MULTIPLY are applied once, after the last animation, and are
+    /// summed and multiplied in ascending order of value, so neither attach order
+    /// nor float rounding depends on the order they arrived in; a NaN or infinite
+    /// term is dropped and logged once per binding. A term names a light by its
+    /// id, so a reorder before the resolve cannot move it; terms on an
+    /// index-addressed collection (rect stops, lamps, a light's stop index) land
+    /// on whatever sits at that index, and are lost if the vector shrank past it.
     ///
-    /// where @c v is the channel's value after every direct write and every
-    /// OVERRIDE write, in attach order, as before B5 (the last writer wins). ADD
-    /// and MULTIPLY are collected while the manager walks its animations and
-    /// applied once, after the last one has run, so they are COMMUTATIVE: attach
-    /// order cannot change them. (Float addition is not associative, so the
-    /// collected terms are summed and multiplied in ascending order of value:
-    /// the same set of finite terms gives the same bits whatever order they
-    /// arrived in. A NaN or infinite term is dropped and logged once per
-    /// binding: it has no place in an ordering.) A term is
-    /// keyed by the element it names. For an arc, a segment and the stops under
-    /// them that is the light's stable id (@c Arc::id / @c SegmentBoost::id), turned
-    /// into a slot when the terms resolve, so a later animation that reorders or
-    /// erases lights between the collection and the resolve does not move a term to
-    /// another light (a light that went away loses the term). One limit remains for
-    /// the collections addressed by INDEX (rect colour stops, lamps, and the stop
-    /// index inside a light): the terms land on whatever now sits at that index,
-    /// and a vector that SHRINKS past it just loses the term (nothing is written).
-    ///
-    /// An animation applied outside a manager (@ref Animation::Apply on a Config
-    /// directly) has nothing to
-    /// collect into: it applies ADD and MULTIPLY at once to the value it finds.
-    /// So does one applied with a nullptr composer to any Config (a scratch
-    /// copy inside an animation's own ApplyAt, say).
-    ///
-    /// A composer exists only for a target rebuilt from the base config every
-    /// frame (@ref AnimationManager::Apply), so its presence also tells an
-    /// animation that the base is the value beneath: a stopped animation whose
-    /// end action is RESTORE writes nothing there (OVERRIDE and ADD / MULTIPLY
-    /// channels alike) and the base shows through. Standalone (no composer) it
-    /// restores its OVERRIDE channels once, at the first Apply after the stop;
-    /// an ADD / MULTIPLY channel simply stops contributing.
+    /// Without a composer (applied outside a manager, or with nullptr) ADD and
+    /// MULTIPLY apply at once to the value found. A stopped RESTORE animation
+    /// writes nothing under a manager; standalone it restores its OVERRIDE
+    /// channels once, and an ADD / MULTIPLY channel just stops contributing.
     typedef enum class ComposeMode
     {
         OVERRIDE = 0, ///< Write the value; the last writer in attach order wins.

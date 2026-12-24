@@ -30,28 +30,14 @@ namespace EdgeLighting
         return 0.0f;
     }
 
-    /// @brief Play/pause time accumulator.
+    /// @brief Play/pause time accumulator, owned by @ref EdgeLightingEffect: a
+    ///        paused clock's @ref Update returns 0, so every animation freezes in
+    ///        lockstep.
     ///
-    /// Owned by @ref EdgeLightingEffect. Each frame, @ref Update returns the
-    /// delta that gets forwarded to every attached animation - a paused clock
-    /// returns 0, so all animations freeze in lockstep without needing per-
-    /// animation state changes.
-    ///
-    /// The absolute @ref GetTime is what every renderer is handed as its
-    /// @c time. It is kept in DOUBLE: an effect may run for days, and a float
-    /// accumulator loses the frame step - at 60 fps it advanced 10 s of frames
-    /// by 9.375 s after half a day, 18.75 s after three, and by nothing at all
-    /// past 2^19 s (~6.07 days), where the step is under half an ulp and the
-    /// clock froze. A double keeps a 1/60 s step exact to well under a
-    /// microsecond for millennia.
-    ///
-    /// No shader is handed this time directly: a float uniform of an absolute
-    /// time has the same problem on the GPU. Each renderer reduces it on the
-    /// CPU, in double, to a bounded phase - the neon's hue phase, the flare's
-    /// ray rotation, the droplets' wrapped time - and uploads that. Those are
-    /// driven by rates the config holds, so each is a @ref PhaseAccumulator,
-    /// which integrates the rate over this time rather than multiplying the
-    /// two (@ref GetCyclePhase, @ref WrapPeriod are the constant-rate forms).
+    /// @ref GetTime is a double: a float accumulator lost the 60 fps step after
+    /// half a day and froze past 2^19 s (~6.07 days). No shader is handed it: each
+    /// renderer reduces it on the CPU, in double, to a bounded phase driven by a
+    /// rate in the config - a @ref PhaseAccumulator.
     class Clock
     {
     public:
@@ -139,38 +125,19 @@ namespace EdgeLighting
         return (phase >= 1.0f) ? 0.0f : phase;
     }
 
-    /// @brief A phase driven by a rate that may CHANGE while it runs: the
-    /// integral of the rate over the clock's time, wrapped into a period.
+    /// @brief A phase driven by a rate that may change while it runs: the rate
+    ///        integrated over the clock's time, wrapped into a period.
     ///
-    /// `rate * time` is that integral only while the rate holds. Under a
-    /// moving rate its slope is `rate + time * d(rate)/dt`, so the phase raced
-    /// by an amount that grows with the uptime: the HueRotationEaseReverse
-    /// preset (a triangle between -0.8 and 0.8 rev/s) moved the hue a mean
-    /// 0.12 turn a frame started 10 s into the clock and 0.44 started 60 s in,
-    /// against the 0.013 its rate allows - noise - and a rate set from a slider
-    /// jumped the phase by `time * change`.
-    ///
-    /// So the phase is kept as an anchor - a phase at a time - and advanced
-    /// from it at the current rate; a new rate re-anchors at the time it is
-    /// first seen, with the phase the old rate had reached, so the phase stays
-    /// continuous and moves at the rate it is given. Until the rate first
-    /// changes the anchor is (0, 0), and the phase is `rate * time` wrapped,
-    /// bit for bit what @ref GetCyclePhase / @ref WrapPeriod return - a
-    /// constant rate, the default and every check scene, renders exactly as
-    /// before at every time.
-    ///
-    /// Asking twice at one time with one rate returns one phase, so a renderer
-    /// advances it from its Update - every frame, whatever it draws, so a rate
-    /// that moved while the layer was hidden is integrated as it moved - and
-    /// reads it again in its draw, for a host that renders without updating.
-    /// A paused clock holds the phase; a clock set back (Clock::SetTime,
-    /// Stop, Reset) runs it back at the current rate. Two accumulators fed
-    /// the same times and rates hold the same phase, which is how the debug
-    /// strip keeps the neon's hue.
-    ///
-    /// A non-finite rate counts as 0. A non-finite time returns the last phase
-    /// this accumulator handed out (0 before any finite call) and changes no
-    /// state, so neither can leave a NaN in the anchor for good.
+    /// `rate * time` is that integral only while the rate holds; under a moving
+    /// rate it races by `time * d(rate)/dt` (the HueRotationEaseReverse preset
+    /// moved the hue 0.44 turn a frame a minute in). So the phase is advanced
+    /// from an anchor at the current rate, and a new rate re-anchors with the
+    /// phase the old one reached. Until the rate first changes the result is
+    /// `rate * time` wrapped, bit for bit @ref GetCyclePhase / @ref WrapPeriod.
+    /// A renderer advances it in its Update every frame (so a rate moved while
+    /// hidden is integrated) and reads it again in its draw. A paused clock holds
+    /// the phase; a clock set back runs it back. A non-finite rate counts as 0; a
+    /// non-finite time returns the last phase and changes nothing.
     class PhaseAccumulator
     {
     public:

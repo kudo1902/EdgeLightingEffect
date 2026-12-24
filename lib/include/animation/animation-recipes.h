@@ -13,33 +13,14 @@ namespace EdgeLighting
 {
     /// @defgroup animation_recipes Animation recipes
     /// @brief Ready-made animations, as functions that return a configured
-    ///        @ref FieldBoundAnimation.
+    ///        @ref FieldBoundAnimation - so each can be given more bindings,
+    ///        grouped, targeted at a rect and composed like any other.
     ///
-    /// Before B5c of docs/design/architecture-redesign-plan.md each of these was
-    /// an @ref Animation subclass with its own copy of "find the rect, write the
-    /// field, snapshot it for RESTORE". They are recipes now: a recipe binds a
-    /// modulator to a channel of the field table and, for the ones that grow a
-    /// vector, requires the elements (@ref FieldBoundAnimation::RequireElements).
-    /// Everything a recipe returns is an ordinary @ref FieldBoundAnimation, so it
-    /// can be given more bindings, attached, grouped, targeted at a rect and
-    /// composed (ADD / MULTIPLY) like any other.
-    ///
-    /// Each takes the parameters, with the defaults, of the class it replaced and
-    /// renders the same frames bit for bit (`neon-scale-check presets` is the
-    /// gate). A recipe that depends on its duration (the sine's frequency, an
-    /// ease's length) installs a rebuild hook, so @ref Animation::SetDuration
-    /// mid-flight retimes it as it always did.
-    ///
-    /// | Replaced class | Recipe |
-    /// | -------------- | ------ |
-    /// | IntensityPulse, IntensityStrobe | @ref MakeIntensityPulse, @ref MakeIntensityStrobe |
-    /// | IntensityFadeIn, IntensityFadeOut | @ref MakeIntensityFadeIn, @ref MakeIntensityFadeOut |
-    /// | GlowRadiusBreath, BloomPulse | @ref MakeGlowRadiusBreath, @ref MakeBloomPulse |
-    /// | HueRotationReverse, HueRotationEaseReverse | @ref MakeHueRotationReverse, @ref MakeHueRotationEaseReverse |
-    /// | SegmentTravel, SegmentBounce | @ref MakeSegmentTravel, @ref MakeSegmentBounce |
-    /// | OutlineTracer, OutlineCollapse, ArcWipe | @ref MakeOutlineTracer, @ref MakeOutlineCollapse, @ref MakeArcWipe |
-    /// | IntensityCurve, GlowRadiusCurve, BloomStrengthCurve, HueRotationRateCurve | the four @c Make*Curve |
-    ///
+    /// Each keeps the parameters and defaults of the @ref Animation subclass it
+    /// replaced in B5c (IntensityPulse -> @ref MakeIntensityPulse, and so on) and
+    /// renders its frames bit for bit (`neon-scale-check presets`). A recipe that
+    /// depends on its duration installs a rebuild hook, so
+    /// @ref Animation::SetDuration retimes it.
     /// @{
 
     /// @brief Shared owning reference to a recipe's result.

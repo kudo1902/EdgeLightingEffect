@@ -13,35 +13,14 @@
 namespace EdgeLighting
 {
     /// @defgroup modulators Modulators
-    /// @brief Time → float signal sources for driving animated parameters.
+    /// @brief Time -> float signal sources: pure functions of time, with no
+    ///        coupling to Config, so they can be shared, tested and composed
+    ///        (multiplier, adder, sequence, remap).
     ///
-    /// The whole animation system reduces to one idea: every animated parameter
-    /// is a function of time. A Modulator IS that function. Concrete modulators
-    /// implement different shapes (constant, oscillator, ease curve, …) and can
-    /// be composed (multiplier, adder, sequence) to build arbitrarily complex
-    /// behaviour without growing the orchestrator.
-    ///
-    /// Usage pattern, per frame:
-    /// @code
-    ///     clock.Update(deltaTime);
-    ///     cfg.neon.intensity  = pulse.Evaluate(clock.GetTime());
-    ///     cfg.neon.glowRadius = glowSweep.Evaluate(clock.GetTime());
-    /// @endcode
-    ///
-    /// TIME IS A DOUBLE, for the reason the @ref Clock's is: a float time loses
-    /// the frame step after a day of uptime and stops advancing past 2^19 s
-    /// (~6.07 days). An @ref Animation evaluates its modulators on its own
-    /// elapsed time, which LOOP mode keeps bounded - but an animation with a
-    /// duration of 0 (FieldBoundAnimation's default, the *Curve animations)
-    /// is never wrapped, so its elapsed is as unbounded as the clock. Each
+    /// Time is a double, for the @ref Clock's reason: an animation of duration 0
+    /// is never wrapped, so its elapsed time is as unbounded as the clock. Each
     /// modulator reduces time in double to the bounded quantity it shapes (a
-    /// cycle's phase, a segment's local time, an ease's progress) and only
-    /// then narrows to float.
-    ///
-    /// No coupling to Config / no internal pointer state - modulators are pure
-    /// functions of time, so they're trivially shareable, testable, and
-    /// composable.
-    ///
+    /// phase, a local time, an ease's progress) before narrowing to float.
     /// @{
 
     /// @brief Pure virtual base for all modulators.

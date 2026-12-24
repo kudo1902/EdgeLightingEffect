@@ -13,31 +13,16 @@ namespace EdgeLighting
     /// @addtogroup animations
     /// @{
 
-    /// @brief Container of animations updated and applied in registration order.
-    ///
-    /// @details Behaviour:
-    /// - @ref Add / @ref Remove work live - children can be added or removed
-    ///   while the group's other children keep running.
-    /// - @ref Play / @ref Pause / @ref Stop / @ref Reset are broadcast to
-    ///   every child (convenience for "control everything at once"); each
-    ///   child can also be controlled individually via its own methods.
-    /// - @ref Update / @ref Apply are forwarded to every child.
-    /// - The group REFUSES its own speed, playback mode, end action and
-    ///   duration (@c SetSpeed, @c SetPlaybackMode, @c SetEndAction and
-    ///   @c SetDuration return false, change nothing and log an error): the
-    ///   latter two derived values below are read from the children, and a
-    ///   group-level speed or end action would have to rescale or re-dispatch
-    ///   every child, which each child already does for itself. Set them on the
-    ///   children. @ref CaptureBaseline, @ref Play, @ref Pause, @ref Stop and
-    ///   @ref Reset are broadcast.
-    /// - Group state / duration / mode are derived aggregates:
-    ///     * Playing if any child is Playing (else Paused > Stopped).
-    ///     * Mode is LOOP if any child loops, else ONE_SHOT.
-    ///     * Duration is the longest child duration (0 if any child loops).
-    ///
-    /// Later-added children write their fields on top of earlier ones - the
-    /// natural "base → modulation" layering.  Prefer @ref OnComplete on
-    /// individual children for sequencing (chain B to fire when A finishes).
+    /// @brief Animations updated and applied together, in the order added (a
+    ///        later child writes over an earlier one).
+    /// @details @ref Add and @ref Remove work live. @ref Play, @ref Pause,
+    ///          @ref Stop, @ref Reset and @ref CaptureBaseline are broadcast;
+    ///          @ref Update and @ref Apply forwarded. The group's state, mode and
+    ///          duration are derived from the children (PLAYING if any plays, LOOP
+    ///          if any loops, the longest duration, 0 if any loops), so it refuses
+    ///          its own speed, playback mode, end action and duration (the setters
+    ///          return false and log): set those on the children. Sequence children
+    ///          with their own @ref OnComplete.
     class AnimationGroup : public Animation
     {
     public:

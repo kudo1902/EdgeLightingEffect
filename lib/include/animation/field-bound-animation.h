@@ -12,91 +12,33 @@
 
 namespace EdgeLighting
 {
-    /// @brief Animation whose per-frame behaviour is defined at runtime by
-    ///        binding modulators to CHANNELS of the field table.
+    /// @brief An animation that binds modulators to CHANNELS of the field table,
+    ///        all phase-locked on its one elapsed time.
     ///
-    /// A channel is one float of a @ref Config: a FLOAT leaf of the field table
-    /// (config/config-fields.h), or one component of a VEC2 / VEC3 / VEC4 leaf,
-    /// at the element a @ref FieldIndex names. There is one binding call,
-    /// @ref Bind, for every animatable value in the library - a neon scalar, a
-    /// segment's boost, an arc's start, a colour stop's green, a lamp's angle,
-    /// a lamp tint's blue - because the table already says what each leaf is
-    /// and where it sits (before B5 each kind of value had its own enum and its
-    /// own Add* method, a hand-kept mirror of the table).
+    /// A channel is one float of a @ref Config: a FLOAT leaf of the table
+    /// (config/config-fields.h), or one component of a VEC2 / VEC3 / VEC4 leaf, at
+    /// the element a @ref FieldIndex names. @ref Bind is the one call for every
+    /// animatable value; bool, int, uint, enum and read-only leaves are refused.
     ///
-    /// Anything that is not a float is refused at @ref Bind: bool, int, uint,
-    /// enum and read-only leaves. Animating those would be a step function
-    /// disguised as a float, and the table already lets a host set them.
+    /// Addressing:
+    ///   - a field under the neon rects writes the animation's
+    ///     @ref GetNeonTarget rect, never @c index.rect;
+    ///   - ARCS, SEGMENTS and their stop lists take the light's stable id in
+    ///     @c index.item (Arc::id, SegmentBoost::id), so an erase or a reorder
+    ///     cannot move a binding to another light; a lamp takes its slot;
+    ///   - SHAPES take the shape's id, 0 meaning the shape the target rect is
+    ///     drawn on; the id is resolved when the channel is keyed, so both routes
+    ///     to one shape are one channel.
+    /// A missing element writes nothing (logged once) and is written once it
+    /// appears. @ref RequireElements and @ref RequireLight make the animation grow
+    /// a collection first, never shrinking it or touching an existing element;
+    /// a required collection is snapshotted and restored whole by a standalone
+    /// RESTORE. The recipes of animation/animation-recipes.h are built from these.
     ///
-    /// ## The neon rect
-    ///
-    /// For a field under the neon rects (every collection but NONE and LAMPS) the
-    /// rect is NOT @c index.rect: it is the animation's @ref GetNeonTarget, read
-    /// on every Apply. That keeps the rule every animation already had (one rect
-    /// per animation, an @ref AnimationGroup forwards its target to its
-    /// children) and keeps @c neon-scale-check animation-target meaningful.
-    /// @c index.rect is ignored. A rect past the group is a no-op, and the
-    /// binding starts writing when the group grows.
-    ///
-    /// ## Lights are addressed by id
-    ///
-    /// For ARCS, SEGMENTS and the stop lists under them @c index.item is the
-    /// light's stable id (Arc::id, SegmentBoost::id), not its slot: a list that
-    /// is reindexed under a binding (an erase, a reorder) must not move it to
-    /// another light. The id is looked up at apply time; a missing id is a
-    /// logged-once no-op.
-    ///
-    /// ## Shapes are addressed by id
-    ///
-    /// For the SHAPES fields (a shape's outline, glow side, enable) @c index.item
-    /// is the shape's id (Shape::id), and 0 means the shape the animation's neon
-    /// target rect is drawn on (its @c shapeId, or the first shape when that is 0
-    /// or dangling). With no rect at the target (past the group, an empty group)
-    /// item 0 writes nothing, like every neon binding; a negative item is refused
-    /// at Bind. The id is resolved when the
-    /// channel is keyed, so a binding with item 0 and one naming that id are ONE
-    /// channel: their ADD / MULTIPLY terms compose instead of overwriting. A
-    /// missing id is a logged-once no-op.
-    ///
-    /// ## Missing elements
-    ///
-    /// Nothing is created. A binding whose element does not exist at apply time
-    /// (an arc index past the arcs, a stop past the stops, a lamp that is not
-    /// there) writes nothing and logs once until it writes again; it starts
-    /// writing when the element appears.
-    ///
-    /// ## Requiring elements (structural presets)
-    ///
-    /// An animation that drives "segment 2" or "arc 0" on a config that does not
-    /// have one yet can say so with @ref RequireElements (stops, lamps) or
-    /// @ref RequireLight (arcs and segments, by id): before the bindings
-    /// write, on every apply, the collection is grown to at least N elements (a
-    /// new element is the collection's default element, then the @ref SeedValue
-    /// writes). It never shrinks a longer vector and never touches an element
-    /// that exists. Requirements apply in attach order like any other write, so
-    /// two animations that need 2 and 4 segments leave 4, and the second's seed
-    /// reaches only the elements it added. A requirement also changes the
-    /// standalone RESTORE: it snapshots its collection WHOLE (growth, edits and
-    /// all) and restores it whole, where a plain binding saves one float; a
-    /// binding inside a required collection is covered by that snapshot and keeps
-    /// no float of its own. Under an @ref AnimationManager nothing is snapshotted
-    /// or restored: a stopped RESTORE animation writes nothing, so the elements it
-    /// grew simply vanish, the base never having had them.
-    /// The recipes of animation/animation-recipes.h are built from this.
-    ///
-    /// ## Composition
-    ///
-    /// Each binding has a @ref ComposeMode. OVERRIDE writes the value (the last
-    /// writer wins, in attach order, as ever); ADD and MULTIPLY are applied after
-    /// every animation has run: @c (v + sum(ADD)) * product(MULTIPLY), see
-    /// @ref ComposeMode. Under a standalone RESTORE only OVERRIDE channels are restored; under a
-    /// manager a stopped RESTORE animation writes nothing at all.
-    ///
-    /// The shared elapsed / duration / play state phase-locks all bindings - use
-    /// this class for "one animation, several fields moving together" (a
-    /// heartbeat that pulses intensity + glow + bloom in unison). For
-    /// independent parallel animations with different rates, put separate
-    /// instances into an @ref AnimationGroup.
+    /// Each binding has a @ref ComposeMode: OVERRIDE writes at once (last writer
+    /// wins), ADD and MULTIPLY are resolved after every animation as
+    /// (v + sum(ADD)) * product(MULTIPLY). For independent rates use separate
+    /// animations in an @ref AnimationGroup.
     ///
     /// @code
     ///     auto pulse = std::make_shared<Oscillator>(1.0f, 0.4f, 1.0f);
@@ -104,22 +46,17 @@ namespace EdgeLighting
     ///     breathing.Bind(FieldId::NEON_RECT_GLOW_RADIUS,
     ///                    std::make_shared<Remap>(pulse, 3.0f, 20.0f));
     ///
-    ///     // Two travelling segments, phase-locked (segments 0 and 1 must exist):
-    ///     auto lead = std::make_shared<Oscillator>(1.0f / 3.0f, 0.0f, 1.0f, 0.0f, Waveform::SAWTOOTH);
-    ///     FieldIndex seg0;
-    ///     seg0.item = 0;
-    ///     breathing.Bind(FieldId::NEON_RECT_SEGMENT_POSITION, seg0, lead);
+    ///     FieldIndex seg;
+    ///     seg.item = 1; // the segment with id 1
+    ///     breathing.Bind(FieldId::NEON_RECT_SEGMENT_POSITION, seg, lead);
     ///
-    ///     // The red channel (component 0 of the colour) of segment 0's first stop:
-    ///     FieldIndex stop0;
-    ///     stop0.item = 0;
-    ///     stop0.stop = 0;
-    ///     breathing.Bind(FieldId::NEON_RECT_SEGMENT_STOP_COLOR, stop0, 0, pulse);
+    ///     FieldIndex stop = seg;
+    ///     stop.stop = 0; // red, component 0, of that segment's first stop
+    ///     breathing.Bind(FieldId::NEON_RECT_SEGMENT_STOP_COLOR, stop, 0, pulse);
     ///
-    ///     // A lamp's angle, ridden on top of whatever else moves it:
-    ///     FieldIndex lamp1;
-    ///     lamp1.item = 1;
-    ///     breathing.Bind(FieldId::SPOTLIGHT_LAMP_ANGLE, lamp1, 0, wobble, ComposeMode::ADD);
+    ///     FieldIndex lamp;
+    ///     lamp.item = 1; // lamp slot 1, its angle ridden on what else moves it
+    ///     breathing.Bind(FieldId::SPOTLIGHT_LAMP_ANGLE, lamp, 0, wobble, ComposeMode::ADD);
     ///     breathing.Play();
     /// @endcode
     class FieldBoundAnimation : public Animation

@@ -17,58 +17,34 @@ namespace EdgeLighting
     class ChannelComposer; // animation/channel-compose.h
 
     /// @defgroup animations Animations
-    /// @brief High-level wrappers that map modulator output onto @ref Config fields.
+    /// @brief What maps modulator output onto @ref Config fields.
     ///
-    /// While @ref Modulator is the low-level primitive (a pure @c time→float),
-    /// an @ref Animation owns its modulator(s), its own play state, its own
-    /// elapsed-time accumulator, and writes results into a target @ref Config
-    /// field.  Groups combine multiple animations in parallel.
+    /// A @ref Modulator is a pure time -> float; an @ref Animation owns its
+    /// modulators, its own play state and elapsed time, and writes into a
+    /// @ref Config. Groups run several in parallel.
     ///
     /// @{
 
-    /// @brief How an animation behaves once it finishes one full cycle.
-    ///
-    /// @ref Animation::GetDuration is the length of ONE cycle in both modes:
-    /// - @c LOOP     - the cycle repeats forever; elapsed wraps at duration
-    ///                 (matches how DOM / CSS / GreenSock / Unity Animator
-    ///                 all define animation duration).
-    /// - @c ONE_SHOT - the animation completes after exactly one cycle and
-    ///                 fires @ref Animation::OnComplete.
-    ///
-    /// If @c mDuration is 0 the modulator inside the subclass is expected to
-    /// own its own periodicity (e.g. an @c Oscillator with an explicit
-    /// period) and elapsed advances monotonically. That's the fallback path
-    /// existing Oscillator-based subclasses take.
+    /// @brief How an animation behaves once it finishes one cycle
+    ///        (@ref Animation::GetDuration long): LOOP repeats forever, elapsed
+    ///        wrapping at the duration; ONE_SHOT completes and fires
+    ///        @ref Animation::OnComplete. At duration 0 the modulator owns the
+    ///        period and elapsed runs on (a ONE_SHOT of duration 0 completes on
+    ///        its first Update).
     typedef enum class PlaybackMode
     {
         LOOP,    ///< Elapsed wraps at duration; never completes.
         ONE_SHOT ///< Runs for one cycle (= duration) then completes.
     } PlaybackMode;
 
-    /// @brief What the animation writes into its target field once it enters
-    ///        the @c STOPPED state (either from natural one-shot completion or
-    ///        from an explicit @ref Animation::Stop).
-    ///
-    /// Every option below only kicks in once the animation has actually run at
-    /// least once (@c mHasRun true). A freshly-constructed, never-played
-    /// animation always no-ops in Apply so the field stays at whatever the
-    /// base config has - there's no meaningful "final value" to hold or
-    /// baseline to restore yet.
-    ///
-    /// The Playing / Paused path is unaffected: the animation writes the
-    /// current modulator value in both states. This only controls the frame
-    /// after the state transitions to Stopped.
-    ///
-    /// RESTORE is the "revert to base" option, and it means two different
-    /// things by where the animation is applied (see @ref Animation::Apply):
-    ///   - Under an @ref AnimationManager (an overlay: the manager's target is
-    ///     rebuilt from the base config every frame) a stopped RESTORE
-    ///     animation writes NOTHING, so the base - host edits made after the
-    ///     animation stopped included - and earlier animations show through.
-    ///   - Standalone (@c Animation::Apply(cfg), a persistent target) the stop
-    ///     is a one-time restore EVENT: the first Apply after it writes the
-    ///     CaptureBaseline snapshot, later ones write nothing, so a host edit
-    ///     made after that survives.
+    /// @brief What a STOPPED animation writes (after @ref Animation::Stop or a
+    ///        one-shot's completion). A never-played animation writes nothing,
+    ///        whatever its end action.
+    /// RESTORE depends on where the animation is applied (@ref Animation::Apply):
+    /// under an @ref AnimationManager, whose target is rebuilt from the base each
+    /// frame, it writes nothing, so the base - later host edits included - shows
+    /// through; applied standalone to a persistent config, the first Apply after
+    /// the stop writes the @ref Animation::CaptureBaseline snapshot once.
     typedef enum class EndAction
     {
         HOLD_CURRENT = 0, ///< Field settles at @c ApplyAt(cfg, elapsed-at-stop) - wherever the animation was paused/stopped. (Default.)
@@ -77,33 +53,14 @@ namespace EdgeLighting
         RESTORE           ///< Field settles at the value beneath: under an AnimationManager nothing is written (the base shows); applied standalone, the @ref Animation::CaptureBaseline snapshot (taken BEFORE Play) is written once on the first Apply after the stop. The snapshot needs a subclass override of @ref Animation::CaptureBaseline / @ref Animation::RestoreBaseline; the base default is a no-op.
     } EndAction;
 
-    /// @brief Per-animation state.
-    ///
-    /// Every @ref Animation carries its own state independent of any other
-    /// animation and independent of the effect's @ref Clock - pausing one
-    /// animation does not affect the others, and the driver still calls
-    /// @ref Animation::Update / @ref Animation::Apply on paused animations so
-    /// they can hold their last-written value.
-    ///
-    ///   Stopped   - initial state and after @ref Animation::Stop or a
-    ///               one-shot completion. Elapsed is preserved at the
-    ///               stop-time position (a completed one-shot clamps to
-    ///               duration, so @ref GetProgress reads 1). A never-played
-    ///               Stopped animation has elapsed = 0 and Apply is a
-    ///               no-op regardless of end action; after a run, Apply
-    ///               dispatches per @ref EndAction.
-    ///   Playing   - @ref Animation::Update advances elapsed by
-    ///               @c dt * @ref Animation::GetSpeed.  @ref Animation::Apply
-    ///               writes the current modulator value.
-    ///   Paused    - elapsed is frozen at its last-Playing value.
-    ///               @ref Animation::Apply still runs and holds that value.
-    ///
-    /// When a @c ONE_SHOT animation's elapsed crosses
-    /// @ref Animation::GetDuration it auto-transitions to @c Stopped (elapsed
-    /// clamped to duration) and fires @ref Animation::OnComplete once. A
-    /// subsequent @ref Play from @c Stopped zeros elapsed so the animation
-    /// restarts from the beginning. There is no separate "Completed" state -
-    /// completion is just Stopped-with-callback.
+    /// @brief An animation's own play state, independent of other animations
+    ///        and of the effect's @ref Clock.
+    /// STOPPED: initially, and after @ref Animation::Stop or a one-shot's
+    /// completion (elapsed kept, clamped to the duration on completion; Apply
+    /// writes per @ref EndAction once it has run). PLAYING: Update advances
+    /// elapsed by dt times the speed. PAUSED: elapsed frozen, Apply holds the
+    /// value. @ref Animation::Play from STOPPED restarts at 0. Completion is
+    /// STOPPED plus @ref Animation::OnComplete, not a state of its own.
     typedef enum class AnimationState
     {
         STOPPED,
@@ -113,71 +70,24 @@ namespace EdgeLighting
 
     /// @brief Base class for all animations.
     ///
-    /// ## Lifecycle
-    ///
-    /// Each animation owns its own play state (@ref AnimationState) and
-    /// elapsed-time accumulator. The driver calls @ref Update once per frame
-    /// with the frame delta; the animation advances elapsed only when it is
-    /// @c PLAYING. @ref Apply then writes to the target @ref Config field:
-    /// while PLAYING / PAUSED it forwards to @ref ApplyAt with the current
-    /// elapsed; while STOPPED it dispatches on @ref EndAction (default
-    /// @c HOLD_CURRENT). A freshly constructed, never-played animation is a
-    /// no-op regardless of end action - see @c mHasRun.
-    ///
-    /// ## State control (per-animation)
-    ///
-    /// - @ref Play  - Stopped -> Playing (elapsed = 0);
-    ///                Paused -> Playing (elapsed continues).
-    /// - @ref Pause - Playing -> Paused (elapsed frozen).
-    /// - @ref Stop  - any -> Stopped (elapsed preserved so HOLD_CURRENT and
-    ///                @ref GetProgress reflect the stop-time position).
-    ///                Apply then writes per @ref EndAction.
-    /// - @ref Reset - writes the modulator's t=0 value into config and
-    ///                zeroes elapsed; does NOT change state. Works from any
-    ///                state so it can act as "rewind while playing" or
-    ///                "restore baseline while stopped".
-    ///
-    /// ## Playback mode and duration
-    ///
-    /// - @ref PlaybackMode - does this animation loop forever or stop?
-    /// - @c mDuration      - length of ONE animation cycle in seconds.
-    ///                       Consulted by both modes:
-    ///                         * @c LOOP wraps elapsed at duration so the
-    ///                           modulator sees a periodic signal;
-    ///                         * @c ONE_SHOT completes after one cycle.
-    ///                       Set to 0 when the modulator owns its own
-    ///                       periodicity (existing oscillator subclasses).
-    ///
-    /// Construct a looper with the default ctor or a one-shot with the
-    /// @c float ctor. Subclasses whose internal modulators depend on the
-    /// duration override @ref OnDurationChanged to rebuild them in lockstep.
-    ///
-    /// ## Callbacks
-    ///
-    /// - @ref OnComplete     - fired once when a @c ONE_SHOT finishes its
-    ///                         cycle (Playing -> Stopped auto-transition).
-    ///                         Never fires for loopers. Use to chain
-    ///                         animations sequentially.
-    /// - @ref OnStateChanged - fired on every state transition with (old, new).
-    ///                         Composes cleanly for UI indicators that need
-    ///                         to track all three states.
-    ///
-    /// A callback may clear or replace itself, and may attach, detach, add or
-    /// remove animations in the @ref AnimationManager or @ref AnimationGroup
-    /// that is advancing it: both walk a snapshot of their list.
+    /// Two-phase: @ref Update(dt) advances elapsed while PLAYING, @ref Apply
+    /// writes into a @ref Config - @ref ApplyAt at the current elapsed while
+    /// PLAYING or PAUSED, per @ref EndAction while STOPPED. @ref Play, @ref Pause,
+    /// @ref Stop move between the states (@ref AnimationState); @ref Reset writes
+    /// the t = 0 value and zeroes elapsed without changing state. The duration is
+    /// one cycle; a subclass whose modulators depend on it rebuilds them in
+    /// @ref OnDurationChanged. @ref OnComplete fires once when a ONE_SHOT
+    /// finishes, @ref OnStateChanged on every transition; a callback may replace
+    /// itself or attach and detach animations, since managers and groups walk a
+    /// snapshot of their list.
     ///
     /// @code
     ///     auto pulse = MakeIntensityPulse(0.5f);
     ///     pulse->Play();
-    ///
-    ///     // ... per frame:
+    ///     // per frame:
     ///     pulse->Update(dt);
     ///     pulse->Apply(cfg);
-    ///
-    ///     // Pause it while another animation runs unaffected:
-    ///     pulse->Pause();
-    ///
-    ///     // Chain: when this one-shot completes, start the next.
+    ///     // chain: when this one-shot completes, start the next
     ///     pulse->OnComplete = [next]() { next->Play(); };
     /// @endcode
     class Animation
@@ -318,41 +228,19 @@ namespace EdgeLighting
         ///        ADD / MULTIPLY channel at once (see @ref Apply with a composer).
         void Apply(Config &cfg) const { Apply(cfg, nullptr); }
 
-        /// @brief Write the animation's current value into @p cfg.
-        /// @details While PLAYING / PAUSED, forwards to @ref ApplyAt with the
-        ///          current elapsed. While STOPPED, dispatches on
-        ///          @ref EndAction (@c HOLD_CURRENT default) - but only if
-        ///          the animation has actually run at least once; a
-        ///          never-played animation is a no-op regardless of end
-        ///          action, so freshly-attached hold animations don't snap
-        ///          the field to a terminal value on attach.
-        /// @param composer Where the ADD / MULTIPLY channels of a
-        ///          @ref FieldBoundAnimation are collected (see @ref ChannelComposer),
-        ///          or nullptr to apply them at once to the value found. An
-        ///          @ref AnimationManager passes its own for the length of its
-        ///          Apply; a caller applying to a scratch Config passes nullptr,
-        ///          so nothing it writes there can reach another frame's
-        ///          composer (B5c: this replaced B5b's thread-local scope).
-        ///          The composer is also the signal for WHAT @p cfg is: non-null
-        ///          means "a frame being composed from the base config" (an
-        ///          overlay, rebuilt from the base every Apply - the only target
-        ///          on which ADD terms can be collected without accumulating
-        ///          frame after frame), nullptr "a persistent config". It decides
-        ///          what a stopped RESTORE animation does (see below).
-        /// @details STOPPED + RESTORE: with a composer, nothing is written - the
-        ///          base config the target was rebuilt from IS the value
-        ///          beneath, so host edits to it and earlier animations show
-        ///          through (writing a snapshot every frame would overwrite
-        ///          them until detached). Without one, the stop is a one-time
-        ///          event: the first Apply after it calls @c RestoreBaseline,
-        ///          later ones write nothing, so an edit the host makes to its
-        ///          persistent config afterwards survives. The pending flag is
-        ///          touched only on that path, so a manager's Apply stays free
-        ///          of mutation.
-        /// @note Virtual so composite animations (@ref AnimationGroup) can
-        ///       bypass the Stopped dispatch and always forward to children
-        ///       (with the same composer); the group's own state is a broadcast
-        ///       label, not a gate on whether children execute.
+        /// @brief Write the animation's current value into @p cfg: @ref ApplyAt at
+        ///        the current elapsed while PLAYING or PAUSED, per @ref EndAction
+        ///        while STOPPED, nothing if it never played.
+        /// @param composer Where the ADD / MULTIPLY channels are collected
+        ///        (@ref ChannelComposer), or nullptr to apply them at once. It also
+        ///        says what @p cfg is: non-null, a frame rebuilt from the base (an
+        ///        @ref AnimationManager's overlay), so a stopped RESTORE writes
+        ///        nothing; nullptr, a persistent config, so a stopped RESTORE restores
+        ///        its snapshot on the first Apply after the stop and never again. A
+        ///        caller applying to a scratch config passes nullptr, so nothing
+        ///        written there reaches another frame's composer.
+        /// @note Virtual so @ref AnimationGroup can forward to its children (with
+        ///       the same composer) whatever its own state.
         virtual void Apply(Config &cfg, ChannelComposer *composer) const
         {
             if (mState != AnimationState::STOPPED)
@@ -400,24 +288,13 @@ namespace EdgeLighting
         // --- Neon target -------------------------------------------------
 
         /// @brief Which neon rect this animation writes: an index into
-        ///        @c Config::neon.rects, default 0 (the first rect, which every
-        ///        animation wrote before multi-rect).
-        /// @details The animations reach their rect through ONE accessor,
-        ///          @c Config::GetNeonRect(GetNeonTarget()), which is nullptr for
-        ///          an index past the group - and an animation whose rect is
-        ///          missing writes nothing (D10), so a target past the count is a
-        ///          no-op rather than an error, and it starts working the moment
-        ///          the group grows to include it. Read on every Apply, so it can
-        ///          be changed while playing; the baseline a RESTORE end action
-        ///          writes back was captured from the rect that was targeted at
-        ///          @ref CaptureBaseline time, so change the target while STOPPED.
-        ///          An @ref AnimationGroup forwards a set to the children it holds
-        ///          at that moment (the children of a preset group such as Shimmer are
-        ///          not reachable, so setting the group is the only way to
-        ///          retarget it); a child added later, or set on its own
-        ///          afterwards, keeps its own target, so a group may still drive
-        ///          one rect per child. The layers that are not a neon rect
-        ///          (flare, spotlight, droplets) ignore it.
+        ///        @c Config::neon.rects, default 0.
+        /// Reached through @c Config::GetNeonRect(GetNeonTarget()): a target past
+        /// the group writes nothing until the group grows to it. Read on every
+        /// Apply; change it while STOPPED, since a RESTORE snapshot is taken from the
+        /// rect targeted at @ref CaptureBaseline. An @ref AnimationGroup forwards it
+        /// to the children it holds now; a child added later keeps its own. Layers
+        /// other than the neon ignore it.
         virtual void SetNeonTarget(int index) { mNeonTarget = index; }
         int GetNeonTarget() const { return mNeonTarget; }
 
@@ -594,23 +471,11 @@ namespace EdgeLighting
         EndAction GetEndAction() const { return mEndAction; }
 
         // --- RESTORE snapshot (opt-in per subclass) ----------------------
-        //
-        // Base default is a no-op, so a subclass that doesn't override
-        // CaptureBaseline / RestoreBaseline silently degrades
-        // EndAction::RESTORE to "no-op after Stop" for that field.
-        // Implementing them is straightforward for any subclass that knows
-        // which config field(s) it writes - see the animation-recipes.h
-        // recipes (the field-bound ones capture per channel) for examples.
-        //
-        // Callers must invoke CaptureBaseline(cfg) BEFORE Play so the
-        // snapshot captures the pre-animation value. There's no auto-
-        // snapshot because Play doesn't take a Config&. RestoreBaseline is
-        // invoked automatically by a STANDALONE Apply (nullptr composer) once
-        // after a stop, so it stays protected - no external caller needs to
-        // reach it. Under an AnimationManager nothing is snapshotted or
-        // restored: the manager's target is rebuilt from the base each frame,
-        // so a stopped RESTORE animation just writes nothing (see Apply), and
-        // CaptureBaseline is needed only for the standalone path.
+        // Only the standalone path (Apply with a nullptr composer) uses these: call
+        // CaptureBaseline(cfg) BEFORE Play, and the first Apply after a stop calls
+        // RestoreBaseline. The base versions do nothing, so a subclass that does
+        // not override them makes a standalone RESTORE a no-op; the field-bound
+        // recipes capture per channel.
 
         /// @brief Snapshot whatever fields RestoreBaseline needs, from cfg.
         ///        Base is a no-op; override in subclasses that use RESTORE.
