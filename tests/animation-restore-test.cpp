@@ -4,6 +4,7 @@
 // a one-time restore event. Expected values are worked out by hand. CPU only,
 // no GL.
 
+#include "animation/animation-group.h"
 #include "animation/animation-manager.h"
 #include "animation/animation-recipes.h"
 #include "animation/animation.h"

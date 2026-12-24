@@ -1,6 +1,7 @@
 #include "presets-cases-common.h"
 #include "util/light-ids.h"
 
+#include "animation/animation-group.h"
 #include "animation/animation-recipes.h"
 #include "animation/field-bound-animation.h"
 #include "animation/modulator.h"

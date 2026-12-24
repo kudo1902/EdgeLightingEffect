@@ -2,6 +2,7 @@
 // duration (they are its children's), forwards CaptureBaseline, and a ONE_SHOT
 // of duration 0 completes on its first Update. CPU only, no GL.
 
+#include "animation/animation-group.h"
 #include "animation/animation.h"
 #include "config/config.h"
 

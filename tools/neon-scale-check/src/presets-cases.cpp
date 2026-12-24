@@ -4,6 +4,7 @@
 #include "presets-cases-common.h"
 #include "scenes.h"
 
+#include "animation/animation-group.h"
 #include "animation/animation.h"
 #include "animation/easing-function.h"
 #include "animation/field-bound-animation.h"

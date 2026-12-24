@@ -1,4 +1,5 @@
 #include "debug-ui.h"
+#include "animation/animation-group.h"
 #include "animation/animation-manager.h"
 #include "config/config.h"
 #include "config/config-fields.h"

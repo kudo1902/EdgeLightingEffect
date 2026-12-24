@@ -1,6 +1,7 @@
 // Binding by FieldId and composition per channel (B5b): FieldBoundAnimation::Bind,
 // AnimationManager's OVERRIDE / ADD / MULTIPLY. CPU only, no GL.
 
+#include "animation/animation-group.h"
 #include "animation/animation-manager.h"
 #include "animation/animation.h"
 #include "animation/channel-compose.h"

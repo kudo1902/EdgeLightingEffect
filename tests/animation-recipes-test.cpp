@@ -3,6 +3,7 @@
 // recipes needed. Expected values are worked out by hand in the comments, not
 // computed with the code's own formulas. CPU only, no GL.
 
+#include "animation/animation-group.h"
 #include "animation/animation-manager.h"
 #include "animation/animation-recipes.h"
 #include "animation/channel-compose.h"

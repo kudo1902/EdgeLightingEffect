@@ -75,6 +75,7 @@ set(_el_renamed_headers
     "config/color-transition.h|core/color-transition.h"
     "config/config-fields.h|core/config-fields.h"
     "config/config.h|core/config.h"
+    "animation/animation-group.h|animation/animation.h"
     "gl/capture-util.h|util/capture-util.h"
     "gl/gl-utils.h|util/gl-utils.h"
     "gl/stb-image.h|util/stb-image.h"

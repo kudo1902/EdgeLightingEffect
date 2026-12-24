@@ -1,6 +1,7 @@
 #ifndef _EDGE_LIGHTING_DEMO_ANIMATION_PRESETS_H_
 #define _EDGE_LIGHTING_DEMO_ANIMATION_PRESETS_H_
 
+#include "animation/animation-group.h"
 #include "animation/animation.h"
 #include "animation/animation-recipes.h"
 #include "animation/channel-compose.h"
