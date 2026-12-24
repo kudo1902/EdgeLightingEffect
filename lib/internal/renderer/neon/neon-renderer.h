@@ -16,75 +16,38 @@
 
 namespace EdgeLighting
 {
-    /// The neon layer: the frame loop over one or more neon rects, and what
-    /// does not depend on a rect.
+    /// The neon layer: one @ref NeonInstance per rect of @ref NeonConfig::rects
+    /// (rect i is instance i, at most MAX_NEON_RECTS; instance 0 always exists,
+    /// disabled while @c rects is empty, since it owns the shared buffer), and
+    /// what no rect owns: @ref NeonPrograms, the emission atlas, the shared
+    /// buffer (@ref SharedBufferId::NEON) and the bypass mask.
     ///
-    /// What one rect is - its tables, buffers, meshes, skip keys and passes,
-    /// and the whole account of how its glow is drawn - lives in
-    /// @ref NeonInstance, whose class documentation is the one to read. This
-    /// class owns what every rect shares:
-    ///   - @ref NeonPrograms - the twelve programs, the record of which failed
-    ///     to build, and the NDC quad: built once, on first use, and handed to
-    ///     each instance by reference;
-    ///   - the instances themselves, one per rect of @ref NeonConfig::rects
-    ///     (at most @ref MAX_NEON_RECTS; always at least one, which is
-    ///     disabled while @c rects is empty - D10), created and released here as the count
-    ///     changes - rect @c i is instance @c i, its identity being its index
-    ///     - and destroyed before the programs they draw with;
-    ///   - the neon's shared buffer (@ref SharedBufferId::NEON): the one
-    ///     enabled rect's own reduced buffer, or - with two or more drawing -
-    ///     the combined buffer this class draws from theirs (see below);
-    ///   - the verification bypass mask (@ref SetBypass), forwarded to every
-    ///     instance.
+    /// @ref OnConfigChanged narrows the @ref Config to what an instance may read
+    /// - its @ref NeonRectConfig, its @ref Shape and the @ref NeonLayerInputs -
+    /// and applies the rect cap, logged once per change of count (there is no
+    /// validation layer). The offscreen work runs stage by stage across the
+    /// instances, then the shared buffer is chosen; @ref Render draws the rects
+    /// back to front.
     ///
-    /// Every @ref BaseRenderer entry point forwards to the instances in order,
-    /// with the effect's own two-phase frame unchanged: every instance's
-    /// @ref RenderOffscreen before any instance's @ref Render. In
-    /// @ref Render the rects are drawn back to front - index 0 first - each
-    /// its fill, blit and ring, premultiplied over what is already there, so a
-    /// rect is a complete glow composited over the ones behind it.
-    ///
-    /// The renderer is where the whole @ref Config is narrowed to what an
-    /// instance may read: @ref OnConfigChanged hands each instance its own
-    /// @ref NeonRectConfig (geometry included) and the layer-wide inputs
-    /// (@ref NeonLayerInputs: the layer switch, the resolution scale, the
-    /// debug opaque-only flag), nothing else. There is no config validation
-    /// layer in the library, so the cap on the rect count is applied here:
-    /// rects past @ref MAX_NEON_RECTS are ignored and the clamp is logged
-    /// once per change of the configured count.
-    ///
-    /// The shared buffer (@ref SharedBufferId::NEON) keeps its contract - the
-    /// neon as the frame shows it at the resolution scale, premultiplied,
-    /// tone-mapped, undithered, whole viewport, no fill, no cut and no
-    /// cutoffs - and holds EVERY enabled rect, back to front, premultiplied
-    /// over. The blits cannot read it (the cut and the cutoffs are per rect
-    /// and applied at full resolution), so each instance keeps its own
-    /// reduced buffer and the shared one is built from them:
-    ///   - exactly one rect drawing: that instance's own reduced buffer is
-    ///     registered - whichever index it has - and nothing is drawn or
-    ///     allocated for it;
-    ///   - two or more: each instance's own buffer is then only a window of
-    ///     the viewport grid (@ref NeonLayerInputs::regionBuffers, derived in
-    ///     @ref OnConfigChanged from the rects that will draw), and
-    ///     @c neon-combine.frag copies each one's write window, through its
-    ///     origin on the grid, into a separate viewport-wide combined buffer, in @ref RenderOffscreen after
-    ///     every instance's own and before any @ref Render, and only when an
-    ///     instance's buffer version moved, the set or order of rects
-    ///     drawing changed or the viewport did (@ref NeonBypass::COMBINE
-    ///     redraws it every frame, for verification);
-    ///   - none drawing: not ready.
-    /// Past NEON_BATCH_RECTS drawing rects the shared buffer is the backmost
-    /// ones' sum with each later rect's buffer over it (@c mWithOver).
-    /// Moving between the first two re-registers the slot (and logs it).
-    ///
-    /// Debug overlays (LUT strip, colour-stop markers) are NOT here - they are
-    /// a separate layer, @ref DebugRenderer, driven by @ref DebugConfig.
+    /// The shared buffer keeps one contract (see @ref NeonInstance) however
+    /// many rects draw:
+    ///   - one: that instance's own reduced buffer is registered, nothing drawn;
+    ///   - two to NEON_BATCH_RECTS in half float: their linear windows are summed
+    ///     into @c mSum and tone-mapped once into @c mCombined (the glows ADD,
+    ///     C3); otherwise - RGBA8, or a summed rect failed - each window is
+    ///     copied premultiplied over into @c mCombined (the combine);
+    ///   - past NEON_BATCH_RECTS: @c mWithOver, the sum with the later rects'
+    ///     buffers over it;
+    ///   - none: instance 0's buffer stays registered, not ready.
+    /// Each runs only when a buffer version, the set or order of drawing rects
+    /// or the viewport moved. Moving between one and several re-registers the
+    /// slot (logged). See docs/pages/cpp-design.html (section 12) and
+    /// docs/design/neon-batch-plan.md.
     class NeonRenderer : public BaseRenderer
     {
     public:
-        /// Creates the instances - and with them the GL objects their meshes,
-        /// uniform buffers and LUT textures need - so a GL context must be
-        /// current. Builds no program and allocates no buffer: see
+        /// Creates instance 0. Makes no GL call (I115), so it is safe before the
+        /// host loads glad; builds no program and allocates no buffer: see
         /// @ref Initialize.
         NeonRenderer();
         /// Gives the shared buffer's slot back, then releases every GL object
@@ -93,17 +56,11 @@ namespace EdgeLighting
         /// never dangling.
         virtual ~NeonRenderer();
 
-        /// Builds the one program every frame uses (the emission pre-pass),
-        /// initialises each instance (the emission table, the meshes' vertex
-        /// format, the CPU-side inputs and geometry from the config the last
-        /// @ref OnConfigChanged stored), uploads the NDC quad and claims
-        /// @ref SharedBufferId::NEON for instance 0's reduced buffer in the
-        /// effect's registry. Refused (a second neon in one effect), the
-        /// buffer stays the instance's own.
-        ///
-        /// Every other program is built on the first frame that needs it, so
-        /// a @c neon.frag that fails to compile does not fail this call: the
-        /// frame then draws the fill alone (see @ref NeonPrograms).
+        /// Builds the emission program (the one every frame uses), allocates the
+        /// emission atlas, initialises each instance, uploads the NDC quad and
+        /// claims @ref SharedBufferId::NEON for instance 0's reduced buffer (a
+        /// second neon in one effect is refused, and keeps its buffer to itself).
+        /// Every other program is built on first use.
         /// @return false if the emission program fails to build, or no format
         ///         for an emission table allocates.
         virtual bool Initialize() override;
