@@ -29,12 +29,70 @@ if(EL_ROOT)
 else()
     set(_el_checkout "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 endif()
+# Headers whose include name changed: the GL kit's util/ headers
+# became gl/ and the renderer headers moved into one folder per layer
+# (2026-12-24). Each entry is "new|old". The tool's sources use the new names;
+# built standalone against a checkout from before, a forwarding header per name
+# (below) maps each new name to the old file, and el_find_header falls back to
+# the old name.
+set(_el_renamed_headers
+    "renderer/debug/debug-renderer.h|renderer/debug-renderer.h"
+    "renderer/droplets/droplets-renderer.h|renderer/droplets-renderer.h"
+    "renderer/droplets/droplets-tuning.h|renderer/droplets-tuning.h"
+    "renderer/lens-flare/lens-flare-key.h|renderer/lens-flare-key.h"
+    "renderer/lens-flare/lens-flare-renderer.h|renderer/lens-flare-renderer.h"
+    "renderer/lens-flare/lens-flare-tuning.h|renderer/lens-flare-tuning.h"
+    "renderer/lut/base-lut.h|renderer/base-lut.h"
+    "renderer/lut/gradient-ring-lut.h|renderer/gradient-ring-lut.h"
+    "renderer/lut/span-atlas-lut.h|renderer/span-atlas-lut.h"
+    "renderer/neon/mesh-upload.h|renderer/mesh-upload.h"
+    "renderer/neon/neon-batch-block.h|renderer/neon-batch-block.h"
+    "renderer/neon/neon-batch-cells.h|renderer/neon-batch-cells.h"
+    "renderer/neon/neon-batch-tiles.h|renderer/neon-batch-tiles.h"
+    "renderer/neon/neon-formats.h|renderer/neon-formats.h"
+    "renderer/neon/neon-inputs.h|renderer/neon-inputs.h"
+    "renderer/neon/neon-instance-retry.h|renderer/neon-instance-retry.h"
+    "renderer/neon/neon-instance.h|renderer/neon-instance.h"
+    "renderer/neon/neon-passes.h|renderer/neon-passes.h"
+    "renderer/neon/neon-programs.h|renderer/neon-programs.h"
+    "renderer/neon/neon-rect-block.h|renderer/neon-rect-block.h"
+    "renderer/neon/neon-rect-state.h|renderer/neon-rect-state.h"
+    "renderer/neon/neon-rect-targets.h|renderer/neon-rect-targets.h"
+    "renderer/neon/neon-rect-types.h|renderer/neon-rect-types.h"
+    "renderer/neon/neon-renderer.h|renderer/neon-renderer.h"
+    "renderer/neon/neon-shade-uniforms.h|renderer/neon-shade-uniforms.h"
+    "renderer/neon/neon-tuning.h|renderer/neon-tuning.h"
+    "renderer/neon/neon-uniforms.h|renderer/neon-uniforms.h"
+    "renderer/spotlight/spotlight-renderer.h|renderer/spotlight-renderer.h"
+    "renderer/spotlight/spotlight-tuning.h|renderer/spotlight-tuning.h"
+    "gl/capture-util.h|util/capture-util.h"
+    "gl/gl-utils.h|util/gl-utils.h"
+    "gl/stb-image.h|util/stb-image.h"
+)
+
+# Splits a "new|old" entry of _el_renamed_headers.
+macro(el_split_renamed ENTRY NEW OLD)
+    string(FIND "${ENTRY}" "|" _el_bar)
+    string(SUBSTRING "${ENTRY}" 0 ${_el_bar} ${NEW})
+    math(EXPR _el_from "${_el_bar} + 1")
+    string(SUBSTRING "${ENTRY}" ${_el_from} -1 ${OLD})
+endmacro()
+
 function(el_find_header OUT REL)
-    foreach(_dir lib/internal lib/gl-kit/include lib/include)
-        if(EXISTS "${_el_checkout}/${_dir}/${REL}")
-            set(${OUT} "${_el_checkout}/${_dir}/${REL}" PARENT_SCOPE)
-            return()
+    set(_names "${REL}")
+    foreach(_entry ${_el_renamed_headers})
+        el_split_renamed("${_entry}" _new _old)
+        if(_new STREQUAL REL)
+            list(APPEND _names "${_old}")
         endif()
+    endforeach()
+    foreach(_name ${_names})
+        foreach(_dir lib/internal lib/gl-kit/include lib/include)
+            if(EXISTS "${_el_checkout}/${_dir}/${_name}")
+                set(${OUT} "${_el_checkout}/${_dir}/${_name}" PARENT_SCOPE)
+                return()
+            endif()
+        endforeach()
     endforeach()
     set(${OUT} "${_el_checkout}/lib/include/${REL}" PARENT_SCOPE)
 endfunction()
@@ -75,6 +133,23 @@ if(NOT TARGET edge-lighting)
         endif()
     endforeach()
     list(REMOVE_ITEM _el_inc_dirs "${EL_ROOT}/lib/src")
+    # A checkout from before a rename: forward each new name to the old file.
+    set(_el_compat "${CMAKE_CURRENT_BINARY_DIR}/el-compat")
+    foreach(_entry ${_el_renamed_headers})
+        el_split_renamed("${_entry}" _new _old)
+        set(_has_new FALSE)
+        foreach(_dir ${_el_inc_dirs})
+            if(EXISTS "${_dir}/${_new}")
+                set(_has_new TRUE)
+            endif()
+        endforeach()
+        if(NOT _has_new)
+            file(WRITE "${_el_compat}/${_new}" "// Generated: ${_new} is ${_old} in this checkout.\n#include \"${_old}\"\n")
+        endif()
+    endforeach()
+    if(EXISTS "${_el_compat}")
+        list(APPEND _el_inc_dirs "${_el_compat}")
+    endif()
     add_library(edge-lighting STATIC IMPORTED)
     set_target_properties(edge-lighting PROPERTIES
         IMPORTED_LOCATION "${EL_BUILD}/lib/libedge-lighting.a"
@@ -132,7 +207,7 @@ if(NOT _el_standalone)
 else()
     # `sequence` needs NeonRenderer::SetBypass, which a checkout from before it
     # does not have: built standalone against one, the tool is built without it.
-    el_find_header(_el_neon_header renderer/neon-renderer.h)
+    el_find_header(_el_neon_header renderer/neon/neon-renderer.h)
     file(STRINGS "${_el_neon_header}" _el_has_bypass REGEX "NeonBypass")
     if(_el_has_bypass)
         target_sources(neon-scale-check PRIVATE src/sequence.cpp)
@@ -198,7 +273,7 @@ else()
     endif()
 
     # `flare-reuse` needs LensFlareRenderer::SetBypass, likewise.
-    el_find_header(_el_flare_header renderer/lens-flare-renderer.h)
+    el_find_header(_el_flare_header renderer/lens-flare/lens-flare-renderer.h)
     file(STRINGS "${_el_flare_header}" _el_flare_has_bypass REGEX "SetBypass")
     if(_el_flare_has_bypass)
         target_sources(neon-scale-check PRIVATE src/flare-reuse.cpp)
