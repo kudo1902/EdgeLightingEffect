@@ -549,7 +549,7 @@ shade uniform list plus the mesh stamp from `makeShadeKey` is caught, as is
 dropping the emission stamp from the gather key and the gather's viewport
 entry; most SINGLE inputs dropped from `makeShadeKey` survive, because another
 key term shadows them (the shadows are written beside the keys in
-`neon-instance.cpp`). The two field keys are guarded loosely: field reuse shows
+`neon-rect-keys.cpp`). The two field keys are guarded loosely: field reuse shows
 only in the `normal` run, whose bound is 2 levels, and a stale field stayed
 inside it - review finding H1 (the keys first lacked the sample count and the
 sample block) could not be shown failing by any case until the `field-rebake`
