@@ -7,24 +7,11 @@
 
 namespace EdgeLighting
 {
-    /// Debug configuration - everything that exists to inspect the effect
-    /// rather than to be part of it.
-    ///
-    /// Two kinds live here, and they reach the frame differently:
-    ///
-    ///   - @c showGradientLUT / @c showColorStops / @c showWireframe are
-    ///     ANNOTATIONS, drawn on top of the neon layer by @ref DebugRenderer.
-    ///     Nothing in the neon renderer knows about them.
-    ///   - @c opaqueOnly is a debug MODE of the neon layer: it changes which
-    ///     of that renderer's passes run. @ref NeonRenderer reads it directly.
-    ///
-    /// So the read arrows point both ways across this struct and
-    /// @ref NeonConfig - the debug renderer reads neon state to know what it
-    /// is annotating, and the neon renderer reads this one flag to know
-    /// whether to stop after the fill. That is the cost of collecting the
-    /// debug surface in one place, and it is the right trade: a host looking
-    /// for "the debug knobs" finds all of them here, and none of them are
-    /// mixed in among the fields that describe how the effect should look.
+    /// Debug configuration: what exists to inspect the effect rather than be
+    /// part of it. @c showGradientLUT, @c showColorStops, @c showWireframe and
+    /// @c showSharedBuffer are annotations @ref DebugRenderer draws on top;
+    /// @c opaqueOnly is a mode of the neon layer, which reads it to pick its
+    /// passes.
     typedef struct DebugConfig
     {
         /// Master switch for the overlay layer. Defaults ON, and so does
@@ -90,30 +77,11 @@ namespace EdgeLighting
         /// that would not. Clamped to [0.1, 1].
         float sharedBufferInsetSize = 0.35f;
 
-        /// Render ONLY the @c NeonRectConfig::opaqueMode fill and skip the neon
-        /// emission entirely - no filament, no halo, no bloom. Isolates the
-        /// fill's silhouette so it can be compared against where the light
-        /// actually reaches.
-        ///
-        /// @ref DebugRenderer suppresses its two glow overlays while this is
-        /// set - the LUT strip and the stop markers annotate the glow, and
-        /// there is no glow to annotate here. The bounding box is NOT
-        /// suppressed: it annotates the geometry, which is there whether or
-        /// not anything is lit, so a fill-only frame still carries it unless
-        /// @c showWireframe or @c enable is cleared. See the gating in
-        /// @c DebugRenderer::Render.
-        ///
-        /// The two disagree at a sharp corner: @c cornerRadius 0 makes the
-        /// fill's outer boundary square (the band is offset per-axis, see
-        /// bandOuterDistance in the shaders) while the emission is shaped by
-        /// the plain Euclidean SDF distance and stays radial. The wedge
-        /// between the square mask and the round glow renders as fill with no
-        /// light on it, and this flag is how you see its extent directly.
-        ///
-        /// No-ops when @c opaqueMode is NONE - there is no fill pass to keep,
-        /// so nothing is drawn at all. The renderers read it at draw time and
-        /// it triggers no rebuilds, so it is safe to toggle per-frame. Not
-        /// exposed through the C API.
+        /// Draw ONLY the @c NeonRectConfig::opaqueMode fill - no filament, halo or
+        /// bloom - to compare the fill's silhouette with where the light reaches (at
+        /// a sharp corner the fill is square and the glow radial). The LUT strip and
+        /// stop markers go with the glow; the bounding box stays. Nothing is drawn
+        /// with @c opaqueMode NONE. Read at draw time, rebuilds nothing.
         bool opaqueOnly = false;
 
         /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.

@@ -9,24 +9,14 @@
 
 namespace EdgeLighting
 {
-    /// The field table: ONE descriptor per LEAF field of @ref Config, written by
-    /// hand (R2 of docs/design/architecture-redesign-plan.md). It is the single
-    /// machine-readable list of what a Config holds, so that later steps can
-    /// derive from it what is hand-mirrored today: equality (B2), the demo UI (B4) and the animations' bindings (B5).
-    ///
-    /// A "leaf" is a value with no members of its own: a bool, an int, a float,
-    /// a glm vector or an enum. Structs (RectGeometry, Cutoff, ...) and the
-    /// vectors that hold collections (rects, arcs, segmentBoosts,
-    /// colorStops, lamps) are not leaves; their leaves
-    /// are described under a dotted path, with [] marking a collection.
-    ///
-    /// C++17 cannot enumerate a struct's members, so nothing in the compiler
-    /// proves the table covers them. Two checks stand in: the size tripwire in
-    /// tests/config-fields-test.cpp (a static_assert per Config sub-struct; it
-    /// catches most additions, NOT one that fits in a struct's padding) and the
-    /// completeness ctest, tools/check-config-fields.py, which dumps config.h's
-    /// record layouts with clang, expands them to leaf paths and fails on any
-    /// path the table lacks or has extra. The ctest is the real check.
+    /// The field table: ONE hand-written descriptor per LEAF of @ref Config (a
+    /// bool, int, float, glm vector or enum), under a dotted path with [] marking
+    /// a collection. Equality, the demo's panel, sanitising and the animations'
+    /// bindings all derive from it, so a leaf added to Config needs a row here.
+    /// C++17 cannot enumerate members, so the completeness ctest
+    /// (tools/check-config-fields.py, clang's record layouts against the table)
+    /// is the check; the size asserts in tests/config-fields-test.cpp catch most
+    /// additions first, but not one that fits in padding.
 
     /// Identity of one leaf. The values are fixed numbers, grouped in blocks
     /// with gaps per layer so the numbering can be append-only: a
@@ -272,39 +262,21 @@ namespace EdgeLighting
     /// non-finite values needs none either.
     constexpr double FIELD_UNBOUNDED = static_cast<double>(std::numeric_limits<float>::max());
 
-    /// One leaf of Config.
+    /// One leaf of Config. Ranges are per component (0 / 1 for a BOOL, the
+    /// enumerators for an ENUM), as doubles so an INT and a uint32 id are exact:
     ///
-    /// Ranges, all per component for a VEC type and 0 / 1 for a BOOL (an ENUM is
-    /// 0 .. enumCount - 1 and its min / max / softMin / softMax repeat that).
-    /// They are doubles so that an INT and the uint32 id hold their bounds
-    /// exactly:
-    ///
-    ///   min, max         - the VALID domain: what the library accepts and
-    ///                      draws. The rule applied to every row: finite is always
-    ///                      required; a bound is tighter than unbounded only where
-    ///                      the library clamps the value away (a value past it
-    ///                      draws the same as the bound), floors it, or breaks
-    ///                      the output (the negatives of intensity, bloomStrength
-    ///                      and spread). A value that WRAPS (a perimeter position,
-    ///                      an angle) is accepted whole. A bound that depends on
-    ///                      the scene (cornerRadius <= min(w, h) / 2) is not
-    ///                      stated: the table has no scene. Where a floor sits
-    ///                      above the field's own default (glowSideSoftness: 1 px
-    ///                      against 0) the default wins - the default is always
-    ///                      inside [min, max].
-    ///   softMin, softMax - the USEFUL span: the "Range" column of
-    ///                      docs/guides/config-reference.md where it gives one,
-    ///                      else the demo's slider span for a field that has no
-    ///                      ceiling. A UI sizes its control by it; it is never
+    ///   min, max         - the VALID domain. Finite is always required; a bound
+    ///                      is tighter than unbounded only where the library clamps,
+    ///                      floors or breaks past it. Wrapping values (positions,
+    ///                      angles) are accepted whole; scene-dependent bounds
+    ///                      (cornerRadius <= min(w, h) / 2) are not stated. The
+    ///                      default is always inside.
+    ///   softMin, softMax - the USEFUL span, for sizing a UI control; never
     ///                      enforced. min <= softMin <= softMax <= max.
     ///
-    /// There is NO default column. The default of a field is what @c locate reads
-    /// from a default-constructed Config (or, for an element of a collection, a
-    /// default-constructed element), so a default cannot drift from the struct.
-    ///
-    /// @c type is derived from the member's declared C++ type by the row macro,
-    /// never written by hand, and the three locators are generated from the same
-    /// row, so they cannot disagree with each other or with the type.
+    /// There is no default column: the default is what @c locate reads from a
+    /// default-constructed Config or element. @c type and the locators come from
+    /// the row macro, so they cannot disagree with the member.
     typedef struct FieldDescriptor
     {
         FieldId id;

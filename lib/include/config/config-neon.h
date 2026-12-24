@@ -204,15 +204,10 @@ namespace EdgeLighting
         /// the clock pauses, and a colour edit made while it is paused snaps.
         float colorTransitionDuration = 0.3f;
 
-        /// The cross-fade in flight toward @c colorStops, DERIVED: stamped
-        /// into the ACTIVE config by EdgeLightingEffect on every refresh (the
-        /// base config never holds one) and evaluated by the renderers at the
-        /// clock time, so the ring is a function of (config, clock) and a
-        /// paused clock freezes it. A runtime member OUTSIDE the field table:
-        /// no panel row, no animation binding, not in a preset
-        /// dump, and a host has nothing to set. Compared by hand in
-        /// operator== (see config-equality.cpp), so a change reaches the
-        /// renderers and the effect's change detection.
+        /// The cross-fade in flight toward @c colorStops, DERIVED: stamped into the
+        /// ACTIVE config by EdgeLightingEffect and evaluated at the clock time, so a
+        /// paused clock freezes it. Outside the field table (nothing for a host to
+        /// set; SetConfig strips it) and compared by hand in operator==.
         ColorTransition colorTransition;
 
         /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
@@ -220,38 +215,18 @@ namespace EdgeLighting
         bool operator!=(const NeonRectConfig &o) const { return !(*this == o); }
     } NeonRectConfig;
 
-    /// The most neon rects one effect draws: @c NeonRectConfig::rects is capped at
-    /// this. A limit of the library, not of the shaders - no GLSL reads it - so
-    /// it lives here beside the type it caps rather than in neon-tuning.h, and
-    /// the public headers can name it. The cost grows
-    /// about linearly with the rect count (one reduced buffer, one gather and
-    /// the tables per rect), which is what bounds it; see
-    /// docs/design/neon-multi-rect-plan.md section 9, D6. Only the backmost
-    /// four drawing rects add their glows; each later one composites over
-    /// them (NeonRenderer).
+    /// The most neon rects one effect draws (@c NeonConfig::rects past it are
+    /// ignored, logged). A library limit no shader reads; cost grows about
+    /// linearly with the count. Only the backmost four drawing rects add their
+    /// glows; each later one composites over them.
     constexpr int MAX_NEON_RECTS = 16;
 
-    /// The neon LAYER: a switch, the resolution knob every rect shares, and
-    /// the rects, back to front.
-    ///
-    /// @c rects holds one @ref NeonRectConfig per rect, in z-order: index 0 is
-    /// drawn first (backmost) and each later rect OVER the one before
-    /// (premultiplied over), so the glows overlap with the front rect
-    /// occluding the one behind where it is bright. The default is exactly one
-    /// rect with @ref NeonRectConfig's defaults, which is the one-rect neon
-    /// every host had. At most @c MAX_NEON_RECTS are drawn; past that the rest
-    /// are ignored and the renderer logs it.
-    ///
-    /// **An EMPTY @c rects is legal (D10) and means "no neon drawn":** no
-    /// instance, no buffer, no draw, the shared buffer not ready. Everything
-    /// that reads the group is safe on it - the renderers, the animations
-    /// (they write nothing), and the
-    /// debug layer's colour strip (it annotates a default rect). The shapes
-    /// are separate (@c Config::shapes), so the layers that follow a shape are
-    /// unaffected.
-    ///
-    /// Layer-wide, and not per rect: @c enable and @c resolutionScale. A rect's
-    /// own switch is @c NeonRectConfig::enable.
+    /// The neon LAYER: its switch, the resolution scale every rect shares, and
+    /// the rects in z-order (index 0 backmost). Overlapping glows ADD before one
+    /// tone map for the backmost four drawing rects (in half float); later rects
+    /// composite over them. An EMPTY @c rects is legal and draws no neon (D10):
+    /// everything reading the group is safe on it, and the layers that follow a
+    /// shape are unaffected.
     typedef struct NeonConfig
     {
         /// The layer's switch: enable or disable the neon renderer. The glow is
@@ -260,59 +235,27 @@ namespace EdgeLighting
         bool enable = false;
 
         // --- Resolution and cost knob ---
-        //
-        // The renderer shades the glow into an offscreen buffer at
-        // @c resolutionScale of the viewport, bilinear-blits it back, and
-        // re-shades a ring around the edge at full resolution - at every scale,
-        // 1.0 included. The default is 0.5.
 
-        /// Resolution scale for the internal neon buffer. The gather - the
-        /// sample loop that is most of the cost - runs once into a small buffer
-        /// at its own, coarser resolution, set by how smooth its result is
-        /// rather than by this value; the glow is shaded from that result into
-        /// a buffer of this fraction of the viewport (0.5 = half-res, 0.25 =
-        /// quarter, 1.0 = full size) and composited back with bilinear
-        /// filtering everywhere except a thin ring around the rect edge, which
-        /// is re-shaded at FULL resolution from the same result - so the
-        /// filament, the one-sided cut and the cutoffs near the line come out
-        /// at full resolution whatever this value. Clamped to (0, 1] at draw
-        /// time.
+        /// The fraction of the viewport the glow is shaded at, clamped to (0, 1] at
+        /// draw time; default 0.5 (I57). The gather runs at its own coarser scale;
+        /// the shaded buffer is bilinear-blitted back everywhere but a thin ring
+        /// round the edge, re-shaded at FULL resolution, so the filament, the cut and
+        /// the cutoffs are full resolution at any value.
         ///
-        /// Default 0.5 (I57). There used to be a separate path at 1.0 that
-        /// shaded straight onto the target with no buffer, blit or ring; it was
-        /// removed once no shipped config used 1.0, which now takes the same
-        /// path with a full-size buffer - within a couple of levels of what the
-        /// old path drew, and slower than it on a still frame.
+        /// Quality: within 2/255 of 1.0 down to 0.125 on the scenes of
+        /// docs/pages/neon-resolution-scale-comparison.html, except a small rect; the
+        /// error grows as the rect shrinks (a 20 x 17 rect reads 18 / 53 / 93 at
+        /// 0.5 / 0.25 / 0.125).
         ///
-        /// Quality: within 2/255 of the 1.0 render at every scale down to
-        /// 0.125 on every scene in docs/pages/neon-resolution-scale-comparison.html
-        /// except a 160 x 96 rect, which reads 4 at 0.25 and 10 at 0.125; a
-        /// moving hairline stays within +/-0.07 px of its edge at every scale.
-        /// The error GROWS as the rect shrinks, because the halo just outside
-        /// the edge ring changes faster than a reduced buffer can follow round
-        /// a small rect: a 20 x 17 rect reads 18 / 53 / 93 at 0.5 / 0.25 /
-        /// 0.125 (measured on Mesa llvmpipe).
+        /// Cost: only the shading pass scales with it - not the gather, the coverage
+        /// table, the ring or the blit - so it pays on frames whose config animates,
+        /// barely on still or hue frames, and little below ~0.35.
         ///
-        /// Cost: the reduced shading pass is the only one this value scales;
-        /// the gather, the coverage table, the edge ring and the blit do not.
-        /// So it pays on frames whose config animates (an intensity pulse, an
-        /// arc wipe, a travelling segment), where the shading reruns, and
-        /// barely on still or hue-rotating frames, which the renderer mostly
-        /// serves from cached buffers and fields. Below ~0.35 the passes it
-        /// does not scale are most of an animated frame. See
-        /// neon-reduced-scale-plan.md.
+        /// Memory: the reduced buffer covers the whole viewport at this scale
+        /// (RGBA16F, RGBA8 fallback; it is the neon's shared buffer), plus the
+        /// gather and coverage tables. Released when the layer is disabled.
         ///
-        /// Memory: an RGBA8 buffer at this scale over the part of the frame
-        /// the glow can reach - never more than the whole viewport at it - and
-        /// an RGBA16F gather buffer (two attachments with segments) over the
-        /// same area at the gather's scale. At 1920 x 1080: 2.15 MB at 0.5 and
-        /// 0.6 MB at 0.25 for a full-screen rect, 1.8 / 0.54 MB for a
-        /// 900 x 540 one. Released when the layer is disabled.
-        ///
-        /// **This is the LAYER's scale, shared by every rect** (D2, resolved by
-        /// type): every rect's reduced buffer is a window of one texel grid
-        /// anchored to the viewport (the shared buffer's), so they cannot
-        /// differ.
+        /// The LAYER's, shared by every rect: their buffers are windows of one grid.
         float resolutionScale = 0.5f;
 
 

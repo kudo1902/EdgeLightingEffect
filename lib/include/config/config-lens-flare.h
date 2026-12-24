@@ -11,10 +11,10 @@ namespace EdgeLighting
     /// with rays + hex-aperture chromatic ghosts) as a single fullscreen pass.
     /// See lens-flare.frag for the port notes and licence caveat.
     ///
-    /// The sun rides the rectangle's perimeter (same parameter space as
-    /// @c SegmentBoost::position and @c Arc::start) so it animates with
-    /// the same modulators the neon uses, and stays visually tied to the
-    /// frame no matter where the geometry moves.
+    /// The sun rides the perimeter of the shape @c followShape names (same
+    /// parameter space as @c SegmentBoost::position and @c Arc::start), so it
+    /// animates with the neon's modulators and stays tied to that outline; a
+    /// disabled shape hides the layer.
     typedef struct LensFlareConfig
     {
         bool enable = false;

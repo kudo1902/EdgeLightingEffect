@@ -31,81 +31,32 @@ namespace EdgeLighting
         OUTSIDE ///< Glow only outside the rectangle (interior goes dark)
     } GlowSide;
 
-    /// Per-side hard geometric limit, packaged as a small struct so both sides
-    /// can be toggled and tuned independently. Two layers take a pair each, and
-    /// the fields read slightly differently for them:
+    /// A hard limit on one side of the rect edge. The glow takes a pair
+    /// (@c NeonRectConfig::insideCutoff / @c outsideCutoff), the opaque fill
+    /// another (@c opaqueInsideCutoff / @c opaqueOutsideCutoff); neither pair
+    /// reaches the other layer.
     ///
-    ///   - the neon GLOW - @c NeonRectConfig::insideCutoff / @c outsideCutoff;
-    ///   - the opaque FILL - @c NeonRectConfig::opaqueInsideCutoff /
-    ///     @c opaqueOutsideCutoff.
+    ///   enable   - true: the layer ends at @c size, faded over @c softness px
+    ///              past it. false: uncapped - the glow decays on its own, an
+    ///              INSIDE fill covers the rect and an OUTSIDE fill runs to the
+    ///              viewport edge.
+    ///   size     - px from the rect edge to where the feather STARTS (always
+    ///              positive). The layer is untouched up to it. Past the glow's
+    ///              reach it does nothing to the glow; an INSIDE fill stops
+    ///              changing at min(width, height) / 2.
+    ///   softness - feather width in px, running OUTWARD from @c size: full
+    ///              strength at @c size, 50% at size + softness / 2, gone at
+    ///              size + softness. The ramp's WIDTH is floored at one
+    ///              destination pixel so the edge stays antialiased (0 is
+    ///              pixel-tight, not hard); below the floor the ramp is centred on
+    ///              size + softness / 2, so it starts up to half a pixel inside
+    ///              @c size. The same at every resolution scale: the glow's edges
+    ///              are drawn at full resolution, by the blit or the edge ring.
     ///
-    ///   enable   - true = the layer ends at @c size, faded out over the
-    ///              @c softness px beyond it. false = the side is uncapped: for
-    ///              the glow the emission's natural halo/bloom decay bounds it;
-    ///              for the fill nothing does - an INSIDE fill covers the whole
-    ///              rect and an OUTSIDE fill runs to the viewport edge.
-    ///   size     - distance in pixels from the rect edge to where the
-    ///              feather STARTS along this side (always positive; sign is
-    ///              implicit in whether it's the inside or outside cutoff).
-    ///              Up to @c size the layer is untouched - the fill solid, the
-    ///              glow at full strength - whenever @c softness is at or above
-    ///              the one-pixel floor below. Under it, see @c softness.
-    ///              For the glow, a size past the glow's own reach is a no-op -
-    ///              there is no emission left to cut. The fill has no reach of
-    ///              its own, so an OUTSIDE size always grows it; an INSIDE size
-    ///              stops mattering once it reaches min(width, height)/2, where
-    ///              the fill already covers the whole interior.
-    ///   softness - feather width in pixels, running OUTWARD from @c size:
-    ///              the layer is at full strength at @c size, 50% at
-    ///              @c size + softness/2, and gone at @c size + softness. 0 = a
-    ///              pixel-tight edge at @c size, not a hard one: the ramp's
-    ///              WIDTH is floored at one destination pixel so the boundary
-    ///              is antialiased, which matters wherever it curves - every
-    ///              rounded corner, and all four corners of a cornerRadius-0
-    ///              band. Only the width is floored, not the position: a
-    ///              softness below that floor still moves the edge out by
-    ///              softness/2. Independent per side, and the same meaning for
-    ///              both layers.
-    ///
-    ///              Below the floor the floored ramp is laid symmetrically
-    ///              about size + softness/2, so it STARTS up to half a floor
-    ///              inside @c size: 0.5 px at softness 0 on a straight edge,
-    ///              ~0.7 px on a diagonal. It is the price of keeping a
-    ///              softness-0 edge's 50% point on @c size - see inMid in
-    ///              neon.frag.
-    ///
-    ///              All of this holds at every @c NeonConfig::resolutionScale.
-    ///              The glow's floor is one DESTINATION pixel on both paths, and
-    ///              below scale 1.0 the edge is still drawn at destination
-    ///              resolution - by the blit (neon-blit.frag), or by the
-    ///              full-resolution edge ring where the cutoff sits close to
-    ///              the line - never into the reduced buffer. Measured on a
-    ///              20 px cutoff, either side, the pixels just inside and just
-    ///              past @c size read the same at scales 0.5 and 0.25 as at
-    ///              1.0, at softness 0, 4 and 16. A reduced scale changes the
-    ///              glow INSIDE the band, not its edges. (It used to blur them:
-    ///              with the masks drawn into the buffer, the pixel just inside
-    ///              @c size kept only 56-63% at 0.25 and softness 0. See
-    ///              docs/design/neon-resolution-scale-plan.md, step 2.)
-    ///
-    ///              On the glow the feather is coverage applied to the graded
-    ///              output, not a multiply into the linear emission ahead of
-    ///              the tone map - the same as @c Shape::glowSideSoftness.
-    ///
-    /// A cutoff on the side @c Shape::glowSide ALREADY CULLS does nothing
-    /// to the glow, and is ignored rather than merely redundant:
-    /// @c GlowSide::OUTSIDE subsumes @c insideCutoff, @c INSIDE subsumes
-    /// @c outsideCutoff. The one-sided cut is the tighter bound at every
-    /// @c size, so there is no setting of the subsumed cutoff that changes the
-    /// silhouette - but leaving it applied DID change the picture, by cutting
-    /// into the band the reduced-resolution blit reconstructs the cut from. See
-    /// docs/design/glow-side-comparison.md.
-    ///
-    /// Neither pair reaches the other layer: the glow's cutoffs do not shape
-    /// the fill, and the fill's never touch the glow. The fill has no notion of
-    /// a glow side, so the subsumption rule above does not apply to its pair -
-    /// @c opaqueOutsideCutoff caps an @c OpaqueMode::OUTSIDE fill whatever the
-    /// glow is doing.
+    /// On the glow a cutoff on the side @c Shape::glowSide already culls is
+    /// ignored (the cut is the tighter bound; applying both cut into the band the
+    /// blit rebuilds the cut from - docs/design/glow-side-comparison.md). The fill
+    /// has no glow side, so its pair always applies.
     typedef struct Cutoff
     {
         bool enable = true;
@@ -147,50 +98,20 @@ namespace EdgeLighting
         KEEP_OUTSIDE ///< Output survives OUTSIDE the area; the area is a hole in it.
     } ClipMode;
 
-    /// A rounded-rectangle region that cuts a layer's output off, in APP
-    /// coordinates.
+    /// A rounded-rectangle region, in APP coordinates, that cuts a layer's
+    /// output off on the side @c mode names - shared, not a layer's own, though
+    /// today only @c SpotlightConfig::clipArea takes one.
     ///
-    /// A SHARED SHAPE, not a layer's private one - which is why it sits up
-    /// here with @ref Cutoff and @ref BlendSpace rather than inside the one
-    /// sub-config that currently holds it. Nothing about the geometry, the
-    /// mode or the feather is specific to any renderer: it describes a region
-    /// and which side of it to keep, and any layer that wants to be bounded by
-    /// an explicit area can take one. Today only
-    /// @c SpotlightConfig::clipArea does.
+    /// Coverage on the shaded result, evaluated per fragment (rounded and
+    /// feathered), so a clipped layer is the same layer with part missing; not a
+    /// scissor. A consumer may also narrow its geometry to the area under
+    /// @c KEEP_INSIDE. Its own rectangle by default; the spotlight can follow a
+    /// shape instead (@c SpotlightConfig::clipFollowsShape).
     ///
-    /// **Its own rectangle by default, deliberately not a shape's.** Binding a
-    /// clip to a shape would put a geometry change on the rebuild path of every
-    /// layer that took one, for no other reason than that the two often
-    /// coincide. A host that wants them to line up either copies the numbers
-    /// across or opts in with @c SpotlightConfig::clipFollowsShape, which takes
-    /// the followed shape's position, size and corner radius and keeps this
-    /// area's own feather and mode.
-    ///
-    /// The cut is expected to be COVERAGE applied to a layer's shaded result,
-    /// not a term folded into how that layer shades. A clipped layer is then
-    /// the same layer with part of it missing - moving the area cannot make
-    /// what survives brighter, dimmer or differently shaped - and a coverage
-    /// alpha read after the multiply stops removed output claiming the surface
-    /// as well as colouring it.
-    ///
-    /// NOT a scissor box, and not a substitute for one: this is evaluated per
-    /// fragment, it can be rounded and feathered, and it costs a multiply
-    /// rather than a rasteriser reject. A layer is free to ALSO narrow its
-    /// geometry to the area where the mode makes that sound - @c KEEP_INSIDE
-    /// bounds what survives, @c KEEP_OUTSIDE does not.
-    ///
-    /// **NO ENABLE FLAG.** The area is always live; whether it bites is
-    /// entirely the consumer's own opt-in (@c SpotLight::clipped for the one
-    /// consumer there is), so there is exactly one place to look when a lamp
-    /// is or is not being cut.
-    ///
-    /// That puts one sharp edge on a host, and it is worth stating plainly:
-    /// **the default area is 0 x 0, and a zero-size @c KEEP_INSIDE area
-    /// correctly cuts an opted-in consumer to nothing.** Opt a lamp in before
-    /// giving the area a size and that lamp goes dark, with nothing in the log
-    /// - see @ref ClipArea::width. The protection is that every consumer's
-    /// opt-in defaults to OFF, so this can only happen to a caller already
-    /// reaching for the clip; set the rectangle first.
+    /// NO ENABLE FLAG: whether it bites is the consumer's opt-in
+    /// (@c SpotLight::clipped). The default area is 0 x 0, and a zero-size
+    /// KEEP_INSIDE area cuts an opted-in consumer to nothing, silently - set the
+    /// rectangle before opting a lamp in.
     typedef struct ClipArea
     {
         /// TOP-LEFT corner of the area in APP coordinates - the same space as
