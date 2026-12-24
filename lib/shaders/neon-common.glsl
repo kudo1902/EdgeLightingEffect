@@ -20,7 +20,7 @@ precision highp float;
 in vec2 vPos;
 
 // The per-RECT values of the shading, in one std140 block (the C++ twin is
-// NeonRectData in renderer/neon-rect-block.h, and `neon-scale-check uniforms`
+// NeonRectData in renderer/neon/neon-rect-block.h, and `neon-scale-check uniforms`
 // holds the two to the same offsets: change the member order in one and the
 // other fails). What differs per PASS rather than per rect - uMVP,
 // uResolutionScale, uBlitOwnsCut - stays a plain uniform. The gather program

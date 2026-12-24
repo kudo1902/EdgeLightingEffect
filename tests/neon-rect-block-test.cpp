@@ -3,7 +3,7 @@
 // bytes, so an uploaded value cannot go missing from the shader's block. The
 // std140 offsets are pinned by static_asserts in the header; the driver's
 // view of them is checked by `neon-scale-check uniforms`.
-#include "renderer/neon-rect-block.h"
+#include "renderer/neon/neon-rect-block.h"
 
 #include <gtest/gtest.h>
 

@@ -53,7 +53,7 @@ else()
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.vert"
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.frag"
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.glsl"
-        "${CMAKE_CURRENT_SOURCE_DIR}/internal/renderer/*-tuning.h")
+        "${CMAKE_CURRENT_SOURCE_DIR}/internal/renderer/*/*-tuning.h")
     list(APPEND SHADER_GEN_DEPENDS ${_shader_inputs})
 endif()
 
@@ -84,30 +84,30 @@ add_library(edge-lighting STATIC
     src/renderer/base-renderer.cpp
     src/renderer/renderer-registry.cpp
     src/renderer/builtin-renderers.cpp
-    src/renderer/neon-renderer.cpp
-    src/renderer/neon-renderer-shared.cpp
-    src/renderer/neon-renderer-summed.cpp
-    src/renderer/neon-instance.cpp
-    src/renderer/neon-instance-config.cpp
-    src/renderer/neon-instance-prepare.cpp
-    src/renderer/neon-instance-render.cpp
-    src/renderer/neon-instance-ensure.cpp
-    src/renderer/neon-inputs.cpp
-    src/renderer/neon-inputs-geometry.cpp
-    src/renderer/neon-rect-state.cpp
-    src/renderer/neon-rect-keys.cpp
-    src/renderer/neon-programs.cpp
-    src/renderer/neon-pass-stages.cpp
-    src/renderer/neon-pass-batch.cpp
-    src/renderer/neon-pass-composite.cpp
-    src/renderer/neon-pass-offscreen.cpp
-    src/renderer/neon-pass-cover.cpp
-    src/renderer/neon-pass-emission.cpp
-    src/renderer/neon-pass-uniforms.cpp
-    src/renderer/debug-renderer.cpp
-    src/renderer/droplets-renderer.cpp
-    src/renderer/lens-flare-renderer.cpp
-    src/renderer/spotlight-renderer.cpp
+    src/renderer/neon/neon-renderer.cpp
+    src/renderer/neon/neon-renderer-shared.cpp
+    src/renderer/neon/neon-renderer-summed.cpp
+    src/renderer/neon/neon-instance.cpp
+    src/renderer/neon/neon-instance-config.cpp
+    src/renderer/neon/neon-instance-prepare.cpp
+    src/renderer/neon/neon-instance-render.cpp
+    src/renderer/neon/neon-instance-ensure.cpp
+    src/renderer/neon/neon-inputs.cpp
+    src/renderer/neon/neon-inputs-geometry.cpp
+    src/renderer/neon/neon-rect-state.cpp
+    src/renderer/neon/neon-rect-keys.cpp
+    src/renderer/neon/neon-programs.cpp
+    src/renderer/neon/neon-pass-stages.cpp
+    src/renderer/neon/neon-pass-batch.cpp
+    src/renderer/neon/neon-pass-composite.cpp
+    src/renderer/neon/neon-pass-offscreen.cpp
+    src/renderer/neon/neon-pass-cover.cpp
+    src/renderer/neon/neon-pass-emission.cpp
+    src/renderer/neon/neon-pass-uniforms.cpp
+    src/renderer/debug/debug-renderer.cpp
+    src/renderer/droplets/droplets-renderer.cpp
+    src/renderer/lens-flare/lens-flare-renderer.cpp
+    src/renderer/spotlight/spotlight-renderer.cpp
     src/gl/capture-util.cpp
     src/gl/stb-image.cpp
     src/util/log-util.cpp

@@ -4,7 +4,7 @@
 #include "scenes.h"
 
 #include "animation/clock.h"
-#include "renderer/droplets-tuning.h"
+#include "renderer/droplets/droplets-tuning.h"
 
 #include <algorithm>
 #include <cmath>

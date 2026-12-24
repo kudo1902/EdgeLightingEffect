@@ -72,7 +72,7 @@ def scan(code, rel):
 def self_test():
     cases = [
         ("concrete name", "NeonRenderer r;\n", True),
-        ("concrete include", '#include "renderer/neon-renderer.h"\n', True),
+        ("concrete include", '#include "renderer/neon/neon-renderer.h"\n', True),
         ("allowed include", '#include "renderer/base-renderer.h"\n', False),
         ("comment only", "// NeonRenderer\n/* DropletsRenderer */\nint x;\n", False),
         ("// inside a string, then a violation",

@@ -7,7 +7,7 @@
 // without a context (tests/droplets-band-test.cpp).
 
 #include "core/config.h"
-#include "renderer/droplets-tuning.h"
+#include "renderer/droplets/droplets-tuning.h"
 #include "util/geometry-utils.h"
 #include <algorithm>
 #include <vector>

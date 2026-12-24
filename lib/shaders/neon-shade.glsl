@@ -23,7 +23,7 @@
 #define GLOW_SIDE_OUTSIDE 2
 
 // All other tuning constants (FILAMENT_*, HALO_*, BLOOM_*, grading, epsilons)
-// come from lib/internal/renderer/neon-tuning.h, which the shader includes - single
+// come from lib/internal/renderer/neon/neon-tuning.h, which the shader includes - single
 // source of truth shared with the C++ renderer.
 //
 // (Far culling lives on the CPU: the draw quad is sized to rect + glowReach,

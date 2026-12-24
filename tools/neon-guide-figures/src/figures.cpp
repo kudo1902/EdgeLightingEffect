@@ -4,7 +4,7 @@
 #include "canvas.h"
 #include "pass-recorder.h"
 
-#include "renderer/neon-tuning.h"
+#include "renderer/neon/neon-tuning.h"
 #include "gl/capture-util.h"
 #include "util/geometry-utils.h"
 

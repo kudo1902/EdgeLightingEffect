@@ -1,0 +1,369 @@
+#ifndef _EDGE_LIGHTING_NEON_INSTANCE_H_
+#define _EDGE_LIGHTING_NEON_INSTANCE_H_
+
+#include "renderer/base-renderer.h"
+#include "renderer/neon/neon-rect-state.h"
+#include <memory>
+#include <string>
+
+namespace EdgeLighting
+{
+    /// One neon rect: its state (the base, @ref NeonRectState) and what moves
+    /// it - the lifecycle, the config change and each frame's decisions. The CPU
+    /// inputs and the geometry (renderer/neon/neon-inputs.h, @ref NeonInputs) and the
+    /// GL passes that draw it (renderer/neon/neon-passes.h, @ref NeonPasses) are
+    /// free functions over that state.
+    /// @ref NeonRenderer owns the instances and what they share
+    /// (@ref NeonPrograms, the shared-buffer registration). This class and those
+    /// functions are the whole of the old single-rect renderer, and the account
+    /// below is the account of one rect.
+    ///
+    /// Draws a tight quad over the rect + glow-reach margin and runs one
+    /// fragment shader (neon.frag) that composes filament + halo + bloom from
+    /// an analytic rounded-box SDF and what the gather pass left in its
+    /// buffer.
+    ///
+    /// The gather (neon-gather.frag) is a loop over
+    /// @c NeonRectConfig::numSamples perimeter samples (positions live in a UBO),
+    /// run at its own coarse scale, that costs two @c texelFetch calls per
+    /// sample into @c uEmission - the table baked by the emission pre-pass -
+    /// or ONE where the config carries no segments, since the pre-pass then
+    /// writes row 1 as all zeros and the shader takes a second, shorter loop
+    /// body. That branch is on a uniform and sits OUTSIDE the loop; see the
+    /// note at the loop in neon-gather.frag for why inside was measured
+    /// slower than not branching at all. The per-sample arc scan, segment
+    /// loop and filtered LUT reads that used to run in it are all
+    /// fragment-invariant and moved to @c neon-emission.frag, which is why its
+    /// cost no longer scales with the arc or segment count. See
+    /// docs/design/emission-prepass.md.
+    ///
+    /// The three baked LUTs stay bound, but for the POINTWISE reads only - the
+    /// colour-stop alpha, taken at the fragment's own perimeter position:
+    ///   - @c uGradientLUT      - base colour RING (REPEAT, cyclic).
+    ///   - @c uSegmentLUT       - per-segment atlas, one row per segment
+    ///                            (CLAMP, head-to-tail SPAN).
+    ///   - @c uArcLUT           - per-arc atlas, one row per arc (CLAMP, SPAN).
+    ///
+    /// Arc gating splits in two, and the halves use different rules on purpose.
+    /// The gather's HUE resolves overlap winner-take-all per sample (largest
+    /// @c mask*intensity), decided in the pre-pass. The EMISSION comes from
+    /// @c arcCoverContinuous evaluated at the fragment's own perimeter
+    /// position and combined across arcs with @c max. See neon.frag for the
+    /// full compose. Visual parameters come from @c Config::neon;
+    /// @c NeonRectConfig::arcs and @c NeonRectConfig::segmentBoosts drive their
+    /// respective UBOs and atlases.
+    ///
+    /// --- Resolution scale -----------------------------------------------
+    ///
+    /// ONE path at every @c NeonConfig::resolutionScale, 1.0 included (I57;
+    /// there was a direct path at 1.0 that shaded straight onto the target,
+    /// removed once no shipped config used 1.0). The gather runs ALONE
+    /// (neon-gather.frag) into @c mGather.buffer, at a scale set by its own
+    /// smoothness rather than by @c resolutionScale - about 2 texels per
+    /// colour kernel, so typically far coarser (@ref GetGatherScale). Then
+    /// neon.frag, which reads that result back, shades @c mScaled at the
+    /// requested fraction - full size at 1.0 - which is bilinear-blitted back
+    /// over the area that can still be lit outside a thin ring around the rect
+    /// edge, and the ring is re-shaded at full resolution. The loop - ~95% of
+    /// the neon's cost when every pixel ran it - runs on a few thousand texels,
+    /// while the filament, the cut and the cutoffs near the line come out at
+    /// full resolution. The gather buffer covers only the part of the frame
+    /// its readers reach (@ref GetBufferRegion); the reduced buffer covers
+    /// the whole viewport while this is the only rect drawing (it is the shared
+    /// buffer below) and, with two or more, only the window of the viewport's
+    /// grid its glow writes (@ref NeonLayerInputs::regionBuffers). See
+    /// docs/design/neon-resolution-scale-plan.md sections 12 and 13.
+    ///
+    /// With a colour-stop alpha time cannot move, the shading is factored:
+    /// neon.frag's output is tonemap(col * Fa + segColHue * Fs) with only the
+    /// gathered hues changing, so pass 1f bakes Fa (and Fs, with segments - D3)
+    /// into @c mGlowField.buffer
+    /// once the config has held for a frame, and pass 1c (neon-field.frag)
+    /// composites it with the hue in pass 1b's place, into @c mScaled -
+    /// under a rotating hue, the frames that would otherwise redraw pass 1b
+    /// with only the time moved, 1.1-2.0x on them, and under an intensity
+    /// animation, scaled (I56). The ring has a field of its own (pass 1r / 2r),
+    /// still frames included. A frame whose config just changed shades
+    /// directly. See neon-perf-plan.md section 11, and I46, I50, I52 and
+    /// I56 in docs/records/review-findings.md.
+    ///
+    /// Every pixel-valued uniform is multiplied by the scale (a no-op at 1.0)
+    /// and the shader converts its own full-res px constants with
+    /// @c uResolutionScale; the ring takes them at 1.0, and @c uBlitOwnsCut
+    /// says which passes leave the cut and the cutoffs to the blit.
+    ///
+    /// The neon programs and the blit are built on the first frame
+    /// (@ref ensureGlowPrograms): the gather, the shading twice - one object
+    /// per target - and the blit. The fields' three programs are built on the
+    /// first frame a config they can serve is drawn (@ref ensureFieldPrograms,
+    /// @ref ensureRingFieldPrograms), and the glow coverage bake on the first
+    /// frame that bakes the table (@ref ensureGlowCoverProgram).
+    ///
+    /// --- The shared buffer ----------------------------------------------
+    ///
+    /// The reduced buffer IS the neon's shared buffer: @c mScaled, a
+    /// @ref SharedBuffer the renderer claims as @ref SharedBufferId::NEON in
+    /// the effect's @ref SharedBufferRegistry when it is initialised. The shading
+    /// draws into it, the blit reads it, and so does any other renderer: no
+    /// pass draws anything for a reader and no buffer is added. It is ready
+    /// at the end of @ref RenderOffscreen on every frame that draws the glow,
+    /// which the effect runs for every layer before any composites. What it
+    /// holds:
+    ///   - the neon as the frame shows it, at the resolution scale: the
+    ///     FILAMENT, the halo and the bloom. Pass 1b and the field bake in its
+    ///     place shade the filament although the blit never shows it (the
+    ///     edge ring re-shades every pixel it lights), so that the buffer
+    ///     holds the line; that moves no pixel of the frame, by the ring's
+    ///     guard (I62, reverted for this buffer);
+    ///   - premultiplied colour and coverage alpha (the brightest channel),
+    ///     tone-mapped as the frame is, NOT dithered - RGBA16F where the driver
+    ///     renders it, RGBA8 where not (ScaledTarget::DefaultFormats);
+    ///   - NO opaque fill, which is drawn on the caller's framebuffer only;
+    ///   - NOT the one-sided cut or the cutoffs, which the blit applies at full
+    ///     resolution (neon-blit.frag): the buffer keeps the glow
+    ///     BLIT_SIDE_GUARD_PX past the cut and BLIT_CUTOFF_GUARD_PX past each
+    ///     cutoff's ramp, for the blit to rebuild those edges from. A reader
+    ///     that needs them multiplies them in as the blit does - they are a
+    ///     function of the pixel's position and the config alone;
+    ///   - the WHOLE viewport at the resolution scale (GetViewportRegion), so
+    ///     <tt>uv = gl_FragCoord.xy / viewport</tt> wherever the rect is:
+    ///     @c floor(viewport * scale) texels. (With several rects drawing this
+    ///     instance's buffer is only a window of that grid and is NOT the
+    ///     shared buffer: @ref NeonRenderer's combined buffer is, and has
+    ///     exactly this contract.)
+    /// A frame that reuses the offscreen buffers keeps the target's version;
+    /// one that shades pass 1b or composites the field into it moves it. Not
+    /// ready while there is no glow to share: the layer disabled,
+    /// @c DebugConfig::opaqueOnly, a pass that failed.
+    ///
+    /// Debug overlays (LUT strip, colour-stop markers) are NOT here - they are
+    /// a separate layer, @ref DebugRenderer, driven by @ref DebugConfig. The
+    /// one debug field this renderer does read is
+    /// @c DebugConfig::opaqueOnly, which selects which of its passes run and
+    /// so cannot live anywhere but in the schedule below.
+    class NeonInstance : public NeonRectState
+    {
+    public:
+        /// Creates the instance's GL objects - its meshes' vertex arrays, its
+        /// uniform buffers, its LUT textures - so a GL context must be current.
+        /// Builds no program and allocates no buffer: see @ref Initialize.
+        /// @p programs is held by reference and must outlive the instance.
+        /// @p index is the rect's place in the layer (0 is the backmost, and
+        /// the one whose GL objects and log lines keep their historical names:
+        /// every other index suffixes them with "#index").
+        NeonInstance(NeonPrograms &programs, NeonDetail::EmissionAtlas &atlas, int index);
+        NeonInstance(const NeonInstance &) = delete;
+        NeonInstance &operator=(const NeonInstance &) = delete;
+        /// Releases every GL object it holds, through their RAII wrappers; the
+        /// context they were created in must be current. Releases the shared
+        /// buffer's GL buffer first: a reader that still holds the buffer
+        /// finds it not ready, never dangling. The registry slot is
+        /// @ref NeonRenderer's to give back.
+        ~NeonInstance();
+
+        /// Allocates nothing for the emission table (its two rows are the
+        /// renderer's atlas, @ref AllocateEmissionAtlas), declares the meshes' vertex format,
+        /// and builds the CPU-side inputs and the geometry from the config the
+        /// last @ref OnConfigChanged stored - the loop samples, the glow quad,
+        /// the fill's band, the ring / blit / gather meshes, the LUTs.
+        ///
+        /// Every other program is built on the first frame that needs it, so
+        /// a @c neon.frag that fails to compile does not fail this call: the
+        /// frame then draws the fill alone (see @ref NeonPrograms). The
+        /// emission pre-pass's program is the one exception, built by
+        /// @ref NeonRenderer::Initialize before this runs, and the NDC quad is
+        /// uploaded there too.
+        /// @return true; a bool for the renderer's failure path.
+        bool Initialize();
+
+        /// The context was lost: forget everything this rect remembers having
+        /// built, drawn or uploaded, so the frames after the restore take the
+        /// paths a fresh rect takes. Makes no GL call; the wrappers have
+        /// already forgotten their names. See @ref BaseRenderer::OnContextLost.
+        void OnContextLost();
+
+        /// Per-frame bookkeeping, before @ref Render; draws nothing. Advances
+        /// the hue's phase to @p time (@c mHuePhase, every frame, so a rate
+        /// that moves while the layer is off is integrated as it moved),
+        /// the colour ring's cross-fade, evaluated at the clock's time (a fade frame re-uploads the ring,
+        /// which moves its upload count and so re-bakes the emission table),
+        /// and gives the glow coverage table back once nothing has read it for
+        /// GLOW_COVER_RELEASE_SECONDS of frame time - here and not in
+        /// @ref Render, which must not delete a framebuffer.
+        /// @param ctx  The frame: @c wallDeltaTime is the release timer's step,
+        ///             @c clockTime the hue's phase.
+        void Update(const FrameContext &ctx);
+
+        /// Phase 1 of the neon's frame: every pass that draws offscreen, each
+        /// only when stale - the emission table (P0), the glow coverage table
+        /// (P0b), the gather (P1a), the glow's field bake (P1f), the reduced
+        /// buffer - shaded (P1b) or composited from the field (P1c) - and the
+        /// ring's field bake (P1r). On a frame where nothing they read moved,
+        /// none of it runs and the frame never leaves the caller's framebuffer.
+        /// Ends by marking the shared buffer (@c mScaled) ready - or not, with
+        /// the layer off, @c DebugConfig::opaqueOnly or a pass that failed -
+        /// and by recording in @c mFrame what @ref Render needs of it.
+        /// The effect runs it for every layer before any layer's @ref Render.
+        ///
+        /// @par GL state
+        /// Restores the framebuffer and the viewport it was handed - whatever
+        /// framebuffer that is, never framebuffer 0 - and every offscreen pass
+        /// applies PipelineState::Opaque (scissor, blend, mask, cull, depth and
+        /// stencil all off), so none needs anything of the host's.
+        /// @pre As @ref Render's.
+        void RenderOffscreen(const FrameContext &ctx);
+
+        /// Stage 0, CPU only: the decisions - which passes are stale, the
+        /// regions, the fields' schedules - and the light blocks packed. Draws
+        /// nothing and changes no framebuffer.
+        void PrepareOffscreen(const FrameContext &ctx);
+
+        /// Phase 2 of the neon's frame, onto the caller's framebuffer,
+        /// premultiplied over: the opaque fill (P2a), the blit (P2b), the edge
+        /// ring - shaded (P2c) or from its field (P2r) - from what
+        /// @ref RenderOffscreen left in @c mFrame. Nothing when
+        /// @c NeonConfig::enable is off. A host that calls it without
+        /// RenderOffscreen for the same frame (EdgeLightingEffect never does)
+        /// gets that phase run first, here. The passes in their declaration
+        /// order in neon-passes.h, and docs/pages/neon-shader-outputs.html, show each one.
+        ///
+        /// With @c DebugConfig::opaqueOnly, the fill alone. A program that
+        /// fails to build leaves the frame the fill alone too.
+        ///
+        /// @par GL state
+        /// Applies PipelineState::PremultipliedOver, confined to the host's
+        /// clip, before its composites (a disabled layer touches nothing). The
+        /// host supplies no fixed-function state: culling, masks, equation, depth
+        /// and stencil are set by the state applied, and the effect gives the
+        /// host's own back at the end of its Render.
+        /// @pre The target and viewport @p ctx names are bound - see
+        ///      @ref BaseRenderer::Render; and @ref OnConfigChanged has
+        ///      run for any change to the config, which the effect does before
+        ///      it forwards @ref Update.
+        /// @param ctx  The frame: @c viewportSize is the caller's frame size
+        ///             and @c clockTime what the hue rotates by, reduced in
+        ///             double to the hue's phase (@c mHuePhase) in
+        ///             @ref RenderOffscreen, the only form any neon program
+        ///             is handed (@c uHuePhase).
+        void Render(const FrameContext &ctx);
+
+        /// The composited configuration changed. Records what moved and
+        /// rebuilds only what that feeds: the loop samples (the geometry, the
+        /// resolution scale, the sample count), the glow quad and the ring /
+        /// blit / gather meshes (those three, the glow radius, bloom,
+        /// intensity, line width, filament falloff, glow side and cutoffs, or
+        /// the brightest emission the arcs and segments carry), the fill's
+        /// band (the geometry and the fill's own mode and cutoffs), the LUTs
+        /// (which guard themselves). The light blocks
+        /// and the glow coverage table's pieces are only marked dirty here;
+        /// @ref Render repacks and re-bakes them.
+        ///
+        /// Also clears what the change makes stale: the offscreen phase's
+        /// reuse on any change to the neon or the geometry, and both fields
+        /// on any of those but the intensity alone. Releases the reduced
+        /// buffer, the gather buffer and the glow coverage table when the layer
+        /// is disabled, and a field's buffer when the config can no longer use
+        /// it.
+        ///
+        /// Can run more than once between two frames, and before
+        /// @ref Initialize - so its flags accumulate, and its rebuilds wait
+        /// for @c mInitialized.
+        ///
+        /// @par What it reads
+        /// Only this rect's own @p rect, the @p shape it is drawn on (its
+        /// geometry, side, softness and switch) plus @p layer. It
+        /// builds the config the passes read (@c mCurrentConfig: the rect,
+        /// @c layer.resolutionScale, the effective enable, and
+        /// @c OpaqueMode::ALL read as NONE where @c layer.fillAllAllowed is
+        /// false - logged once per demotion) and compares THAT against the last
+        /// one, so a change to another rect, or to another layer, finds nothing
+        /// moved and clears nothing: the I47 rule, one level down. Every
+        /// per-frame call after it reads @c mCurrentConfig and takes no config
+        /// of its own, which is what the effect's contract (OnConfigChanged
+        /// before every frame whose config differs) already guarantees to be the
+        /// same thing.
+        /// @param rect      The rect's config, geometry included.
+        /// @param layer     The layer-wide inputs.
+        void OnConfigChanged(const NeonRectConfig &rect, const Shape &shape, const NeonLayerInputs &layer);
+
+        /// A buffer of the reduced buffer's kind - the same format tiers and
+        /// fallback text - named @p name: what @ref NeonRenderer's combined
+        /// shared buffer is made of, so the two can never differ. Creates no
+        /// GL object.
+        static std::shared_ptr<SharedBuffer> MakeSharedBuffer(const std::string &name);
+
+    private:
+        // --- Programs: the rect-side of building them ------------------------
+        // The programs themselves are NeonPrograms', shared by every rect; these
+        // three wrap its builders with what a failure means for THIS rect.
+        /// The segment table's fill program (neon-glow-cover-fill.frag, pass
+        /// 0f), built on the first frame whose segments get a table of their
+        /// own. A failure is logged once and sends the segments back into the
+        /// main table's own bake for good (@c GlowCoverTable::fillUnavailable).
+        bool ensureGlowCoverFillProgram();
+
+        /// Make sure the field's two programs - neon-field-bake.frag and
+        /// neon-field.frag - are built (@ref NeonPrograms::EnsureFieldPrograms). Called on
+        /// every frame whose config the field can serve, so they are built on
+        /// the first such frame - which shades directly, and is compiling its
+        /// path's programs too - rather than stalling the bake frame after it.
+        /// A failure is recorded by @ref NeonPrograms and in
+        /// @c mGlowField.schedule; the field is then never used and the shading
+        /// draws as before.
+        bool ensureFieldPrograms();
+
+        /// Make sure the ring field's composite (neon-ring-field.frag) and the
+        /// bake (@ref ensureFieldPrograms) are built
+        /// (@ref NeonPrograms::EnsureRingFieldCompositeProgram).
+        /// A failure is recorded by @ref NeonPrograms and in
+        /// @c mRingField.schedule; the ring is then shaded directly.
+        bool ensureRingFieldPrograms();
+
+        // --- Buffers: allocated in the best format the driver gives ----------
+        /// Make sure @c mGlowCover.buffer is allocated, allocating it if not, at
+        /// the width the config wants (@c mGlowCover.wantedWidth,
+        /// GetGlowCoverWidth) in the best format the driver will give, and
+        /// set @c mGlowCover.layout to match. A live table is kept while it is
+        /// at least that wide and less than two GLOW_COVER_WIDTH_STEPs wider,
+        /// so a resizing rect does not reallocate it every frame. Called only
+        /// on a frame that will bake the table, beside
+        /// @ref ensureGlowCoverProgram - so a host whose ring is lit uniformly
+        /// never holds the table - and the buffer is released again when the
+        /// layer is disabled (@ref OnConfigChanged).
+        ///
+        /// Also the segment table (@c mGlowCover.segBuffer): moves the table
+        /// to @c mGlowCover.segWantedDirect's mode, allocating the segment
+        /// table at @c mGlowCover.segWantedWidth with the same hysteresis
+        /// when the segments get one, and marks every segment piece dirty when
+        /// the mode or that table changes. A segment table that cannot be
+        /// allocated sends the segments back into the main table's bake.
+        ///
+        /// The format walk is ResizeInBestFormat's, resumed from
+        /// @c mGlowCover.format, since a released buffer has no format of its
+        /// own to resume from. A fresh allocation holds undefined texels, so it
+        /// sets both of @c mGlowCover's dirty masks whole.
+        ///
+        /// Two channels (RG16F, 0.5 MB at the full width) when the config has
+        /// no segments (@p segments false), whose coverage would fill .b / .a
+        /// with zeros; four (RGBA16F, 1 MB) when it has - reallocating a
+        /// two-channel table
+        /// the first frame segments appear, and keeping four after they go,
+        /// so a transient segment does not reallocate it every time.
+        /// @return false only if NO candidate could be allocated, in which case
+        ///         the frame draws the fill alone, as for a failed program.
+        bool ensureGlowCoverBuffer(bool segments);
+
+        // --- A config change, and the GL objects' names ----------------------
+        /// The body of @ref OnConfigChanged, over the config the instance built
+        /// from its inputs (@c mNextConfig).
+        void applyConfig(const InstanceConfig &config);
+
+        /// Suffix the names of every GL object this instance owns with
+        /// "#index", for an index above 0. The objects are constructed under
+        /// their historical names, so their creation log lines carry those;
+        /// every later line carries the suffixed one.
+        void nameObjects();
+    };
+}
+
+#endif

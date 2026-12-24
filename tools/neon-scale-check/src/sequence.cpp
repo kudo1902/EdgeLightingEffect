@@ -11,7 +11,7 @@
 #include "core/shared-buffer.h"
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
-#include "renderer/neon-renderer.h"
+#include "renderer/neon/neon-renderer.h"
 #include "gl/capture-util.h"
 
 #include <algorithm>

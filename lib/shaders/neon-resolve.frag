@@ -1,4 +1,4 @@
-#include "renderer/neon-tuning.h"
+#include "renderer/neon/neon-tuning.h"
 #include "neon-grade.glsl"
 precision highp float;
 

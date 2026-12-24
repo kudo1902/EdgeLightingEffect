@@ -1,5 +1,5 @@
 // CPU test for the neon mesh's identical-upload skip (I130).
-#include "renderer/mesh-upload.h"
+#include "renderer/neon/mesh-upload.h"
 
 #include <gtest/gtest.h>
 

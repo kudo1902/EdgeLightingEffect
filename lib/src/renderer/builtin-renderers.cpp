@@ -1,10 +1,10 @@
 #include "renderer/builtin-renderers.h"
 #include "renderer/renderer-registry.h"
-#include "renderer/neon-renderer.h"
-#include "renderer/droplets-renderer.h"
-#include "renderer/lens-flare-renderer.h"
-#include "renderer/spotlight-renderer.h"
-#include "renderer/debug-renderer.h"
+#include "renderer/neon/neon-renderer.h"
+#include "renderer/droplets/droplets-renderer.h"
+#include "renderer/lens-flare/lens-flare-renderer.h"
+#include "renderer/spotlight/spotlight-renderer.h"
+#include "renderer/debug/debug-renderer.h"
 #include "util/log-util.h"
 #include <utility>
 

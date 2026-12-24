@@ -6,12 +6,12 @@
 
 #include "gl/shader-program.h"
 #include "renderer/renderer-id.h"
-#if __has_include("renderer/neon-rect-block.h")
-#include "renderer/neon-rect-block.h"
+#if __has_include("renderer/neon/neon-rect-block.h")
+#include "renderer/neon/neon-rect-block.h"
 #define EL_HAS_RECT_BLOCK 1
 #endif
 
-#include "renderer/neon-batch-block.h"
+#include "renderer/neon/neon-batch-block.h"
 #include <cstdio>
 #include <cstring>
 #include <map>

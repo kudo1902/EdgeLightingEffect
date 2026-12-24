@@ -6,7 +6,7 @@
 
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
-#include "renderer/lens-flare-renderer.h"
+#include "renderer/lens-flare/lens-flare-renderer.h"
 #include "core/shared-buffer.h"
 #include "gl/capture-util.h"
 

@@ -32,9 +32,9 @@ DIRS = ["lib/src", "lib/internal", "lib/include"]
 # Kept to files that actually need it: a prefix with no hit is removed, so a new
 # mention anywhere else fails. (The debug header names no neon config in code.)
 ALLOWED = [
-    ("lib/src/renderer/neon", "the neon layer itself (neon-*.cpp)"),
-    ("lib/internal/renderer/neon", "the neon layer itself (neon-*.h, neon/ and its tuning header)"),
-    ("lib/src/renderer/debug-renderer.cpp", "the one named exception: annotates a rect (strip, stops, hue)"),
+    ("lib/src/renderer/neon/", "the neon layer itself"),
+    ("lib/internal/renderer/neon/", "the neon layer itself, its tuning header included"),
+    ("lib/src/renderer/debug/debug-renderer.cpp", "the one named exception: annotates a rect (strip, stops, hue)"),
     ("lib/src/core/config", "the config's own field table and equality: they describe every field"),
     ("lib/src/core/edge-lighting.cpp", "the effect: stamps colour transitions per rect and counts drawn rects"),
     ("lib/src/animation/", "animations write the neon rect their target names"),

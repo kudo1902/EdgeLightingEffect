@@ -5,7 +5,7 @@
 #include "harness.h"
 #include "scenes.h"
 
-#include "renderer/neon-renderer.h"
+#include "renderer/neon/neon-renderer.h"
 #include "util/geometry-utils.h"
 
 // The library's private headers, on this tool's include path for the one thing

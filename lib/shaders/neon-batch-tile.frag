@@ -1,5 +1,5 @@
 #define NEON_NO_CULL
-#include "renderer/neon-tuning.h"
+#include "renderer/neon/neon-tuning.h"
 #include "neon-common.glsl"
 #include "neon-pieces.glsl"
 #include "neon-sdf.glsl"

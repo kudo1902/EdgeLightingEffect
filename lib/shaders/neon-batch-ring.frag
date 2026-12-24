@@ -1,6 +1,6 @@
 #define NEON_NO_CULL
 #define NEON_BATCH_TILES_READ
-#include "renderer/neon-tuning.h"
+#include "renderer/neon/neon-tuning.h"
 #include "neon-common.glsl"
 #include "neon-pieces.glsl"
 #include "neon-sdf.glsl"

@@ -50,9 +50,9 @@ add_executable(edge-lighting-tests
     neon-registry-claim-test.cpp
 )
 
-# edge-lighting-internal: the concrete renderers' headers, the generated shaders.h
-# and lib/src (for example renderer/neon/neon-geometry.h), which hosts never see.
-# glad comes with the kit (the library ships none); the tests never create a context.
+# edge-lighting-internal: lib/internal (the concrete renderers' headers, for
+# example renderer/neon/neon-geometry.h) and the generated shaders.h, which hosts
+# never see. The tests never create a context.
 target_link_libraries(edge-lighting-tests PRIVATE edge-lighting-internal GTest::gtest_main)
 
 gtest_discover_tests(edge-lighting-tests)

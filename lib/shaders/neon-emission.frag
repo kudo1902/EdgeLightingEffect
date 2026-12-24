@@ -1,4 +1,4 @@
-#include "renderer/neon-tuning.h"
+#include "renderer/neon/neon-tuning.h"
 precision highp float;
 
 // ---------------------------------------------------------------------------

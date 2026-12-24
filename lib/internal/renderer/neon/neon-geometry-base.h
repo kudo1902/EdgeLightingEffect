@@ -8,8 +8,8 @@
 // must read the same way. Also names NeonDetail's value types unqualified for
 // the rest of the family.
 
-#include "renderer/neon-instance.h"
-#include "renderer/neon-tuning.h"
+#include "renderer/neon/neon-instance.h"
+#include "renderer/neon/neon-tuning.h"
 #include "util/geometry-utils.h"
 #include <glm/glm.hpp>
 #include <algorithm>

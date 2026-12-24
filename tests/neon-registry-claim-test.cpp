@@ -5,7 +5,7 @@
 #include "core/edge-lighting.h"
 #include "core/shared-buffer-registry.h"
 #include "renderer/base-renderer.h"
-#include "renderer/neon-renderer.h"
+#include "renderer/neon/neon-renderer.h"
 #include "renderer/renderer-registry.h"
 
 #include <gtest/gtest.h>

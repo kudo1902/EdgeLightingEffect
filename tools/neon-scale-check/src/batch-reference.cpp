@@ -2,8 +2,8 @@
 #include "instances-common.h"
 #include "summed-reference.h"
 
-#include "renderer/neon-batch-block.h"
-#include "renderer/neon-programs.h"
+#include "renderer/neon/neon-batch-block.h"
+#include "renderer/neon/neon-programs.h"
 #include "util/geometry-utils.h"
 
 #include <algorithm>

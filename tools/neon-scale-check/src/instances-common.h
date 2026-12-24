@@ -16,7 +16,7 @@
 #include "core/shared-buffer-registry.h"
 #include "core/shared-buffer.h"
 #include "renderer/base-renderer.h"
-#include "renderer/neon-renderer.h"
+#include "renderer/neon/neon-renderer.h"
 #include "gl/capture-util.h"
 
 #include "pass-recorder.h"

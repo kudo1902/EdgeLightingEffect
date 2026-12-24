@@ -2,7 +2,7 @@
 // rects, every pixel some rect lights outside every ring is drawn exactly
 // once and nothing else is, and only a pixel where a mask cannot matter, or
 // one rect is alone, goes to a plain blit.
-#include "renderer/neon-batch-cells.h"
+#include "renderer/neon/neon-batch-cells.h"
 
 #include <gtest/gtest.h>
 

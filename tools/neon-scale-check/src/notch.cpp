@@ -2,7 +2,7 @@
 #include "instances-common.h"
 #include "summed-reference.h"
 
-#include "renderer/neon-tuning.h"
+#include "renderer/neon/neon-tuning.h"
 
 #include <algorithm>
 #include <array>

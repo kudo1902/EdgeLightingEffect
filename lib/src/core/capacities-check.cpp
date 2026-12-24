@@ -4,8 +4,8 @@
 // constant stops matching one.
 #include "core/capacities.h"
 
-#include "renderer/neon-tuning.h"
-#include "renderer/spotlight-tuning.h"
+#include "renderer/neon/neon-tuning.h"
+#include "renderer/spotlight/spotlight-tuning.h"
 
 namespace EdgeLighting
 {

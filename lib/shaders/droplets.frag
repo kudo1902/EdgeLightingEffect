@@ -1,4 +1,4 @@
-#include "renderer/droplets-tuning.h"
+#include "renderer/droplets/droplets-tuning.h"
 precision highp float;
 
 // ---------------------------------------------------------------------------

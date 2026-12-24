@@ -3,7 +3,7 @@
 // of that ring's tiles, tiles stay inside their own ring and the frame, never
 // more than NEON_BATCH_TILES of them, and they pack into the atlas without
 // overlapping.
-#include "renderer/neon-batch-tiles.h"
+#include "renderer/neon/neon-batch-tiles.h"
 
 #include <gtest/gtest.h>
 

@@ -48,7 +48,7 @@ precision highp float;
 const vec2 BATCH_PX = vec2(1.0);
 
 /// One rect, in the effect's frame (px, y up). The C++ twin is
-/// NeonBatchRect in renderer/neon-batch-block.h.
+/// NeonBatchRect in renderer/neon/neon-batch-block.h.
 struct BatchRect
 {
     vec4 centerHalf; ///< Centre .xy, half size .zw.

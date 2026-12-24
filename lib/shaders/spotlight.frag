@@ -1,4 +1,4 @@
-#include "renderer/spotlight-tuning.h"
+#include "renderer/spotlight/spotlight-tuning.h"
 #include "spotlight-dither.glsl"
 precision highp float;
 

@@ -11,7 +11,7 @@
 # GLSL has no #include, so this is the substitute. A shader file says
 #
 #     #include "neon-common.glsl"         (found under SHADER_DIR)
-#     #include "renderer/neon-tuning.h"   (found under INCLUDE_DIR, the same
+#     #include "renderer/neon/neon-tuning.h"   (found under INCLUDE_DIR, the same
 #                                          header the C++ renderers include)
 #
 # on a line of its own and the line's text is replaced by the named file's
