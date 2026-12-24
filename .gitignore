@@ -54,3 +54,6 @@ cmake_install.cmake
 
 # Local/temporary files
 tmp/
+
+# Doxygen output (docs/doxygen/README.md)
+docs/doxygen/html/

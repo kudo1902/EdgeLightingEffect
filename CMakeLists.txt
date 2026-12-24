@@ -87,6 +87,10 @@ set_target_properties(glfw PROPERTIES
 add_subdirectory(lib)
 add_subdirectory(demo)
 
+# The header reference: an `edge-lighting-docs` target when Doxygen is
+# installed. See docs/doxygen/README.md.
+include(cmake/edge-lighting-docs.cmake)
+
 # Off by default: the harness behind docs/pages/neon-resolution-scale-comparison.html
 # and a regression check for the neon's resolution scale, and the generator of
 # docs/guides/neon-onboarding-guide.md's figures. Not part of the library or the

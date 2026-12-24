@@ -138,6 +138,16 @@ if(Python3_FOUND)
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-no-emdash.py" --self-test)
 endif()
 
+# Every comment in lib/include and lib/internal through Doxygen, any warning a
+# failure: a @ref to a renamed or removed symbol, a @p naming no parameter,
+# bad markup. Doxygen is optional (cmake/edge-lighting-docs.cmake), so this gate
+# exists only where it is installed; the configure log says when it is not.
+if(DOXYGEN_FOUND)
+    add_test(NAME doxygen-refs
+        COMMAND Doxygen::doxygen "${EDGE_LIGHTING_DOXYFILE_CHECK}"
+        WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+endif()
+
 # The shader preprocessor's failure modes (E3): plain CMake, no Python.
 add_test(NAME shader-preprocessor
     COMMAND ${CMAKE_COMMAND}
