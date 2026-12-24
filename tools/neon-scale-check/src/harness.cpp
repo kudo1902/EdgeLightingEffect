@@ -7,7 +7,7 @@
 #include "gl/capture-util.h"
 #include "pass-recorder.h"
 // stb_image and stb_image_write are compiled into libedge-lighting
-// (lib/src/util/stb-image.cpp); only the declarations are needed here.
+// (lib/src/gl/stb-image.cpp); only the declarations are needed here.
 #include "stb/stb_image.h"
 #include "stb/stb_image_write.h"
 

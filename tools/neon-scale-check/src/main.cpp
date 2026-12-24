@@ -134,7 +134,7 @@
 #include "shared-buffer.h"
 #include "scenes.h"
 #include "pass-recorder.h"
-// Compiled into libedge-lighting (lib/src/util/stb-image.cpp); declarations only.
+// Compiled into libedge-lighting (lib/src/gl/stb-image.cpp); declarations only.
 #include "stb/stb_image_write.h"
 
 #include <dirent.h>

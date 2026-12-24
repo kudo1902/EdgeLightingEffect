@@ -105,9 +105,9 @@ add_library(edge-lighting STATIC
     src/renderer/droplets-renderer.cpp
     src/renderer/lens-flare-renderer.cpp
     src/renderer/spotlight-renderer.cpp
-    src/util/capture-util.cpp
+    src/gl/capture-util.cpp
+    src/gl/stb-image.cpp
     src/util/log-util.cpp
-    src/util/stb-image.cpp
 )
 
 # glm: the public headers use it, so a host needs it on its include path. The
