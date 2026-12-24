@@ -38,11 +38,12 @@ ALLOWED = [
     ("lib/src/config/config-", "the config's own field table, equality and sanitiser: they describe every field"),
     ("lib/src/core/edge-lighting.cpp", "the effect: stamps colour transitions per rect and counts drawn rects"),
     ("lib/src/animation/", "animations write the neon rect their target names"),
-    ("lib/include/config/config.h", "defines NeonConfig and NeonRectConfig, the config's own types"),
+    ("lib/include/config/config.h", "Config holds the neon group and its rect accessors"),
+    ("lib/include/config/config-neon.h", "defines NeonConfig and NeonRectConfig, the config's own types"),
 ]
 # The public root (lib/include) is scanned too: it names the neon in comments
-# and documentation only, which this check ignores, so config.h is the one entry
-# it needs. The animation headers and config-fields.h speak of "neon.rects" in
+# and documentation only, which this check ignores, so config.h and
+# config-neon.h are the entries it needs. The animation headers and config-fields.h speak of "neon.rects" in
 # comments.
 # `config.neon`, `.neon.`, `neon.rects`: the neon group as a member access.
 FORBIDDEN = re.compile(
