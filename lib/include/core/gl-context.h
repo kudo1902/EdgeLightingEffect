@@ -6,43 +6,20 @@
 
 namespace EdgeLighting
 {
-    /// Which GL context the library's objects belong to, as a number.
+    /// Which GL context the library's objects belong to, as a generation number.
     ///
-    /// A GL object name is only meaningful in the context that made it. When a
-    /// host's context is lost, or destroyed and recreated, every name the
-    /// library holds is dead, and worse than dead: a name is a small integer
-    /// the NEW context hands out again, so a @c glDelete on an old name would
-    /// delete a live object of the new context that happens to reuse the
-    /// number. The rule the render kit follows is therefore "never make a GL
-    /// call on a name from a past context, not even to delete it", and this
-    /// counter is how every wrapper knows which names are past: it records the
-    /// generation it made a name in, and a name from an older one is forgotten,
-    /// not deleted, whatever the owner does (destructor, Release, Resize,
-    /// move-assignment). Nothing has to remember to call anything for that to
-    /// hold, which is the point of a counter over a per-member release list.
+    /// A name from a past context must never reach GL, not even to be deleted:
+    /// the new context hands the same small integers out again, so a delete
+    /// would free a live object. Every wrapper records the generation it made a
+    /// name in, and forgets (never deletes) one from an older generation, however
+    /// its owner lets go of it. The generation moves only on @ref Lost, which the
+    /// effect's @c OnContextLost calls.
     ///
-    /// The generation moves on @ref Lost and only there; the effect's
-    /// @c OnContextLost calls it.
-    ///
-    /// @par Limit: process-global
-    /// There is ONE generation for the whole process, not one per effect or per
-    /// context. A host running several effects on several contexts that loses
-    /// ONE of them must treat them all as lost (every effect calls
-    /// @c OnContextLost / @c OnContextRestored), because the library cannot tell
-    /// which context a name came from, only which side of the last loss it was
-    /// made on. A name made after the loss, in any context, is live.
-    ///
-    /// @par Ordering
-    /// @ref Lost must come BEFORE any GL object is created in the new context,
-    /// and must happen-before the GL thread's next library call. A name made
-    /// first is stamped with the old generation, so the later @ref Lost
-    /// declares it stale: it is forgotten, never deleted, and so leaked.
-    ///
-    /// @par One counter per binary
-    /// Each binary that carries the library (the symbols may be hidden) holds its
-    /// own copy of this counter, so a loss declared through
-    /// one is invisible to the other's objects. An effect is told through the
-    /// binary it was made in.
+    /// @par Limits
+    /// One generation per binary carrying the library, not per context: a host
+    /// with several effects on several contexts that loses one tells them all.
+    /// @ref Lost must come before any GL object is made in the new context; one
+    /// made first is declared stale and leaked.
     class GLContext
     {
     public:
