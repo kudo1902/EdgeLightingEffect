@@ -131,11 +131,14 @@ Same actions are also on the debug UI sliders.
 
 ```
 lib/                        core library
-  include/                  PUBLIC headers: core/ (effect, Config, field
-                            table, SharedBufferView, capacities), renderer/
-                            (BaseRenderer, FrameContext, ids, registry),
-                            animation/ (Modulator family, recipes), util/ (log,
-                            geometry, light ids) - none includes a GL header
+  include/                  PUBLIC headers - none includes a GL header:
+                            core/ (the effect, the context generation),
+                            config/ (Config, one header per layer, the field
+                            table, capacities), buffer/ (SharedBufferView, the
+                            registry), renderer/ (BaseRenderer, FrameContext,
+                            ids, registry), animation/ (Modulator family,
+                            Animation, AnimationGroup, recipes), util/ (log,
+                            geometry, light ids)
     gl/                     the GL kit, the one public folder that includes
                             glad's header: RAII wrappers (ShaderProgram, VAO,
                             FBO, Texture, UBO), GLState, BindSharedBuffer,
@@ -145,8 +148,9 @@ lib/                        core library
                             lens-flare/, spotlight/, debug/ - each with its
                             renderer and tuning header, plus lut/ (the LUTs
                             the neon and debug layers share)
-    core/, animation/, util/  shared buffers, scaled targets, recipe modulators,
-                            colour utils
+    buffer/                 SharedBuffer, ScaledTarget, the format-tier walk
+    core/                   the effect's re-entry guard
+    animation/, util/       recipe modulators, colour utils
   shaders/*.{vert,frag}     GLSL sources, embedded at configure time
 
 demo/

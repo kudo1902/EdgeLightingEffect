@@ -1165,3 +1165,46 @@ anything from it uses glad and no other GL header. The gates check exactly
 this. `public-headers-host` and `public-headers-closure` cover every header
 outside `gl/`, and the closure check fails if one of them reaches into `gl/`.
 `gl-kit-host` compiles everything, the kit included, on glad alone.
+
+## 25. `core/` splits into `core/`, `config/` and `buffer/` (2026-12-24)
+
+**What moved.** `core/` held three unrelated things: the effect, the whole
+configuration and the shared buffers. Each now has its own folder. File names
+are unchanged, but a host's include lines change:
+
+| Before | After |
+| ------ | ----- |
+| `core/config.h` | `config/config.h` |
+| `core/config-fields.h` | `config/config-fields.h` |
+| `core/color-transition.h` | `config/color-transition.h` |
+| `core/capacities.h` | `config/capacities.h` |
+| `core/shared-buffer-registry.h` | `buffer/shared-buffer-registry.h` |
+| `core/shared-buffer-view.h` | `buffer/shared-buffer-view.h` |
+
+`core/edge-lighting.h` and `core/gl-context.h` stay where they were.
+
+**Two headers split.** `config/config.h` is still the one include for the
+configuration, but each part is now a header of its own:
+
+- `config-types.h`: the shared types (winding, glow side, cutoff, the
+  opaque / blend / clip modes, clip area, colour stop, segment boost, arc).
+- `config-shape.h`.
+- `config-neon.h`.
+- `config-debug.h`.
+- `config-droplets.h`.
+- `config-lens-flare.h`.
+- `config-spotlight.h`.
+
+A host that includes `config.h` changes nothing for this split.
+
+`AnimationGroup` left `animation/animation.h` for `animation/animation-group.h`:
+
+- Code that names `AnimationGroup` adds that include.
+- `animation.h` keeps the playback enums, `Animation` and `AnimationPtr`.
+
+**Why.** The folder told nothing about a header: the effect, a config struct
+and a GL buffer's view all sat in `core/`. `config.h` (1387 lines) and
+`animation.h` (1008) were over the 800-line ceiling the code is written to.
+`core-renderer-free` now holds all three folders to its rule: the effect,
+the config and the buffers name no concrete renderer.
+
