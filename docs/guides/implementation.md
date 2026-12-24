@@ -160,7 +160,7 @@ fields. Two mechanisms depend on it:
   `OnConfigChanged` fires at all;
 - each renderer's internal dirty flags, which decide which rebuilds run.
 
-`NeonRenderer::OnConfigChanged` ([`neon-renderer.cpp:354`](../../lib/src/renderer/neon-renderer.cpp))
+`NeonRenderer::OnConfigChanged` ([`neon-renderer.cpp:354`](../../lib/src/renderer/neon/neon-renderer.cpp))
 is the pattern: snapshot dirtiness against `mCurrentConfig` before overwriting
 it, then run only the rebuilds whose inputs moved - perimeter samples, draw-quad
 geometry, gradient LUT, segment atlas, arc atlas.
@@ -257,8 +257,8 @@ runtime file I/O, no shader directory to ship.
 
 - The GLSL version line comes from `lib/CMakeLists.txt` (`330 core` on desktop,
   `300 es` on the mobile branches).
-- `#include "renderer/neon-tuning.h"` pastes in
-  [`renderer/neon-tuning.h`](../../lib/internal/renderer/neon-tuning.h)
+- `#include "renderer/neon/neon-tuning.h"` pastes in
+  [`renderer/neon/neon-tuning.h`](../../lib/internal/renderer/neon/neon-tuning.h)
   verbatim, so tuning constants are shared between shader and C++ and cannot
   drift. That is why the file is `#define`-based: GLSL ES 3.00 has no
   `constexpr` and rejects the `f` literal suffix, so plain macros are the only

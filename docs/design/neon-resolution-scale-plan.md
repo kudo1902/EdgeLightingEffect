@@ -215,7 +215,7 @@ It keeps `neon.vert` as its vertex stage, as both renderers do today: a plain
 - `lib/shaders/shaders.h.in`: `BLIT_FRAG_SRC`, with `@GLSL_VERSION@` and no
   tuning header.
 
-### `lib/src/renderer/spotlight-renderer.cpp`, `lens-flare-renderer.cpp`
+### `lib/src/renderer/spotlight/spotlight-renderer.cpp`, `lens-flare-renderer.cpp`
 
 - `setupShaders`: build `mBlitShader` from `BLIT_FRAG_SRC`.
 - `Render`: delete the `uGlowSide` upload and the comment block that explains
@@ -289,7 +289,7 @@ the cutoff edges have to be drawn by the blit. Emulated, it takes the
 - Push the quad-edge fade's `cutEdge` out by the same guard, so guard texels
   are not faded before the blit reads them.
 
-### `lib/src/renderer/neon-renderer.cpp`
+### `lib/src/renderer/neon/neon-renderer.cpp`
 
 - `setupGeometry`: on the scaled path, add the guard (converted back to
   full-res px, divided by `scale`) to the outside-cutoff cap and to the inside
@@ -297,7 +297,7 @@ the cutoff edges have to be drawn by the blit. Emulated, it takes the
   with the 1 px destination floor.
 - `renderBlitPass`: upload the four cutoff values in full-res px.
 
-### `lib/internal/renderer/neon-tuning.h`
+### `lib/internal/renderer/neon/neon-tuning.h`
 
 - Add `BLIT_CUTOFF_GUARD_PX` with the documentation `BLIT_SIDE_GUARD_PX` has.
 - `CUTOFF_SOFT_FLOOR_PX` loses its job. Remove it and its placement table, or
@@ -446,7 +446,7 @@ layout(location = 2) out vec4 oGatherSeg; // segColHue.rgb, enc(segCoverGathered
 Clamp the hues to [0, 1] on write; they are convex combinations of stop colours
 and should already be in range.
 
-### `lib/src/renderer/neon-renderer.cpp`
+### `lib/src/renderer/neon/neon-renderer.cpp`
 
 - `renderNeonPass`, scaled path: `mScaledBuffer.Resize(..., colorAttachments)`
   with 3 when the effective segment count is above 0 and 2 otherwise. Only a
@@ -611,7 +611,7 @@ in full-res px, with `RING_MAX_SIGMAS` and `RING_GUARD_TEXELS` new constants in
 - `uQuadMargin` goes up in full-res px (`mQuadMargin / scale`).
 - No emission table is bound; the variant does not read it.
 
-### `lib/src/renderer/neon-renderer.cpp`, `Render`
+### `lib/src/renderer/neon/neon-renderer.cpp`, `Render`
 
 ```
 2a fill  ->  0 emission  ->  1 gather into the MRT buffer (blend off)
@@ -624,7 +624,7 @@ If pass 1 fails (`glowReady` false), skip both 2b and 2c, as the blit is
 skipped today. The fill-first, `opaqueOnly` and failure behaviours do not
 change.
 
-### `lib/internal/renderer/neon-renderer.h`
+### `lib/internal/renderer/neon/neon-renderer.h`
 
 New members (`mNeonScaledShader`, `mNeonRingShader`, `mRingVertexArray`,
 `mBlitVertexArray`, their vertex counts, the ring width) and methods
@@ -1015,7 +1015,7 @@ or step 5, which the original list missed.
   the ring width rule, the partition, `invariant gl_Position` and the cost
   caveat. *New:* the reading list now carries the proposal, this plan and the
   comparison page.
-- `lib/internal/renderer/neon-renderer.h`: done in step 5.
+- `lib/internal/renderer/neon/neon-renderer.h`: done in step 5.
 - `lib/include/core/config.h`: the `resolutionScale` comment says what the
   ring does, the quality (within 2/255 to 0.125 but for a tiny rect) and that
   it is not a guaranteed saving. *New, stale since step 2:* the `Cutoff`
@@ -1032,7 +1032,7 @@ or step 5, which the original list missed.
   section 19's vertex shader listing gains `invariant gl_Position` with the
   reason. Fig 3's caption names `ringDirty` / `setupRingGeometry`; the file
   table's `neon-blit.frag` row no longer says "two statements".
-- `lib/internal/renderer/neon-tuning.h`: done in steps 2 and 5.
+- `lib/internal/renderer/neon/neon-tuning.h`: done in steps 2 and 5.
 - `docs/design/glow-side-comparison.md`: done in step 2. `docs/guides/config-reference.md`:
   step 2 updated the two places naming the removed constant; *new*, the
   `softness` / `size` rows' blur claim and the `resolutionScale` row (7 and

@@ -84,7 +84,7 @@ in the tree that skip the alias `AGENTS.md` calls mandatory.
 
 > **Was briefly five.** `add_spotlight_renderer` added `StripVertex`,
 > `KelvinAnchor` and `LampSolve` in
-> [`lib/src/renderer/spotlight-renderer.cpp`](../../lib/src/renderer/spotlight-renderer.cpp)
+> [`lib/src/renderer/spotlight/spotlight-renderer.cpp`](../../lib/src/renderer/spotlight/spotlight-renderer.cpp)
 > - the first violations of this rule to live in `lib/`, which would have taken
 > the item out of "open by scope". **Fixed**: all three now carry the alias, so
 > every anonymous-namespace struct in `lib/src/renderer/` uses the same form -

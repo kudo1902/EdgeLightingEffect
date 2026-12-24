@@ -292,7 +292,7 @@ shader-rules gate and a device compile.
 
 *Built 2026-12-21 (96dd62c, 76ea31e, 53fc28e).* 21 of the 24 values are the
 members of `NeonRect` (`neon-common.glsl`) and its C++ twin `NeonRectData`
-(`renderer/neon-rect-block.h`, `PackNeonRect` fills it from `NeonShadeUniforms`,
+(`renderer/neon/neon-rect-block.h`, `PackNeonRect` fills it from `NeonShadeUniforms`,
 so an uploaded value is still a keyed value). `uMVP`, `uResolutionScale` and
 `uBlitOwnsCut` stay plain uniforms: they belong to the pass, and C3's union
 pass has one of each. The block is `RectBlock { NeonRect uRects[NEON_RECT_SLOTS]; }`

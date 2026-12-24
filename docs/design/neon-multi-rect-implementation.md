@@ -55,9 +55,9 @@ changed; every comment moved with the code it describes.
 
 | file | lines | what |
 | ---- | ----: | ---- |
-| `lib/internal/renderer/neon-renderer.h` / `.cpp` | 125 / 89 | `NeonRenderer`: the `BaseRenderer` entry points, forwarding to the instances in order; the shared-buffer registration; the bypass mask |
-| `lib/internal/renderer/neon-programs.h` / `.cpp` | 154 / 178 | `NeonPrograms`: the eleven `ShaderProgram`s, the failed-program record, `ensureProgram` and the `Ensure*` builders, the NDC quad, the three block binding points |
-| `lib/internal/renderer/neon-instance.h` / `.cpp` | 1813 / 4835 | `NeonInstance`: everything that describes one rect, and every pass, skip key, geometry setup and uniform upload; the `NeonDetail` value types and `NeonBypass` |
+| `lib/internal/renderer/neon/neon-renderer.h` / `.cpp` | 125 / 89 | `NeonRenderer`: the `BaseRenderer` entry points, forwarding to the instances in order; the shared-buffer registration; the bypass mask |
+| `lib/internal/renderer/neon/neon-programs.h` / `.cpp` | 154 / 178 | `NeonPrograms`: the eleven `ShaderProgram`s, the failed-program record, `ensureProgram` and the `Ensure*` builders, the NDC quad, the three block binding points |
+| `lib/internal/renderer/neon/neon-instance.h` / `.cpp` | 1813 / 4835 | `NeonInstance`: everything that describes one rect, and every pass, skip key, geometry setup and uniform upload; the `NeonDetail` value types and `NeonBypass` |
 
 Before the split the header was 1875 lines and the .cpp 4984. Both new
 instance files are still very large: the split took the rect-independent half
@@ -230,10 +230,10 @@ composited over in z-order. The shared buffer is still instance 0's (step 3).
 | file | change |
 | ---- | ------ |
 | `lib/include/core/config.h` | `MAX_NEON_RECTS` (4), `NeonRect`, `Config::extraNeons` (in `operator==`), `GetNeonCount` / `GetNeonGeometry(i)` / `GetNeon(i)` (const and not), `IsAnyNeonEnabled()`; the D2 note on `NeonConfig::resolutionScale` |
-| `lib/internal/renderer/neon-renderer.h`, `lib/src/renderer/neon-renderer.cpp` | `resizeInstances`, the new `OnConfigChanged` (cap, layer inputs, per-instance dispatch, initialising instances added after `Initialize`), `Render` in index order; `Update` / `RenderOffscreen` / `Render` no longer hand the instances a whole `Config` |
-| `lib/internal/renderer/neon-instance.h`, `lib/src/renderer/neon-instance.cpp` | `NeonLayerInputs`; `NeonInstance(programs, index)`; narrowed `OnConfigChanged` / `Update` / `RenderOffscreen` / `Render`; `mNextConfig` / `mConfigured`; `bindLightBlocks`; `nameObjects`; per-rect field-program flags |
+| `lib/internal/renderer/neon/neon-renderer.h`, `lib/src/renderer/neon/neon-renderer.cpp` | `resizeInstances`, the new `OnConfigChanged` (cap, layer inputs, per-instance dispatch, initialising instances added after `Initialize`), `Render` in index order; `Update` / `RenderOffscreen` / `Render` no longer hand the instances a whole `Config` |
+| `lib/internal/renderer/neon/neon-instance.h`, `lib/src/renderer/neon/neon-instance.cpp` | `NeonLayerInputs`; `NeonInstance(programs, index)`; narrowed `OnConfigChanged` / `Update` / `RenderOffscreen` / `Render`; `mNextConfig` / `mConfigured`; `bindLightBlocks`; `nameObjects`; per-rect field-program flags |
 | `lib/gl-kit/include/gl/vertex-array.h`, `lib/gl-kit/include/gl/uniform-buffer.h` | `SetName` on the two wrappers that could not be renamed after construction |
-| `lib/src/renderer/debug-renderer.cpp` | the two "is the glow visible" tests use `config.IsAnyNeonEnabled()` (D9) |
+| `lib/src/renderer/debug/debug-renderer.cpp` | the two "is the glow visible" tests use `config.IsAnyNeonEnabled()` (D9) |
 | `tools/neon-scale-check/` | the `instances` mode; `sequence` with extras and the isolation assertion |
 
 ### Choices
@@ -522,8 +522,8 @@ saw before. The adapter is not public API.
 | file | change |
 | ---- | ------ |
 | `lib/include/core/config.h` | `NeonRectConfig`, the new `NeonConfig`, `MAX_NEON_RECTS`, `Config` without `geometry` / `extraNeons`, the accessors above |
-| `lib/internal/renderer/neon-instance.h`, `lib/src/renderer/neon-instance.cpp` | `InstanceNeon`, `InstanceConfig`, `NeonLayerInputs` with the scale, `OnConfigChanged(rect, layer)` |
-| `lib/src/renderer/neon-renderer.cpp`, `lib/internal/renderer/neon-renderer.h` | per-rect dispatch from `rects`, instance 0 kept for an empty group, docs |
+| `lib/internal/renderer/neon/neon-instance.h`, `lib/src/renderer/neon/neon-instance.cpp` | `InstanceNeon`, `InstanceConfig`, `NeonLayerInputs` with the scale, `OnConfigChanged(rect, layer)` |
+| `lib/src/renderer/neon/neon-renderer.cpp`, `lib/internal/renderer/neon/neon-renderer.h` | per-rect dispatch from `rects`, instance 0 kept for an empty group, docs |
 | `lib/src/renderer/{droplets,lens-flare,debug,spotlight}-renderer.cpp` | `GetPrimaryGeometry()` / `GetPrimaryRectOrDefault()` |
 | `lib/include/animation/*.h`, `lib/src/animation/field-bound-animation.cpp`, `lib/include/util/segment-utils.h` (deleted in B6) | the guarded `rects[0]` access |
 | `lib/capi/el-effect.cpp` (+ comments in `el-effect.h`, `el-types.h`) | the C ABI mapping |

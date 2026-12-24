@@ -80,7 +80,7 @@ R = 160.
 
 ### 1.3 Why the previous conclusion was wrong
 
-[`neon-tuning.h`](../../lib/internal/renderer/neon-tuning.h) carries a KNOWN
+[`neon-tuning.h`](../../lib/internal/renderer/neon/neon-tuning.h) carries a KNOWN
 LIMITATION note on this, and [`review-findings.md`](../records/review-findings.md) V4
 closes it as documented-not-fixed, on the grounds that:
 
@@ -948,8 +948,8 @@ anyone reports the 0.4-0.5 band.
 | file | change |
 | ---- | ------ |
 | [`neon.frag`](../../lib/shaders/neon.frag) | `haloSegment` / `bloomSegment` / `bloomSegmentPedestalled` helpers; halo and bloom summed over the four straight edges with per-edge pedestals; `reach` hoisted above the bloom; filament sigma floored in buffer px |
-| [`neon-tuning.h`](../../lib/internal/renderer/neon-tuning.h) | `FILAMENT_NYQUIST_HALF_WIDTH` added beside `FILAMENT_MIN_HALF_WIDTH`, with the stated-width vs sampling distinction written out; the halo block's KNOWN LIMITATION note replaced by the segment-sum derivation |
-| [`neon-renderer.cpp`](../../lib/src/renderer/neon-renderer.cpp) | `setupGeometry` applies the Nyquist floor in buffer px, after the scale, so the draw quad clears the filament the shader actually draws |
+| [`neon-tuning.h`](../../lib/internal/renderer/neon/neon-tuning.h) | `FILAMENT_NYQUIST_HALF_WIDTH` added beside `FILAMENT_MIN_HALF_WIDTH`, with the stated-width vs sampling distinction written out; the halo block's KNOWN LIMITATION note replaced by the segment-sum derivation |
+| [`neon-renderer.cpp`](../../lib/src/renderer/neon/neon-renderer.cpp) | `setupGeometry` applies the Nyquist floor in buffer px, after the scale, so the draw quad clears the filament the shader actually draws |
 | [`review-findings.md`](../records/review-findings.md) | V4 closed as fixed, with the reason its original premise was wrong |
 
 Then, for the corner over-extension in sections 1.7 and 1.8:
@@ -957,7 +957,7 @@ Then, for the corner over-extension in sections 1.7 and 1.8:
 | file | change |
 | ---- | ------ |
 | [`neon.frag`](../../lib/shaders/neon.frag) | straights trimmed to the tangent points; `arcTangentSegment` added and one developed-arc segment summed per corner, behind a `uCornerRadius > 0` uniform branch; one shared centred pedestal for the four arcs |
-| [`neon-tuning.h`](../../lib/internal/renderer/neon-tuning.h) | `ARC_FRAME_EPSILON` added; the halo block's "runs to the SHARP corner" paragraph replaced by the developed-arc derivation, and the interior change from 1.5.2 written down beside it |
+| [`neon-tuning.h`](../../lib/internal/renderer/neon/neon-tuning.h) | `ARC_FRAME_EPSILON` added; the halo block's "runs to the SHARP corner" paragraph replaced by the developed-arc derivation, and the interior change from 1.5.2 written down beside it |
 | [`review-findings.md`](../records/review-findings.md) | V10 |
 
 Then, for the development rate in section 1.9:
@@ -965,7 +965,7 @@ Then, for the development rate in section 1.9:
 | file | change |
 | ---- | ------ |
 | [`neon.frag`](../../lib/shaders/neon.frag) | `arcTangentSegment` returns a `vec4` - the development rate becomes `sqrt(rho * min(rho, r))` and `.w` carries the `r/lam` measure the caller multiplies in; the shared arc pedestal is evaluated at the `lam` a fragment at `reach` would have |
-| [`neon-tuning.h`](../../lib/internal/renderer/neon-tuning.h) | the halo block's developed-arc paragraph gains the rate and why it is not `r`; `ARC_FRAME_EPSILON` gains the second thing it now floors |
+| [`neon-tuning.h`](../../lib/internal/renderer/neon/neon-tuning.h) | the halo block's developed-arc paragraph gains the rate and why it is not `r`; `ARC_FRAME_EPSILON` gains the second thing it now floors |
 | [`review-findings.md`](../records/review-findings.md) | V12 |
 
 Then, for the sampling floor in section 2.8:
@@ -973,8 +973,8 @@ Then, for the sampling floor in section 2.8:
 | file | change |
 | ---- | ------ |
 | [`neon.frag`](../../lib/shaders/neon.frag) | `N` hoisted above the filament's floors; the flat sampling floor replaced by the inverted share expression, gated to `resolutionScale < 1.0` |
-| [`neon-tuning.h`](../../lib/internal/renderer/neon-tuning.h) | `FILAMENT_NYQUIST_HALF_WIDTH` replaced by `FILAMENT_NYQUIST_SAMPLE_PX` and `FILAMENT_NYQUIST_MIN_SHARE`, with the inversion and the crossover written out |
-| [`neon-renderer.cpp`](../../lib/src/renderer/neon-renderer.cpp) | `setupGeometry` mirrors the expression and the gate, so the quad still clears what the shader draws |
+| [`neon-tuning.h`](../../lib/internal/renderer/neon/neon-tuning.h) | `FILAMENT_NYQUIST_HALF_WIDTH` replaced by `FILAMENT_NYQUIST_SAMPLE_PX` and `FILAMENT_NYQUIST_MIN_SHARE`, with the inversion and the crossover written out |
+| [`neon-renderer.cpp`](../../lib/src/renderer/neon/neon-renderer.cpp) | `setupGeometry` mirrors the expression and the gate, so the quad still clears what the shader draws |
 | [`review-findings.md`](../records/review-findings.md) | V13 |
 
 Not changed, and deliberately: the tonemap stays where it is, so option C in

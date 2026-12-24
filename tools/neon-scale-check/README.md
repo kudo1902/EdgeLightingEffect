@@ -428,7 +428,7 @@ what a host's frame loop does to it.
 
 It runs N seeded random config sequences (16 by default) of F frames (90),
 each through effects that differ only in `NeonRenderer::SetBypass`
-(`NeonBypass` in `renderer/neon-renderer.h` - a verification hook, not a
+(`NeonBypass` in `renderer/neon/neon-renderer.h` - a verification hook, not a
 config field, with no mirror anywhere else; 0, the default, is the renderer as
 shipped):
 
@@ -1233,14 +1233,14 @@ nothing else would catch it (I127; `tools/check-shader-rules.py` catches the
 same thing in the source). Block members are exempt.
 The neon's per-rect shade values are not plain uniforms but one std140 block,
 `RectBlock` (`neon-common.glsl`, C++ twin `NeonRectData` in
-`renderer/neon-rect-block.h`; C1 of the batch plan). A layout that disagrees
+`renderer/neon/neon-rect-block.h`; C1 of the batch plan). A layout that disagrees
 with its GLSL is silent garbage, so for every live program that declares the
 block (the gather, pass 1b, the edge ring, the field bake - it fails below
 four) the mode asks the driver for `GL_UNIFORM_BLOCK_DATA_SIZE` and each active
 member's `GL_UNIFORM_OFFSET` (`uRects[0].<name>`) and fails if any differs from
 `sizeof` / `offsetof` of the C++ struct, naming the program and member. Swap
 two members on either side and it fails (mutation-tested). `BatchBlock`
-(`neon-batch.glsl`, `renderer/neon-batch-block.h`), the summed glow's per-rect
+(`neon-batch.glsl`, `renderer/neon/neon-batch-block.h`), the summed glow's per-rect
 block, is held to its struct the same way over its first two elements, in the
 three programs that declare it.
 Run it after adding, renaming or removing a uniform, or a member of the block.

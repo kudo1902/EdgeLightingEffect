@@ -140,8 +140,13 @@ lib/                        core library
                             glad's header: RAII wrappers (ShaderProgram, VAO,
                             FBO, Texture, UBO), GLState, BindSharedBuffer,
                             capture, stb-image - the host links its own glad
-  internal/                 concrete renderers, LUTs, shared buffers, tuning
-                            headers - tools and tests only (edge-lighting-internal)
+  internal/                 tools and tests only (edge-lighting-internal):
+    renderer/               one folder per layer - neon/, droplets/,
+                            lens-flare/, spotlight/, debug/ - each with its
+                            renderer and tuning header, plus lut/ (the LUTs
+                            the neon and debug layers share)
+    core/, animation/, util/  shared buffers, scaled targets, recipe modulators,
+                            colour utils
   shaders/*.{vert,frag}     GLSL sources, embedded at configure time
 
 demo/

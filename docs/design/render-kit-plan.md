@@ -8,7 +8,7 @@ Paths are under `lib/` unless they start with tools/ or tests/.
 `cmake-build-release/gate-baselines/` were recorded at 9d2ab10, after C1-C3; C4 changed no drawing
 code, and at 5c06fc3 the cover set (306 frames, `--max 0`) and the presets (133 cases) are identical
 to them. They stand for Phase D; nothing is re-recorded.
-Abbreviations: NI = src/renderer/neon-instance.cpp, NIH = include/renderer/neon-instance.h, NR = src/renderer/neon-renderer.cpp.
+Abbreviations: NI = src/renderer/neon/neon-instance.cpp, NIH = include/renderer/neon-instance.h, NR = src/renderer/neon/neon-renderer.cpp.
 
 ## 0. Where the plan text is stale against the code
 
@@ -429,8 +429,8 @@ the note at the top).
 12. Baselines: re-record at 5c06fc3 before D1 (the 9d2ab10 baselines predate C1-C4)? Recommend yes, step 0 above.
 
 ### Critical Files for Implementation
-- lib/src/renderer/neon-instance.cpp
-- lib/internal/renderer/neon-instance.h
+- lib/src/renderer/neon/neon-instance.cpp
+- lib/internal/renderer/neon/neon-instance.h
 - lib/gl-kit/include/gl/shader-program.h
 - lib/internal/core/shared-buffer.h
 - tools/neon-scale-check/src/host.cpp

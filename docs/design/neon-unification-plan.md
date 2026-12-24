@@ -171,7 +171,7 @@ silently breaks the renderers' dirty-flag gating.
 
 ## Part 3 - Unified `NeonRenderer`
 
-`lib/internal/renderer/neon-renderer.h`, `lib/src/renderer/neon-renderer.cpp`.
+`lib/internal/renderer/neon/neon-renderer.h`, `lib/src/renderer/neon/neon-renderer.cpp`.
 **Delete** `neon-optimized-renderer.{h,cpp}`.
 
 The merged class is essentially today's `NeonOptimizedRenderer` with `scale` sourced
@@ -232,7 +232,7 @@ GL object debug labels drop the `NeonOpt.` prefix.
 
 ## Part 4 - `DebugRenderer` (new)
 
-`lib/internal/renderer/debug-renderer.h`, `lib/src/renderer/debug-renderer.cpp`.
+`lib/internal/renderer/debug/debug-renderer.h`, `lib/src/renderer/debug/debug-renderer.cpp`.
 Subclasses `BaseRenderer` like any other layer.
 
 Moved in wholesale from `neon-renderer.cpp`: `renderGradientLUTStrip`,

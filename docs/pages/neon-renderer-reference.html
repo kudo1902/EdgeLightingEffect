@@ -437,8 +437,8 @@
             <tr><td class="mono nw">lib/shaders/black-rect.frag</td><td>The opaque fill pass (section 12).</td></tr>
             <tr><td class="mono nw">lib/shaders/droplets.frag</td><td>Section 15.</td></tr>
             <tr><td class="mono nw">lib/shaders/lens-flare.frag</td><td>Section 16.</td></tr>
-            <tr><td class="mono nw">lib/src/renderer/neon-renderer.cpp</td><td>The CPU side: dirty checks, quad sizing, perimeter samples, all three LUT bakes.</td></tr>
-            <tr><td class="mono nw">lib/internal/renderer/neon-tuning.h</td><td>Every constant, pasted into the shaders by their <code>#include</code> lines at build time.</td></tr>
+            <tr><td class="mono nw">lib/src/renderer/neon/neon-renderer.cpp</td><td>The CPU side: dirty checks, quad sizing, perimeter samples, all three LUT bakes.</td></tr>
+            <tr><td class="mono nw">lib/internal/renderer/neon/neon-tuning.h</td><td>Every constant, pasted into the shaders by their <code>#include</code> lines at build time.</td></tr>
           </tbody>
         </table>
       </div>
@@ -455,7 +455,7 @@
 
       <div class="note">
         <span class="tag">Single source of truth</span>
-        <code>neon-tuning.h</code> is <code>#define</code>-based rather than <code>constexpr</code> because it is compiled as <em>both</em> GLSL and C++. GLSL ES 3.00 has no <code>constexpr</code> and rejects the <code>f</code> float suffix, so plain macros are the only form valid in both languages. The file is pasted in verbatim by the shader's <code>#include "renderer/neon-tuning.h"</code> line, so a shader constant and its C++ counterpart cannot drift.
+        <code>neon-tuning.h</code> is <code>#define</code>-based rather than <code>constexpr</code> because it is compiled as <em>both</em> GLSL and C++. GLSL ES 3.00 has no <code>constexpr</code> and rejects the <code>f</code> float suffix, so plain macros are the only form valid in both languages. The file is pasted in verbatim by the shader's <code>#include "renderer/neon/neon-tuning.h"</code> line, so a shader constant and its C++ counterpart cannot drift.
       </div>
     </section>
 

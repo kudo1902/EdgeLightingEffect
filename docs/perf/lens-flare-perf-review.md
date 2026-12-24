@@ -8,7 +8,7 @@ later follow-up on another machine: changes 6 and 7, which gate the hex sprite
 the first round could not.
 
 Design rationale for the individual pieces lives beside the code, in
-`lib/shaders/lens-flare.frag` and `lib/internal/renderer/lens-flare-tuning.h`;
+`lib/shaders/lens-flare.frag` and `lib/internal/renderer/lens-flare/lens-flare-tuning.h`;
 this document is the evidence.
 
 ## 1. What is being compared
@@ -87,7 +87,7 @@ finding in its own right - see section 5.
 
 The bounds are solved on the CPU from constants that live in the shader terms,
 which is exactly the coupling `droplets-tuning.h` exists to prevent. So change
-2 also added `lib/internal/renderer/lens-flare-tuning.h`, injected into
+2 also added `lib/internal/renderer/lens-flare/lens-flare-tuning.h`, injected into
 `lens-flare.frag` via `@LENS_FLARE_TUNING@` and `#include`d by the renderer,
 following the droplets and neon precedent. Both derivations are written out in
 that header, next to the constants they consume.

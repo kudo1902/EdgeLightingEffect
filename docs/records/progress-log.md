@@ -563,7 +563,7 @@ in the gather key, are caught by mutation too. Next: D3.
 ## 2026-12-14 - D5: uniform handles
 
 Every uniform is resolved once after link into a typed `Uniform<T>` handle
-(`gl/uniform.h`; the neon's in `renderer/neon-uniforms.h`, held by
+(`gl/uniform.h`; the neon's in `renderer/neon/neon-uniforms.h`, held by
 `NeonPrograms`), and the string `SetUniform` API is gone (d7f5d5c..960b59c,
 2df6dc5, 541b105). A name the compiler removed is a null handle that ignores
 writes, so the Tizen `uniform '...' not found` log cannot occur and the

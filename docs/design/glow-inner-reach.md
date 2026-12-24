@@ -13,7 +13,7 @@ strips instead of two triangles, and configs that get no hole are byte-identical
 to before.
 
 Code: `GetGlowInnerReach`, `GetGlowEmissionBound` and `GetGlowInvisibleLevel` in
-`lib/src/renderer/neon-renderer.cpp`, consumed by `setupGeometry` (the hole) and
+`lib/src/renderer/neon/neon-renderer.cpp`, consumed by `setupGeometry` (the hole) and
 `setupRingGeometry` (the scaled path's blit). No shader changed.
 
 ## 1. The report
