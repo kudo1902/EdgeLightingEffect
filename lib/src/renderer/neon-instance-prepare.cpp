@@ -29,6 +29,11 @@ namespace EdgeLighting
         using namespace NeonDetail;
     }
 
+    // ===== The offscreen phase, one method per stage ===========================
+    // The passes below ran in this order inside one function, over locals; the
+    // locals are mPlan now. Each stage is the rect's own, so NeonRenderer can
+    // run a stage on every rect before the next.
+
     void NeonInstance::RenderOffscreen(const FrameContext &ctx)
     {
         // One rect's frame: the stages in order. NeonRenderer calls the same
