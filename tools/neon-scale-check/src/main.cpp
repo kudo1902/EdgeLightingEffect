@@ -1128,6 +1128,8 @@ int main(int argc, char **argv)
     {
         return NotchCheck(argc, argv);
     }
+#endif
+#ifdef NEON_SCALE_CHECK_BATCH_REFERENCE
     if (argc >= 2 && std::strcmp(argv[1], "batch-reference") == 0)
     {
         return BatchReferenceCheck(argc, argv);

@@ -197,6 +197,7 @@ if(NOT _el_standalone)
         src/spotlight-reuse.cpp src/state-calls.cpp)
     target_compile_definitions(neon-scale-check PRIVATE
         NEON_SCALE_CHECK_SEQUENCE=1 NEON_SCALE_CHECK_MIRRORS=1 NEON_SCALE_CHECK_INSTANCES=1
+        NEON_SCALE_CHECK_BATCH_REFERENCE=1
         NEON_SCALE_CHECK_ANIMATION_TARGET=1 NEON_SCALE_CHECK_PRESETS=1
         NEON_SCALE_CHECK_FLARE_REUSE=1 NEON_SCALE_CHECK_HOST=1 NEON_SCALE_CHECK_HOST_STATE=1
         NEON_SCALE_CHECK_CONTEXT_LOSS=1 NEON_SCALE_CHECK_UNIFORMS=1)
@@ -255,6 +256,16 @@ else()
     if(_el_has_extra_neons)
         target_sources(neon-scale-check PRIVATE src/instances.cpp src/notch.cpp)
         target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_INSTANCES=1)
+    endif()
+
+    # `batch-reference` needs the summed neon's crossing tiles (C4 of the batch
+    # plan, NeonBypass::CROSSING_TILES). Until 2026-12-24 its call was compiled
+    # with `instances` while its source was never added here, so every
+    # standalone build failed to link.
+    file(STRINGS "${_el_neon_header}" _el_has_crossing_tiles REGEX "CROSSING_TILES")
+    if(_el_has_crossing_tiles)
+        target_sources(neon-scale-check PRIVATE src/batch-reference.cpp)
+        target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_BATCH_REFERENCE=1)
     endif()
 
     # `animation-target` needs Animation::SetNeonTarget (step 5 of the multi-rect plan).
