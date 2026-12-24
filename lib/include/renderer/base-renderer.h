@@ -15,29 +15,19 @@ namespace EdgeLighting
     // take it with EnterGLState, which only a renderer that draws includes.
     class GLStateScope;
 
-    /// Abstract base class for all renderers in the EdgeLighting pipeline.
+    /// Base class of every renderer: one visual layer, driven by an
+    /// @ref EdgeLightingEffect. Settings arrive only through @ref OnConfigChanged;
+    /// each frame is @ref Update, then every layer's @ref RenderOffscreen, then
+    /// every layer's @ref Render.
     ///
-    /// Each renderer draws a single visual layer (stroke, wireframe, etc.)
-    /// and is driven by the shared @ref EdgeLightingEffect update/render loop.
-    ///
-    /// @par One effect, and no re-entry (I121)
-    /// - A renderer belongs to ONE effect. @ref EdgeLightingEffect::AddRenderer
-    ///   refuses (logs, adds nothing) a renderer that is already in an effect:
-    ///   the effect hands it its shared-buffer registry, and a second effect
-    ///   would replace it. The effect gives the renderer back when it is
-    ///   destroyed (the renderer's registry is cleared), so it can then be added
-    ///   to another effect. Build one renderer per effect, or add it to the
-    ///   next after the first is gone.
-    /// - While the effect calls into a renderer - @ref Initialize, @ref Update,
-    ///   @ref RenderOffscreen, @ref Render, @ref OnConfigChanged,
-    ///   @ref OnContextLost, @ref OnContextRestored - it is walking its
-    ///   renderers and holds references into its config. A renderer (or any
-    ///   host code the callback runs) must NOT call, on that effect, AddRenderer,
-    ///   SetLayerOrder, SetRendererOrder, SetConfig, SetRestoreHostState,
-    ///   Initialize, Update, Render, OnContextLost or OnContextRestored: each is
-    ///   refused with an error log (it returns false where it returns a bool)
-    ///   and changes nothing. A renderer that wants a different config or
-    ///   order asks its host, which calls the effect between frames.
+    /// @par One effect, no re-entry (I121)
+    /// A renderer belongs to ONE effect: @ref EdgeLightingEffect::AddRenderer
+    /// refuses one already in an effect, which frees it when destroyed. While the
+    /// effect calls into a renderer, a call back into that effect that would
+    /// change its renderers or config (AddRenderer, SetLayerOrder,
+    /// SetRendererOrder, SetConfig, SetRestoreHostState, Initialize, Update,
+    /// Render, the context calls) is refused and logged; ask the host to make it
+    /// between frames.
     class BaseRenderer
     {
     public:
@@ -57,45 +47,23 @@ namespace EdgeLighting
         ///             change it makes.
         virtual void Update(const FrameContext &ctx) = 0;
 
-        /// Phase 1 of a frame: draw whatever this layer draws OFFSCREEN - its
-        /// own buffers, and any @ref SharedBuffer it produces - and nothing on
-        /// the caller's framebuffer. @ref EdgeLightingEffect::Render runs it
-        /// for EVERY layer before it runs any layer's @ref Render, so:
-        ///   - a reader's Render sees this frame's shared images wherever it
-        ///     sits in the layer order;
-        ///   - every layer's offscreen work lands before the first draw to the
-        ///     caller's target, which a tile-based GPU then draws in one
-        ///     unbroken run instead of storing and reloading its tiles round
-        ///     each offscreen excursion.
-        /// Leaves the caller's framebuffer and viewport bound as it found them
-        /// (@c ctx.targetFbo, @c ctx.viewportOrigin, @c ctx.viewportSize), and
-        /// the blend state as @ref Render does. Same context as @ref Render, for
-        /// the same frame. Does nothing by default: a layer with no offscreen
-        /// work, or one that keeps it in Render, need not override it.
+        /// Phase 1: draw what this layer draws OFFSCREEN (its own buffers, a
+        /// @ref SharedBuffer it produces), never the caller's framebuffer. Run for
+        /// EVERY layer before any @ref Render, so a reader sees this frame's shared
+        /// images and a tiler draws the caller's target in one run. Restores the
+        /// framebuffer and viewport @p ctx names. Does nothing by default.
         virtual void RenderOffscreen(const FrameContext &ctx) { (void)ctx; }
 
         /// Phase 2 of a frame: draws the renderer's visual layer onto the
         /// caller's framebuffer, after every layer's @ref RenderOffscreen.
         ///
-        /// @pre The effect has bound @c ctx.targetFbo and set the GL viewport to
-        ///      (@c ctx.viewportOrigin, @c ctx.viewportSize); the layer draws
-        ///      into that rectangle and nothing else, relying on the viewport to
-        ///      clip. A pass that retargets (an offscreen buffer) returns to
-        ///      exactly that framebuffer and viewport, rebuilt from @c ctx -
-        ///      never from a query of GL's current state.
-        ///
-        ///      Shaders that read @c gl_FragCoord (a WINDOW coordinate) subtract
-        ///      the origin, so a layer draws the same pixels wherever in the
-        ///      target the effect's rectangle sits.
-        ///
-        ///      The host's fixed-function state is NOT a precondition: the
-        ///      layer applies the whole state each draw needs through
-        ///      @ref AcquireGLState (a @ref PipelineState), and the effect puts
-        ///      the host's back after the frame. The one thing of the host's
-        ///      that a draw onto the caller's framebuffer honours is its
-        ///      scissor box (@ref GLState::OnCaller); an offscreen draw ignores
-        ///      it.
-        ///
+        /// @pre The effect has bound @c ctx.targetFbo and set the viewport to
+        ///      (@c ctx.viewportOrigin, @c ctx.viewportSize); the layer draws only
+        ///      there. A pass that retargets returns to exactly that, rebuilt from
+        ///      @p ctx, never from a query of GL. A shader reading @c gl_FragCoord
+        ///      subtracts the origin. The host's fixed-function state is not a
+        ///      precondition: each draw applies its whole @ref PipelineState through
+        ///      @ref EnterGLState, and only the host's scissor clips the composites.
         /// @param ctx  The frame - see @ref FrameContext.
         virtual void Render(const FrameContext &ctx) = 0;
 
@@ -114,35 +82,19 @@ namespace EdgeLighting
         /// The effect refuses a renderer whose id is NONE or unregistered.
         virtual RendererId GetRendererId() const = 0;
 
-        /// The host's GL context was lost (or destroyed): every GL object this
-        /// renderer made is gone, and no GL call may be made - there may be no
-        /// context current, or a dead one, and a delete of a name from it would
-        /// land on a live object of the next context that reuses the number.
-        /// The effect calls it from @ref EdgeLightingEffect::OnContextLost,
-        /// after @ref GLContext::Lost has made every library wrapper (Texture,
-        /// Framebuffer, ShaderProgram, VertexArray, UniformBuffer) forget its
-        /// names, so a renderer built on them has nothing to release. What it
-        /// does have to do is forget what it REMEMBERS having done: every
-        /// "already built", "already uploaded" and "last drawn under this key"
-        /// flag, each of which would otherwise skip the work that remakes the
-        /// object. Does nothing by default: a host's own renderer that holds
-        /// raw GL names (not library wrappers) must drop them itself here,
-        /// without a GL call. @pre No GL call.
-        ///
-        /// A host renderer whose Initialize guards on its own "initialised"
-        /// flag (or any "already built" record) must clear it here, or
-        /// override @ref OnContextRestored: the default restore runs
-        /// Initialize, which would otherwise return at once over objects that
-        /// no longer exist.
+        /// The context was lost: every GL object this renderer made is gone and no
+        /// GL call may be made. The library's wrappers have already forgotten their
+        /// names, so what is left is to forget what the renderer REMEMBERS doing -
+        /// every "already built", "already uploaded" and "last drawn under this key"
+        /// record, which would skip the work that remakes it. A host renderer holding
+        /// raw GL names drops them here without a call, and clears any flag its
+        /// Initialize guards on (the default @ref OnContextRestored runs Initialize).
+        /// Does nothing by default.
         virtual void OnContextLost() {}
 
-        /// A new context is current: remake what @ref OnContextLost forgot. The
-        /// effect calls it from @ref EdgeLightingEffect::OnContextRestored,
-        /// then hands every renderer its config again so its rebuild gates all
-        /// run. By default it runs @ref Initialize, which is what makes a
-        /// renderer's GL state in the first place; a built-in's Initialize is
-        /// safe to run again on stale wrappers. @return false on failure,
-        /// like Initialize.
+        /// A new context is current: remake what @ref OnContextLost forgot; the
+        /// effect then hands the config again with every rebuild gate open. Runs
+        /// @ref Initialize by default. @return false on failure.
         virtual bool OnContextRestored() { return Initialize(); }
 
     protected:
@@ -177,7 +129,7 @@ namespace EdgeLighting
 
     private:
         std::shared_ptr<SharedBufferRegistry> mSharedBufferRegistry; ///< See @ref GetSharedBufferRegistry.
-        std::unique_ptr<GLState> mFallbackGLState; ///< Made on first need; see @ref AcquireGLState.
+        std::unique_ptr<GLState> mFallbackGLState; ///< Made on first need; see @ref EnterGLState.
     };
 
 } // namespace EdgeLighting

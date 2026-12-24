@@ -14,28 +14,17 @@ namespace EdgeLighting
 
     class BaseRenderer;
 
-    /// The directory of renderers the effect can create by id, and the one
-    /// place that knows which concrete classes exist.
+    /// The directory of renderers the effect can create by id, and the one place
+    /// that knows which concrete classes exist (@ref EdgeLightingEffect names
+    /// none). The built-ins are an explicit table, @c RegisterBuiltinRenderers,
+    /// called from @ref Instance - a static registrar in a static library's
+    /// unreferenced object file would be dropped by the linker. A host registers
+    /// its own with @ref Register.
     ///
-    /// @ref EdgeLightingEffect names no renderer class: @c AddRenderer(id)
-    /// asks the registry for one. The library's own five are listed in
-    /// @c RegisterBuiltinRenderers (renderer/builtin-renderers.cpp), called
-    /// once from @ref Instance - an explicit table rather than a static
-    /// registrar per translation unit, because an object file of a static
-    /// library that nothing references is dropped by the linker, registrar
-    /// and all. A host registers its own with @ref Register, from its own
-    /// code (a static registrar in a host EXECUTABLE works, in a host static
-    /// library it has the same dropping problem).
-    ///
-    /// Names and ids are PROCESS-WIDE and never forgotten (there is no
-    /// Unregister: an id may still be held by an effect). A host registers
-    /// each renderer ONCE and reuses the id for every effect it builds -
-    /// @ref Find with the name first; registering the same name again is
-    /// refused with @ref RendererId::NONE, it does not return the old id.
-    ///
-    /// Each copy of the library has its own registry: the C dylib's, and the
-    /// static library a C++ host links. A renderer registered in one is
-    /// invisible to the other, which is right - C has no way to name one.
+    /// Names and ids are process-wide and never forgotten (an effect may hold
+    /// one): register each renderer ONCE and reuse the id (@ref Find first; a
+    /// second @ref Register of a name returns @ref RendererId::NONE). Each binary
+    /// carrying the library has its own registry.
     class RendererRegistry
     {
     public:
