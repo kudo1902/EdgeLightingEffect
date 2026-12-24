@@ -63,9 +63,10 @@ One file per unit, `*-test.cpp`:
 (`neon-scale-check animation-target` is CPU only and registered with ctest by `tools/neon-scale-check/CMakeLists.txt` when the tools are built; it is not part of this binary.)
 (`neon-test-helpers.h` holds the config builders both neon files share.)
 
-`lib/src` is on the test target's private include path, which is how the two
-neon files reach the internal headers `renderer/neon/neon-geometry.h` and
-`renderer/neon/neon-glow-cover-layout.h`. A test's expected value comes from the
+The test target links `edge-lighting-internal`, which puts `lib/internal` on
+its include path: that is how the two neon files reach
+`renderer/neon/neon-geometry.h` (one include for the `neon-geometry-*.h`
+family) and `renderer/neon/neon-glow-cover-layout.h`. A test's expected value comes from the
 function's own comment, `CLAUDE.md` or a hand computation written beside it -
 never from the formula re-implemented - and the dirty-piece masks are tested
 exactly on hand-derived cases, not only as a subset of the supports, since a

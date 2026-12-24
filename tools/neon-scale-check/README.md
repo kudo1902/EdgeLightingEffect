@@ -643,7 +643,8 @@ is the business of `shapes`, not of this comparison.
 ```
 
 The neon's CPU mirrors of shader terms, checked against the shader. Four
-functions in `lib/internal/renderer/neon/neon-geometry.h` let the renderer SKIP
+functions in `lib/internal/renderer/neon/` (`neon-geometry-bounds.h` and
+`neon-geometry-predicates.h`) let the renderer SKIP
 work it has proved invisible, and each proof is a hand copy of a shader term:
 if the copy drifts, a faint tail of glow is clipped and nothing else notices.
 Each has a bit in `NeonBypass::SHORTCUTS` that turns the shortcut off (the bits
