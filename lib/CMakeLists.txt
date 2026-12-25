@@ -107,6 +107,7 @@ add_library(edge-lighting STATIC
     src/renderer/droplets/droplets-renderer.cpp
     src/renderer/lens-flare/lens-flare-renderer.cpp
     src/renderer/spotlight/spotlight-renderer.cpp
+    src/renderer/spotlight/spotlight-strips.cpp
     src/gl/capture-util.cpp
     src/gl/stb-image.cpp
     src/util/log-util.cpp

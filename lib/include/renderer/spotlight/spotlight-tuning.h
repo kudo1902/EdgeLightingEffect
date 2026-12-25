@@ -25,8 +25,8 @@
 /// `smoothstep(-apertureWidth, SPOT_NEAR_FADE * apertureWidth, along)`. Shader
 /// only, but the strip depends on it twice: its start covers this fade only up
 /// to 2.0, and this fade's slack is what covers the first chord's cut (up to
-/// ~1.7 px). Re-run the grid check in buildStrips if it moves. Notes: "Near
-/// fade".
+/// ~1.7 px). tests/spotlight-strips-test.cpp fails if a lit fragment falls
+/// outside a strip. Notes: "Near fade".
 #define SPOT_NEAR_FADE            1.6
 
 /// The aperture bloom's window:
@@ -65,8 +65,8 @@
 
 /// Quads per lamp along the beam; each sample is widened to its neighbours'
 /// midpoints, so a chord bulges outward. The image is identical at any value;
-/// LOWERING it spends SPOT_NEAR_FADE's slack - re-run the grid check in
-/// buildStrips first. Notes: "Strip segments".
+/// LOWERING it spends SPOT_NEAR_FADE's slack (tests/spotlight-strips-test.cpp is
+/// the check). Notes: "Strip segments".
 #define SPOT_STRIP_SEGMENTS       12
 
 /// Ordered dither, peak to peak in destination steps, by spotlight.frag at

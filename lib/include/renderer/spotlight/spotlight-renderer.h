@@ -5,7 +5,7 @@
 #include "gl/shader-program.h"
 #include "gl/vertex-array.h"
 #include "buffer/scaled-target.h"
-#include "gl/framebuffer.h"
+#include "renderer/spotlight/spotlight-strips.h"
 
 #include <vector>
 
@@ -42,7 +42,7 @@ namespace EdgeLighting
     /// **The geometry bounds the light.** Each lamp gets a strip of
     /// @c SPOT_STRIP_SEGMENTS quads round the region where it writes at least
     /// half an 8-bit step, solved by inverting spotlight.frag's falloff
-    /// (SolveConeAcross in the .cpp). All strips share one VBO and one draw. A
+    /// (@ref SpotlightStrips::BuildStrips). All strips share one VBO and one draw. A
     /// @c ClipMode::KEEP_INSIDE clip also narrows a clipped lamp's strip;
     /// @c KEEP_OUTSIDE cannot, its region being unbounded.
     ///
@@ -75,28 +75,6 @@ namespace EdgeLighting
         virtual RendererId GetRendererId() const override { return ToId(RendererLayer::SPOTLIGHT); }
 
     private:
-        /// One vertex of a lamp's strip. Everything but @c pos and @c local is
-        /// constant across the strip.
-        typedef struct StripVertex
-        {
-            float pos[2];   ///< App px, top-left origin, +y down.
-            float local[2]; ///< (along, across) px in the lamp's frame.
-            float p0[4];    ///< tanHalfBeam, throwLength, softK, intensity.
-            float p1[4];    ///< apertureWidth, bloom, bloomRadius, bloomWindow.
-            float color[3]; ///< Linear RGB.
-            /// How much of @c SpotlightConfig::clipArea this lamp honours: 1 for a
-            /// clipped lamp, 0 for one that crosses the area freely. The shader
-            /// blends by it (`mix(1.0, mask, w)`).
-            float clipWeight;
-            /// Exponent on the cone's spread term: @c SpotLight::spreadFalloff,
-            /// clamped by DeriveLamp.
-            float spreadFalloff;
-        } StripVertex;
-
-        static_assert(sizeof(StripVertex) == 17 * sizeof(float),
-                      "StripVertex must be tightly packed - ensureBuffer's "
-                      "attribute pointers use sizeof(StripVertex) as the stride.");
-
         bool setupShaders();
         void setupBlitGeometry();
 
@@ -105,12 +83,12 @@ namespace EdgeLighting
         /// animation.
         void ensureBuffer();
 
-        /// Solve every enabled lamp's support and upload the strips.
+        /// Build the strips (@ref SpotlightStrips::BuildStrips) and upload them.
         ///
         /// Runs from @ref OnConfigChanged (and @ref Initialize): its inputs are
         /// @c Config::spotlight and the resolved clip alone. Under an animation of a
         /// lamp that is every frame.
-        void buildStrips(const SpotlightConfig &spotlight);
+        void uploadStrips(const SpotlightConfig &spotlight);
 
         /// Draw the strips into whatever is bound, through the y-flipped ortho over
         /// the @p viewportWidth x @p viewportHeight app viewport, whatever the
@@ -160,11 +138,11 @@ namespace EdgeLighting
         /// @c clipShape named no shape at the last change: logged once per change.
         bool mLoggedDangling = false;
 
-        /// Staging for @ref buildStrips. A member, never shrunk, so an animation
+        /// Staging for @ref uploadStrips. A member, never shrunk, so an animation
         /// does not allocate it every frame.
-        std::vector<StripVertex> mStripVerts;
+        std::vector<SpotlightStrips::StripVertex> mStripVerts;
 
-        int mVertexCount = 0;      ///< Vertices @ref buildStrips last wrote.
+        int mVertexCount = 0;      ///< Vertices @ref uploadStrips last wrote.
         bool mBufferReady = false; ///< Whether @ref ensureBuffer has run.
         /// Whether the VBO holds the strips of @c mCurrentSpotlight.
         bool mBuilt = false;
