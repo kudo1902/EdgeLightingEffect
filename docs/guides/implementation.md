@@ -348,7 +348,8 @@ its labels, ranges and enum names), attaches animations and calls `Update` and
 
 [`lib/include/gl/`](../../lib/include/gl) provides move-only RAII wrappers:
 `ShaderProgram` (which resolves each uniform once, after link, into a typed
-`Uniform<T>` handle that skips unchanged values; see CLAUDE.md, "Uniform handles"), `VertexArray`,
+`Uniform<T>` handle that skips unchanged values; see
+[internals](internals.md#uniform-handles)), `VertexArray`,
 `Framebuffer`, `UniformBuffer`, `Texture` / `Texture2D`. `gl-header.h` is the
 single include for `<glad/glad.h>`. Use these; do not call `glGen*` / `glDelete*`
 directly in renderer code.

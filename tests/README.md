@@ -158,7 +158,7 @@ bumping its stamp, the segment table's release after a failed fill program,
 two shader guards. `TimestampedPath`'s `localtime_r` has none either.
 
 In the neon files a test's expected value comes from the function's own comment,
-`CLAUDE.md` or a hand computation written beside it - never from the formula
+`docs/guides/internals.md` or a hand computation written beside it - never from the formula
 re-implemented. The dirty-piece masks are tested exactly on hand-derived cases, not only
 as a subset of the supports: a mask that drops a piece passes every subset check.
 

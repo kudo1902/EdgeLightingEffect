@@ -139,7 +139,7 @@ namespace NeonScaleCheck
         //   reduced scale against 1.0: 0.5 -> 4, 0.25 -> 7, 0.125 -> 13
         //   RGBA8 buffer against RGBA16F at the same scale: 3 (0.5 and 0.25)
         // Each bound is 2x the measurement, so a real change in a reduced path fails and
-        // driver rounding does not. (CLAUDE.md's 11/255 for 0.5 -> 1.0 is a different,
+        // driver rounding does not. (docs/guides/internals.md's 11/255 for 0.5 -> 1.0 is a different,
         // brighter on-device scene.) Raising one needs a reason written beside it.
         constexpr int SCALE_BOUND_0_5 = 8;
         constexpr int SCALE_BOUND_0_25 = 14;

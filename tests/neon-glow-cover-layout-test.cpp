@@ -201,7 +201,7 @@ TEST(NeonGlowCoverLayoutTest, TableWidthDoesNotGrowWithAWiderGlow)
 TEST(NeonGlowCoverLayoutTest, TableWidthMatchesTheDocumentedExamples)
 {
     // Arrange: the examples table of docs/design/neon-glow-cover-resolution-plan.md
-    // (section 3) and CLAUDE.md. By hand, at kh = 5: spacing = clamp(0.8 * 5, 1.6, 5) = 4 px per column;
+    // (section 3) and docs/guides/internals.md. By hand, at kh = 5: spacing = clamp(0.8 * 5, 1.6, 5) = 4 px per column;
     // longest band = (long side - 2 r) + pi / 2 r.
     //  960 x 540, r 40:  880 + 62.8 = 943 px -> ceil(943 / 4) = 236 columns;
     //                    2 + 128 + 64 + 236 = 430 -> next multiple of 64 = 448.

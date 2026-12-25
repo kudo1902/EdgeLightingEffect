@@ -37,6 +37,7 @@ pass and shader stage, with renders from the library itself.
 | document | what it is |
 | -------- | ---------- |
 | [`implementation.md`](guides/implementation.md) | The library's structure and the per-frame flow. Start here. |
+| [`internals.md`](guides/internals.md) | Every mechanism, what enforces it and what must change with it, a section each. The long form of `CLAUDE.md`'s rules; read a section before changing the code it covers. |
 | [`neon-onboarding-guide.md`](guides/neon-onboarding-guide.md) | The long on-ramp: GPU concepts, then the neon field by field, pass by pass, shader by shader. Ends with pitfalls, recipes and exercises. |
 | [`effect-reference.md`](guides/effect-reference.md) | What each neon parameter does to the picture, with recipes. |
 | [`config-reference.md`](guides/config-reference.md) | Every field of `lib/include/config/config.h`: type, unit, default, range. The lookup table; `effect-reference.md` is the explanation. |

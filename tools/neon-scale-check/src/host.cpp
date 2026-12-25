@@ -42,7 +42,7 @@ namespace NeonScaleCheck
             /// spotlight's lamp-local strip coordinates) interpolate in window
             /// coordinates, where the fragment's rounding depends on the origin's
             /// parity: the neon's vPos has the same property (see the
-            /// REGION_ORIGIN_SNAP note in CLAUDE.md), and no origin the host
+            /// REGION_ORIGIN_SNAP note in docs/guides/internals.md), and no origin the host
             /// chooses can be snapped here. An ALIGNED origin is always exact,
             /// which is where a missing origin subtraction shows.
             int oddTolerance = 0;

@@ -208,6 +208,7 @@ upstream license.
 ## Working on this repo
 
 The documentation starts at [`docs/README.md`](docs/README.md). See
-[`CLAUDE.md`](CLAUDE.md) for architecture notes aimed at Claude Code and
-other AI assistants, and [`AGENTS.md`](AGENTS.md) for the naming conventions in
+[`docs/guides/internals.md`](docs/guides/internals.md) for the mechanisms and what has
+to change together, [`CLAUDE.md`](CLAUDE.md) for the short rules Claude Code and
+other AI assistants load, and [`AGENTS.md`](AGENTS.md) for the naming conventions in
 full detail.
