@@ -21,7 +21,7 @@ headers under `lib/include/`, the headers win.
 
 macOS arm64 only in practice: `external/lib/` ships macOS GLFW binaries and the
 imported location is hardcoded to `libglfw.3.dylib`. The `PLATFORM_WINDOWS` /
-`PLATFORM_LINUX` branches in the root `CMakeLists.txt` are unfinished
+`PLATFORM_LINUX` branches in `cmake/edge-lighting-platform.cmake` are unfinished
 scaffolding.
 
 ## 2. The one structural idea

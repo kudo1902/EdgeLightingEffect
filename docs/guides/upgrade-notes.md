@@ -1088,3 +1088,17 @@ a new one included.
 `renderer/`, `util/`) meant looking in two places for every header, a second
 target for tools and tests, and a rule about which root a new header goes in.
 The owner chose one root over keeping the built-in layers off a host's path.
+
+## 27. The target carries what a host needs (2026-12-25)
+
+**Nothing to do** for a host that already builds. Three things can be deleted or
+will change:
+
+- **C++17 comes with the target.** A `CMAKE_CXX_STANDARD` set only for this library
+  is no longer needed. A target at C++14 that links `edge-lighting` is raised to 17.
+- **The compile-time log level comes with it too.** A host that defines
+  `EDGE_LIGHTING_LOG_LEVEL` itself should set the CMake cache option of that name
+  instead, or the two definitions collide.
+- **Adding the repository root works, and adds the library alone.** It no longer sets
+  the build type, builds the demo or defines `glad` and `glfw` targets; a host that
+  used those two brings its own.

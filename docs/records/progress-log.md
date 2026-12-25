@@ -101,6 +101,15 @@ byte-identical but for comments naming the two files.
   old line is in one of the two files, but for the document list (the index has it) and
   the setup steps, which were reworded.
 
+### CMake for a host
+
+The library is only ever used through `add_subdirectory`, and nothing tried it. A small
+host failed to compile (no C++17 on the target), compiled the headers at another log level
+than the library, and could not configure when it added the root (the demo's paths, a
+forced build type). `lib/` alone built at `-O0`. The settings now sit on the target or
+behind a top-level check, and three `host-project-*` tests, seen to fail first, hold it.
+See [`internals.md`](../guides/internals.md#inside-a-hosts-build).
+
 ### Header comments
 
 Every header read and its comments cut to what a thing means, its contract,

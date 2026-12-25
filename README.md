@@ -28,6 +28,19 @@ The demo opens two windows sharing a GL context: the main render surface and a
 floating debug panel with all the sliders. `RES_DIR` is baked into the demo
 binary at compile time, so the demo can be launched from anywhere.
 
+## Use it in another project
+
+Add `lib/` (or the repository root) and link the target, plus your own glad:
+
+```cmake
+add_subdirectory(EdgeLightingEffect/lib edge-lighting)
+target_link_libraries(my-app PRIVATE edge-lighting glad)
+```
+
+The target brings its include paths, C++17 and its compile-time log level. It
+brings no glad, no GLFW and no demo, and leaves your build type alone, so set one:
+an empty `CMAKE_BUILD_TYPE` builds the library without optimisation.
+
 ## Renderers
 
 Five visual layers, independent and additive. Enable any subset via `Config`.

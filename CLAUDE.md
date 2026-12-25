@@ -44,7 +44,7 @@ cmake --build build
 - The default is a **Release** build; pass `-DCMAKE_BUILD_TYPE=Debug` explicitly.
 - For any change configure with `-DEDGE_LIGHTING_BUILD_TESTS=ON -DEDGE_LIGHTING_BUILD_TOOLS=ON -DEDGE_LIGHTING_WERROR=ON`. First-party code is warning-free under `-Wall -Wextra`; those flags never go on `external/`, ImGui, glad, googletest or stb.
 - `ctest --test-dir build --output-on-failure` runs the CPU tests and the python gates. CPU tests need no GL context and must never call GL. A missing Python or clang is a configure error unless `-DEDGE_LIGHTING_ALLOW_SKIPPED_GATES=ON`; `doxygen-refs` exists only where Doxygen is installed. See [`tests/README.md`](tests/README.md).
-- `lib/` also configures alone. There are no `install()` rules, by the owner's decision: the library is consumed with `add_subdirectory`.
+- There are no `install()` rules, by the owner's decision: a host adds `lib/` or the root with `add_subdirectory`. What a host needs goes on the `edge-lighting` target as `PUBLIC`, never in a directory setting; the `host-project-*` tests hold it ([internals](docs/guides/internals.md#inside-a-hosts-build)). `lib/` also configures alone.
 - Only macOS builds today; the Windows and Linux branches are unfinished scaffolding.
 - `RES_DIR` is compiled into the demo. Image credits are in `res/CREDITS.md`.
 
