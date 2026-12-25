@@ -1348,7 +1348,7 @@ compiles it. A program that fails to compile is logged once, recorded in
 | `mRingMesh` | rect-local, full-res px | the edge ring |
 | `mBlitMesh` | rect-local, full-res px | the blit area: what can be lit outside the ring |
 | `mGatherMesh` | rect-local, scaled px | the gather pass's quad |
-| `mFullscreenVertexArray` (a plain `VertexArray`) | NDC | a static full-screen quad: the emission and coverage-table passes, and the fill's fallback |
+| `mFullscreenVertexArray` (a plain `VertexArray`) | NDC | a static full-screen quad: the emission and coverage-table passes, and the shared buffer's combine and resolve |
 
 **Uniform buffers:** `mLightBlocks.segment` (binding 0), `mLoopSamplesBlock`
 (binding 1), `mLightBlocks.arc` (binding 2). See Part 1.5.
@@ -1834,8 +1834,8 @@ line; the frame is the same bits either way.*
 | **Runs** | When `opaqueMode != NONE`. Always full resolution. |
 | **Target** | The caller's framebuffer. The host's scissor applies. |
 | **State** | Blend on, premultiplied-over. |
-| **Fast path** | If the fill covers the whole viewport and no depth or stencil test is enabled: intersect the viewport with the host's scissor box, scissor to it, `glClearBufferfv(GL_COLOR, 0, {rgb, 1})`, restore the scissor. No draw. |
-| **Geometry** | `mFillMesh` (full-res, `ortho * translate(centerFull)`), or the full-screen quad when there is no band. |
+| **Fast path** | If the fill covers the whole viewport (`FillsWholeViewport`): intersect the viewport with the host's scissor box, scissor to it, `glClearBufferfv(GL_COLOR, 0, {rgb, 1})`, restore the scissor. No draw. |
+| **Geometry** | `mFillMesh` (full-res, `ortho * translate(centerFull)`). None for a fill that covers every pixel, which is a clear. |
 | **Uniforms** | `uMVP`, `uRectSize`, `uCornerRadius`, `uRectCenter` (GL window coords), `uOpaqueMode`, the fill's four cutoff values (unscaled), `uOpaqueColor`. |
 | **Output** | `vec4(opaqueColor.rgb * coverage, coverage)`. |
 
