@@ -6,34 +6,20 @@ precision highp float;
 // ---------------------------------------------------------------------------
 // The segment table's fill (pass 0f).
 //
-// The glow coverage table (neon-glow-cover.frag) holds, per piece of the
-// emitter, the arcs' coverage on .r / .g and the segments' on .b / .a. An
-// arc's coverage has edges as sharp as its 14 px feather, so the table is as
-// wide as the arcs need (NeonRenderer::GetGlowCoverWidth). A segment is a
-// Gaussian bell whose standard deviation is a third of its length - tens to
-// hundreds of px - and baking its channels at the arcs' width integrated
-// every bell at four to eight times the columns it needs, which made the bake
-// the largest pass of every frame that moved a segment.
+// A segment's bell is far wider than an arc's 14 px feather, so the segments are
+// baked into a narrow table of their own (neon-glow-cover.frag with uBakeTarget 1),
+// and this copies them into the main table's .b / .a, under a colour mask that
+// leaves .r / .g alone: for each texel, decode what the MAIN table's texel holds
+// through the main layout's inverse map, find the same position in the segment
+// table through ITS layout's forward map, and take one linear fetch. So neon.frag
+// still reads one texel per piece.
 //
-// So the segments are baked into a narrow table of their own (the bake with
-// uBakeTarget 1, its own layout), and this copies them into the main table's
-// .b / .a, under a colour mask that leaves .r / .g alone: for each texel of
-// a piece, decode what the MAIN table's texel holds - a straight's projection
-// and distance, or a corner's offset from its centre - through the main
-// layout's inverse map, find where the segment table holds the same position
-// through ITS layout's forward map, and take one linear fetch there. So
-// neon.frag still reads one texel per piece, unchanged, and pays nothing for
-// the split; the cost is this pass, on the frames a segment moved.
+// The maps and the texel decode are neon-pieces.glsl's, so this places a texel
+// exactly where the bake does. Lengths are fractions of the perimeter.
 //
-// Both maps are neon-pieces.glsl's (NEON_GLOW_COVER_FILL compiles both
-// halves), with the same texel decode as the bake (glowCoverTexel), so this
-// places a texel exactly where the bake does. Lengths are fractions of the
-// perimeter, as the bake's.
-//
-// The value is copied ENCODED, c / (1 + c), and filtered so, as neon.frag
-// filters the main table: the segment table's columns are a small fraction
-// of a bell wide, so the curvature that filtering in the encoded space adds
-// is far below a level.
+// The value is copied ENCODED, c / (1 + c), and filtered so, as neon.frag filters
+// the main table: the segment table's columns are a small fraction of a bell wide,
+// so the curvature that adds is far below a level.
 // ---------------------------------------------------------------------------
 
 out vec4 fragColor;

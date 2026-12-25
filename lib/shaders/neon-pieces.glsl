@@ -1,29 +1,19 @@
 // ---------------------------------------------------------------------------
-// The emitter's pieces, shared by neon.frag and neon-glow-cover.frag.
+// The emitter's pieces, shared by neon.frag and the glow coverage bake and fill.
 //
-// Not a shader: it has no main(). The two programs that have to agree on it
-// to the texel #include it, after the tuning header
-// (lib/shaders/generate-shaders.cmake resolves the line at build time):
-// neon.frag, which sums the halo and bloom over the emitter's eight pieces and
-// scales each by that piece's coverage from the glow coverage table, and
-// neon-glow-cover.frag, which bakes the table. Three things live here because
-// both sides need them:
+// Not a shader: it has no main(). Include after the tuning header. Three things
+// live here because both sides need them to agree to the texel:
 //
 //   - minimaxAtan, the atan both sides develop a corner with.
-//   - arcTangentSegment, how a corner arc is developed onto a straight line.
-//     neon.frag integrates a corner's halo and bloom along that line, and the
-//     bake convolves the corner's coverage along the same line, so what scales
-//     a corner's glow is the coverage of the extent that glow was integrated
-//     over.
-//   - the table's layout, as a forward map (where a piece's coverage is read,
-//     for neon.frag) next to its inverse (what each texel holds, for the
-//     bake). The two must be exact inverses, which is the reason they sit
-//     side by side rather than one in each file.
+//   - arcTangentSegment, how a corner arc is developed onto a straight line:
+//     neon.frag integrates a corner's halo and bloom along it, and the bake
+//     convolves the corner's coverage along the same line.
+//   - the table's layout, as a forward map (where a piece's coverage is read)
+//     next to its inverse (what each texel holds). The two must be exact
+//     inverses.
 //
-// Every length here is in one unit chosen by the caller - px in neon.frag,
-// perimeter fractions in the bake. The layout depends only on ratios of
-// lengths (to the halo width kh, to a piece's own length), so the two agree
-// whatever the unit and at every resolution scale.
+// Every length here is in one unit the caller chooses - px in neon.frag, perimeter
+// fractions in the bake. The layout depends only on ratios.
 // ---------------------------------------------------------------------------
 
 precision highp float;
@@ -34,20 +24,12 @@ precision highp float;
 #define PIECES_HALF_PI 1.5707963267948966
 
 // --- A cheaper two-argument atan ----------------------------------------
-// The shading's two hottest transcendentals are atans: bloomSegment's (every
-// straight's bloom and every corner's, in neon.frag) and the corner
-// development's `th` below. GLSL's atan(y, x) is the driver's, and measured on
-// an AMD Radeon Pro 5300M this octant-reduced minimax polynomial in its place
-// made every frame whose config animates 1.07-1.11x faster, at 1.0 and 0.5,
-// moving at most 0.016% of a frame's channels by 1 level (I48).
-// Its error is at most 1.7e-6 rad over the whole range - a few float ulps of
-// PI - so nothing downstream can tell it from the built-in.
+// An octant-reduced minimax polynomial in place of the driver's atan(y, x), the
+// shading's hottest transcendental: 1.07-1.11x on animated frames on an AMD Radeon
+// Pro 5300M. Its error is at most 1.7e-6 rad. Undefined only where atan(y, x) is
+// (both zero), where it returns 0.
 //
-// Here rather than in neon.frag so the coverage bake develops the corners
-// through the same function as the read: the two have to agree on `th`.
-// Undefined only where atan(y, x) is (both zero): it returns 0 there.
-// Measure on each target GPU before trusting the gain - a cheaper atan is the
-// most GPU-specific change this file has.
+// Measure on each target GPU before trusting the gain.
 float minimaxAtan(float y, float x) {
     float ax = abs(x);
     float ay = abs(y);
@@ -61,100 +43,52 @@ float minimaxAtan(float y, float x) {
 }
 
 // --- Corner arcs, developed onto their tangent -------------------------
-// The four straights cover the rect's flat runs. Above cornerRadius 0 the
-// emitter also turns through four quarter arcs, and a circular arc has no
-// elementary antiderivative under either kernel. This develops each arc onto a
-// straight line instead: the tangent at whichever ARC POINT IS NEAREST the
-// fragment, carrying the arc's full length PI*r/2 and split about that point.
+// Above cornerRadius 0 the emitter turns through four quarter arcs, and an arc has
+// no elementary antiderivative under either kernel. This develops each onto a
+// straight line: the tangent at whichever ARC POINT IS NEAREST the fragment,
+// carrying the arc's full length PI*r/2, split about that point. So the
+// perpendicular distance is the true one wherever the fragment faces the arc
+// (|length(w) - r|), and the arc abuts the trimmed straights in arclength.
 //
-// That choice is what makes it accurate where the naive one is not. The
-// perpendicular distance it reports is the true distance to the arc wherever
-// the fragment faces it (|length(w) - r|), and the two halves run exactly as
-// far as the real arc does in each direction, so the developed arc abuts the
-// trimmed straights in arclength and the emitter is continuous - no gap and no
-// overlap at the tangent points.
+// `w` is the fragment's offset from the arc centre in that corner's own frame: x
+// along the outward normal of one incident edge, y along the other's. The arc is
+// exactly the first quadrant of `w`, from +x (one tangent point) to +y (the other),
+// and clamping the direction into it is max(w, 0). Off the ends the nearest point
+// is a tangent point: the +x end when w.x >= w.y.
 //
-// `w` is the fragment's offset from the arc centre in that corner's own frame:
-// x along the outward normal of one incident edge, y along the other's, both
-// positive pointing away from the rect. So the arc occupies exactly the first
-// quadrant of `w`, from +x (one tangent point) to +y (the other), and clamping
-// the direction into that quadrant is max(w, 0).
-//
-// Off the ends the nearest arc point is a tangent point, and which one follows
-// from |w - (r,0)|^2 - |w - (0,r)|^2 = 2r*(w.y - w.x): the +x end when
-// w.x >= w.y. That is what the fallback picks, so it is the right clamp for the
-// whole region it covers and not only for the degenerate point that forces it.
-//
-// --- THE DEVELOPMENT RATE IS NOT r. ------------------------------------
-// Laying the arc out at its own arclength - one unit of tangent per unit of
-// arc - is only right for a fragment ON the arc. The exact distance to the
-// point at angle dphi from the nearest one is
+// THE DEVELOPMENT RATE IS NOT r. The exact distance to the point at angle dphi from
+// the nearest one is
 //
 //     D^2 = a^2 + (2*sqrt(rho*r)*sin(dphi/2))^2,   rho = length(w)
 //
-// so the tangent coordinate the kernels actually want is t = 2*sqrt(rho*r)*
-// sin(dphi/2), whose slope at the foot is sqrt(rho*r), not r. Develop at rate
-// `lam` instead of r and the emitter comes out short or long, so the measure
-// is put back by scaling the whole segment by r/lam - `w` of the returned
-// vec4. Rate x weight is r either way, so the arc always carries its full
-// PI*r/2 of emitter.
+// so the tangent coordinate's slope at the foot is sqrt(rho*r). The arc is
+// developed at rate lam = sqrt(rho * min(rho, r)) and the measure put back by
+// scaling the segment by r / lam, `w` of the returned vec4. The inner branch's rate
+// has to be rho for the clamp to join smoothly; at rate r every line through an
+// arc's centre creases, a dark cross at the middle of a circle. On the arc itself
+// lam is r and the weight 1, so the NORM factors keep their calibration.
 //
-// Two things follow, and they are the whole reason for the change:
-//
-//   - AT THE CENTRE OF CURVATURE IT IS NOW EXACT. rho -> 0 collapses the
-//     segment to zero length against an infinite weight, and the limit is
-//     f(r) * PI*r/2: every point of the arc at distance r, which is what a
-//     fragment at the centre actually sees. At rate r the arc ran off to one
-//     side of the foot instead, and since both kernels peak at t = 0 that
-//     UNDER-counted - on a circle, where all four arc centres coincide at the
-//     middle of the shape, to 54% of the true value.
-//   - THE CLAMP STOPS CREASING. Crossing w.y = 0 the arc's endpoints slide at
-//     -lam * d(th) on the facing side and at -d(off) on the clamped side; the
-//     first is -lam/w.x and the second -1, and they agree only where lam is
-//     length(w). At rate r they agreed only at w.x == r, so every other point
-//     of the lines through the arc centre carried a C1 crease - a dark cross
-//     at the centre of curvature, unmistakable on a circle. Measured as the
-//     spurious curvature of (model - numerically integrated truth): 19.9% of
-//     the local value at rate r, 0.5% here.
-//
-// lam is min(rho, sqrt(rho*r)), i.e. sqrt(rho * min(rho, r)). The inner
-// branch's rate has to be rho for the clamp to join smoothly; outside the arc
-// the linearisation above wants sqrt(rho*r), and the two meet at rho == r,
-// where lam is r and the weight is 1 - so a fragment on the arc is bit-
-// identical to the rate-r form this replaces, and the calibration the NORM
-// factors carry is untouched. Against a numerically integrated perimeter the
-// whole emitter's worst error drops as well, on every geometry tested: 16.5 ->
-// 9.8% on a 600x400 r=40, 37.3 -> 26.3% on a circle.
-//
-// Cost is 1.03x of the neon pass at 1280x720, and - as the arc pedestal's note
-// in neon.frag warns - that includes the cornerRadius 0 path, which never
-// executes a line of this and still pays 1.026x for the register pressure.
-// Re-time both after touching it. An inversesqrt formulation that trades the
-// sqrt and the divide for two inversesqrts was measured and came out inside
-// the noise, so the readable form stays.
-//
-// Returns (a, t1, t2, weight) for haloSegment / bloomSegment; the caller
-// multiplies the segment by .w. The coverage bake reads the same four numbers
-// to lay the arc's coverage along that line: arclength q from the +x end sits
-// at t1 + q / weight.
+// Returns (a, t1, t2, weight) for haloSegment / bloomSegment; the caller multiplies
+// the segment by .w. Arclength q from the +x end sits at t1 + q / weight.
 //
 // `u` is the direction of the arc point the arc is developed about, which
 // arcTangentSegment below picks; the bake also calls this with each of the two
-// fallback directions, behind the centre where the pick flips between them.
+// fallback directions, behind the centre where the pick flips.
+//
+// Re-time a sharp-cornered scene too after touching this: it pays for the registers
+// without running a line of it.
+//
+// Notes: docs/design/source-notes.md, "The corner arcs' development rate".
 vec4 arcTangentSegmentAbout(vec2 w, float r, vec2 u) {
     // Arclength from the +x tangent point to the nearest arc point. u is a unit
-    // vector in the first quadrant whenever it came from wq, so th is in
-    // [0, HALF_PI] and needs no clamp of its own.
+    // vector in the first quadrant, so th is in [0, HALF_PI].
     float th  = minimaxAtan(u.y, u.x);
     float a   = abs(dot(w, u) - r);
-    // Offset of the fragment ALONG the tangent, zero whenever u came from wq
-    // (the foot of perpendicular is then the tangent point itself) and non-zero
-    // only on the fallback, where it correctly pushes the whole arc to one side.
-    // A LENGTH, not an arclength, so it is not scaled by the rate below.
+    // Offset of the fragment ALONG the tangent: zero when u came from wq, non-zero
+    // only on the fallback, where it pushes the whole arc to one side. A LENGTH,
+    // not an arclength, so the rate below does not scale it.
     float off = dot(w, vec2(-u.y, u.x));
-    // Floored so the exact centre of curvature cannot divide by zero. The
-    // floor is far below one px, and the limit it lands on is the exact value
-    // anyway - see above.
+    // Floored so the exact centre of curvature cannot divide by zero.
     float rho = max(length(w), ARC_FRAME_EPSILON);
     float lam = sqrt(rho * min(rho, r));
     return vec4(a, -lam * th - off, lam * (PIECES_HALF_PI - th) - off, r / lam);
@@ -169,80 +103,48 @@ vec4 arcTangentSegment(vec2 w, float r) {
     return arcTangentSegmentAbout(w, r, arcTangentDirection(w));
 }
 
-// --- The glow coverage table's layout (V21) ----------------------------
-// One table per PIECE of the emitter, because the coverage that scales a
-// piece's halo and bloom is that piece's own: its coverage over its own extent,
-// weighted by the layer's kernel at the fragment. V20's table was one per
-// PERIMETER, indexed by the foot's perimeter position, and convolved along a
-// straight line through the foot that ran on past the piece's ends - so near a
-// corner where a lit stretch met a dark one, each piece borrowed its
-// neighbour's coverage (V21 in docs/records/review-findings.md).
-//
-// `tableLayout.x` texels across - the table's width - and four bands of
-// GLOW_COVER_ROWS rows down. Band b holds straight b at its left and corner b
-// at its right:
+// --- The glow coverage table's layout ----------------------------------
+// One table per PIECE of the emitter, `tableLayout.x` texels across and four bands
+// of GLOW_COVER_ROWS rows down. Band b holds straight b at its left and corner b at
+// its right:
 //
 //   straight   `tableLayout.y` overhang columns, the straight's own `inner`
 //              columns, `tableLayout.y` more: across, the fragment's projection
-//              along the straight -
-//              uniform over the piece and rational past each end; down, its
-//              distance a from the line, a / (a + kh), as V20's table had it. A
-//              straight's clipped extent follows from the projection, so two
-//              variables still describe it, and its table is symmetric about
-//              the line.
+//              along the straight, uniform over the piece and rational past each
+//              end; down, its distance a from the line, a / (a + kh).
 //   corner     a guard texel, `tableLayout.z` overhang columns, the corner's own
-//              `tableLayout.w` - inner columns, `tableLayout.z` more, a guard: across, the
-//              fragment's direction from the arc's centre - uniform over the
-//              arc's own quadrant, then on either side of it to the diagonal
-//              behind the centre, where the two sides meet; down, its
+//              `tableLayout.w` - inner columns, `tableLayout.z` more, a guard:
+//              across, the fragment's direction from the arc's centre, uniform
+//              over the arc's own quadrant, then on either side of it to the
+//              diagonal behind the centre, where the two sides meet; down, its
 //              distance from the centre, the arc's inside in the top half and
-//              its outside in the bottom. Polar position determines everything
-//              arcTangentSegment returns, inside, outside and behind the centre
-//              alike, so two variables describe a corner too.
+//              its outside in the bottom.
 //
 // THE LAYOUT IS A PARAMETER (`tableLayout`, the uniform uGlowCoverLayout): .x the
-// columns - the texture's width, so the forward maps divide by the texture
-// they read - .y a straight's overhang columns past each end, .z a corner's
-// either side of its arc, and .w the columns a band's straight and corner
-// share, .x - 2 - 2 .y - 2 .z. NeonRenderer sizes the table per config and
-// stores the layout WITH it (GlowCoverLayout), so the bake and every read take
-// the same four numbers; all are whole columns.
+// table's width, .y a straight's overhang columns past each end, .z a corner's
+// either side of its arc, and .w the columns a band's straight and corner share, .x
+// - 2 - 2 .y - 2 .z. All whole columns, stored WITH the table (GlowCoverLayout), so
+// the bake and every read take the same numbers.
 //
-// `inner`, how many of a band's `tableLayout.w` columns its straight gets, is the
-// uniform uGlowCoverSplit (.x the vertical straights' bands, .y the
-// horizontal ones'), whole columns, set by NeonRenderer::GetGlowCoverSplit in
+// `inner`, how many of those shared columns a band's straight gets, is the uniform
+// uGlowCoverSplit (.x the vertical straights' bands, .y the horizontal ones'), in
 // proportion to the straight's and the arc's lengths. It comes from the CPU
-// rather than from each shader's own arithmetic because the two shaders work
-// in different units, and a split that rounded differently in one of them
-// would read every texel of the band from the wrong place. So a circle's
-// corners get the columns its zero-length straights do not need, and a long
-// rect's straights get its small corners': at a fixed size, every piece gets
-// a column density in proportion to its length.
+// (NeonGeometry::GetGlowCoverSplit) because the bake and the read work in different
+// units, and a split each rounded for itself could read a band from the wrong
+// texels.
 //
-// THE READ HAS TO BE CHEAP, AND THAT IS WHY EVERY MAP HERE IS A DIVISION.
-// neon.frag computes these coordinates for up to eight pieces, and at scale 1.0
-// the program also carries the gather loop, which makes it sensitive to the
-// size of everything else in it - including code that a frame never runs.
-// Measured on an AMD Radeon Pro 5300M, against the build before V21, on a fully
-// lit ring that skips every read: with the corner direction an atan, the
-// spacing past each end a log and the inside of the arc spaced by two more
-// logs, the whole neon pass was 1.16x slower - 1.163x on a SHARP-cornered ring,
-// which never enters the corner block at all - and stubbing the corner
-// coordinates out took it to 1.04x. So the direction is a diamond angle (one
-// division, see glowCoverDiamond), the spacing past the ends rational, and the
-// inside a ratio of square roots, which took it to ~1.08x; the rest came from
-// running neon.frag's corner block one arc at a time (addCornerPiece there).
-// The bake inverts the maps, where cost does not matter. Do not put an atan or
-// a log back in the forward maps without re-timing a fully lit ring at scale
-// 1.0.
+// EVERY FORWARD MAP IS A DIVISION. neon.frag computes one for up to eight pieces
+// per fragment, and an atan or a log in them slows even a ring that skips every
+// read. Do not put one back without re-timing a fully lit ring at scale 1.0. The
+// bake inverts the maps, where cost does not matter.
 //
-// WHICH PROGRAM COMPILES WHICH HALF. The forward maps (where a piece's
-// coverage is READ) and their inverses (what each texel HOLDS) are compiled
-// only into the programs that call them, since this compiler builds every
-// function in a source whether main() reaches it or not: neon.frag takes the
-// forward half, the bake (NEON_GLOW_COVER_BAKE) the inverse half, and the
-// segment table's fill (NEON_GLOW_COVER_FILL), which decodes a texel of one
-// table and reads its value from another, both.
+// Each half is compiled only into the programs that call it, since this compiler
+// builds every function in a source: neon.frag takes the forward half, the bake
+// (NEON_GLOW_COVER_BAKE) the inverse, and the segment table's fill
+// (NEON_GLOW_COVER_FILL) both.
+//
+// Notes: docs/design/source-notes.md, "The coverage table's layout, and why every
+// read is a division".
 #if !defined(NEON_GLOW_COVER_BAKE)
 #define GLOW_COVER_FORWARD_MAPS
 #endif
@@ -276,8 +178,8 @@ float glowCoverInner(int band, vec2 split) {
     return (band < 2) ? split.x : split.y;
 }
 
-// A distance from the line as a row coordinate in [0, 1]: half the rows within
-// one halo width, the rest out to the far field. V20's spacing.
+// A distance from the line as a row coordinate in [0, 1]: half the rows within one
+// halo width, the rest out to the far field.
 #ifdef GLOW_COVER_FORWARD_MAPS
 float glowCoverDistanceRow(float a, float kh) {
     return a / (a + kh);
@@ -289,10 +191,8 @@ float glowCoverRowDistance(float v, float kh) {
 }
 #endif
 
-// Past a straight's end, `e` the distance past it: half the overhang's columns
-// within a quarter of them in halo widths, so a column is kh / 4 at the end
-// and the spacing grows in proportion to e beyond. Rational rather than
-// logarithmic for the reason above.
+// Past a straight's end, `e` the distance past it: a column is kh / 4 at the end
+// and the spacing grows in proportion to e beyond. Rational, not logarithmic.
 #ifdef GLOW_COVER_FORWARD_MAPS
 float glowCoverStraightOver(float e, float kh, vec4 tableLayout) {
     return e / (e + 0.25 * tableLayout.y * kh);
@@ -348,11 +248,10 @@ float glowCoverCornerPast(float t, float r, float kh, vec4 tableLayout) {
 }
 #endif
 
-// Inside a corner's arc the coverage changes fast in two places - beside the
-// arc, where the halo's width is kh, and near the centre, where the developed
-// arc's width r / lam grows without bound - and slowly between. A ratio of
-// square roots spaces the rows finely at both ends: `rho` the distance from the
-// centre, 0 on the arc and 1 at the centre. Its inverse is closed form.
+// Inside a corner's arc the coverage changes fast beside the arc and near the
+// centre, and slowly between; a ratio of square roots spaces the rows finely at
+// both ends. `rho` is the distance from the centre: 0 on the arc, 1 at the centre.
+// Its inverse is closed form.
 #ifdef GLOW_COVER_FORWARD_MAPS
 float glowCoverInsideRow(float rho, float r) {
     float fromArc = sqrt(max(r - rho, 0.0));
