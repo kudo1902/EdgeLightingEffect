@@ -1,13 +1,13 @@
 // ---------------------------------------------------------------------------
-// The neon's SHADING, everything up to the grade: neonShade, shared by
-// neon.frag (pass 1b and the edge ring, which tone-map what it returns and
-// mask it) and neon-field-bake.frag (the hue-invariant field's bake, which
-// writes it as it is).
+// The neon's SHADING, everything up to the grade: neonShade, called once by
+// neon.frag (pass 1b and the edge ring, which tone-map and mask what it returns)
+// and by neon-field-bake.frag (which writes it as it is).
 //
-// Not a shader: it has no main(). Those two #include it
-// (lib/shaders/generate-shaders.cmake resolves the line at build time),
-// after neon-common.glsl, neon-pieces.glsl, neon-sdf.glsl and neon-grade.glsl,
-// and each main() calls neonShade once.
+// Not a shader: it has no main(). Include after neon-common.glsl, neon-pieces.glsl,
+// neon-sdf.glsl and neon-grade.glsl.
+//
+// The measurements behind these blocks are in docs/design/neon-frag-notes.md, one
+// section per block, in this order.
 // ---------------------------------------------------------------------------
 
 // precision, vPos, uRectSize / uCornerRadius, the segment block and PI are in
@@ -22,119 +22,73 @@
 #define GLOW_SIDE_INSIDE  1
 #define GLOW_SIDE_OUTSIDE 2
 
-// All other tuning constants (FILAMENT_*, HALO_*, BLOOM_*, grading, epsilons)
-// come from lib/include/renderer/neon/neon-tuning.h, which the shader includes - single
-// source of truth shared with the C++ renderer.
-//
-// (Far culling lives on the CPU: the draw quad is sized to rect + glowReach,
-//  so there's no per-fragment discard here. See neon-renderer.cpp.)
+// The other constants (FILAMENT_*, HALO_*, BLOOM_*, epsilons) are in
+// renderer/neon/neon-tuning.h, shared with the C++ renderer.
 
 // ---------------------------------------------------------------------------
 // Uniforms
 // ---------------------------------------------------------------------------
 
-// The SHADING: everything except the perimeter gather, which neon-gather.frag
-// runs as a pass of its own at every scale and this file reads back with a
-// bilinear fetch. Built into TWO program objects, one per target: pass 1b (at
-// resolutionScale, into the reduced buffer) and the edge ring (at full
-// resolution, onto the target), at every scale - 1.0 included, which takes
-// the same path with a full-size reduced buffer. See
-// NeonRenderer::ensureGlowPrograms. The hue-invariant field's bake is a
-// third program from the same shading (neon-field-bake.frag): it calls
-// neonShade with the hues replaced and writes what it returns, before the
-// grade; see neon-field-common.glsl.
+// Built into two program objects, one per target: pass 1b (at resolutionScale, into
+// the reduced buffer) and the edge ring (at full resolution, onto the target). See
+// NeonPrograms::EnsureGlowPrograms.
 out vec4 fragColor;
 
-// The per-rect values (line width, intensity, hue phase, glow radius, the cut
-// and cutoffs, winding, the two CPU predicates, the quad margin, the corner
-// skip and the coverage table's layout) are in neon-common.glsl's RectBlock.
+// The per-rect values are in neon-common.glsl's RectBlock.
 
-// Ratio between the buffer this pass is drawing into and the viewport the
-// caller sees: 1.0 when the gather runs at full resolution straight onto the
-// caller's framebuffer, NeonConfig::resolutionScale when it runs into the
-// scaled offscreen buffer that gets blitted back.
+// The buffer's size over the viewport's: 1.0 for the edge ring,
+// NeonConfig::resolutionScale for pass 1b.
 //
-// Every pixel-valued per-rect value ALREADY arrives pre-multiplied by it - the
-// renderer scales them once on the CPU. This exists for the other direction:
-// the px constants baked in from neon-tuning.h (FILAMENT_MIN_HALF_WIDTH,
-// HEAD/TAIL_FEATHER_PX, GLOW_GATE_FADE_PX) are written in full-res px, so each
-// use below converts it into the space everything else is in. Three sites, all
-// marked; forgetting one makes a feather or a gate change width with the
-// resolution scale, which reads as the scaled path "looking different" rather
-// than as a bug.
+// Every per-rect px value already arrives multiplied by it. This is for the px
+// constants of neon-tuning.h, which are full-res: each use below converts its own.
+// Forget one and that feather or gate changes width with the scale.
 uniform float uResolutionScale;
 
-// 1 for a pass whose output the blit composites - pass 1b, and the field bake
-// that stands in for it - which leaves the one-sided cut and the cutoffs to
-// the blit; 0 for the edge ring and its field bake, which draw the frame's own
-// pixels and apply both after the grade. Not the scale: at 1.0 pass 1b still
-// goes through the blit.
+// 1 for a pass the blit composites (pass 1b and its field bake), which leaves the
+// one-sided cut and the cutoffs to the blit; 0 for the edge ring and its field
+// bake, which apply both after the grade. Not a test of the scale: at 1.0 pass 1b
+// still goes through the blit.
 uniform int uBlitOwnsCut;
 
 // The segment block (uSegmentCount, uSegments) is in neon-common.glsl - the
 // gather branches on it too.
 
-// Per-segment gradient atlas (RGBA8, CLAMP-wrapped both axes). One row per
-// segment, laid out head-to-tail across the segment's visible span. Sampled
-// only when the segment's hasStops flag is set (see uSegments.w above).
+// Per-segment gradient atlas (RGBA8, CLAMP), one row per segment, head to tail.
+// Read only when the segment has stops of its own (uSegments.w).
 uniform sampler2D uSegmentLUT;
 
-// Arc gating - up to MAX_ARCS independent perimeter slices, each with its own
-// start, length, intensity, and optional colour stops. Each vec4 is
-// (start, length, intensity, hasStops). Overlap resolves winner-take-all:
-// per sample, the arc with the largest effective mask (arcInside * intensity)
-// contributes its colour and its mask to the emission. Because arcInside is
-// smoothstepped 1-sample-wide at each end, adjacent arcs of different colours
-// crossfade at the seam rather than snapping.
-//
-// When uArcCount == 0 the entire perimeter is dark; the default config seeds
-// one full-perimeter arc so this only happens if the host wipes the vector.
+// Up to MAX_ARCS perimeter slices, each (start, length, intensity, flags); the
+// flags are PackArcFlags's, below. Where arcs overlap, the one with the largest
+// coverage x intensity wins. With uArcCount 0 the whole perimeter is dark.
 layout(std140) uniform ArcBlock
 {
     int  uArcCount;
     vec4 uArcs[MAX_ARCS];
 };
 
-// Per-arc gradient atlas (RGBA8, CLAMP-wrapped both axes). One row per arc,
-// same layout convention as uSegmentLUT: a head-to-tail SPAN, baked with
-// ColorUtils::SampleSpan, so the end colours hold rather than wrapping round.
+// Per-arc gradient atlas (RGBA8, CLAMP), one row per arc, head to tail.
 //
-// Read in TWO places, and the second is easy to miss. The pre-pass samples
-// only the WINNING arc's row, for the gather hue. But the pointwise emitCover
-// loop in neonShade samples the row of EVERY arc that covers this fragment, for
-// its colour-stop alpha - so a row is live whenever its arc has stops, and the
-// non-winning rows cannot be left stale. SpanAtlasLUT::Bake zero-fills the
-// whole atlas on every bake (mAtlas.assign, not resize, for exactly this
-// reason), which is what currently keeps that true.
+// filamentCover samples the row of EVERY arc covering a point, not only the
+// winner's, so no row may be left stale: SpanAtlasLUT::Bake clears the whole atlas
+// on every bake.
 uniform sampler2D uArcLUT;
 
-// 1-row 2D LUT (REPEAT-wrapped) holding the precomputed colour ring.
-// Replaces the in-shader sampleStops loop + HSV blend on the hot path.
-// GLES 3.0 does not support sampler1D, so we use a 1-row 2D texture.
+// The colour ring: a 1-row 2D texture (REPEAT), since GLES 3.0 has no sampler1D.
 uniform sampler2D uGradientLUT;
 
-// The glow coverage table (neon-glow-cover.frag, baked once per config change):
-// for each piece of the emitter and each fragment position round it, how lit
-// that piece is as the halo and the bloom see it, encoded c / (1 + c). Read by
-// glowCoverAt, one linear fetch per piece; laid out in neon-pieces.glsl.
+// The glow coverage table (neon-glow-cover.frag): per piece of the emitter and
+// fragment position round it, how lit the piece is as the halo and the bloom see
+// it, encoded c / (1 + c). Laid out in neon-pieces.glsl.
 uniform sampler2D uGlowCover;
 
-// The gather's own inputs - the sample block, uNumSamples and the emission
-// table uEmission - are neon-gather.frag's alone: this file reads the gather's
-// RESULT instead of running it, so it has no loop to feed.
+// The gather's own inputs are neon-gather.frag's alone.
 
-// The gather - neon-gather.frag, its own pass at its own coarse scale
-// (GetGatherScale) - stores four results this file reads back instead of
-// running the loop: pass 1 at resolutionScale, the edge ring at full resolution
-// (the filament and every hard edge, which a reduced buffer cannot carry).
-// They are Lorentzian-weighted means whose kernel
-// is never narrower than kc, so they survive a bilinear read from a grid a
-// fraction of kc apart.
+// The gather's results (neon-gather.frag), read back bilinearly from its coarse
+// grid: Lorentzian-weighted means whose kernel is never narrower than kc, so they
+// survive it.
 //
-// uGather / uGatherSeg are the gather buffer's attachments 0 and 1 (uGatherSeg
-// read only with segments). The buffer covers a region (GetBufferRegion),
-// mapped from vPos by an affine uv map set for the space this pass's vPos is
-// in.
+// Attachments 0 and 1 (uGatherSeg read only with segments). The buffer covers a
+// region (GetBufferRegion), mapped from vPos by an affine uv map.
 uniform sampler2D uGather;
 uniform sampler2D uGatherSeg;
 uniform vec2      uGatherUVScale;
@@ -144,64 +98,51 @@ uniform vec2      uGatherUVOffset;
 // Helpers
 // ---------------------------------------------------------------------------
 
-// PI, TWO_PI and HALF_PI are in neon-common.glsl. sdRoundBox and the band
-// boundaries (bandOuterDistance, bandInnerDistance) are in neon-sdf.glsl,
-// shared with neon-blit.frag and black-rect.frag; the tone map, neonToneMap,
-// in neon-grade.glsl.
+// sdRoundBox and the band boundaries are in neon-sdf.glsl, the tone map in
+// neon-grade.glsl.
 
 // --- Finite-segment halo / bloom ---------------------------------------
 // The halo and bloom kernels integrated along a STRAIGHT SEGMENT: `a` the
 // perpendicular distance to its line, t1 / t2 its endpoints along it from the
-// fragment's foot. As t1 -> -inf, t2 -> +inf they reduce to the infinite-line
-// forms HALO_NORM_FACTOR / BLOOM_NORM_FACTOR were calibrated against, so the
-// sum over the pieces generalises the old nearest-edge term rather than
-// retuning it - and removes its medial-axis creases.
+// fragment's foot. As t1 -> -inf, t2 -> +inf they reduce to the infinite-line forms
+// HALO_NORM_FACTOR / BLOOM_NORM_FACTOR were calibrated against.
 float haloSegment(float a, float t1, float t2, float k) {
     float c2 = a * a + k * k;
     return k * k / c2 * (t2 / sqrt(c2 + t2 * t2) - t1 / sqrt(c2 + t1 * t1));
 }
 // ONE atan, not the difference of two: atan(c * (t2 - t1), c^2 + t1 * t2) is
-// the angle the segment subtends, exactly (c > 0 and t2 >= t1 keep it in [0,
-// PI]). The costliest term in the shader; the identity halves its atans
-// (1.13-1.26x on the shading), and the atan is minimaxAtan (neon-pieces.glsl),
-// not the driver's (I48).
+// exactly the angle the segment subtends (c > 0 and t2 >= t1 keep it in [0, PI]).
+// The costliest term in the shader; minimaxAtan (neon-pieces.glsl) rather than the
+// driver's, which is slower.
 float bloomSegment(float a, float t1, float t2, float k) {
     float c = sqrt(a * a + k * k);
     return k / c * minimaxAtan(c * (t2 - t1), c * c + t1 * t2);
 }
 
-// The bloom's 1/a tail is pedestal-subtracted to reach zero at the draw quad's
-// edge. Each edge carries its OWN pedestal - the same segment evaluated at
-// `reach` - so its contribution lands on zero at `reach` from it; one shared
-// infinite-line pedestal over-subtracts a finite segment and cut the exterior
-// tail short. The two edges of a pair span the same t1 / t2, so neonShade computes
-// each pair's pedestal once.
+// The bloom's 1/a tail, pedestal-subtracted so it reaches zero at `reach`. Each
+// edge has its OWN pedestal, the same segment evaluated at `reach`; an
+// infinite-line one over-subtracts a finite segment. The two edges of a pair span
+// the same t1 / t2, so neonShade computes each pair's pedestal once.
 //
-// SKIPPED past `reach`, where it is exactly zero: bloomSegment falls
-// monotonically with `a` for fixed t1 / t2, so the max() would clamp it to 0
-// anyway. Byte-identical. The callers then fade it out before `reach` - the
-// bloom end fade in neonShade (V23).
+// Skipped past `reach`, where it is exactly zero. Before it, the bloom fades out
+// from `fadeLo`: the end fade in neonShade.
 float bloomSegmentPedestalled(float a, float t1, float t2, float k, float reach, float pedestal, float fadeLo) {
     return (a < reach) ? max(bloomSegment(a, t1, t2, k) - pedestal, 0.0) * (1.0 - smoothstep(fadeLo, reach, a)) : 0.0;
 }
 
 // --- Corner arcs, developed onto their tangent -------------------------
-// arcTangentSegment is in neon-pieces.glsl, included ahead of this file: the
-// glow coverage bake (neon-glow-cover.frag) lays each corner's coverage along
-// the same line this file integrates the corner's halo and bloom along, so the
-// two share one copy.
+// arcTangentSegment is in neon-pieces.glsl: the coverage bake develops a corner
+// along the same line, so the two share one copy.
 
 // --- The outline's pieces, for the filament -----------------------------
-// The outline as the filament sees it: eight PIECES numbered in CW order -
-// 0 top, 1 top-right, 2 right, 3 bottom-right, 4 bottom, 5 bottom-left, 6 left,
-// 7 top-left (+y the top edge) - four straights between the tangent points and
-// four quarter arcs, the same split the halo and bloom are summed over. A
-// point on a piece is its progress u in [0, 1] along it in the CW direction.
+// Eight PIECES in CW order - 0 top, 1 top-right, 2 right, 3 bottom-right, 4 bottom,
+// 5 bottom-left, 6 left, 7 top-left (+y the top edge): four straights between the
+// tangent points and four quarter arcs, as the halo and bloom are summed over. A
+// point on a piece is its progress u in [0, 1] along it, CW.
 
-// The perimeter position t in [0, 1] of the point a fraction u along piece
-// `seg`, matching the CPU's GeometryUtils::GetPointOnRectangle for BOTH
-// windings (uWinding 0 / 1): CCW runs the same pieces with mirrored progress
-// (1 - u) and a CCW layout, so both windings stay exact.
+// The perimeter position t in [0, 1] of the point a fraction u along piece `seg`.
+// Matches the CPU's GeometryUtils::GetPointOnRectangle for both windings (uWinding
+// 0 / 1): CCW runs the same pieces with mirrored progress.
 float perimeterAt(int seg, float u) {
     float r      = clamp(uCornerRadius, 0.0, min(uRectSize.x, uRectSize.y) * 0.5);
     float ws     = uRectSize.x - 2.0 * r;
@@ -244,14 +185,11 @@ float perimeterAt(int seg, float u) {
     return (base + len * (1.0 - u)) / peri;
 }
 
-// The distance from p to piece `seg` and, in `u`, where on it the nearest
-// point lies - each piece's OWN nearest point, an end where p lies past it.
-// -1.0 for a piece the filament takes nothing from here: one `reach` or more
-// away, where its core is exactly 0; a straight of zero length or a corner of
-// radius 0, a point both its neighbours end on; or p outside a corner's
-// quarter, where the arc's nearest point is the end it shares with a straight
-// that already carries it (on that boundary the two agree, so leaving it out
-// is continuous).
+// The distance from p to piece `seg` and, in `u`, that piece's OWN nearest point.
+// -1.0 where the filament takes nothing from the piece: one `reach` or more away; a
+// straight of zero length or a corner of radius 0; or p outside a corner's quarter,
+// where the nearest point is the end it shares with a straight that already carries
+// it.
 float filamentPieceDistance(int seg, vec2 p, float reach, out float u) {
     float halfW  = uRectSize.x * 0.5;
     float halfH  = uRectSize.y * 0.5;
@@ -312,53 +250,41 @@ float filamentPieceDistance(int seg, vec2 p, float reach, out float u) {
 }
 
 
-// uArcs[].w is packed CPU-side in PackArcFlags:
-//   bit 0 (1)        - the arc has its own colour stops (read row `a` of uArcLUT)
-//   2 * q, q 0..255  - how far another arc abuts its START (255 = covers the
+// uArcs[].w, packed on the CPU by PackArcFlags:
+//   bit 0 (1)        - the arc has its own colour stops (row `a` of uArcLUT)
+//   2 * q, q 0..255  - how far another arc abuts its START (255 = it covers the
 //                      perimeter immediately before it, 0 = free)
 //   512 * q          - the same for its END
-// The abutment amounts pick each endpoint's feather direction in
-// arcCoverContinuous (0 inward, 1 outward, between them the ramp slides, so
-// the tip of an arc closing on a neighbour moves smoothly). They are a pure
-// function of the arc set, so they are resolved once per frame on the CPU
-// rather than rediscovered per fragment by an O(arcs^2) scan. Values are
-// integers below 2^17, exact in a float.
+// The abutment picks each endpoint's feather direction in arcCoverContinuous (0
+// inward, 1 outward, sliding between). Integers below 2^17, exact in a float.
 bool arcHasStops(float flags)  { return mod(flags, 2.0) >= 0.5; }
 float arcTailAbut(float flags) { return mod(floor(flags * 0.5), 256.0) / 255.0; }
 float arcHeadAbut(float flags) { return floor(flags / 512.0) / 255.0; }
 
-// Continuous [0,1] coverage of a fragment for the arc [start, start+length],
-// which gates the sharp SDF filament. Feathered PER ENDPOINT, from the abut
-// flags packed into uArcs[].w (NeonInputs::PackLightBlocks):
+// Continuous [0, 1] coverage of a point for the arc [start, start + length].
+// Feathered PER ENDPOINT, from the abut flags in uArcs[].w:
 //
-//   FREE endpoint     -> ramp INWARD: exactly 0 at the endpoint,
-//                        so nothing outside the arc is lit.
-//   ABUTTING endpoint -> ramp OUTWARD into the neighbour: 1 at the
-//                        endpoint, so max() over two arcs hands over
-//                        at full brightness with no notch.
+//   FREE endpoint     -> ramp INWARD: exactly 0 at the endpoint, so nothing
+//                        outside the arc is lit.
+//   ABUTTING endpoint -> ramp OUTWARD into the neighbour: 1 at the endpoint, so
+//                        max() over two arcs hands over with no notch.
 //
-// Both halves are needed: inward everywhere notches the seam between tiling
-// arcs, and outward at a free endpoint lights a whole exterior quadrant at a
-// sharp corner, where every fragment of the wedge shares one sPos. Feather
-// widths arrive as perimeter fractions (converted at the call site).
+// Both are needed: inward everywhere notches the seam between tiling arcs, and
+// outward at a free endpoint lights a whole quadrant outside a sharp corner.
+// Feather widths are perimeter fractions.
 float arcCoverContinuous(float sPos, float start, float length, float fHead, float fTail,
                          float tailAbut, float headAbut) {
     if (length >= 1.0 - 1e-6) return 1.0;   // full coverage
     if (length <= 1e-6)       return 0.0;   // empty
     float rel = sPos - start;
     rel -= floor(rel);                       // wrap to [0, 1): distance past start
-    // An outward tail ramp reaches BEHIND the start, so those fragments need a
-    // small NEGATIVE rel rather than one wrapped up to near 1. Split the gap
-    // between the arc's head and its own start down the middle: past that
-    // midpoint a fragment is approaching the start, not trailing the head.
-    // Only for an outward tail - an inward one never reads rel < 0.
+    // An outward tail ramp reaches BEHIND the start, so points there need a small
+    // negative rel rather than one wrapped up near 1. The gap between the arc's
+    // head and its start is split at its middle. An inward tail never reads rel <
+    // 0.
     if (tailAbut > 0.0 && rel > 0.5 * (1.0 + length)) { rel -= 1.0; }
-    // Cap each feather at a share of the arc's own length. The widths arrive
-    // as a fixed pixel span but `length` is a perimeter FRACTION, so on a small
-    // rect a short arc can be narrower than the two ramps combined - they then
-    // overlap and clip the peak, making the same arc config dimmer on a smaller
-    // rect (0.21 vs 1.00 for L = 0.02 at 200x150 vs 800x600). Capping keeps the
-    // peak at 1.0 for any length at any size, and leaves long arcs untouched.
+    // Capped at a share of the arc's own length: the widths are a fixed px span, so
+    // on a small rect a short arc's two ramps would overlap and dim its peak.
     float cap    = length * ARC_FEATHER_MAX_SHARE;
     float fH     = min(fHead, cap);
     float fT     = min(fTail, cap);
@@ -378,30 +304,22 @@ float filamentCore(float a, float sigma, float N, float corePed) {
     return max(c - corePed, 0.0) / max(1.0 - corePed, 1e-6);
 }
 
-// The filament's two magnitudes at perimeter position sPos: .x the arcs'
-// coverage x intensity x stop alpha (emitCover), .y the segments' boost x bell
-// x stop alpha times their sharp gate (segCoverPt * filamentGate). neonShade takes
-// them at each piece's own nearest point; the feathers arrive as perimeter
-// fractions. Called from ONE place, so it is inlined once.
+// The filament's two magnitudes at perimeter position sPos: .x the arcs' coverage x
+// intensity x stop alpha, .y the segments' boost x bell x stop alpha times their
+// sharp gate. Called from ONE place, so it is inlined once.
 vec2 filamentCover(float sPos, float headF, float tailF) {
-    // Colour-stop ALPHA rides here, on the magnitude and POINTWISE: folded
-    // into `col` it would cancel, and gathered it would be a ring-wide mean
-    // dragged toward the opaque far side. Alpha 0 kills the filament at that
-    // position (the glow does not see stop alpha - V18), and the premultiplied
-    // output alpha follows. Under uPerimeterUnread the ring is opaque at every
-    // texel, so the read would return the 1.0 it starts at.
+    // Colour-stop ALPHA scales the magnitude, POINTWISE: folded into `col` it would
+    // cancel, and gathered it would be a mean over the ring. The glow does not see
+    // it. Under uPerimeterUnread the ring is opaque at every texel, so the read
+    // would return the 1.0 it starts at.
     float baseAlphaPt = 1.0;
     if (uPerimeterUnread == 0)
     {
         baseAlphaPt = textureLod(uGradientLUT, vec2(sPos - uHuePhase, 0.5), 0.0).a;
     }
-    // The arcs' coverage at this point, per-arc intensity folded in: `col` is
-    // gated-normalised, so intensity reaches the filament only through it.
-    // Winner-take-all across arcs, as documented for overlap. This can be a
-    // plain max() again because arcCoverContinuous now reaches a FULL 1.0 at an
-    // abutting endpoint rather than 0 (inward) or 0.5 (straddling), so two arcs
-    // tiling the ring hand over at max(w1, w2) with no notch - and because
-    // their ramps overlap, the handover stays smooth even when w1 != w2.
+    // Winner-take-all across arcs, per-arc intensity folded in: `col` is a unit
+    // hue, so this is the only way intensity reaches the filament. Arcs that abut
+    // each reach a full 1.0 at the seam, so the max has no notch there.
     float emitCover = 0.0;
     for (int a = 0; a < uArcCount; a++) {
         vec4 arc = uArcs[a];
@@ -409,19 +327,16 @@ vec2 filamentCover(float sPos, float headF, float tailF) {
         float c = arcCoverContinuous(sPos, arc.x, arc.y, headF, tailF,
                                      arcTailAbut(arc.w), arcHeadAbut(arc.w));
         if (c <= 0.0) continue;                           // does not reach here
-        // Each arc's own alpha, from the same LUT its colour came from and in
-        // the same coordinate space the gather used - arc-local for hasStops,
-        // perimeter space otherwise.
+        // Each arc's alpha, from the LUT and coordinate its colour came from:
+        // arc-local with stops of its own, perimeter space otherwise.
         float aA;
         if (arcHasStops(arc.w)) {
-            // NO hue-rotation term here: uArc is the arc's OWN head-to-tail
-            // coordinate, so there is nothing to rotate (it slid the gradient
-            // off one end and seamed it mid-edge). An arc's gradient moves by
-            // moving the arc or animating its stops, as a segment's does.
+            // NO hue term: uArc is the arc's OWN head-to-tail coordinate, so there
+            // is nothing to rotate.
             //
-            // WRAPPED, as arcCoverContinuous wraps its rel - an arc may
-            // straddle the seam - with the same midpoint split, so a fragment
-            // behind the start clamps to the head colour.
+            // Wrapped as arcCoverContinuous wraps its rel, with the same midpoint
+            // split: an arc may straddle the seam, and a point behind the start
+            // clamps to the head colour.
             float rowY = (float(a) + 0.5) / float(MAX_ARCS);
             float rel  = sPos - arc.x;
             rel       -= floor(rel);                       // wrap to [0, 1)
@@ -434,20 +349,17 @@ vec2 filamentCover(float sPos, float headF, float tailF) {
         emitCover = max(emitCover, c * arc.z * aA);
     }
 
-    // Segment coverage at this point. This is the segments' whole magnitude
-    // now: boost * bell, straight off the analytic gaussian, so it cannot
-    // inherit either the gather's sample stepping or the far-side dilution that
-    // used to make a segment dimmer on a small rect. Segments emit where no arc
-    // covers, so they carry their own filament/halo/bloom.
+    // The segments' whole magnitude: boost x bell, from the analytic gaussian, so
+    // the gather's samples cannot step it. Segments emit where no arc covers, so
+    // they carry a filament, halo and bloom of their own.
     float segCoverPt = 0.0;
     for (int s = 0; s < uSegmentCount; s++) {
         vec4  seg = uSegments[s];
         float rel = sPos - seg.x;
         rel      -= floor(rel + 0.5);                     // wrap to [-0.5, 0.5]
         float e   = rel * seg.y;
-        // Per-segment alpha, pointwise - see emitCover above. Stop-less
-        // segments inherit the base gradient's alpha, mirroring how their
-        // colour falls back to segFallback in the gather.
+        // Per-segment alpha, pointwise. A segment with no stops takes the base
+        // gradient's alpha, as it takes its colour.
         float sA;
         if (seg.w > 0.5) {
             float tLocal = clamp(0.5 + e * 0.5, 0.0, 1.0);
@@ -459,68 +371,50 @@ vec2 filamentCover(float sPos, float headF, float tailF) {
         segCoverPt += seg.z * exp(-e * e) * sA;
     }
 
-    // The segments' SHARP gate (smoothstep 0.5..1), maxed with emitCover. Both
-    // are exact at this perimeter position, so neither can quantise a slow
-    // tracer's head to the gather points nor light the corner preceding an
-    // arc's tail - the two bugs the old circular-mean/sample-based gates had.
-    // Unclamped on purpose: boost above 1 must still brighten, as it did when
-    // the gather's `bell` carried the magnitude. (segmentGlow's min(.., 1.0)
-    // only bounds the shared halo/bloom reach - it is not the segment's
-    // brightness.)
+    // The segments' SHARP gate, maxed with emitCover. segCoverPt stays unclamped in
+    // the product on purpose: a boost above 1 must still brighten.
     float filamentGate = max(smoothstep(0.5, 1.0, min(segCoverPt, 1.0)), emitCover);
     return vec2(emitCover, segCoverPt * filamentGate);
 }
 
 // A piece whose own halo plus bloom at this fragment is below this, in linear
-// light before the grade, keeps the gathered coverage rather than its own: the
-// difference moves the output by well under one 8-bit level (the grade maps
-// 1e-3 to about 1/255). Most pieces are this faint at most fragments - the far
-// side of the rect, the bloom past `reach`.
+// light, keeps the gathered coverage: the difference is well under one 8-bit level
+// (the grade maps 1e-3 to about 1/255). Most pieces are this faint at most
+// fragments.
 const float GLOW_PIECE_MIN = 1e-4;
 
-// The segment's glow magnitude from one piece's (arc, segment) coverage pair:
-// its coverage times the soft gate the segment glow has always taken, max with
-// the arc so a segment on a lit arc keeps the arc's glow reach.
+// The segment's glow magnitude from one (arc, segment) coverage pair: its coverage
+// times a soft gate, maxed with the arc's so a segment on a lit arc keeps the arc's
+// reach.
 float segmentGlow(vec2 cover) {
     return cover.y * max(cover.x, min(cover.y, 1.0));
 }
 
-// How lit one piece of the outline is as its own halo and bloom see it: the
-// arcs' coverage x intensity (.r halo, .g bloom) and the segments' boost x bell
-// (.b halo, .a bloom) over that piece's own extent, each weighted by the
-// layer's kernel at the fragment - one filtered fetch of the table
-// neon-glow-cover.frag bakes once per config change, at the texture coordinate
-// glowCoverStraightUV / glowCoverCornerUV (neon-pieces.glsl) give for the
-// piece.
+// How lit one piece is as its own halo and bloom see it: arc coverage x intensity
+// (.r halo, .g bloom) and segment boost x bell (.b halo, .a bloom), at the
+// coordinate glowCoverStraightUV / glowCoverCornerUV give.
 //
-// Without segments the table may have only two channels (RG16F, half the
-// memory): its .b / .a would be zero anyway, but a two-channel texture samples
-// .a as 1, which the decode turns into 1024. So they are zeroed here instead -
-// on a uniform, and exactly what a four-channel table holds there.
+// Without segments the table may have two channels, and a two-channel texture
+// samples .a as 1, which the decode would turn into 1024: hence the zeroing.
 vec4 glowCoverAt(vec2 uv) {
     vec4 e = textureLod(uGlowCover, uv, 0.0);
     e.ba = (uSegmentCount > 0) ? e.ba : vec2(0.0);
     return e / max(1.0 - e, vec4(1.0 / 1024.0));
 }
 
-// V19, V20 and V21: ONE PIECE's halo and bloom scaled by that piece's OWN
-// coverage rather than the gathered mean. The exact term is INTEGRAL cover(s) *
-// K(|p - P(s)|) ds over the piece; the table (glowCoverAt) holds its ratio to
-// INTEGRAL K over the same piece, so times the piece's own halo or bloom it is
-// exact - per piece, continuous in the fragment's position, so nothing switches
-// at the medial axis.
+// Scales ONE PIECE's halo and bloom by that piece's OWN coverage rather than the
+// gathered mean. The exact term is INTEGRAL cover(s) K(|p - P(s)|) ds over the
+// piece; the table holds its ratio to INTEGRAL K over the same piece, so times the
+// piece's own halo or bloom it is exact, and continuous across the medial axis.
 //
-// Applied as a CORRECTION to the gathered-mean scaling: each piece adds only
-// the difference its own coverage makes, times its halo `h` and bloom `b`, to
-// `fix` = (halo arc, halo segment, bloom arc, bloom segment). A skipped piece
-// costs one compare. Keep what runs here small: earlier exact forms evaluated
-// in this function cost 1.2-1.7x on EVERY scene through the program's register
-// use.
+// Applied as a CORRECTION: each piece adds to `fix` = (halo arc, halo segment,
+// bloom arc, bloom segment) only the difference its own coverage makes. Keep what
+// runs here small: code in this function slows every scene through the program's
+// register use, whether or not the piece is skipped.
 //
 // `haloWeight` / `bloomWeight` are the piece's halo and bloom as they reach the
 // output, for the GLOW_PIECE_MIN test; the caller zeroes both on a ring lit
-// uniformly, where the correction is exactly 0. `gatheredSeg` is
-// segmentGlow(gathered).
+// uniformly. `gatheredSeg` is segmentGlow(gathered).
 void addPieceGlowFix(inout vec4 fix, vec2 uv, vec2 gathered, float gatheredSeg, float h, float b) {
     vec4 cover  = glowCoverAt(uv);
     vec2 coverH = cover.rb;
@@ -554,28 +448,21 @@ void addCornerGlowFix(inout vec4 fix, vec2 signs, vec2 w, float kh, vec2 gathere
                     gathered, gatheredSeg, h, b);
 }
 
-// One corner arc, start to finish: developed onto its tangent
-// (arcTangentSegment, whose .w is the measure the development rate cost), its
-// halo and its bloom against the arcs' shared `pedestal`, added to `sum` (halo,
+// One corner arc, start to finish: developed onto its tangent (arcTangentSegment),
+// its halo and its bloom against the arcs' shared `pedestal` added to `sum` (halo,
 // bloom), and its own coverage correction.
 //
-// ONE ARC AT A TIME, AND THAT IS LOAD-BEARING. Developing all four arcs first
-// kept sixteen floats live across the block and made every scene slower,
-// sharp-cornered and fully lit ones included (measured history in
-// docs/design/neon-frag-notes.md, from when this program also carried the gather
-// loop). Keep the four calls whole.
+// ONE ARC AT A TIME, AND THAT IS LOAD-BEARING: developing all four first keeps
+// sixteen floats live across the block and slows every scene, sharp-cornered ones
+// included. Keep the four calls whole.
 //
-// SKIPPED, whole, past uCornerSkip from the arc's circle: every developed point
-// is at least length(w) - r away, where NeonRenderer::GetCornerSkip's bound
-// puts the bloom at exactly 0 and the halo under a quarter of half an 8-bit
-// level - four skipped arcs stay under half a level. The concave side, where
-// length(w) < r, is never skipped. Change the halo or bloom terms and
-// GlowBoundTerms has to follow.
+// SKIPPED, whole, past uCornerSkip from the arc's circle, where
+// NeonGeometry::GetCornerSkip proves the bloom is 0 and the halo under a quarter of
+// half an 8-bit level. The concave side, length(w) < r, is never skipped. Change
+// the halo or bloom terms and GlowBoundTerms has to follow.
 //
-// `bloomFade` is neonShade's bloom end fade (V23) - its start on the concave side,
-// on the convex side, and `reach` - taken against the developed distance c.x,
-// the side picked as the straights pick theirs: by which side of the arc the
-// fragment's development measures from.
+// `bloomFade` is the bloom's end fade: its start on the concave side, on the convex
+// side, and `reach`, taken against the developed distance c.x.
 void addCornerPiece(inout vec2 sum, inout vec4 fix, vec2 signs, vec2 w, float kh, float bw, float pedestal,
                     vec3 bloomFade, vec2 gathered, float gatheredSeg, float haloW, float bloomW) {
     if (length(w) - uCornerRadius >= uCornerSkip) {
@@ -595,9 +482,8 @@ void addCornerPiece(inout vec2 sum, inout vec4 fix, vec2 signs, vec2 w, float kh
 
 // ---------------------------------------------------------------------------
 
-// What the shading hands to the masks below the grade (neon.frag's main):
-// the one-sided cut's and the cutoffs' inputs, computed at the top of
-// neonShade, above every discard and with the only derivative.
+// What the masks below the grade need (neon.frag's main), computed at the top of
+// neonShade, above every discard.
 struct NeonEdge {
     float d;        ///< The fragment's rounded-box distance (sdRoundBox).
     float sideBack; ///< How far the cut's ramp reaches back across the line.
@@ -608,61 +494,46 @@ struct NeonEdge {
     float dOut;     ///< Signed distance within the outside cutoff's midpoint.
 };
 
-// The shading up to the grade: the PRE-tone-map result, premultiplied, and
-// in @p edge what the masks below the grade need. @p fieldBake puts the
-// arc hue on red alone and the segment hue on green alone (the field bake);
-// every caller passes a constant, so each program compiles one branch.
+// The shading up to the grade: the PRE-tone-map result, premultiplied, and in
+// @p edge what the masks below the grade need. @p fieldBake puts the arc hue on red
+// alone and the segment hue on green alone. Pass a constant, so each program
+// compiles one branch.
 vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     vec2  halfSize = uRectSize * 0.5;
     float d  = sdRoundBox(vPos, halfSize, uCornerRadius);
     float ad = abs(d);
 
-    // The far exterior is culled on the CPU: the draw quad is sized to rect +
-    // glowReach (NeonInputs::SetupGeometry), with a hole cut for
-    // GlowSide::OUTSIDE, an inside cutoff, or the depth past which the output
-    // is provably under half a level (GetGlowInnerReach). The geometry is
-    // conservative by a few px; the discards below place the edge exactly. So
-    // glowSide and insideCutoff are inputs to the QUAD, and in NeonInputs::SetupGeometry's
-    // dirty gate.
+    // The far exterior and interior are culled on the CPU, by the quad
+    // (NeonInputs::SetupGeometry): its bounds are conservative by a few px, and the
+    // discards below place the edge exactly.
     //
-    // The one-sided cut's antialiasing width: one DESTINATION pixel in this
-    // shader's units - sdRoundBoxFwidth is one buffer pixel for the SDF (what
-    // fwidth(d) is along an edge, without its doubling on a sharp corner's
-    // vertex pixel - V26), and uResolutionScale converts it to the pixel the
-    // opaque fill (always full-res) registers with. Computed HERE, above every
-    // discard, because a derivative downstream of non-uniform control flow is
-    // undefined. This is the only derivative in this shader - keep it at the
-    // top if a second one is ever needed.
+    // One DESTINATION pixel in this shader's units: sdRoundBoxFwidth is one buffer
+    // pixel, and uResolutionScale converts it to the full-res pixel the opaque fill
+    // registers with. Taken above every discard, because a derivative downstream of
+    // non-uniform control flow is undefined. The only derivative here; keep any
+    // other at the top too.
     float sideAA = max(sdRoundBoxFwidth(vPos, halfSize, uCornerRadius) * uResolutionScale, 1e-6);
 
-    // TOTAL feather width of the one-sided cut, floored at that pixel - the
-    // floor is what antialiases the cut, and only because the ramp is applied
-    // BELOW the tone map, as coverage.
+    // TOTAL feather width of the one-sided cut, floored at that pixel, which is
+    // what antialiases it. It works only because the ramp is applied BELOW the tone
+    // map, as coverage.
     float sideSoft = max(uGlowSideSoftness, sideAA);
 
-    // How far the ramp reaches back across the line: half a pixel, exactly as
-    // far as the fill's own box filter reaches (black-rect.frag), so the two
-    // share one ramp. The cut is ANCHORED at the line and feathers INTO the lit
-    // side, never back past the fill.
+    // How far the ramp reaches back across the line: half a pixel, as far as the
+    // fill's box filter does (black-rect.frag). The cut is ANCHORED at the line and
+    // feathers INTO the lit side.
     //
-    // THE RING ONLY. A buffer texel lit at its centre is smeared over 1/scale
-    // destination pixels both ways by the blit, so for pass 1b neon-blit.frag
-    // applies the cut from ITS pixel width, and what is left here is the CULL,
-    // BLIT_SIDE_GUARD_PX past the cut so the blit has lit texels to rebuild
-    // the boundary from (neon-tuning.h).
+    // THE RING ONLY. For pass 1b the blit applies the cut, and what is left here is
+    // the cull, BLIT_SIDE_GUARD_PX past the cut so the blit has lit texels to
+    // rebuild the boundary from.
     bool  blitOwnsCut = (uBlitOwnsCut != 0);
     float sideBack = 0.5 * sideAA;
     float sideCull = blitOwnsCut ? BLIT_SIDE_GUARD_PX : sideBack;
-    // NOT IN THE FIELD BAKE, this cull or the cutoffs' below (V35): a field
-    // texel holds the shading wherever the quad reaches, and the composite
-    // that writes the frame's own grid makes every cull - pass 1c repeats
-    // these from pass 1b's own vPos (neon-field.frag), and pass 2r's masks are
-    // exactly 0 wherever the ring culls (neon-ring-field.frag). The bake draws
-    // through a projection of its own, so its vPos differs from the shading's
-    // in the last bits: deciding a texel on a cull's boundary here, it left a
-    // 0 that pass 1c kept, 200 levels under pass 1b's guard band. Drop the
-    // fieldBake test and that comes back. It also leaves uGlowSide unread in
-    // the bake, so UploadEdgeMaskUniforms does not send it there.
+    // The FIELD BAKE makes no cull, neither this one nor the cutoffs' below: it
+    // draws through a projection of its own, so its vPos differs from pass 1b's in
+    // the last bits, and a boundary texel it culled that the composite kept would
+    // read 0 where pass 1b is lit. The composite, which draws the frame's own grid,
+    // makes every cull (neon-field.frag, neon-ring-field.frag).
 #ifdef NEON_NO_CULL
     // A batched ring sums other rects' light, so no fragment of it may be
     // discarded; it zeroes this rect's own term where its mask is 0 instead.
@@ -674,48 +545,35 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     if (cull && uGlowSide == GLOW_SIDE_INSIDE  && d >  sideCull) discard;
     if (cull && uGlowSide == GLOW_SIDE_OUTSIDE && d < -sideCull) discard;
 
-    // Hard geometric cutoffs. The band is [-uInsideCutoff, +uOutsideCutoff];
-    // each side's feather STARTS at that boundary and runs its softness beyond
-    // it, and anything past the feather is culled, so the glow cannot leak past
-    // the stated reach whatever uGlowRadius says. Softness is per side and
-    // decoupled from uGlowSideSoftness. Disabled sides arrive as a huge
-    // sentinel, so these no-op.
+    // The hard cutoffs. The band is [-uInsideCutoff, +uOutsideCutoff]; each side's
+    // feather STARTS at its boundary and runs its softness beyond, and anything
+    // past the feather is culled. Disabled sides arrive as a huge sentinel and
+    // no-op.
     //
-    // The floor is an ANTIALIASING floor, one DESTINATION pixel (sideAA - no
-    // second derivative) on both paths: without it a cutoff is a binary edge, a
-    // staircase wherever the boundary curves. Below 1.0 the masks are the
-    // blit's; here the floor only places the discards, which have to agree with
-    // the blit's ramp.
+    // The floor is one DESTINATION pixel: without it a cutoff is a staircase
+    // wherever the boundary curves. For pass 1b it only places the discards, which
+    // have to agree with the blit's ramp.
     float softFloor = sideAA;
     float inSoft  = max(uInsideCutoffSoftness,  softFloor);
     float outSoft = max(uOutsideCutoffSoftness, softFloor);
 
-    // TOTAL widths, halved because each ramp is centred on the midpoint of its
-    // fade (inMid / outMid): smoothstep(-w, w, x) spans 2w, and the unhalved
-    // form feathered over twice the stated softness, off from an OpaqueMode
-    // fill sharing the boundary.
+    // Halved because each ramp is centred on its fade's midpoint and smoothstep(-w,
+    // w, x) spans 2w.
     float inHalf  = 0.5 * inSoft;
     float outHalf = 0.5 * outSoft;
 
-    // WHERE each fade sits: it starts at the cutoff and runs the requested
-    // softness beyond it, so its MIDPOINT is softness/2 past the cutoff, and
-    // the ramps are built symmetrically about it over the floored width. Below
-    // the floor the ramp stays centred on the requested fade, so at softness 0
-    // the edge's 50% point is the cutoff itself at every resolution scale.
-    // Disabled and neutralised sides need no branch here.
+    // Each fade's MIDPOINT, softness/2 past the cutoff. Below the floor the ramp
+    // stays centred on the requested fade, so at softness 0 the edge's 50% point is
+    // the cutoff itself at every resolution scale.
     float inMid  = uInsideCutoff  + 0.5 * max(uInsideCutoffSoftness,  0.0);
     float outMid = uOutsideCutoff + 0.5 * max(uOutsideCutoffSoftness, 0.0);
 
-    // Band boundaries measured against the offset rect, so a cornerRadius-0
-    // band keeps square corners.
+    // Measured against the offset rect, so a cornerRadius-0 band keeps square
+    // corners.
     //
-    // A CUTOFF ON THE SIDE glowSide ALREADY CULLS IS NEUTRALISED - handed the
-    // same huge distance a disabled one gets - so every use below no-ops
-    // through the arithmetic. It never binds the silhouette there, but it was
-    // not harmless: on the scaled path it ate the blit's guard band (a dark
-    // seam), and at full res it squared the shared boundary.
-    // NeonInputs::SetupGeometry mirrors this: the same redundant cutoff must
-    // not shrink the quad's hole into the guard band either.
+    // A cutoff on the side glowSide already culls is NEUTRALISED: handed the huge
+    // distance a disabled one gets. Left live it eats the blit's guard band, a dark
+    // seam. NeonInputs::SetupGeometry mirrors this for the quad's hole.
     float dOut;
     float dIn;
     if (uGlowSide == GLOW_SIDE_INSIDE)
@@ -734,43 +592,33 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     {
         dIn = bandInnerDistance(d, inMid);
     }
-    // For pass 1b the blit owns the masks as well as the cut, and rebuilds
-    // each boundary from the buffer texels around it - so the cull runs
-    // BLIT_CUTOFF_GUARD_PX past the end of the ramp rather than at it, for the
-    // reason sideCull does. The guard is an exact 0 for the ring, which keeps
-    // culling exactly where its own masks end.
+    // For pass 1b the blit rebuilds each boundary from the texels around it, so the
+    // cull runs BLIT_CUTOFF_GUARD_PX past the end of the ramp. 0 for the ring.
     float cutGuard = blitOwnsCut ? BLIT_CUTOFF_GUARD_PX : 0.0;
     if (cull && dOut >  outHalf + cutGuard ) discard;
     if (cull && dIn  < -(inHalf + cutGuard)) discard;
 
     // --- Filament -----------------------------------------------------
-    // Generalized-Gaussian profile: core(ad) = exp(-ln(2) * (ad / sigma)^N),
-    // sigma the half-brightness radius, N = 2 * uFilamentFalloff (0.5 Laplace,
-    // 1.0 Gaussian - the default, 2.0 flatter top, 5.0 near-rectangular). Peak
-    // at ad = 0 is exactly 1.0, with no power-law tail. lineGate fades the
-    // filament in from lineWidth 0 ("no line") to FILAMENT_MIN_HALF_WIDTH * 2.
-    // That constant is full-res px and uLineWidth arrives scaled, so it is
-    // converted first - the identity at scale 1.0.
+    // Generalized-Gaussian profile: core(ad) = exp(-ln(2) * (ad / sigma)^N), sigma
+    // the half-brightness radius, N = 2 * uFilamentFalloff (0.5 Laplace, 1.0
+    // Gaussian - the default, 2.0 flatter top, 5.0 near-rectangular). Exactly 1.0
+    // at ad = 0. lineGate fades it in from lineWidth 0 ("no line") to twice
+    // FILAMENT_MIN_HALF_WIDTH, a full-res constant converted first.
     float minHalf   = FILAMENT_MIN_HALF_WIDTH * uResolutionScale;
     float halfWidth = uLineWidth * 0.5;
     // Generalized-Gaussian exponent, needed before the sampling floor below
     // because that floor depends on the profile's SHAPE, not only its width.
     float N         = 2.0 * max(uFilamentFalloff, 1e-3);
-    // Two floors, in different spaces on purpose. minHalf is the STATED-width
-    // floor, converted like every full-res constant; it pairs with lineGate to
-    // make lineWidth 0 mean no line. `nyquist` is the SAMPLING floor, in BUFFER
-    // px and NOT converted: below 1.0 a filament the reduced buffer cannot
-    // sample does not survive the blit.
+    // Two floors, in different spaces on purpose. minHalf is the STATED width's,
+    // converted like every full-res constant. `nyquist` is the SAMPLING floor, in
+    // BUFFER px and NOT converted: a filament the reduced buffer cannot sample does
+    // not survive the blit.
     //
-    // It is not a fixed half width: sigma must leave the profile at
-    // FILAMENT_NYQUIST_MIN_SHARE of its peak FILAMENT_NYQUIST_SAMPLE_PX out -
-    // what the bilinear filter reconstructs the peak from - and inverting
-    // core() for sigma gives the expression. 0.5 buffer px at the default
-    // falloff, under what the caller asked for at a soft one. Gated to the
-    // scaled path: at 1.0 the filament stays exactly the width it was asked
-    // for. NeonInputs::SetupGeometry mirrors both the expression and the gate
-    // when it sizes the quad. See docs/design/corner-crease-and-filament-nyquist.md
-    // section 2.8.
+    // It solves core() for the sigma that leaves the profile at
+    // FILAMENT_NYQUIST_MIN_SHARE of its peak FILAMENT_NYQUIST_SAMPLE_PX out. Off at
+    // 1.0, where the filament keeps the width it was asked for.
+    // NeonInputs::SetupGeometry mirrors both the expression and the gate. See
+    // docs/design/corner-crease-and-filament-nyquist.md section 2.8.
     float nyquist   = (uResolutionScale < 1.0)
                         ? FILAMENT_NYQUIST_SAMPLE_PX /
                           pow(log2(1.0 / FILAMENT_NYQUIST_MIN_SHARE),
@@ -783,52 +631,36 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     float reachSigmas = clamp(pow(log2(FILAMENT_GAIN / FILAMENT_CUTOFF),
                                   min(1.0 / N, FILAMENT_EXP_MAX)),
                               FILAMENT_REACH_MIN_SIGMAS, FILAMENT_REACH_MAX_SIGMAS);
-    // Pedestal-subtract the core so it reaches exactly zero at that reach,
-    // renormalised to keep the ad = 0 peak at 1.0 (filamentCore). Where the
-    // reach formula is honoured the pedestal is ~1.7e-4 and invisible; where
-    // MAX_SIGMAS clamps it (soft falloff, whose tail would otherwise run for
-    // hundreds of sigmas) this is what makes the glow end smoothly and,
-    // crucially, SYMMETRICALLY. Without it the interior kept the full tail
-    // while the exterior was cut at the quad edge.
+    // Pedestal-subtracted so the core reaches exactly zero at that reach,
+    // renormalised to peak at 1.0 (filamentCore). Invisible at the default falloff;
+    // where MAX_SIGMAS clamps a soft one, this is what ends the glow smoothly and
+    // alike on both sides.
     float corePed   = exp2(-pow(reachSigmas, N));
-    // At the fragment's distance from the outline, i.e. from its NEAREST
-    // piece: the filament where the whole ring reads one coverage, and the
-    // test for whether any piece reaches this fragment at all.
+    // At the fragment's distance from the outline, so from its NEAREST piece: the
+    // filament where the ring reads one coverage, and the test for whether any
+    // piece reaches this fragment.
     float core      = filamentCore(ad, sigma, N, corePed);
     float lineGate  = clamp(uLineWidth / max(minHalf * 2.0, 1e-3), 0.0, 1.0);
 
-    // Perimeter of the rounded rect, in px - converts the arc feathers below
-    // from px to perimeter fractions. The gather sizes its colour kernel from
-    // the same function.
+    // Perimeter in px: converts the arc feathers below to perimeter fractions. The
+    // gather sizes its colour kernel from the same function.
     float peri = rectPerimeter();
 
     // --- Kernel widths ------------------------------------------------
-    // Two separate kernels, and the split is the point:
-    //
-    //  - kc is the COLOUR gather weight, sized inside gatherPerimeter
-    //    (neon-gather.frag) as a fraction of the PERIMETER rather than in
-    //    pixels, so the gradient reads identically at any size and cannot
-    //    bead. Not coupled to glowRadius: the gather is colour only, so a wide
-    //    glow has no business desaturating the ring.
-    //
-    //  - kh / bw are the EMISSION widths: raw glowRadius, no floor. The halo
-    //    and bloom are evaluated analytically from the SDF distance further
-    //    down, and a closed form cannot bead however far apart the gather
-    //    samples are, so glowRadius is proportional across its entire range.
+    // The EMISSION widths: raw glowRadius, no floor. The halo and bloom are closed
+    // forms, so they cannot bead however far apart the gather's samples are. The
+    // COLOUR kernel, kc, is a fraction of the perimeter and is neon-gather.frag's:
+    // a wide glow must not desaturate the ring.
     float kh  = max(uGlowRadius,                       EMISSION_MIN_WIDTH);
     float bw  = max(uGlowRadius * BLOOM_REACH_TO_GLOW, EMISSION_MIN_WIDTH);
 
     // --- Colour gather -----------------------------------------------------
-    // The gather's four results, read back from what neon-gather.frag stored:
-    // the base and segment hues, each of unit magnitude, and the two g-weighted
-    // mean coverages that scale the glow. COLOUR ONLY - the halo and bloom are
-    // closed forms below.
+    // The gather's four results, read back: the base and segment hues, each of unit
+    // magnitude, and the two mean coverages that scale the glow.
     //
-    // textureLod at level 0, not texture(): the discards above make control
-    // flow non-uniform here, where an implicit derivative is undefined. The
-    // coverages are stored as e = c / (1 + c) (neon-gather.frag) and decoded
-    // after the bilinear read; the floor keeps a saturated texel finite. The
-    // two sides change together.
+    // textureLod at level 0, not texture(): the discards above make control flow
+    // non-uniform here. The coverages are stored as c / (1 + c) (neon-gather.frag)
+    // and decoded after the bilinear read; the two sides change together.
     vec2  gatherUV          = vPos * uGatherUVScale + uGatherUVOffset;
     vec4  gather0           = textureLod(uGather, gatherUV, 0.0);
     vec3  col               = gather0.rgb;
@@ -841,13 +673,10 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
         segCoverGathered = gather1.a / max(1.0 - gather1.a, 1.0 / 255.0);
     }
     if (fieldBake) {
-        // The hue-invariant field (neon-field-bake.frag). Everything below is
-        // linear in the two hues - the output is col * Fa + segColHue * Fs
-        // before the tone map - so with the arc hue on red alone and the
-        // segment hue on green alone, .r computes Fa and .g computes Fs in one
-        // draw. .r is the same expression as with col at 1 and segColHue 0,
-        // bit for bit; without segments segColHue stays 0, so .g is 0 and the
-        // R16F field drops it.
+        // The output is linear in the two hues before the tone map - col * Fa +
+        // segColHue * Fs - so with the arc hue on red alone and the segment hue on
+        // green alone, .r computes Fa and .g computes Fs in one draw. Without
+        // segments .g is 0 and the R16F field drops it.
         col = vec3(1.0, 0.0, 0.0);
         if (uSegmentCount > 0) {
             segColHue = vec3(0.0, 1.0, 0.0);
@@ -855,56 +684,31 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     }
 
     // --- Filament coverage, read at each piece's own nearest point -------
-    // Everything in this block - the perimeter positions, the pointwise alpha
-    // and the two coverages (filamentCover) - feeds ONE term, the filament
-    // (`filament`, below), and `core` is exactly 0 past the filament's reach.
-    // So off the line - most of the glow quad - none of it is computed: the
-    // term is 0 * a finite value either way, so the output is the same bits.
-    // Add a reader of any of them outside the filament and it has to move out
-    // of this gate. The LUT reads are explicit-LOD for the same reason: they
-    // now sit in non-uniform control flow, and every LUT has a single level.
+    // Everything in this block feeds ONE term, `filament`, and `core` is exactly 0
+    // past the filament's reach, so off the line - most of the quad - none of it is
+    // computed. A reader of any of it outside the filament has to move out of this
+    // gate. The LUT reads are explicit-LOD: they sit in non-uniform control flow.
     //
-    // In EVERY pass, the ones the blit composites included (pass 1b and its
-    // field bake): the reduced buffer is the neon's shared buffer
-    // (SharedBufferId::NEON), which other renderers read without the edge
-    // ring, so it has to hold the line. The blit never reads those texels -
-    // the ring re-shades every pixel within the filament's reach, plus
-    // RING_GUARD_TEXELS - so the frame is the same bits as when pass 1b
-    // skipped the filament (I62, reverted for the shared buffer). Factored
-    // like everything else (two maxes, linear in the hues), so the field bake
-    // carries it too.
+    // In EVERY pass, pass 1b included, though the blit never shows those texels:
+    // the reduced buffer is the neon's shared buffer, and its readers do not see
+    // the edge ring, so it has to hold the line.
     bool filamentLit = core > 0.0 && lineGate > 0.0;
-    // Inward feathers: convert pixel widths to perimeter fractions at the
-    // current geometry (`peri` is computed above the gather). `peri` is derived
-    // from uRectSize and so is in SCALED px, while the two constants are
-    // full-res - hence the conversion, which is identity at scale 1.0. Getting
-    // it wrong changes the feather's width in perimeter fractions, i.e. the arc
-    // ends soften over a different length at a different resolution scale.
+    // Inward feathers, px to perimeter fractions. `peri` is in SCALED px and the
+    // two constants are full-res, hence the conversion.
     float headF  = HEAD_FEATHER_PX * uResolutionScale / peri;
     float tailF  = TAIL_FEATHER_PX * uResolutionScale / peri;
-    // The filament as a MAX OVER THE OUTLINE'S PIECES (V25): each piece within
-    // reach lights this fragment with its core at the fragment's distance from
-    // IT, times the coverage at ITS nearest point - the same four straights and
-    // four corners the halo and bloom are summed over. Not one read at the
-    // fragment's nearest perimeter point: that map jumps across the medial
-    // axis, so where the coverage differs on the two sides - an arc ending on a
-    // sharp corner, an end ramp round any corner tighter than the filament's
-    // reach - the filament was cut along the corner's diagonal, a hard 45-degree
-    // edge on one side of the line only. Each piece's term is continuous in
-    // the fragment's position, so their max is too. A max, not a sum, so a
-    // ring lit uniformly is unchanged: core falls with distance, and the
-    // nearest piece is the one at `ad`. And no bleed past a free end: every
-    // piece meeting there reads that end's coverage, which is 0
-    // (arcCoverContinuous).
+    // The filament as a MAX OVER THE OUTLINE'S PIECES: each piece within reach
+    // lights this fragment with its core at the fragment's distance from IT, times
+    // the coverage at ITS nearest point. Not one read at the fragment's nearest
+    // perimeter point: that jumps across the medial axis and cuts the line along a
+    // corner's diagonal wherever an arc ends there. A max, not a sum, so a ring lit
+    // uniformly is unchanged.
     //
-    // .x the arcs' magnitude and .y the segments', each with its core folded
-    // in - two maxes, so the output stays linear in the two hues (the field's
-    // factorisation, see neon-field-bake.frag). Under uPerimeterUnread every
-    // position reads one coverage, so the loop runs once, at the fragment's
-    // own distance (filamentCore 1, `core` applied after - the expression as
-    // before), and no position is computed. The step comes from the data, so
-    // the loop is not unrolled into eight copies of filamentCover; a sharp
-    // rect skips its four point-sized corners.
+    // .x the arcs' magnitude and .y the segments', each with its core folded in, so
+    // the output stays linear in the two hues (the field's factorisation). Under
+    // uPerimeterUnread the loop runs once, at the fragment's own distance, with
+    // `core` applied after. The step comes from the data so that the loop is not
+    // unrolled into eight copies of filamentCover; a sharp rect skips its corners.
     vec2  filament  = vec2(0.0);
     bool  perPiece  = uPerimeterUnread == 0;
     float filReach  = sigma * reachSigmas;
@@ -926,32 +730,23 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     float filamentCoreAt = perPiece ? 1.0 : core;
 
     // --- GLOW coverage: the same two magnitudes, GATHERED ------------------
-    // The halo and bloom integrate over the WHOLE emitter, so what scales them
-    // is the emitter's coverage averaged over that integral, not the nearest
-    // perimeter point's: a nearest-point map JUMPS across the medial axis, and
-    // a smooth field scaled by it creases there (V4 one level up). The
-    // gather's ratio SUM(cover * g) / SUM(g) is that mean - smooth by
-    // construction, and exactly 1.0 on a fully lit ring.
+    // The halo and bloom integrate over the WHOLE emitter, so their coverage is the
+    // gather's mean over it, not the nearest point's, which jumps across the medial
+    // axis and creases there. Exactly 1.0 on a fully lit ring.
     //
-    // Colour-stop alpha is NOT in this pair (V18): the glow does not see it. On
-    // the line the gathered mean is too wide (V19), so the halo block corrects
-    // it per piece toward each piece's own coverage - see addPieceGlowFix.
+    // Colour-stop alpha is NOT in this pair: the glow does not see it. The mean is
+    // too wide near the line, so addPieceGlowFix corrects it per piece.
     vec2 gatheredCover = vec2(emitCoverGathered, segCoverGathered);
 
     // --- Analytic halo + bloom --------------------------------------------
-    // Closed forms evaluated as a SUM OVER THE EMITTER'S PIECES - four
-    // straights between the tangent points, and above cornerRadius 0 four
-    // corner arcs developed onto their tangents - rather than one infinite-line
-    // term at the nearest distance. Closed forms cannot bead, so glowRadius
-    // sets the width directly at any size; the sum removes the medial-axis
-    // creases and keeps both edges' light at a corner. The NORM factors keep
-    // their calibration. What does move: a short edge's bloom is dimmer (it
-    // emits less), and the interior settles on a floor rather than decaying
-    // (capped by insideCutoff) - see
+    // Closed forms summed OVER THE EMITTER'S PIECES: four straights between the
+    // tangent points and, above cornerRadius 0, four corner arcs developed onto
+    // their tangents. One infinite-line term at the nearest distance creases along
+    // the medial axis instead. See
     // docs/design/corner-crease-and-filament-nyquist.md.
     //
-    // Per edge: the perpendicular distance is the per-axis offset, and the
-    // segment runs the opposite axis's extent, TRIMMED TO THE TANGENT POINTS.
+    // Per edge, the perpendicular distance is the per-axis offset, and the segment
+    // runs the opposite axis's extent, TRIMMED TO THE TANGENT POINTS.
     vec2  straight = max(halfSize - vec2(uCornerRadius), vec2(0.0));
     float aLeft  = abs(vPos.x + halfSize.x);
     float aRight = abs(vPos.x - halfSize.x);
@@ -962,37 +757,27 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     float th1    = -straight.x - vPos.x;
     float th2    =  straight.x - vPos.x;
 
-    // Distance at which the emission has to be gone: the CPU's uncapped
-    // quad-sizing formula (NeonInputs::SetupGeometry), recomputed here, so the pedestals
-    // are size-invariant even where the outside cutoff clamps the quad. The
-    // `sigma * reachSigmas` term is NeonInputs::SetupGeometry's filament-reach floor;
-    // without it `reach` is 0 at glowRadius 0 and the pedestal subtracts the
-    // whole bloom.
+    // Where the emission has to be gone: the CPU's uncapped quad-sizing formula
+    // (NeonInputs::SetupGeometry), so the pedestals do not move with the outside
+    // cutoff. The `sigma * reachSigmas` floor keeps it above 0 at glowRadius 0.
     float reach = max(uGlowRadius * GLOW_REACH_RADIUS_FACTOR *
                       (1.0 + uBloomStrength * uIntensity),
                       sigma * reachSigmas);
 
-    // Each piece's own halo and bloom, and V19's correction to the coverage
-    // that scales them (addPieceGlowFix). aTop measures to y = -halfSize.y and
-    // aBot to +halfSize.y.
+    // Each piece's own halo and bloom, and the correction to the coverage that
+    // scales them (addPieceGlowFix). aTop measures to y = -halfSize.y and aBot to
+    // +halfSize.y.
 
-    // One arc over the whole ring and no segments: every piece's own coverage
-    // equals the gathered mean, so there is nothing to correct. It zeroes the
-    // weights below, so every piece takes addStraightGlowFix's /
-    // addCornerGlowFix's first return.
+    // One arc over the whole ring and no segments: every piece's coverage equals
+    // the gathered mean, so there is nothing to correct. It zeroes the weights
+    // below, so every piece takes the correction's first return.
     //
-    // Do NOT turn this into an `if (!uniformCover)` around the corrections, or
-    // around a second copy of the sums. Measured on an M2 Pro, either one makes
-    // EVERY scene 10-15% slower at scale 1.0 - fully lit ones included, which
-    // never enter it - presumably because this program carries the gather loop
-    // there. Below 1.0 the same branch saves ~3%, which is not worth it.
-    // (Measured while the loop ran inline at 1.0; a compile-time variant was
-    // measured since, at 1.05-1.10x on intensity frames only -
-    // docs/design/neon-shader-cleanup-plan.md.)
+    // Do NOT turn this into an `if (!uniformCover)` around the corrections:
+    // measured on an M2 Pro, that made every scene slower at scale 1.0, fully lit
+    // ones included. Notes: docs/design/neon-frag-notes.md, "uniformCover".
     //
-    // Decided ONCE, on the CPU (uUniformCover): the very test NeonRenderer
-    // skips baking the coverage table on, so wherever the table may be stale
-    // this holds and nothing reads it.
+    // Decided ONCE, on the CPU, by the test that skips baking the coverage table,
+    // so wherever the table may be stale nothing reads it.
     bool uniformCover = uUniformCover != 0;
 
     // Each piece's linear weight in the output, for the GLOW_PIECE_MIN tests.
@@ -1010,19 +795,15 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     float pedV   = bloomSegment(reach, tv1, tv2, bw);
     float pedH   = bloomSegment(reach, th1, th2, bw);
 
-    // The bloom's END FADE (V23). The pedestal lands each piece's bloom on 0 at
-    // `reach` with its slope still on: a crease, and the tone map's 0.85 power
-    // steepens it. Inside, nothing hid it, and a large rect's interior showed a
-    // hard-edged dark rectangle `reach` in. Outside, the quad-edge fade below
-    // did, but starting at 0.8 of the margin it pulls the tail down faster
-    // before it flattens it, which reads as an edge too. So each piece's bloom
-    // is faded by its OWN distance, on both sides, from BLOOM_FADE_START_FRAC of
-    // `reach` - about the latest start that does not steepen the tail
-    // (neon-tuning.h). Its start is floored at the cutoff's end on the side the
-    // fragment sits of that piece, as fadeStart is below, so a cutoff band is
-    // not dimmed ahead of its mask. A factor of the fragment's position alone,
-    // at most 1: the coverage table's ratios and the field's factorisation
-    // hold, and every CPU bound on the bloom only gets looser.
+    // The bloom's END FADE. The pedestal lands each piece's bloom on 0 at `reach`
+    // with its slope still on, a crease the tone map steepens; so it is faded by
+    // the piece's OWN distance, on both sides, from BLOOM_FADE_START_FRAC of
+    // `reach`. Its start is floored at the cutoff's end on the fragment's side of
+    // the piece, so a cutoff band is not dimmed ahead of its mask.
+    //
+    // Keep it a factor of the fragment's position alone and at most 1: the coverage
+    // table's ratios, the field's factorisation and the CPU's bounds on the bloom
+    // all rest on that.
     float bloomFadeFloor = reach * BLOOM_FADE_START_FRAC;
     float inCutEdge      = inMid + inHalf + cutGuard;
     float outCutEdge     = outMid + outHalf + cutGuard;
@@ -1039,14 +820,13 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     float bBot   = bloomSegmentPedestalled(aBot,   th1, th2, bw, reach, pedH,
                                            (vPos.y <  halfSize.y) ? bloomFade.x : bloomFade.y);
 
-    // The plain sums, as before V19, and V19's per-piece correction to them.
+    // The plain sums, and the per-piece correction to them.
     float halo  = hLeft + hRight + hTop + hBot;
     float bloom = bLeft + bRight + bTop + bBot;
     float gatheredSeg = segmentGlow(gatheredCover);
     vec4  glowFix = vec4(0.0);
-    // Each straight's table is read at the fragment's projection along it
-    // from its t1 end - unclamped, since past an end its coverage still
-    // changes - and its distance from the line.
+    // Each straight's table is read at the fragment's projection along it from its
+    // t1 end - unclamped, since past an end its coverage still changes.
     float ws       = 2.0 * straight.x;
     float hs       = 2.0 * straight.y;
     float alongX   = vPos.x + straight.x;
@@ -1060,52 +840,38 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     addStraightGlowFix(glowFix, GLOW_COVER_BAND_POS_Y, alongX, ws, aBot, kh, gatheredCover,
                        gatheredSeg, hBot, bBot, haloW * hBot, bloomW * bBot);
 
-    // The four corner arcs, each developed onto its own tangent - see
-    // arcTangentSegment. Gated because at cornerRadius 0 there is nothing to
-    // model: `straight` is then halfSize, the four segments above already run
-    // corner to corner, and each arc term would contribute a zero-length
-    // segment. uCornerRadius is a UNIFORM, so this branches uniformly and the
-    // sharp-cornered case pays nothing for the four atans behind it.
+    // The four corner arcs. Gated because at cornerRadius 0 the four straights
+    // already run corner to corner; a uniform, so uniform control flow.
     //
-    // A fragment's offset from each arc centre, in that corner's own outward
-    // frame, is (+/-|vPos.x| - straight.x, +/-|vPos.y| - straight.y): the two
-    // axes are the incident edges' outward normals, so folding through abs()
-    // puts every corner in the same first-quadrant form arcTangentSegment
-    // expects, with the sign pair selecting which corner.
+    // A fragment's offset from each arc centre, in that corner's own outward frame,
+    // is (+/-|vPos.x| - straight.x, +/-|vPos.y| - straight.y): folding through
+    // abs() puts every corner in the first-quadrant form arcTangentSegment expects,
+    // the sign pair selecting which corner.
     if (uCornerRadius > 0.0)
     {
         vec2 wNear = abs(vPos) - straight;
         vec2 wFar  = -abs(vPos) - straight;
 
-        // Which corner each arc is, for its coverage table: the folded frames
-        // above unfolded by the corner's sign pair. N is the fragment's own
+        // Which corner each arc is, for its coverage table: N is the fragment's own
         // side of an axis, F the opposite one.
         vec2 sN    = vec2(vPos.x >= 0.0 ? 1.0 : -1.0, vPos.y >= 0.0 ? 1.0 : -1.0);
 
-        // One shared pedestal for all four arcs. An arc's developed extent is
-        // the same lam*HALF_PI wherever the fragment sits at a given distance,
-        // so evaluating it CENTRED leaves an expression in uniforms alone -
-        // exact for a fragment facing an arc from `reach`, an over-subtraction
-        // only off to its side, where the clamp takes it to 0. lam is pinned to
-        // the value at `reach` from the arc, sqrt((reach + r) * r). The
-        // straights cannot share one: their half-length routinely exceeds
-        // `reach`. Worst case, a circle: the tail ends sooner, all within
-        // 4/255.
+        // One shared pedestal for all four arcs. An arc's developed extent at a
+        // given distance does not depend on where the fragment sits, so evaluated
+        // CENTRED it is an expression in uniforms alone; lam is pinned to its value
+        // at `reach`. The straights cannot share one: their half-length routinely
+        // exceeds `reach`.
         //
-        // Do NOT collapse this further to bw*L/c^2 (atan(x) -> x). That is a
-        // ~7% over-subtraction at the largest arc in range, and with the clamp
-        // sitting right underneath it, 7% of the pedestal took the same circle
-        // to 0.576. (The lam below makes the atan's argument LARGER than the
-        // arclength form did, so the linearisation is worse here, not better.)
+        // Do NOT collapse this further to bw*L/c^2 (atan(x) -> x): the few percent
+        // that over-subtracts dims a circle by far more, through the clamp. Notes:
+        // docs/design/neon-frag-notes.md, "The arcs' shared pedestal".
         float arcC        = sqrt(reach * reach + bw * bw);
         float arcLamPed   = sqrt((reach + uCornerRadius) * uCornerRadius);
         float arcPedestal = uCornerRadius / arcLamPed *
                             bw / arcC * 2.0 * atan(arcLamPed * HALF_PI / (2.0 * arcC));
 
-        // Each arc in turn - developed, its halo and bloom, its coverage read -
-        // see addCornerPiece. The two sums run in the order the four-term
-        // expressions they replaced did, so a fully lit ring is unchanged bit
-        // for bit.
+        // Each arc in turn. Keep the order of the two sums: a fully lit ring's bits
+        // depend on it.
         vec2 cornerGlow = vec2(0.0);
         addCornerPiece(cornerGlow, glowFix, vec2( sN.x,  sN.y), vec2(wNear.x, wNear.y), kh, bw, arcPedestal,
                        bloomFade, gatheredCover, gatheredSeg, haloW, bloomW);
@@ -1123,41 +889,27 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     bloom   *= BLOOM_NORM_FACTOR;
     glowFix *= vec4(HALO_NORM_FACTOR, HALO_NORM_FACTOR, BLOOM_NORM_FACTOR, BLOOM_NORM_FACTOR);
 
-    // The RENORMALISATION: the pedestalled sum scaled back up by peak/(peak -
-    // pedestal), so the value on the line is unchanged and BLOOM_NORM_FACTOR
-    // keeps its calibration. The gain uses the infinite-line pedestal - within
-    // a few percent of the near edge's own on the line. The halo needs no
-    // pedestal: at `reach` it is ~2e-4 of peak.
+    // The RENORMALISATION: the pedestalled sum scaled back up by peak / (peak -
+    // pedestal), so the value on the line keeps BLOOM_NORM_FACTOR's calibration.
+    // The halo needs no pedestal: at `reach` it is ~2e-4 of peak.
     bloom      = bloom * bloomGain;
     glowFix.zw = glowFix.zw * bloomGain;
 
-    // glowRadius == 0 must read as "filament only", but an analytic profile at
-    // radius 0 is a sub-pixel spike of FULL height rather than nothing, so
-    // both layers fade in over glowRadius = [0, GLOW_GATE_FADE_PX]. Measured
-    // against a fixed pixel width: gating against the sampleSpacing-derived
-    // floor instead would re-couple brightness to the rect size. (The bloom is
-    // gated too now - the gather's spacing floor used to keep it finite here.)
-    // Full-res constant against a scaled uGlowRadius, so it is converted like
-    // the feathers above - identity at scale 1.0.
+    // glowRadius 0 must read as "filament only", but the profile at radius 0 is a
+    // sub-pixel spike of FULL height, so both layers fade in over glowRadius = [0,
+    // GLOW_GATE_FADE_PX]. A fixed px width, so brightness does not follow the
+    // rect's size; full-res, so converted.
     float glowGate = clamp(uGlowRadius / (GLOW_GATE_FADE_PX * uResolutionScale), 0.0, 1.0);
 
-    // Compose: base arc x intensity + segments (independent of intensity, so a
-    // segment stays lit on a dark arc). EACH SOURCE CARRIES ITS OWN COVERAGE:
-    // `col` is a unit hue everywhere, so it is multiplied by the arcs'
-    // coverage here; one shared gate let a segment's gate lift the arc term
-    // where no arc covers (a red segment on a blue half-ring read magenta).
+    // Compose: base arc x intensity + segments, which do not read the intensity.
+    // EACH SOURCE CARRIES ITS OWN COVERAGE: one shared gate let a segment's lift
+    // the arc's term where no arc covers.
     vec3 arcCol = col * uIntensity;
 
-    // The segments' filament carries their SHARP gate (filamentCover);
-    // segmentGlow's is the soft one. The arc takes its own coverage directly
-    // in both, since for an arc the two gates were just that coverage anyway.
-    //
-    // THE TWO TAKE DIFFERENT COVERAGES, and that is the point. The filament is
-    // an SDF-derived line: it lives ON the perimeter, so it wants the
-    // POINTWISE pair, exact at each piece's own nearest point. The halo and
-    // bloom are integrals over the whole emitter, so they want the GATHERED
-    // pair - plus glowFix, V19's per-piece correction toward the coverage at
-    // each piece's foot, in the same arc / segment halves.
+    // THE TWO TAKE DIFFERENT COVERAGES, and that is the point. The filament lives
+    // ON the perimeter, so it takes the POINTWISE pair. The halo and bloom are
+    // integrals over the whole emitter, so they take the GATHERED pair plus
+    // glowFix, the per-piece correction.
     vec3 emitFil  = arcCol * filament.x          + segColHue  * filament.y;
     vec3 emitGlow = arcCol * gatheredCover.x     + segColHue  * gatheredSeg;
 
@@ -1165,28 +917,23 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     result      += (emitGlow * halo  + arcCol * glowFix.x + segColHue * glowFix.y) * HALO_GAIN      * glowGate;
     result      += (emitGlow * bloom + arcCol * glowFix.z + segColHue * glowFix.w) * uBloomStrength * glowGate;
 
-    // NOTE neither the one-sided cut NOR the hard cutoff masks are applied
-    // here. Both are COVERAGE, not emission, so both belong below the grade -
-    // see the block after the tone map. The quad-edge fade below stays, and is
-    // the one mask that genuinely shapes emission: it hides a clip rather than
-    // drawing an edge, and it is tens of pixels wide.
+    // NEITHER the one-sided cut NOR the cutoff masks belong here: both are
+    // COVERAGE, applied below the grade. The quad-edge fade below is the one mask
+    // that shapes emission: it hides a clip rather than drawing an edge.
 
-    // --- Quad-edge fade: the draw quad ends uQuadMargin past the rect ON EACH
-    // AXIS. The emission fades to zero over the last stretch so a strong bloom
-    // never shows a hard edge where the quad clips it. PER-AXIS (dQuad), not
-    // from d: what this hides is a rectangle, and a d-keyed ramp ate the
-    // corners early.
+    // --- Quad-edge fade ----------------------------------------------------
+    // The draw quad ends uQuadMargin past the rect ON EACH AXIS, and the emission
+    // fades to zero before it. PER-AXIS (dQuad), not from d: what this hides is a
+    // rectangle.
     //
-    // fadeStart is floored at the outside cutoff's end when that falls inside
-    // the quad, so the ramp never dims the band's outer edge before the cutoff
-    // mask does. Otherwise the unfloored start, so fadeStart < uQuadMargin
-    // always holds and the ramp width is strictly positive (an inverted
-    // smoothstep is undefined in GLSL).
+    // fadeStart is floored at the outside cutoff's end when that falls inside the
+    // quad, so the ramp never dims the band's outer edge before the cutoff's mask
+    // does. Either way fadeStart < uQuadMargin (an inverted smoothstep is
+    // undefined).
     float fadeFloor = uQuadMargin * QUAD_FADE_START_FRAC;
-    // Where the band's emission ends: outMid + outHalf, plus cutGuard on the
-    // scaled path. NeonInputs::SetupGeometry caps uQuadMargin at the same end
-    // (GetCutoffEnd, plus the same guard) plus 1 full-res px, so while that cap
-    // holds cutEdge < uQuadMargin and the fade starts at the end.
+    // Where the band's emission ends. NeonInputs::SetupGeometry caps uQuadMargin at
+    // the same end plus 1 full-res px, so while that cap holds the fade starts
+    // there.
     float cutEdge   = outMid + outHalf + cutGuard;
     float fadeStart = (cutEdge < uQuadMargin) ? max(fadeFloor, cutEdge) : fadeFloor;
     float dQuad     = sdRoundBox(vPos, halfSize + vec2(uQuadMargin), 0.0);

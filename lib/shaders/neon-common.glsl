@@ -1,31 +1,20 @@
 // ---------------------------------------------------------------------------
-// What neon.frag and neon-gather.frag share
+// What the gather pass (neon-gather.frag) and the shading that reads it back
+// (neon-shade.glsl) both declare: the fragment position, the rect's shape, the
+// segment block and the perimeter's length.
+//
+// Not a shader: it has no main(). Include after the tuning header.
 // ---------------------------------------------------------------------------
-//
-// Not a shader on its own. neon.frag and neon-gather.frag
-// #include it (lib/shaders/generate-shaders.cmake pastes it in at build time),
-// after the version line and the tuning header and ahead of the file's own
-// source - so everything here is declared before either file's
-// first line, and neither declares any of it again.
-//
-// It is what the gather pass and the shading that reads it back both declare:
-// the fragment position, the rect's shape, the segment block and the
-// perimeter's length. The gather loop itself is neon-gather.frag's alone -
-// it used to live here too, compiled out of neon.frag's reading variant, while
-// neon.frag could also run it inline at 1.0; that path is gone
-// (docs/design/neon-shader-cleanup-plan.md step 3).
 
 precision highp float;
 
 in vec2 vPos;
 
-// The per-RECT values of the shading, in one std140 block (the C++ twin is
-// NeonRectData in renderer/neon/neon-rect-block.h, and `neon-scale-check uniforms`
-// holds the two to the same offsets: change the member order in one and the
-// other fails). What differs per PASS rather than per rect - uMVP,
-// uResolutionScale, uBlitOwnsCut - stays a plain uniform. The gather program
-// declares the block too, but only reads rectSize and cornerRadius; the rest
-// of its upload is zero.
+// The per-RECT values of the shading, in one std140 block. The C++ twin is
+// NeonRectData (renderer/neon/neon-rect-block.h): add a member on both sides in the
+// same place and run `neon-scale-check uniforms`, which compares the offsets. What
+// differs per PASS (uMVP, uResolutionScale, uBlitOwnsCut) stays a plain uniform.
+// The gather reads only rectSize and cornerRadius.
 struct NeonRect
 {
     vec2  rectSize;
@@ -44,33 +33,26 @@ struct NeonRect
     float outsideCutoffSoftness; ///< Feather width in px, running on from outsideCutoff away from the rect.
     int   winding;               ///< 0 = CLOCKWISE, 1 = COUNTER_CLOCKWISE (matches Winding enum).
     // Non-zero when nothing below reads the fragment's perimeter position: no
-    // segments, every lit arc over the whole ring with no stops of its own, and
-    // a gradient ring whose alpha is 255 at every texel. Then the filament's
-    // walk over the outline's pieces and the gradient's alpha read are skipped
-    // - the nearest-point map that walk replaced was ~9% of a default frame on
-    // its own - and the alpha is the 1.0 the read would have returned. Set by
-    // the CPU (IsPerimeterUnread), which tests the arcs' length a hair more
-    // strictly than arcCoverContinuous does, so it can never claim this where
-    // a read would happen.
+    // segments, every lit arc over the whole ring with no stops of its own, and a
+    // gradient ring opaque at every texel. The filament's walk over the pieces and
+    // the gradient's alpha read are then skipped. Set by the CPU
+    // (NeonGeometry::IsPerimeterUnread), which must stay at least as strict as
+    // every reader of sPos in filamentCover.
     int   perimeterUnread;
-    // Non-zero on a ring lit uniformly - one arc over the whole ring, no
-    // segments - where every piece's own coverage IS the gathered one and the
-    // per-piece glow fix adds nothing (uniformCover in neonShade). Set by the
-    // CPU from IsGlowCoverUnread, the same test that skips baking the coverage
-    // table, so the two can never disagree about whether the table is current.
+    // Non-zero on a ring lit uniformly, where every piece's own coverage IS the
+    // gathered one. Set by the CPU from NeonGeometry::IsGlowCoverUnread, the same
+    // test that skips baking the coverage table, so the two cannot disagree about
+    // whether the table is current.
     int   uniformCover;
-    // Distance (in pixels, from the rect edge) to the draw quad's edge. The
-    // whole emission is faded to zero just before this, so the bloom never
-    // shows a hard rectangular cutoff where the quad clips it - independent of
-    // bloom strength.
+    // Px from the rect edge to the draw quad's edge. The emission fades to zero
+    // just before it, so the quad never clips the bloom.
     float quadMargin;
-    // Distance (in pixels, from a corner arc's circle, outward) past which that
-    // arc's halo and bloom are skipped: provably under a quarter of half an
-    // 8-bit level each. See addCornerPiece and NeonRenderer::GetCornerSkip.
+    // Px outward from a corner arc's circle past which that arc's halo and bloom
+    // are skipped: under a quarter of half an 8-bit level each. See addCornerPiece
+    // and NeonGeometry::GetCornerSkip.
     float cornerSkip;
-    // The glow coverage table's layout - its width, its overhangs, the columns
-    // its bands share - as it was baked (neon-pieces.glsl,
-    // NeonRenderer::GlowCoverLayout).
+    // The glow coverage table's layout, as it was baked (neon-pieces.glsl,
+    // GlowCoverLayout).
     vec4  glowCoverLayout;
     // How each band of that table shares its columns between its straight and
     // its corner - the same numbers the bake was given. See glowCoverInner.
@@ -82,9 +64,8 @@ layout(std140) uniform RectBlock
     NeonRect uRects[NEON_RECT_SLOTS];
 };
 
-// THE ONE ACCESSOR. Every read of a per-rect value goes through NEON_RECT, so
-// the batched pass changes this slot (and these defines) and nothing in the
-// shading. The old uniform names stay as the names the shading reads.
+// THE ONE ACCESSOR: every read of a per-rect value goes through NEON_RECT, under
+// the names the shading reads it by.
 #define NEON_RECT_SLOT 0
 #define NEON_RECT uRects[NEON_RECT_SLOT]
 #define uRectSize              NEON_RECT.rectSize
@@ -109,20 +90,10 @@ layout(std140) uniform RectBlock
 #define uGlowCoverLayout       NEON_RECT.glowCoverLayout
 #define uGlowCoverSplit        NEON_RECT.glowCoverSplit
 
-// Travelling segments - up to MAX_SEGMENT_BOOSTS independent coloured lights
-// on the perimeter. Each vec4 is packed as (position, invSigma, boost,
-// hasStops): when .w > 0.5 the segment's colour comes from row `s` of
-// uSegmentLUT (its own head-to-tail gradient); when .w == 0 it inherits the
-// current base gradient sample. When uSegmentCount == 0 the whole feature is
-// skipped in the gather loop.
-//
-// Here rather than in neon.frag because the gather branches on uSegmentCount;
-// every neon program reads it, whichever file it is built from.
-//
-// Declared in a std140 uniform block (the DALi PunctualLightBlock pattern):
-// DALi writes one element per registered property ("uSegments[0]", ...) into
-// the block's UBO at the reflected std140 array stride. On desktop GL the
-// block is fed from a UBO in neon-renderer.cpp.
+// Travelling segments, up to MAX_SEGMENT_BOOSTS coloured lights on the perimeter,
+// each (position, invSigma, boost, hasStops): with .w > 0.5 the colour comes from
+// row `s` of uSegmentLUT, else from the base gradient. With uSegmentCount 0 the
+// gather skips the feature.
 layout(std140) uniform SegmentBlock
 {
     int  uSegmentCount;
@@ -133,9 +104,8 @@ const float PI      = 3.141592653589793;
 const float TWO_PI  = 6.283185307179586;
 const float HALF_PI = 1.5707963267948966;
 
-// Perimeter of the rounded rect, in the px uRectSize is in - SCALED px below
-// resolutionScale 1.0. Sizes the gather's colour kernel, and neon.frag also
-// converts the arc feathers from px to perimeter fractions with it.
+// Perimeter of the rounded rect, in the px uRectSize is in: SCALED px below
+// resolutionScale 1.0.
 float rectPerimeter() {
     float r = clamp(uCornerRadius, 0.0, min(uRectSize.x, uRectSize.y) * 0.5);
     return 2.0 * (uRectSize.x + uRectSize.y - 4.0 * r) + TWO_PI * r;

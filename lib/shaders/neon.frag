@@ -5,20 +5,17 @@
 #include "neon-grade.glsl"
 #include "neon-shade.glsl"
 // ---------------------------------------------------------------------------
-// The neon's shading program: pass 1b (at resolutionScale, into the reduced
-// buffer) and the edge ring (at full resolution, onto the target), two
-// program objects from this one source (NeonRenderer::ensureGlowPrograms).
-// The shading itself - every uniform and every term up to the grade - is
-// neonShade, in neon-shade.glsl, included ahead of this file. What is here
-// is what follows the grade: the tone map, the one-sided cut and the
-// cutoffs as coverage, the alpha and the dither - none of which the field
-// bake (neon-field-bake.frag) runs.
+// The neon's shading program, linked twice: pass 1b (at resolutionScale, into the
+// reduced buffer) and the edge ring (at full resolution, onto the target). See
+// NeonPrograms::EnsureGlowPrograms. The shading is neonShade, in neon-shade.glsl;
+// here is what follows the grade: the tone map, the one-sided cut and the cutoffs
+// as coverage, the alpha and the dither.
 // ---------------------------------------------------------------------------
 
-// Set on pass 1b while several rects' glows are summed (NeonRenderer): the
-// buffer then holds the PRE-tone-map emission, which the resolve pass adds
-// across rects and grades once. The clamp keeps a half-float channel finite,
-// so a huge intensity cannot become the infinity that tone-maps to NaN.
+// Set on pass 1b while several rects' glows are summed: the buffer then holds the
+// PRE-tone-map emission, which the resolve pass adds across rects and grades once.
+// The clamp below keeps a half-float channel from reaching the infinity that
+// tone-maps to NaN.
 uniform int uLinearOut;
 
 void main() {
@@ -31,27 +28,20 @@ void main() {
     bool blitOwnsCut = (uBlitOwnsCut != 0);
 
     // --- Grade --------------------------------------------------------
-    // neonToneMap (neon-grade.glsl, shared with the field composites'
-    // fieldShade in neon-field-common.glsl).
     result = neonToneMap(result);
 
     // --- One-sided cut: mask the WHOLE layer at the line --------------
     // Anchored at the opaque fill's own edge and feathered INTO the lit side
-    // (sideAA / sideSoft / sideBack at the top of neonShade).
+    // (sideAA / sideSoft / sideBack in neonShade).
     //
-    // BELOW THE GRADE: the cut is COVERAGE, so it scales what reaches the
-    // framebuffer. Above the tone map it was nearly annihilated - a
-    // half-covered filament pixel came out at 94% - and the alpha (the peak
-    // channel) occluded at 0.94 instead of 0.5. Below it, the cut is the 1 px
-    // box filter and tracks the fill it has to register with.
+    // BELOW THE GRADE: the cut is COVERAGE. Above the tone map a half-covered
+    // filament pixel comes out at 94% rather than 50%, and so does the alpha.
     //
-    // Written as `1.0 - smoothstep(lo, hi, d)` for the INSIDE arm rather than
-    // smoothstep(hi, lo, d): edge0 > edge1 is UNDEFINED in GLSL. Same curve,
-    // portably.
+    // `1.0 - smoothstep(lo, hi, d)` and not smoothstep(hi, lo, d): edge0 > edge1 is
+    // UNDEFINED in GLSL.
     //
-    // THE RING ONLY: for pass 1b neon-blit.frag applies this exact expression
-    // against ITS own pixel width, and the ring field's composite (neon-ring-field.frag)
-    // applies it for the ring's field. Keep the three in step - one edge.
+    // THE RING ONLY: neon-blit.frag applies this expression for pass 1b, and
+    // neon-ring-field.frag for the ring's field. Keep the three in step.
     if (!blitOwnsCut)
     {
         if (uGlowSide == GLOW_SIDE_INSIDE)       result *= 1.0 - smoothstep(edge.sideBack - edge.sideSoft, edge.sideBack, edge.d);
@@ -59,29 +49,21 @@ void main() {
     }
 
     // --- Hard cutoff masks: close the band at its two boundaries ------
-    // In the band means outside the shrunk rect (dIn >= 0) and inside the grown
+    // Inside the band means outside the shrunk rect (dIn >= 0) and inside the grown
     // one (dOut <= 0); each ramp spans its full softness, centred on inMid /
-    // outMid. Disabled sides arrive as a huge sentinel, so the smoothstep
-    // passes 1.0 through. BELOW THE GRADE, as coverage, like the cut: the floor
-    // removes the staircase, the placement the brightness bias at half
-    // coverage.
+    // outMid. A disabled side's sentinel passes 1.0 through. BELOW THE GRADE, like
+    // the cut.
     //
-    // THE RING ONLY: for pass 1b neon-blit.frag applies these same two ramps at
-    // destination resolution, from BLIT_CUTOFF_GUARD_PX of lit texels the
-    // discards leave it, and the ring field's composite applies them for the
-    // ring's field. Keep the three in step - one edge.
+    // THE RING ONLY, like the cut, with the same two copies to keep in step.
     if (!blitOwnsCut)
     {
         result *= smoothstep(-edge.inHalf, edge.inHalf, edge.dIn);
         result *= 1.0 - smoothstep(-edge.outHalf, edge.outHalf, edge.dOut);
     }
 
-    // Premultiplied-alpha output so the effect composites over arbitrary
-    // background objects instead of only adding light. Coverage = brightest
-    // channel: the hot filament core (alpha ~ 1) occludes the background and
-    // reads as a solid tube; the dim halo/bloom (alpha ~ 0) stay additive; the
-    // dark surround (alpha = 0) leaves the background untouched. Pairs with
-    // glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA) in the renderer.
+    // Premultiplied, so the glow composites over any background. Coverage = the
+    // brightest channel: the hot core occludes and reads as a solid tube, the dim
+    // halo stays additive, the dark surround leaves the background untouched.
     float alpha = clamp(max(result.r, max(result.g, result.b)), 0.0, 1.0);
     // The output dither, on the ring's write to the caller's framebuffer only:
     // pass 1b writes the reduced buffer, which the blit dithers as it writes.
