@@ -148,7 +148,7 @@ lib/                        core library
                             (the LUTs the neon and debug layers share)
     buffer/                 shared-buffer.h, scaled-target.h
   shaders/<layer>/          GLSL sources, embedded at build time, in the same layer
-                            folders; neon.vert, which every layer uses, and the
+                            folders; quad.vert, which every layer uses, and the
                             shader list are at the top
 
 demo/

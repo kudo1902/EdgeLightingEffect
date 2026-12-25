@@ -559,7 +559,7 @@ deleted in favour of `RestoreTarget(ctx)`; the effect installs no scissor of its
 own (a host scissor is the host's, and the opaque fill's clear intersects the
 context rectangle with it); offscreen caches stay keyed by size, never origin.
 The `gl_FragCoord` readers that draw the caller's target subtract
-`uViewportOrigin` (`black-rect.frag`; `neon-blit.frag`; `neonDither` in
+`uViewportOrigin` (`neon-fill.frag`; `neon-blit.frag`; `neonDither` in
 `neon-grade.glsl`, which the blit, the edge ring and the ring field's composite
 share; `droplets.frag`; `lens-flare.frag` on its direct path, its scaled buffer
 drawing at 0); the passes that draw their own buffer (emission, glow coverage,

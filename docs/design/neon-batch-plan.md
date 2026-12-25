@@ -410,7 +410,7 @@ atlases buy no time. So C3 sums the rects in the buffers they already have:
   channel of rect k's linear window read bilinearly at the pixel and `m_k`
   rect k's full-resolution masks (cut, cutoffs) times `1 - f_j` for every
   rect j in front of k with an opaque fill, `f_j` its fill coverage by the
-  same expression `black-rect.frag` draws. A pixel one rect lights has `M =
+  same expression `neon-fill.frag` draws. A pixel one rect lights has `M =
   m_k`, today's mask. Per-rect values come from a `RectBlock` with every rect
   in it (`NEON_RECT_SLOTS` = `MAX_NEON_RECTS`), the windows as separate
   samplers (no sampler array: that is a bare uniform array). The fills are

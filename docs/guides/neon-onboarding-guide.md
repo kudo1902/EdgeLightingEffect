@@ -49,8 +49,9 @@ library; [`config-reference.md`](config-reference.md) and
 
 **Files.** `neon-renderer.cpp` means `lib/src/renderer/neon/neon-renderer.cpp`;
 `neon-renderer.h` is `lib/include/renderer/neon/neon-renderer.h`; `neon.frag`,
-`neon-emission.frag`, `neon-blit.frag` and `black-rect.frag` live in
-`lib/shaders/neon/` and `neon.vert`, which every layer uses, in `lib/shaders/`; `neon-tuning.h` is `lib/include/renderer/neon/neon-tuning.h`;
+`neon-emission.frag`, `neon-blit.frag` and `neon-fill.frag` live in
+`lib/shaders/neon/` and `quad.vert`, which every layer uses, in `lib/shaders/`;
+`neon-tuning.h` is `lib/include/renderer/neon/neon-tuning.h`;
 `config.h` is `lib/include/config/config.h`. Line numbers are deliberately left
 out: they move with every commit. Search for the function or constant name.
 
@@ -145,7 +146,7 @@ in this repo: `a` prefix for attributes, `v` for varyings, `u` for uniforms.
 
 | Kind | What it is | Changes | Example in this code |
 | ---- | ---------- | ------- | -------------------- |
-| **attribute** | per-vertex data read from a vertex buffer | per vertex | `aPos` in `neon.vert`: a 2D position |
+| **attribute** | per-vertex data read from a vertex buffer | per vertex | `aPos` in `quad.vert`: a 2D position |
 | **varying** | output of the vertex shader, interpolated across the triangle, input to the fragment shader | per fragment | `vPos`: the same position, interpolated, so every fragment knows where it is |
 | **uniform** | a single value set from the CPU before a draw | per draw | `uLineWidth`, `uGlowRadius`, `uMVP` |
 | **sampler** | a handle to a texture the shader can read | per draw | `uGradientLUT`, `uEmission` |
@@ -201,7 +202,7 @@ rect-local position, is what `neon.frag` measures everything from.
 
 `gl_FragCoord` is the other position a fragment shader can read: the pixel's
 centre in **GL window coordinates** (origin bottom-left, `+0.5` at pixel
-centres). `black-rect.frag` and `neon-blit.frag` use it instead of `vPos`,
+centres). `neon-fill.frag` and `neon-blit.frag` use it instead of `vPos`,
 which is why they receive the rect centre as `uRectCenter` in that space.
 
 **Worked example.** Viewport 1280x720, rect at app position (320, 180), size
@@ -510,15 +511,15 @@ then `neon-pieces.glsl`, then its own source; its fill (`neon-glow-cover-fill.fr
 `NEON_GLOW_COVER_FILL`. `neon-blit.frag` takes the tuning
 header, `neon-grade.glsl` and `neon-sdf.glsl`; the two field
 composites (`neon-field.frag`, `neon-ring-field.frag`) the same, then
-`neon-field-common.glsl`; `black-rect.frag` takes only
+`neon-field-common.glsl`; `neon-fill.frag` takes only
 `neon-sdf.glsl`.
 
 - **The tuning header** (`neon-tuning.h`) is plain `#define`s, so it compiles
   identically as C++ and as GLSL. That is how the CPU and the shader share
   constants like `MAX_ARCS` or `GLOW_REACH_RADIUS_FACTOR` without drifting.
   (GLSL ES 3.00 has no `constexpr` and rejects the `f` suffix, hence macros.)
-  It is included by every neon fragment shader except `black-rect.frag`,
-  and not by `neon.vert`.
+  It is included by every neon fragment shader except `neon-fill.frag`,
+  and not by `quad.vert`.
 - **Shared GLSL chunks.** GLSL has no `#include`, so the build supplies one
   (`generate-shaders.cmake`); code two shaders share goes in a `.glsl` file
   that each of them includes. `neon-common.glsl` holds what
@@ -1186,7 +1187,7 @@ drawn on top of it. Without fill cutoffs `OUTSIDE` runs to the viewport's
 edge and `INSIDE` covers the whole interior.*
 
 The fill is drawn **under** the glow, at full resolution, on the caller's
-framebuffer (P2a), with its own shader (`black-rect.frag`). When the fill
+framebuffer (P2a), with its own shader (`neon-fill.frag`). When the fill
 would cover the whole viewport (`ALL`, or `BOTH` with both fill cutoffs off)
 and no depth or stencil test is enabled, it is a scissored `glClearBufferfv`
 instead of a draw. `opaqueMode` and the fill cutoffs set `fillDirty`
@@ -1316,7 +1317,7 @@ and draws.
 
 ### 5.1 The GL objects it owns
 
-**Shader programs.** All share `neon.vert` as the vertex shader.
+**Shader programs.** All share `quad.vert` as the vertex shader.
 
 | Member | Fragment shader | Built | Used by |
 | ------ | --------------- | ----- | ------- |
@@ -1327,7 +1328,7 @@ and draws.
 | `mShadeShader` | `neon.frag` | first frame | P1b |
 | `mFieldBakeShader` | `neon-field-bake.frag` | first frame a field can serve | P1f, P1r |
 | `mFieldCompositeShader` | `neon-field.frag` | with it | P1c |
-| `mFillShader` | `black-rect.frag` | first fill drawn through it | P2a |
+| `mFillShader` | `neon-fill.frag` | first fill drawn through it | P2a |
 | `mBlitShader` | `neon-blit.frag` | first frame | P2b |
 | `mRingShader` | `neon.frag`, a second program object | first frame | P2c |
 | `mRingFieldCompositeShader` | `neon-ring-field.frag` | first frame the ring's field can serve | P2r |
@@ -1601,7 +1602,7 @@ gather's quad.** In full-res rect-local px, at every scale:
    on such an edge to exactly one of them. Both blend premultiplied-over, so
    a pixel drawn twice would composite twice. This also depends on both
    passes drawing through one full-res transform, which `Render` builds once
-   and hands to both, and on `invariant gl_Position` in `neon.vert` (Part
+   and hands to both, and on `invariant gl_Position` in `quad.vert` (Part
    7.1). `neon-scale-check partition` (Part 9.3) tests the result.
 4. **The gather quad** (scaled px): the union of the glow quad and the ring,
    padded by the gather's bilinear footprint. Stored as `mGatherBounds`.
@@ -1826,7 +1827,7 @@ D4 of [`neon-glow-cover-resolution-plan.md`](../design/neon-glow-cover-resolutio
 until the shared buffer, P1b skipped the filament and the figure showed no
 line; the frame is the same bits either way.*
 
-### P2a: the opaque fill (`NeonPasses::RenderFillPass`, `black-rect.frag`)
+### P2a: the opaque fill (`NeonPasses::RenderFillPass`, `neon-fill.frag`)
 
 | | |
 | - | - |
@@ -1897,7 +1898,7 @@ Read this part next to the source. The shaders are heavily commented with the
 measurements behind each choice; this part gives you the skeleton so the
 comments make sense.
 
-### 7.1 `neon.vert` (every neon program's vertex shader)
+### 7.1 `quad.vert` (every neon program's vertex shader)
 
 ```glsl
 invariant gl_Position;
@@ -2292,7 +2293,7 @@ bilinear read has real data right up to the edge.
 [`glow-side-comparison.md`](../design/glow-side-comparison.md) has the before/after
 crops.
 
-### 7.6 `black-rect.frag` (P2a)
+### 7.6 `neon-fill.frag` (P2a)
 
 ```
 p        = gl_FragCoord.xy - uRectCenter
@@ -2516,7 +2517,7 @@ cmake --build build --target neon-scale-check
 It renders twelve fixed scenes at six resolution scales and fails if scale
 1.0 drifts from the committed images, if a reduced scale exceeds its error
 bound, or if a moving hairline wanders off its edge. Run it after touching
-`neon.frag`, `neon-blit.frag`, `neon.vert` or the scaled path. It runs on a
+`neon.frag`, `neon-blit.frag`, `quad.vert` or the scaled path. It runs on a
 machine without a GPU through Mesa's llvmpipe. See
 [`tools/neon-scale-check/README.md`](../../tools/neon-scale-check/README.md).
 
@@ -2528,7 +2529,7 @@ checks the one thing `check`'s twelve scenes cannot cover in general: that the
 blit and the edge ring tile the frame, every pixel drawn by exactly one of
 them, across a thousand random configs. A gap shows as a dark crack and an
 overlap as a bright seam (Part 8.3). Run it after touching
-`NeonInputs::SetupRingGeometry`, the blit or ring pass, or `neon.vert`, and on each GPU the
+`NeonInputs::SetupRingGeometry`, the blit or ring pass, or `quad.vert`, and on each GPU the
 scaled path ships to.
 
 ### 9.4 Pitfalls, in the order people hit them

@@ -293,7 +293,7 @@ typedef struct NeonConfig {
 
 Everything below is per rect (`NeonRectConfig`). Filament (bright line) + halo
 (sharp colored glow) + bloom (wide spill), summed in HDR and tone-mapped
-together. Also owns the opaque fill pass (`black-rect.frag`).
+together. Also owns the opaque fill pass (`neon-fill.frag`).
 
 | Field | Unit | Default | Range | Effect |
 |---|---|---|---|---|

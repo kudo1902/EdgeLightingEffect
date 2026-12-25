@@ -164,7 +164,7 @@ silently breaks the renderers' dirty-flag gating.
   and the `for (i < uNumSamples)` bound). Fold in the optimized file's comments where
   they explain the scaling; keep the base file's longer derivation comments.
 - **Delete** `lib/shaders/neon-optimized.frag`. Keep `neon-blit.frag` (the scaled path
-  still needs it), `black-rect.frag`, `neon-emission.frag`.
+  still needs it), `neon-fill.frag`, `neon-emission.frag`.
 - `lib/CMakeLists.txt`: drop `neon-optimized.frag` from **both** the
   `CMAKE_CONFIGURE_DEPENDS` list (line ~40) and the `file(READ ...)` list (line ~56).
 - `lib/shaders/shaders.h.in`: drop the `NEON_OPTIMIZED_FRAG_SRC` block.
@@ -239,7 +239,7 @@ Moved in wholesale from `neon-renderer.cpp`: `renderGradientLUTStrip`,
 `renderColorStopMarkers`, the strip-quad sizing block out of `setupGeometry`
 (`stripHalfW = halfW * 0.6f`, `stripHalfH = min(halfH / 6, 20)`), the unit-quad setup
 out of `Initialize`, and the two shader builds (`NEON_LUT_DEBUG_FRAG_SRC`,
-`NEON_STOP_MARKER_FRAG_SRC`, both over `NEON_VERT_SRC`).
+`NEON_STOP_MARKER_FRAG_SRC`, both over `QUAD_VERT_SRC`).
 
 It owns **its own** `GradientRingLUT`, baked in `OnConfigChanged` from
 `config.neon.colorStops / blendSpace / gradientLutSize / colorTransitionDuration` and

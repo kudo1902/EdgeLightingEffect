@@ -27,7 +27,7 @@ After the step 5 commit, a review rebuilt a probe and re-verified step 5
 against the committed code (section 7, "Re-verified after the commit"). The
 quality and byte-identity claims hold. The cost claims hold only on the machine
 they were measured on. The review also added one follow-up, committed as
-`db2c250`: `invariant gl_Position` in `neon.vert`, which the partition between
+`db2c250`: `invariant gl_Position` in `quad.vert`, which the partition between
 the blit and the ring needs. And it found public docs - the `Cutoff` comment in
 `config.h`, its copy in the C ABI header, `config-reference.md` - still
 describing the cutoff blur step 2 fixed. Those are corrected with the rest
@@ -205,7 +205,7 @@ void main() {
 }
 ```
 
-It keeps `neon.vert` as its vertex stage, as both renderers do today: a plain
+It keeps `quad.vert` as its vertex stage, as both renderers do today: a plain
 `uMVP` pass-through, drawn with an identity matrix over their NDC quads.
 
 ### Registration, the three places `CLAUDE.md` names for a new shader
@@ -548,10 +548,10 @@ it out.
 
 It does rest on ONE float that two programs compute: `gl_Position`, which the
 blit program and the ring program each derive from those shared vertices
-through their own compiled copy of `neon.vert`. GLSL promises that two programs
+through their own compiled copy of `quad.vert`. GLSL promises that two programs
 agree on an output only when it is declared `invariant`, and the spec's own
 example of the failure is this one: geometry misaligned between the passes of
-a multi-pass algorithm. So `neon.vert` declares `invariant gl_Position`. (The
+a multi-pass algorithm. So `quad.vert` declares `invariant gl_Position`. (The
 first version of this plan said nothing depended on a float computed across
 programs; that was wrong, and the qualifier was added after step 5.)
 
@@ -920,8 +920,8 @@ Times are at 0.5 / 0.25. At falloff 1 and widths up to 8 no cap binds and the
 times match. From falloff 0.3, width 12, R passes the frame's half-height and
 the uncapped cost stops growing, at 2.0-2.1 / 1.53-1.55 ms.
 
-**`invariant gl_Position` added to `neon.vert`**, for the reason in the
-geometry section above. `neon.vert` is every renderer's vertex stage, so 36
+**`invariant gl_Position` added to `quad.vert`**, for the reason in the
+geometry section above. `quad.vert` is every renderer's vertex stage, so 36
 captures were checked before and after: the nine neon scenes plus a soft
 filament at 1.0, 0.5 and 0.25, droplets, the flare and two spotlight lamps at
 1.0 and 0.5, and every debug overlay. All 36 are byte-identical, and two runs
@@ -1079,7 +1079,7 @@ of its own.
   byte-identically, and nothing after it touches them.
 - The direct path's fragment program: scale 1.0 compiles the same `neon.frag`
   source it did before step 4. Its vertex stage did change after step 5:
-  `neon.vert`, which every renderer compiles, gained `invariant gl_Position`.
+  `quad.vert`, which every renderer compiles, gained `invariant gl_Position`.
   Every layer was checked byte-identical across that change.
 - The rule that `EdgeLightingEffect::Render` forces no host state: every new
   draw lands on the framebuffer and viewport the renderer was handed, under

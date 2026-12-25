@@ -628,7 +628,7 @@ full resolution - and only where the glow can still be non-zero there: past
 the cut, the cutoffs and the glow's own fade margin this shader would write
 exactly 0, so NeonInputs::SetupRingGeometry, which builds both areas,
 leaves those pixels out. The
-opaque-mode silhouette is handled entirely by the black-rect fullscreen pass
+opaque-mode silhouette is handled entirely by the opaque-fill fullscreen pass
 drawn just before this blit in NeonRenderer::Render - the black quad's
 analytic SDF anti-aliasing lands cleanly on rounded corners regardless of
 softness, whereas the old per-fragment discard here stair-stepped at any
@@ -650,7 +650,7 @@ from the line.
 
 No placement inside the buffer fixes that, because the buffer does not
 contain a destination-resolution edge to place. This pass does: it runs
-full-res on the caller's framebuffer, exactly like black-rect.frag, so
+full-res on the caller's framebuffer, exactly like neon-fill.frag, so
 its pixel width here (sdRoundBoxFwidth) is one DESTINATION pixel and the cut lands where the direct
 path puts it. Measured on the same scene after the move, first lit pixel
 against the direct path's 239: scale 0.5 gives 237, scale 0.25 gives 230,
@@ -688,7 +688,7 @@ same side, helper invocations included, which is the "uniform control
 flow" a derivative is allowed to sit inside. The rule it must not break
 is a derivative under control flow that varies BETWEEN fragments.
 
-Not the same shape as the early returns black-rect.frag's main() warns
+Not the same shape as the early returns neon-fill.frag's main() warns
 about at length, and measured not to behave like them. Those sat ABOVE
 the derivative and cost 35% on this driver whichever mode ran; this one
 CONTAINS it, and skipping the block is a straight saving: scaled BOTH at
@@ -751,7 +751,7 @@ the draw, so control flow stays uniform. Nothing in either body takes a
 derivative in any case - texelFetch has no LOD to compute.
 ```
 
-## `black-rect.frag`
+## `neon-fill.frag`
 
 ### No early return above the fill's derivative
 
@@ -871,7 +871,7 @@ Only branch-free ALU moves down here; the derivative stays put.
 
 ```text
 SpotlightRenderer's composite of its reduced-resolution buffer back over the
-caller's framebuffer, below resolutionScale 1.0. Drawn with neon.vert over an
+caller's framebuffer, below resolutionScale 1.0. Drawn with quad.vert over an
 NDC quad at an identity uMVP, so vPos is NDC. The renderer's screen blend
 (`dst + src * (1 - dst)`, colour and alpha) is still in force.
 

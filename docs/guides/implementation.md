@@ -270,7 +270,7 @@ runtime file I/O, no shader directory to ship.
 **Adding a shader is one new file plus one line** in
 `lib/shaders/shader-list.cmake`. The file goes in its layer's folder
 (`neon/`, `droplets/`, `lens-flare/`, `spotlight/`, `debug/`, the names
-`lib/include/renderer/` uses), with the chunks it includes; only `neon.vert`,
+`lib/include/renderer/` uses), with the chunks it includes; only `quad.vert`,
 which every layer draws with, is at the top. The build fails, naming the file and line, on
 an `#include` it cannot find.
 
@@ -386,7 +386,7 @@ sub-rectangle of a target: `EdgeLightingEffect::Render(fbo, origin, size)` binds
 the origin to every renderer (`FrameContext::viewportOrigin`). The viewport
 transform places and clips every draw, so only the shaders that read
 `gl_FragCoord` - window coordinates - while drawing the CALLER'S target have to
-undo the origin: the fill (`black-rect.frag`), the blit's cut (`neon-blit.frag`),
+undo the origin: the fill (`neon-fill.frag`), the blit's cut (`neon-blit.frag`),
 the output dither (`neonDither`, shared by the blit, the edge ring and the ring
 field's composite), `droplets.frag`, and `lens-flare.frag` on its direct path. Each
 subtracts the `uViewportOrigin` uniform, set from the context; a pass that draws its

@@ -909,7 +909,7 @@ that is the state a host lands in by simply selecting BOTH. The
 glow's own cutoffs play no part: they no longer shape the fill.
 
 Trace it: a disabled cutoff arrives as CUTOFF_DISABLED_SIZE, so in
-black-rect.frag dIn = d + 1e6 is hugely positive and dOut = d - 1e6
+neon-fill.frag dIn = d + 1e6 is hugely positive and dOut = d - 1e6
 hugely negative, both smoothsteps saturate, and coverage is exactly
 1 at every fragment. @ref NeonInputs::SetupFillGeometry independently
 degenerates its ring to a solid +-1e6 quad in the same case (the

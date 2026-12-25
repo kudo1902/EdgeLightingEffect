@@ -379,7 +379,7 @@ No framebuffer retarget, so no `Framebuffer::GetBoundId` / `BindId` dance.
 ### Registration order
 
 After `NeonRenderer`, before `DebugRenderer`. Neon's opaque fill
-(`black-rect.frag`) is opaque and would paint over spotlights drawn before it;
+(`neon-fill.frag`) is opaque and would paint over spotlights drawn before it;
 the debug overlays annotate what the layers under them drew and must stay last.
 
 ## Part 5 - Animation

@@ -75,9 +75,14 @@ baseline is `gate-baselines/presets`; the pre-E1 one is kept as `presets-pre-e1`
 `lib/shaders/` was 42 files side by side, 27 of them the neon's. They now sit in the
 folders `lib/include/renderer/` and `lib/src/renderer/` already use, each chunk with the
 programs that include it: `neon/`, `droplets/`, `lens-flare/`, `spotlight/`, `debug/`.
-`neon.vert` stays at the top because all five layers draw with it. No file was renamed,
-and the generated constant drops the folder, so no C++ changed; the generator refuses
-two programs of one file name. All 30 generated programs are byte-identical.
+The vertex stage all five layers draw with stays at the top. The generated constant drops
+the folder; the generator refuses two programs of one file name.
+
+Two files whose names had stopped being true were renamed: `neon.vert` is `quad.vert`
+(`QUAD_VERT_SRC`), since it is every layer's, and `black-rect.frag` is
+`neon/neon-fill.frag` (`NEON_FILL_FRAG_SRC`), since the fill has any colour and the code
+calls it the fill. Older entries here keep the old names. The 30 generated programs are
+byte-identical but for comments naming the two files.
 
 ### Header comments
 
