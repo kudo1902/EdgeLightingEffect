@@ -9,7 +9,9 @@ the state table below, and [What is left](#what-is-left) - one line on every
 item ever found. The closed items (FIXED, CHANGED, MOOT and the rest), each with
 what was changed and how it was verified, and every pass's own introduction,
 were removed from the tree on 2026-10-20: `git show
-f153e1c:docs/review-findings.md` is the whole document as it last stood. Code
+f153e1c:docs/review-findings.md` is the whole document as it last stood. I86, I90,
+I91 and I93 were closed later and removed on 2026-12-25: `git show
+4704f3a4:docs/records/review-findings.md` has them. Code
 comments cite items as "V21 in `review-findings.md`": What is left has its one
 line, git history has the rest.
 
@@ -40,9 +42,10 @@ old fork survived.
 
 | state | items |
 | ----- | ----- |
-| open | V9, V16, V18, V29, I13, I18, I82, I83, I84, I88, I91, I92 |
+| open | V9, V16, V18, V29, V39, I13, I18, I82, I83, I84, I88, I92 |
 | open by decision - documented, audited or a known limit | V5, I5, I8, I25, I28, V17 |
-| fixed or changed | every other V, I and R item, through the thirty-eighth pass |
+| closed with the C ABI (removed 2026-12-20) | I91, I114 |
+| fixed or changed | every other V, I and R item, through the thirty-ninth pass |
 
 The R items come from a re-read after the V and I fixes landed - see
 Second pass. V8 and V9 come from a later read of
@@ -108,9 +111,8 @@ I80 and I81 from the passes before it, I86 since (C4), and I88 is open.
 
 I90 to I92 come from a third read the same day, over the orchestrator, the
 shared buffer, the GL wrappers, the modulators and the C ABI's lifecycle - see
-Thirty-sixth pass. All three
-were reproduced and all are open; that pass changed no code. It also re-found
-I13, and added a measurement to it.
+Thirty-sixth pass. All three were reproduced. I90 is fixed since, I91 went with the
+C ABI, and I92 is open. It also re-found I13, and added a measurement to it.
 
 V35 comes from `neon-scale-check sequence` on the shared-buffer branch, after
 a shader refactor that moved no pixel failed it on the same three frames as
@@ -360,6 +362,16 @@ segment-table path (pass 0s / 0f, `segDirect`); not pinned down. Only 1 level, b
 the split is documented exact and verified byte for byte against a full bake,
 so this is a hole in that verification, not a tolerance.
 
+### V39. Half-float tables are fetched through a `lowp` sampler on GLSL ES - OPEN
+
+*From the thirty-ninth pass, the [2026-12-20 deep audit](audit-2026-12-20.md),
+which has the evidence and the proposed fix.*
+
+**Not observed**, found by reading: no fragment shader declares
+`precision highp sampler2D`, so on GLSL ES every half-float table is fetched
+through the default `lowp` sampler. Desktop GL ignores precision, so no gate here
+can show it. Needs a device.
+
 ### I13. `pow()` takes a negative base in the ghost ring term - OPEN
 
 *From the Fourth pass.*
@@ -482,24 +494,26 @@ rather than "no pixel".
 
 ### I83. What the library leaves changed in the host's GL state is not documented - OPEN
 
-*From the Thirty-fourth pass.*
+*From the Thirty-fourth pass, narrowed by D4 (2026-12-17).*
 
-**Found** by reading the wrappers. The library documents what it ASSUMES of
-the caller's state - no face culling, a full colour and alpha write mask,
-`GL_FUNC_ADD`, depth off - and `EdgeLightingEffect::Render` no longer forces
-any of it, but what a frame LEAVES is not listed anywhere: its last vertex
-array and `GL_ARRAY_BUFFER` bound (`VertexArray::DrawArrays` binds and does
-not unbind), program 0, its textures on units 0 to 7 with the active unit
-moved, the uniform-buffer binding points 0 to 3, and `GL_BLEND` enabled with
-`GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA` - every renderer ends on that, enabled
-whatever the host had. Two assumptions are missing from the list too: pixel
-UNPACK state - `BaseLUT::Upload` hands `glTexImage2D` / `glTexSubImage2D` a
-client pointer, which a bound `GL_PIXEL_UNPACK_BUFFER` turns into an offset
-into it - and the read framebuffer, which `RenderTargetState` restores through
-`GL_FRAMEBUFFER` and so rebinds to the draw framebuffer. A host whose GL layer
-caches state, as DALi's does, draws its next frame on stale assumptions. The
-fix is both lists in `BaseRenderer` and `EdgeLightingEffect::Render`'s docs,
-and an opt-in save / restore scope beside the existing `GLUtils` guards.
+The fixed-function half is closed: `EdgeLightingEffect::Render` captures blend,
+colour mask, culling, depth, stencil and scissor and puts them back
+(`SetRestoreHostState`), so the library neither assumes them nor leaves them
+changed. What `PipelineState` does not capture is listed in `pipeline-state.h`.
+
+What is left is not listed anywhere a host would look:
+
+- **Left changed by a frame:** the vertex array, `GL_ARRAY_BUFFER` and program
+  bindings, the textures on the units the library uses and which unit is active,
+  and the uniform-buffer binding points.
+- **Assumed:** no `GL_PIXEL_UNPACK_BUFFER` bound and default unpack state, since
+  `BaseLUT::Upload` hands GL a client pointer, which a bound unpack buffer turns
+  into an offset.
+
+A host whose GL layer caches bindings, as DALi's does, draws its next frame on
+stale assumptions. The fix is both lists in the documentation of
+`EdgeLightingEffect::Render`; whether to restore the bindings too is a measurement
+on the target.
 
 ### I84. The embedded shader text is 85% comments - OPEN
 
@@ -518,41 +532,6 @@ shader files; the tuning headers' `#define` lines survive it - would remove
 both costs, and one more if the `PLATFORM_WINDOWS` branch is ever finished:
 MSVC refuses a string literal over 16 KB (C2026).
 
-### I86. The C ABI logs on paths a host calls every frame - FIXED (a471c88, C4)
-
-*From the Thirty-fifth pass.*
-
-**Found** by reading `log-util.h` and the C ABI, and measured where it could
-be on this machine:
-
-- `capi-internal.h` compiles `LOG_D` out only under `PLATFORM_MACOS` or
-  `PLATFORM_WINDOWS`. On `PLATFORM_LINUX` - the Tizen build - it stays live, and
-  74 of the 82 `el_effect_get_*` getters log a formatted line through
-  `std::cout` on every call. `demo-capi`'s UI code calls 63 distinct getters,
-  55 of them logging ones, as it lays out each frame; that demo does not build on Linux, but a C# host on
-  Tizen reading its UI state through P/Invoke every frame is the same shape.
-- `el_animation_update` and `el_animation_apply` log at INFO on EVERY call, on
-  every platform. Measured: one animation driven through the pair for 60
-  frames printed 120 lines.
-- `Util::Print` has no level filter and no platform sink: every level goes to
-  `std::cout`, which on a Tizen device is not where its log reader looks.
-
-Each line is a `std::string` built by `FormatString` plus an `iostream` write,
-on the frame path. The fix is a level threshold in `log-util.h` (compile time
-at least), the two per-frame INFO lines moved to DEBUG, and `LOG_D` compiled
-out of the C ABI on every platform rather than two.
-
-**Retracted.** Read first as "every C ABI getter spams the log", which a probe
-on this Mac contradicted: 87 calls of a logging getter printed nothing, because
-of the `PLATFORM_MACOS` branch above. The claim holds only for Linux, as given.
-
-**Fixed** in C4 of the architecture redesign (2026-12-14). `log-util.h` has a
-compile-time threshold (INFO by default outside Debug), a runtime threshold and
-a host sink, all C++ only; the C ABI gained no log export, so it compiles
-`LOG_D` out on every platform (a471c88; the getters were down to 13 `LOG_D`
-echoes by then), and `el_animation_update` / `apply` log at DEBUG, compiled out.
-A C host's every-frame calls print nothing on any platform.
-
 ### I88. The spotlight overwrites its strip buffer in place on every animated frame - OPEN
 
 *From the Thirty-fifth pass.*
@@ -568,58 +547,6 @@ previous frame's draw is often still in flight when the next frame's CPU work
 runs, that is the stall the neon avoided. **Not measured.** The two layers
 should follow one rule, chosen by a measurement on the target: orphan with
 `glBufferData` (the ceiling is 34 KB), or round-robin two stores.
-
-### I90. A modulator sequence that contains itself hangs every evaluation - FIXED
-
-*From the Thirty-sixth pass.*
-
-**Found** by reading `Sequence` in `modulator.h`: `Append` takes any
-`ModulatorPtr`, and `Evaluate` calls each stage's `Evaluate`. It is the one
-modulator a stage can be added to after it is built - `Multiplier`, `Adder` and
-`Remap` take their inputs at construction, so they cannot close a loop - and
-`el_modulator_sequence_append` forwards to it with no check.
-
-**Measured** through the C ABI: `el_modulator_sequence_append(a, a, 1.0)`
-returns `EL_SUCCESS`, and so do the two appends of a mutual pair (b into a, a
-into b). In both cases `el_modulator_evaluate(a, 1.5, &v)` did not return: the
-probes were still running after 5 s and were killed. Where the cycle is the
-first stage the time never drops; the Release build spun rather than
-overflowing its stack, most likely because the call compiles to a tail call
-(not checked in the disassembly). When a finite stage
-comes first, the recursion only goes as deep as the time takes to fall below a
-stage's duration and returns - which is how a first probe read 0.5 and missed
-it. An animation driven by such a sequence hangs `el_effect_update` the same
-way, and the cycle's `shared_ptr`s keep each other alive after every handle is
-destroyed.
-
-**The fix** is to refuse, in `Sequence::Append` (and so at the C ABI, with
-`EL_ERROR_INVALID_PARAMETER`), a stage that already reaches the sequence. That
-needs a way to walk a modulator's inputs - a virtual that lists them, or a
-`Reaches(const Modulator *)` - since `Multiplier`, `Adder` and `Remap` can sit
-between the two.
-
-### I91. A second `el_effect_init` replaces the effect and drops its animations and clock - OPEN
-
-*From the Thirty-sixth pass.*
-
-**Found** by reading `InitLayers` in `el-effect.cpp`, which every
-`el_effect_init*` goes through: it assigns a new `EdgeLightingEffect` to
-`effect->impl` whether or not there is one already. The renderers are rebuilt,
-which is what a host re-initialising wants, but the attached animations and the
-clock go with the old effect.
-
-**Measured** with a hidden GLFW window: an effect initialised, an intensity
-pulse attached and the clock paused read "attached 1, clock playing 0"; after
-a second `el_effect_init_with_renderers` - which returned `EL_SUCCESS` - it
-read "attached 0, clock playing 1". Nothing is logged, and `el-effect.h` says
-nothing about calling init twice. A host that re-initialises after a context
-loss (the case where calling init again is most likely) keeps animation
-handles it believes are attached, which the effect no longer advances. The
-staging config survives, since it lives on the handle.
-
-**The fix** is a decision for the owner: refuse a second init with an error,
-or carry the animation list and the clock over to the new effect. Either way
-the header should say which.
 
 ### I92. An animation attached to two effects advances twice a frame - OPEN
 
@@ -639,134 +566,6 @@ clocks differ, since each one's delta moves it. Nothing in `edge-lighting.h`,
 `animation.h` or `el-effect.h` mentions it. **The fix** is either to document
 that an animation belongs to one effect, or to refuse the second attach - which
 needs the animation to record its owner.
-
-### I93. A stopped RESTORE animation rewrites its capture-time snapshot every frame - FIXED
-
-*From the B5c review (2026-12-06). Not introduced by B5: the same before and after.*
-
-**Found** by the reviewer's `rv.*` cases of `neon-scale-check presets`. Nothing in
-the effect calls `FieldBoundAnimation::CaptureBaseline` (or the old subclasses'
-capture); a host does. A RESTORE animation that has ended (or been stopped)
-keeps applying its end action on EVERY frame until it is detached, and what it
-writes is the snapshot taken at capture time, not the base the host has since
-edited. So a host edit made after the capture, to a channel or a collection the
-animation covers, is overwritten in the active config every frame.
-
-**Repro** `rv.arcwipe.restore.2arc`: an `ArcWipe` with RESTORE captured over two
-arcs, the host adds an arc at frame 80; the active config never shows it, the
-snapshot's two arcs are written back each frame. The old `ArcWipe` subclass
-behaved identically (the presets gate holds both to the same bits).
-
-**Fixed (2026-12-08).** Two contexts, two rules, decided by whether
-`Animation::Apply` is handed a composer (the manager passes its own and
-`AnimationGroup` forwards it):
-- Under an `AnimationManager` the target is an overlay rebuilt from the base every
-  frame (its ADD / MULTIPLY resolve already needs that), so a stopped RESTORE
-  writes NOTHING: the base, host edits and earlier animations show through.
-- Standalone (`Animation::Apply(cfg)`, `el_animation_apply` on the staging config)
-  the target persists, so a stop is a one-time restore event: the first Apply
-  after it writes the `CaptureBaseline` snapshot (`mRestorePending`, set by
-  `Stop()` and natural one-shot completion), later ones write nothing and a later
-  edit survives. HOLD_* are unchanged. The pending restore is per animation, not
-  per target.
-
-Tests: `tests/animation-restore-test.cpp` (manager, structural ArcWipe, earlier
-HOLD_END not clobbered, group, one-shot, standalone once / again / Reset / never
-played, Pause then Stop, Stop on a never-played animation, a group stopped twice,
-manager frames not consuming a standalone restore) and a block in
-`tools/capi-check`. `neon-scale-check presets diff b5c-base i93-after`: 10 cases
-moved, each now showing the base / host edit instead of the snapshot -
-`endaction.field.restore_after_arcwipe` (the RESTORE no longer overwrites the
-still-running ArcWipe) and the nine `rv.*.restore` cases; every other case,
-`endaction.*.restore` with an unmoved base included, is identical.
-
-### Items I111 to I130, V39 and V40 (thirty-ninth pass): see the audit report
-
-*From the thirty-ninth pass, the [2026-12-20 deep audit](audit-2026-12-20.md)
-at `a39c30a`.*
-
-Each item has its scenario, its evidence and a proposed fix in the report,
-under its own anchor. They are listed here one line each, so this document
-still holds every open item. All are OPEN except the four gate items fixed
-the same day (I113, I126, I127, I128 - batch 3 of the report's proposals,
-chosen first so the fixes after it run through gates that can fail) and
-batch 1, the input bounds (I111, I112, I118, I119, V40), fixed after it, and
-batch 2's C++ halves (I115, I122, with I90), fixed after that, then
-batch 4, robustness (I116, I117, I120, I121, I123, I124, I125), then
-batch 6, the build and the small items (I129, I130). I114 is not
-fixed but superseded: the owner deprecated the C ABI on 2026-12-20 and it will
-be removed rather than hardened.
-
-- **I111** (HIGH, reproduced) - FIXED (ee7573e, a8b074e: `SetDuration` returns `bool` and a hooked recipe refuses 0; a recipe built with a duration <= 0 takes its default; an OVERRIDE binding drops a non-finite value; `AlternatingSign` takes its parity without an int cast; `el_animation_set_duration` refuses what the C++ refuses) - `SetDuration(0)` on a looping recipe makes
-  `Oscillator(1 / 0)` and writes NaN into the config through an OVERRIDE
-  binding, which filters no non-finite value.
-- **I112** (HIGH) - FIXED (5b80e0e: the ring is capped at 2048, the GLES 3.0 texture minimum, in the row, `BakeRing`, `Show` and the fade; lanes at 64) - `gradientLutSize` (and `droplets.lanes`) have no upper
-  bound: `BakeRing` asks for tens of GB, and above `GL_MAX_TEXTURE_SIZE` the
-  ring texture is incomplete and samples black.
-- **I113** (HIGH) - FIXED (25707a9, 420f8c2, 42e5f34: in-tree builds compile every mode, `state-calls` fails above its ceilings, `spotlight-reuse` compares its scales, the clip pin and the 8-bit path; the strip bound still has no automatic check - it needs a library hook) - `neon-scale-check spotlight-reuse` and `state-calls` return
-  0 whatever they draw, and the tool's `file(STRINGS)` feature probes run
-  in-tree too, so a renamed token compiles a gate mode out silently.
-- **V39** (HIGH, unobserved) - no fragment shader declares
-  `precision highp sampler2D`, so on GLSL ES every half-float table is fetched
-  through the default `lowp` sampler. Needs a device.
-- **I114** - CLOSED BY REMOVAL (the owner deprecated the C ABI on 2026-12-20 and it was removed the same day, a40bb28 - nothing is left to harden; CLAUDE.md says so where it used to claim every enum went through `VALIDATE_ENUM`) - the animation and modulator C entry points lack `try` (or catch
-  only `std::exception`), dereference the inner handle unchecked, and coerce
-  enums through `default:` arms instead of `VALIDATE_ENUM`.
-- **I115** - FIXED (4c48e5d, 9d84411: `VertexArray`, `UniformBuffer` and `Texture` generate their names on first use; the flare and the spotlight touch no GL in `OnConfigChanged` before `Initialize`, which was a second route to the same crash; `Initialize` tests the glad pointers it needs before any GL call and refuses with an error naming glad. The glad check itself has no mutation run - removed, the test would crash) - `el_effect_init` before the host loads glad calls a null
-  `glGenVertexArrays`: built-in renderers' `VertexArray` members generate
-  their names in the constructor, before `Initialize`'s check.
-- **I116** - FIXED (92f29bc: one pure walk, `WalkFormatTiers`, latches a tier only when it allocates and returns to tier 0 after a total failure; the coverage segment table has its own tier. Only the walk is CPU-tested - a driver refusing allocations is needed for the rest) - `SharedBuffer::BeginWrite` and `ResizeInBestFormat` latch the
-  last format tier after a total failure, so one transient failure leaves the
-  buffer 8-bit until a context loss; the coverage table's two buffers share
-  one tier.
-- **I117** - FIXED (303f4d0: the failed count is remembered until the count changes or the context is lost or restored; only the decision, `ShouldRetryInstances`, is tested - the wiring needs a real instance failure) - a neon instance whose `Initialize` failed is constructed, fails
-  and is destroyed again on every config change.
-- **I118** - FIXED (33ba596, 61115c9, 9b4319e: `SanitizeConfig` from the field table - `SetConfig` clamps fully, the animated config replaces only NaN and infinity, since recipes overshoot rows by rounding; a non-finite or negative delta is 0. 33ba596 alone does not build - it calls a function 61115c9 adds) - a C++ host's NaN, infinite or negative `Update(dt)` poisons the
-  `Clock`, and a NaN config value defeats every skip; only the C ABI refuses
-  them.
-- **I119** - FIXED (5b80e0e, 244793c: px lengths capped at 65536 and gains at 1000; every float-to-int cast in `neon-geometry.h` clamps to +/- 2^24 first) - huge finite `lineWidth`, `glowRadius`, `bloomStrength` or
-  `intensity` reach float-to-int casts in `GetBufferRegion`, `GetSubWindow`
-  and `ComputeRingFieldLayout` (UB).
-- **I120** - FIXED (b23d5aa: the three-argument `Render` heals, and `Render(w, h)` goes through it, so it heals once) - `EdgeLightingEffect::Render(fbo, origin, size)` does not call
-  `healIfStale`, so a panel host gets no self-heal after an unreported loss.
-- **I121** - FIXED (b23d5aa, 6540bf0: structural calls during a dispatch are refused - the owner chose refusing over queueing; a renderer in one effect is refused by another until its effect is destroyed, and a neon moved to a second effect claims the new registry's slot) - a renderer that calls `AddRenderer`, `SetLayerOrder` or
-  `SetConfig` during a dispatch invalidates the effect's iteration or its
-  active config, and one renderer added to two effects stays registered in
-  both registries.
-- **I122** - FIXED (0764ce8, ade1c53: the group REFUSES its own four settings - the owner's choice over honouring them - through `OwnsPlaybackSettings()`, the setters returning `bool`; it forwards `CaptureBaseline`; a ONE_SHOT of duration 0 completes on its first `Update`. The C setters still return success on a group: the C ABI is deprecated) - `AnimationGroup` ignores its own speed, mode, end action and
-  duration (the C setters report success) and does not forward
-  `CaptureBaseline`; a ONE_SHOT of duration 0 never completes.
-- **I123** - FIXED (6ee02fc, b23d5aa: `SetConfig` repoints a reference to an absent id to 0 - the owner's choice over keeping forward references; an animation can still write one. The `shapes` gate's and `sequence --scripted`'s dangling cases now exercise the repoint rather than a renderer's own resolution) - a shape reference to an id no shape has yet resolves to the first
-  shape and is silently retargeted when a later grow hands that id out.
-- **I124** - FIXED (31d2cc3: one accumulator per rect index) - `DebugRenderer`'s hue phase is one accumulator for whichever rect
-  `debug.rect` names, so switching it leaves the strip out of phase with the
-  glow for good.
-- **I125** - FIXED for the keys (d81abb1: per-kind scratch keys, the gather key built once; 22 -> 3 `operator new` a still frame, counted in the tool; the 3 left are untraced and may not be the library's) - every `make*Key` builds a fresh `PassKey` and `Add` never
-  reserves: about 40 heap allocations per rect per still frame.
-- **I126** - FIXED (a9b3fdf, 62b6735, 6f6e1ac: skip-count assertions, `NeonBypass::FIELD_REBAKE` and a byte-exact field-against-fresh-bake run that shows H1 failing, scripted E1 and idle-release cases) - `sequence`'s `normal` run cannot see a stale frame within 2
-  levels, nothing asserts that a skip skips, and the sequences never drive
-  E1's shape inputs or the coverage table's idle release.
-- **I127** - FIXED (53d74d1, 2033e95: ctest `shader-rules` and `no-emdash`, and `uniforms` rejects an array uniform) - no gate checks the shader rules desktop GL cannot catch (bare
-  uniform arrays, ASCII, `invariant gl_Position`, no derivative in `circle()`,
-  no absolute time); `uniforms` ignores an active uniform's array size.
-- **I128** - FIXED (a486a8d..c2ef762, a53b2a0..6a059d5: the closure check sees native GL headers, gates are fatal without Python or clang, the exports check no longer reads `nm`'s wording, isolation scans `lib/include` / `lib/capi`, `doc-links` and `animation-target` and the clock phase checks run in ctest, `clock` checks each layer and the droplet wrap, `diff` fails on a broken baseline, `partition` draws 0.5 and 1.0, the droplets' strips are tested for tiling; the flare's ghost radii are still untested) - ctest gates that miss what they claim: the public-header closure
-  check (`-MM`) cannot see a native GL header, the python gates vanish without
-  Python, `check-exports.py` depends on `nm`'s wording, the CPU-only checks
-  and `check-doc-links.py` are not in ctest, `clock`'s "must move" is
-  aggregate.
-- **V40** - FIXED (526e589, a98084b: both reach exponents capped at `FILAMENT_EXP_MAX`, exact by construction; `GetFilamentExtent` floors sigma at 1e-3 like the shader; `filamentFalloff` capped at 32) - at `filamentFalloff` 0.001 the shader's reach computes
-  `pow(12.55, 500)`, an overflow GLSL leaves undefined; and
-  `GetFilamentExtent` lacks the shader's `1e-3` sigma floor, so below scale
-  0.002 the CPU's extent is tighter than the light.
-- **I129** (LOW) - FIXED (428f59a..62f51af: `-Wall -Wextra` on every first-party target, 16 warnings fixed, none a bug; `EDGE_LIGHTING_WERROR`, default off; `lib/` configures alone from one shared platform file; no `install()`, by the owner's decision - the INSTALL_INTERFACE entries naming nothing are gone. The dylib's rpath is left: the C ABI is deprecated) - no `install()`, `lib/CMakeLists.txt` is not standalone
-  though it says so, no warning flags on first-party targets.
-- **I130** (LOW) - FIXED (504f275..3823727, C++ only: 64-bit versions, `Mesh::Upload` and `SetParams` bump only on a change, the segment table released on a failed fill, capture checks the context generation, `localtime_r`, `FormatString` never throws, the spotlight's latch, `textureLod` in the emission pass, no `atan(0, 0)` at the sun, an overflowing composed channel dropped, a NaN fade time shows the target, a fade dropped when the clock is sought before its start - the real V34 defect, the seed itself was right - duplicate shape ids renumbered, the equality derivation keyed by offset. Already fixed: the moved-from texture, `AlternatingSign`, the `neon-blit.frag` comment. Skipped: the C-only items, since the C ABI is deprecated) - twenty small items, listed in the report so they are not
-  found again.
-
-The same pass found I90, I91, I92, I82 and I83 still open, and I83 is wider
-than it says after D4: blend and the fixed-function state are captured now,
-but the pixel-unpack assumption, the active texture unit, the VAO and the
-uniform-buffer binding points 0 to 3 are not.
 
 ## What is left
 
@@ -859,13 +658,13 @@ with the 2026-10-09 docs cleanup), I13 from the fourth, and I18 from the sixth:
 | V33 | fixed | an HSV or HSL blend toward an achromatic stop took its hue as 0 and swept toward red; an achromatic endpoint (saturation 0, or HSV value 0) now takes the other stop's hue - blue -> white HSV mid (1.0, 0.5, 1.0) -> (0.5, 0.5, 1.0); RGB unchanged |
 | V34 | fixed | the colour cross-fade restarted on every bake, so a stop edited each frame lagged (23% of a one-second drag shown at its end); a fade retargeted in flight now chases the new target exponentially at a time constant of a third of the duration - lag 0.77 -> 0.09; a change from rest keeps the smoothstep |
 | I85 | fixed | `CaptureUtil::ReadRegion` tested `GL_SAMPLES`, the DRAW framebuffer's, so a single-sample capture read after `End` was refused under a multisampled window; the pre-check is gone (glReadPixels' own INVALID_OPERATION is named instead) and a host pack buffer is unbound for the read and restored |
-| [I86](#i86-the-c-abi-logs-on-paths-a-host-calls-every-frame---fixed-a471c88-c4) | fixed | on Linux / Tizen `LOG_D` stays live in the C ABI, so 74 of 82 getters log on every call; `el_animation_update` / `apply` log at INFO on every call everywhere (120 lines per 60 frames); no level filter or platform sink |
+| I86 | fixed (a471c88, C4) | on Linux / Tizen `LOG_D` stays live in the C ABI, so 74 of 82 getters log on every call; `el_animation_update` / `apply` log at INFO on every call everywhere (120 lines per 60 frames); no level filter or platform sink |
 | I87 | fixed | V30's fix left seven descriptions of `uHuePhase` as `fract(time * rate)`; all seven now describe the integrated phase (`PhaseAccumulator`) |
 | [I88](#i88-the-spotlight-overwrites-its-strip-buffer-in-place-on-every-animated-frame---open) | open | the spotlight overwrites its strip VBO with `glBufferSubData` every animated frame, where the neon orphans with `glBufferData` to avoid an implicit sync; not measured |
 | I89 | fixed | `el_animation_destroy` on an attached animation left it running with its C callback still holding the host's `userData`; destroy now clears both callbacks (use-after-free under ASan before, clean after); the orphaned animation is still removable only by `el_effect_detach_all_animations`, as the header now says |
-| [I90](#i90-a-modulator-sequence-that-contains-itself-hangs-every-evaluation---fixed) | fixed (be1c69d, 722ac1b) | `Sequence::Append` (and `el_modulator_sequence_append`) accepted a stage that reaches the sequence; self and mutual cycles both return success and then `el_modulator_evaluate` never returns (killed after 5 s), and the cycle leaks |
-| [I91](#i91-a-second-eleffectinit-replaces-the-effect-and-drops-its-animations-and-clock---open) | open | a second `el_effect_init*` builds a new effect and returns success, silently dropping the attached animations and the clock state (attached 1 -> 0, paused -> playing); undocumented |
-| [I93](#i93-a-stopped-restore-animation-rewrites-its-capture-time-snapshot-every-frame---fixed) | fixed | a stopped RESTORE animation wrote its capture-time snapshot into the active config every frame until detached, wiping a host edit made after the capture; now it writes nothing under an `AnimationManager` (overlay rebuilt from the base) and restores once per stop when applied standalone |
+| I90 | fixed (be1c69d, 722ac1b) | `Sequence::Append` (and `el_modulator_sequence_append`) accepted a stage that reaches the sequence; self and mutual cycles both return success and then `el_modulator_evaluate` never returns (killed after 5 s), and the cycle leaks |
+| I91 | closed by removal (the C ABI is gone) | a second `el_effect_init*` builds a new effect and returns success, silently dropping the attached animations and the clock state (attached 1 -> 0, paused -> playing); undocumented |
+| I93 | fixed | a stopped RESTORE animation wrote its capture-time snapshot into the active config every frame until detached, wiping a host edit made after the capture; now it writes nothing under an `AnimationManager` (overlay rebuilt from the base) and restores once per stop when applied standalone |
 | [I92](#i92-an-animation-attached-to-two-effects-advances-twice-a-frame---open) | open | an animation attached to two effects is advanced by both (60 frames at 1/60 on each read 2.000 s elapsed); undocumented and unguarded |
 | V36 | fixed | each ray slot's hashed length jumped at the slot boundary, which is where the sub needle peaks, so every needle was cut down its middle - up to 1.84 levels at 1080p, 0.64 at 1000 px from the sun where the haze moves 0.002 a pixel; a straight radial line the V32 dither did not hide (AMD 5300M). Each needle now takes the mean of the two slots it straddles, constant across it and changing only at the slot centres, where it is exactly 0 - boundaries stepping over twice the local gradient 27 / 21 / 18 / 6 per scene -> 0, the far step 0.64 -> 0.000; the flare moves by at most 1.1 levels, by more than half a level on under 0.85% of pixels; the primary rays untouched. A linear blend between slot centres was built too: within 0.1 level of the mean, slightly dearer. 1.03x the flare at 1.0 for the second hash |
 | V35 | fixed | the glow field's bake (pass 1f) made pass 1b's culls itself, through its own region's projection, so its `vPos` differed from pass 1b's in the last bits: on a texel right on a cull's boundary it culled where pass 1b kept, and pass 1c - which repeats the culls from pass 1b's own `vPos` (I76) - composited its 0, a shared-buffer texel 200 levels under pass 1b's guard band on a rounded corner's outside cutoff, the frame within 1 (`sequence` seed 1, sequence 13, frames 69-71); the bake now culls nothing and the composites make every cull on the frame's own grid - `sequence` 3 failing frames -> 0 (on 100 x 150, `normal`'s only failures in 15,000 frames -> none), the `cover` set and the 210 page images byte-identical |
@@ -883,3 +682,75 @@ a different harness, described in
 How the implementation items were verified:
 it drives the wrapper classes directly and reads GL state back, because none of
 those items changes a pixel.
+
+### Items I111 to I130 and V40 (the 2026-12-20 audit)
+
+*From the thirty-ninth pass, the [2026-12-20 deep audit](audit-2026-12-20.md)
+at `a39c30a`.*
+
+Each item has its scenario, its evidence and the proposed fix in the report, under
+its own anchor. All are closed: fixed in the commits named here, but for I114, which
+went with the C ABI. V39, from the same pass, is open and stands above.
+
+- **I111** (HIGH, reproduced) - FIXED (ee7573e, a8b074e: `SetDuration` returns `bool` and a hooked recipe refuses 0; a recipe built with a duration <= 0 takes its default; an OVERRIDE binding drops a non-finite value; `AlternatingSign` takes its parity without an int cast; `el_animation_set_duration` refuses what the C++ refuses) - `SetDuration(0)` on a looping recipe makes
+  `Oscillator(1 / 0)` and writes NaN into the config through an OVERRIDE
+  binding, which filters no non-finite value.
+- **I112** (HIGH) - FIXED (5b80e0e: the ring is capped at 2048, the GLES 3.0 texture minimum, in the row, `BakeRing`, `Show` and the fade; lanes at 64) - `gradientLutSize` (and `droplets.lanes`) have no upper
+  bound: `BakeRing` asks for tens of GB, and above `GL_MAX_TEXTURE_SIZE` the
+  ring texture is incomplete and samples black.
+- **I113** (HIGH) - FIXED (25707a9, 420f8c2, 42e5f34: in-tree builds compile every mode, `state-calls` fails above its ceilings, `spotlight-reuse` compares its scales, the clip pin and the 8-bit path; the strip bound still has no automatic check - it needs a library hook) - `neon-scale-check spotlight-reuse` and `state-calls` return
+  0 whatever they draw, and the tool's `file(STRINGS)` feature probes run
+  in-tree too, so a renamed token compiles a gate mode out silently.
+- **I114** - CLOSED BY REMOVAL (the owner deprecated the C ABI on 2026-12-20 and it was removed the same day, a40bb28 - nothing is left to harden; CLAUDE.md says so where it used to claim every enum went through `VALIDATE_ENUM`) - the animation and modulator C entry points lack `try` (or catch
+  only `std::exception`), dereference the inner handle unchecked, and coerce
+  enums through `default:` arms instead of `VALIDATE_ENUM`.
+- **I115** - FIXED (4c48e5d, 9d84411: `VertexArray`, `UniformBuffer` and `Texture` generate their names on first use; the flare and the spotlight touch no GL in `OnConfigChanged` before `Initialize`, which was a second route to the same crash; `Initialize` tests the glad pointers it needs before any GL call and refuses with an error naming glad. The glad check itself has no mutation run - removed, the test would crash) - `el_effect_init` before the host loads glad calls a null
+  `glGenVertexArrays`: built-in renderers' `VertexArray` members generate
+  their names in the constructor, before `Initialize`'s check.
+- **I116** - FIXED (92f29bc: one pure walk, `WalkFormatTiers`, latches a tier only when it allocates and returns to tier 0 after a total failure; the coverage segment table has its own tier. Only the walk is CPU-tested - a driver refusing allocations is needed for the rest) - `SharedBuffer::BeginWrite` and `ResizeInBestFormat` latch the
+  last format tier after a total failure, so one transient failure leaves the
+  buffer 8-bit until a context loss; the coverage table's two buffers share
+  one tier.
+- **I117** - FIXED (303f4d0: the failed count is remembered until the count changes or the context is lost or restored; only the decision, `ShouldRetryInstances`, is tested - the wiring needs a real instance failure) - a neon instance whose `Initialize` failed is constructed, fails
+  and is destroyed again on every config change.
+- **I118** - FIXED (33ba596, 61115c9, 9b4319e: `SanitizeConfig` from the field table - `SetConfig` clamps fully, the animated config replaces only NaN and infinity, since recipes overshoot rows by rounding; a non-finite or negative delta is 0. 33ba596 alone does not build - it calls a function 61115c9 adds) - a C++ host's NaN, infinite or negative `Update(dt)` poisons the
+  `Clock`, and a NaN config value defeats every skip; only the C ABI refuses
+  them.
+- **I119** - FIXED (5b80e0e, 244793c: px lengths capped at 65536 and gains at 1000; every float-to-int cast in `neon-geometry.h` clamps to +/- 2^24 first) - huge finite `lineWidth`, `glowRadius`, `bloomStrength` or
+  `intensity` reach float-to-int casts in `GetBufferRegion`, `GetSubWindow`
+  and `ComputeRingFieldLayout` (UB).
+- **I120** - FIXED (b23d5aa: the three-argument `Render` heals, and `Render(w, h)` goes through it, so it heals once) - `EdgeLightingEffect::Render(fbo, origin, size)` does not call
+  `healIfStale`, so a panel host gets no self-heal after an unreported loss.
+- **I121** - FIXED (b23d5aa, 6540bf0: structural calls during a dispatch are refused - the owner chose refusing over queueing; a renderer in one effect is refused by another until its effect is destroyed, and a neon moved to a second effect claims the new registry's slot) - a renderer that calls `AddRenderer`, `SetLayerOrder` or
+  `SetConfig` during a dispatch invalidates the effect's iteration or its
+  active config, and one renderer added to two effects stays registered in
+  both registries.
+- **I122** - FIXED (0764ce8, ade1c53: the group REFUSES its own four settings - the owner's choice over honouring them - through `OwnsPlaybackSettings()`, the setters returning `bool`; it forwards `CaptureBaseline`; a ONE_SHOT of duration 0 completes on its first `Update`. The C setters still return success on a group: the C ABI is deprecated) - `AnimationGroup` ignores its own speed, mode, end action and
+  duration (the C setters report success) and does not forward
+  `CaptureBaseline`; a ONE_SHOT of duration 0 never completes.
+- **I123** - FIXED (6ee02fc, b23d5aa: `SetConfig` repoints a reference to an absent id to 0 - the owner's choice over keeping forward references; an animation can still write one. The `shapes` gate's and `sequence --scripted`'s dangling cases now exercise the repoint rather than a renderer's own resolution) - a shape reference to an id no shape has yet resolves to the first
+  shape and is silently retargeted when a later grow hands that id out.
+- **I124** - FIXED (31d2cc3: one accumulator per rect index) - `DebugRenderer`'s hue phase is one accumulator for whichever rect
+  `debug.rect` names, so switching it leaves the strip out of phase with the
+  glow for good.
+- **I125** - FIXED for the keys (d81abb1: per-kind scratch keys, the gather key built once; 22 -> 3 `operator new` a still frame, counted in the tool; the 3 left are untraced and may not be the library's) - every `make*Key` builds a fresh `PassKey` and `Add` never
+  reserves: about 40 heap allocations per rect per still frame.
+- **I126** - FIXED (a9b3fdf, 62b6735, 6f6e1ac: skip-count assertions, `NeonBypass::FIELD_REBAKE` and a byte-exact field-against-fresh-bake run that shows H1 failing, scripted E1 and idle-release cases) - `sequence`'s `normal` run cannot see a stale frame within 2
+  levels, nothing asserts that a skip skips, and the sequences never drive
+  E1's shape inputs or the coverage table's idle release.
+- **I127** - FIXED (53d74d1, 2033e95: ctest `shader-rules` and `no-emdash`, and `uniforms` rejects an array uniform) - no gate checks the shader rules desktop GL cannot catch (bare
+  uniform arrays, ASCII, `invariant gl_Position`, no derivative in `circle()`,
+  no absolute time); `uniforms` ignores an active uniform's array size.
+- **I128** - FIXED (a486a8d..c2ef762, a53b2a0..6a059d5: the closure check sees native GL headers, gates are fatal without Python or clang, the exports check no longer reads `nm`'s wording, isolation scans `lib/include` / `lib/capi`, `doc-links` and `animation-target` and the clock phase checks run in ctest, `clock` checks each layer and the droplet wrap, `diff` fails on a broken baseline, `partition` draws 0.5 and 1.0, the droplets' strips are tested for tiling; the flare's ghost radii are still untested) - ctest gates that miss what they claim: the public-header closure
+  check (`-MM`) cannot see a native GL header, the python gates vanish without
+  Python, `check-exports.py` depends on `nm`'s wording, the CPU-only checks
+  and `check-doc-links.py` are not in ctest, `clock`'s "must move" is
+  aggregate.
+- **V40** - FIXED (526e589, a98084b: both reach exponents capped at `FILAMENT_EXP_MAX`, exact by construction; `GetFilamentExtent` floors sigma at 1e-3 like the shader; `filamentFalloff` capped at 32) - at `filamentFalloff` 0.001 the shader's reach computes
+  `pow(12.55, 500)`, an overflow GLSL leaves undefined; and
+  `GetFilamentExtent` lacks the shader's `1e-3` sigma floor, so below scale
+  0.002 the CPU's extent is tighter than the light.
+- **I129** (LOW) - FIXED (428f59a..62f51af: `-Wall -Wextra` on every first-party target, 16 warnings fixed, none a bug; `EDGE_LIGHTING_WERROR`, default off; `lib/` configures alone from one shared platform file; no `install()`, by the owner's decision - the INSTALL_INTERFACE entries naming nothing are gone. The dylib's rpath is left: the C ABI is deprecated) - no `install()`, `lib/CMakeLists.txt` is not standalone
+  though it says so, no warning flags on first-party targets.
+- **I130** (LOW) - FIXED (504f275..3823727, C++ only: 64-bit versions, `Mesh::Upload` and `SetParams` bump only on a change, the segment table released on a failed fill, capture checks the context generation, `localtime_r`, `FormatString` never throws, the spotlight's latch, `textureLod` in the emission pass, no `atan(0, 0)` at the sun, an overflowing composed channel dropped, a NaN fade time shows the target, a fade dropped when the clock is sought before its start - the real V34 defect, the seed itself was right - duplicate shape ids renumbered, the equality derivation keyed by offset. Already fixed: the moved-from texture, `AlternatingSign`, the `neon-blit.frag` comment. Skipped: the C-only items, since the C ABI is deprecated) - twenty small items, listed in the report so they are not
+  found again.
