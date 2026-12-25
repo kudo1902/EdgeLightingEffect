@@ -31,45 +31,136 @@ units that compute, not draw.
 
 ## What is tested
 
-One file per unit, `*-test.cpp`:
+One file per unit, `*-test.cpp`. The comment at the top of each says what it holds
+and why; `I<n>` and `V<n>` are items of `docs/records/review-findings.md`. "Mutation"
+means the test was seen to fail with that piece of the fix taken out.
 
-- `animation-restore-test.cpp` - `EndAction::RESTORE` (I93): a stopped RESTORE animation writes nothing under an `AnimationManager` (base, host edits and earlier animations show through) and restores once, as an event, when applied standalone; groups, one-shot completion, Play / Reset
-- `animation-group-settings-test.cpp` - an `AnimationGroup` refuses its own speed, playback mode, end action and duration (the setters return false and change nothing: they are the children's), a plain animation still accepts them, `CaptureBaseline` reaches every child, and a ONE_SHOT of duration 0 completes on its first `Update` (once) while a LOOP of duration 0 keeps playing (I122)
-- `modulator-cycle-test.cpp` - `Sequence::Append` refuses a null stage, a bad duration and any stage that reaches the sequence (self, mutual pair, through a `Multiplier` / `Adder` / `Remap`) and accepts a diamond; it never evaluates a refused sequence, which would not return (I90)
-- `effect-reentry-test.cpp` - I120 and I121, with fake renderers whose callbacks call back into the effect and GL entry points stubbed to no-ops (`SetRestoreHostState(false)` so `Render` needs no state queries). The three-argument `Render` and the two-argument one each heal a generation moved by `GLContext::Lost()` exactly once (count of `OnContextLost` / `OnContextRestored`). From inside `Update`, `RenderOffscreen`, `Render` and `OnConfigChanged`, `AddRenderer`, `SetLayerOrder`, `SetRendererOrder`, `SetRestoreHostState`, `SetConfig`, `OnContextLost` are refused: asserted by return value, renderer count, the config and the lost counter, then accepted again once the frame is over. A renderer in one effect is refused by another, free after the first effect is destroyed, and not left owned after a failed `Initialize`. The refusals are asserted rather than exercised: the unfixed `AddRenderer` mid-loop is undefined behaviour, so the fakes add only when the vector has spare capacity (three renderers, capacity 4) and reorder with the current order. Mutations: heal removed from the three-argument `Render` (the two heal tests fail), the dispatch check removed (six fail), the registry check removed (two), the destructor's clearing removed (one), the clear after a failed `Initialize` removed (one)
-- `shape-reference-test.cpp` - I123: `SetConfig` repoints each of the five kinds of reference (rect `shapeId`, `droplets.followShape`, `lensFlare.followShape`, `debug.shape`, `spotlight.clipShape`) naming an absent id to 0, leaves 0 and valid ids, keeps the audit's scenario (ref 5, grow by three) on the first shape, and logs once per change, not per `SetConfig` of the same config. Mutation: repoint removed (four fail)
-- `format-tier-walk-test.cpp` - I116. The format-tier walk (`WalkFormatTiers`, shared by `SharedBuffer::BeginWrite` and the neon's `ResizeInBestFormat`) with a fake allocate callback per tier: top-tier success stays at tier 0; a lower tier that succeeds is latched and the next walk resumes there; a TOTAL failure leaves tier 0 and the next success lands on tier 0; two tiers kept apart (the coverage table's main and segment buffers) do not affect each other. Mutation: the old latch-on-total-failure (tier = last) fails three. The GL calls around the walk are not reached on the CPU.
-- `neon-rect-block-test.cpp` - C1. The neon's per-rect uniform block (`renderer/neon/neon-rect-block.h`): every `NEON_SHADE_UNIFORMS` member moves the packed bytes of `PackNeonRect` except the three pass-level plain uniforms (`uMVP`, `uResolutionScale`, `uBlitOwnsCut`), so an uploaded per-rect value cannot be missing from the block; equal values give equal bytes (the upload skips a repeat); members land at their std140 offsets. The offsets are also `static_assert`s in the header, and `neon-scale-check uniforms` holds them to the driver's. Mutation: `PackNeonRect` not copying a member fails the first test
-- `neon-instance-retry-test.cpp` - I117. `ShouldRetryInstances`: the same failed count is not retried, any other is, and a cleared record (context loss) retries. Mutation: always retry fails one. Only the decision is tested; the renderer's use of it (record on failure, clear in `OnContextLost` / `OnContextRestored`) needs GL to reach.
-- `debug-hue-phase-test.cpp` - I124. `DebugRenderer::Update` runs without GL while the strip is hidden: rects at 0.1 and 0.4 per second, 100 s, `debug.rect` 0 -> 1 gives rect 1's own phase (`GetStripHuePhase`); a rect that was absent starts fresh when it appears, as a new neon instance does. Mutation: one shared accumulator fails both.
-- `pass-key-alloc-test.cpp` - I125, its own executable (it replaces the global `operator new` to count). A retained `PassKey`, cleared and rebuilt to the same length 100 times, allocates 0 times; a fresh one allocates on every build (the control). Mutation: `Clear` releasing its capacity fails the first.
-- `neon-registry-claim-test.cpp` - I121 follow-up. A neon the host keeps after its first effect died claims `SharedBufferId::NEON` in the second effect's registry (`ClaimSharedSlot`, the registry step of `Initialize`, called directly because the rest of `Initialize` compiles shaders); claiming twice changes nothing. Mutation: the release of a claim in another registry removed fails the first.
-- I130 (small items), each with a test that fails when its fix is removed: `mesh-upload-test.cpp` (the neon mesh skips an upload only for byte-identical vertices into a buffer that still holds data - memcmp, never a hash; a lost context uploads again), `version-stamp-test.cpp` (the shared buffer view's, `Texture2D`'s and `Framebuffer`'s version getters are 64-bit), `log-util-test.cpp` (`FormatString` returns a fixed string where `vsnprintf` returns -1, instead of throwing), `animation-compose-test.cpp` (a sum or product that overflows leaves the channel's value), `color-transition-test.cpp` (`EvaluateRing` of a non-finite time returns the target), `color-transition-effect-test.cpp` (a fade in flight is dropped when the clock is sought back before its start, rather than showing the old colours until the clock comes round), `shape-reference-test.cpp` (a copied shape gets a fresh id, once-logged, the original keeps its followers) and `config-equality-test.cpp` (the equality derivation lists a leaf by its offset in its owner, not its member name: changing every table leaf alone, at two slots of every collection, makes two configs unequal). GL-bound fixes with no CPU test: `Texture2D::SetParams` bumping its stamp, the segment table release on a failed fill program, `OffscreenCapture::End` after a context loss, `TimestampedPath`'s `localtime_r`, the spotlight's dangling-shape latch, and the two shaders (`neon-emission.frag`'s `textureLod`, `lens-flare.frag`'s `atan(0, 0)` guard; the flare digest is identical)
-- `gl-free-construction-test.cpp` - nothing built before the host loads glad calls GL (I115). Counting stubs on the glad pointers assert 0 generations and 0 deletions for an unused `VertexArray` / `UniformBuffer` / `Texture2D` (also moved) and for `AddRenderer` of every built-in; a null-pointer test (glad never loaded in this binary, skipped otherwise) requires `Initialize` to return false with an error naming glad and every layer in `GetFailedLayers`. A mutation of the first kind fails by count; one of the null-pointer path would crash, so it is not mutation-tested. Tests that call `Initialize` on fake renderers install stubs for the entry points `Initialize` checks (see `log-util-test.cpp`'s `FakeGladScope`)
-- `clock-test.cpp` - `Clock` (a NaN, infinite or negative step advances nothing, I118), `WrapPeriod`, `GetCyclePhase`, `PhaseAccumulator`; and (`ClockPhaseTest`, I128) the CPU half of `neon-scale-check clock`: the hue phase steps by rate/60 every frame ~10 days in, the phases at the 870400 s start equal those from 0, droplet time wraps at `DROPLET_TIME_PERIOD / (DROPLET_TIME_SCALE * speed)` clock seconds at every speed and moves every frame
-- `spotlight-strips-test.cpp` - the spotlight's strips (`renderer/spotlight/spotlight-strips.h`) against a copy of `spotlight.frag`'s falloff: no lamp writes more than its share of half an 8-bit step outside its strip, over fourteen lamps, an eight-lamp rig and a KEEP_INSIDE clip at four angles; plus what the clip narrows, lamps that draw nothing and the lamp cap. Each of seven mutations of the solve (3% narrow, no widening, tint ignored, floor not shared, short bloom, short reach, clip feather ignored) fails at least one
-- `droplets-band-test.cpp` - the droplets' four strips (`renderer/droplets/droplets-band.h`, lifted out of `droplets-renderer.cpp` unchanged): pairwise disjoint (the pass blends, so a double-covered pixel composites twice), area equal to outer box minus hole, every sampled point of the band covered exactly once and none inside the hole, over four rect sizes x corner radius 0, 24 and huge x the three glow sides x three bands; plus the one-quad degenerate case, position independence (a rect off screen) and the 1 px band floor
-- `color-utils-test.cpp` - HSV/HSL conversions, stop blending, sorting, ring sampling
-- `geometry-utils-test.cpp` - corner-radius clamp, perimeter positions, app-to-local
-- `config-test.cpp` - neon rect accessors, rect cap, `IsAnyNeonEnabled`, `operator==`
-- `config-fields-test.cpp` - the `Config` field table: ids / paths / ranges, every field changed through its locator must be seen by `operator==`, defaults in range, out-of-range indices, owners and locators, and a `sizeof` first-line tripwire per struct (macOS arm64 sizes; the real completeness check is the `config-fields-completeness` ctest running `tools/check-config-fields.py`, with `config-field-paths.cpp` printing the table for it)
-- `neon-geometry-test.cpp` - the neon's region / window / UV helpers, annulus covers, ring and lit extents, gather scale, clamps, field / unread predicates
-- `neon-glow-cover-layout-test.cpp` - glow coverage table width, split, piece spans, and the arc / segment dirty-piece masks
-- `neon-geometry-limits-test.cpp` - the region and ring-field math at the field table's maxima and at boxes up to FLT_MAX (every int sane, none INT_MIN / INT_MAX), `ClampToIntRange`, and `GetFilamentExtent` against a double-precision port of the shader's filament sigma and reach (V40; the port is uncapped, so it also holds the exponent cap exact)
-- `animation-recipes-test.cpp` also holds (I111) `RecipeDurationTest` (a recipe refuses `SetDuration(0)` and keeps the old value, a hook-free animation accepts it, an OVERRIDE NaN writes nothing), `AlternatingSignTest` (half period 0, t = 1e300, parity against the integer rule) and `AnimationUpdateTest` (a NaN or negative step leaves the elapsed time)
-- `config-sanitize-test.cpp` - `SanitizeConfig` / `NeedsSanitizing`: NaN to the default, infinity to the bound, clamping, over every collection, vector components, ints, idempotence and read-only ids; and the effect: `SetConfig(NaN)` stores a finite base, an animated overshoot is clamped in the active config only, a NaN delta leaves the clock finite (I118). Each assertion was shown to fail by a deliberate breakage of the code it guards
-- `input-limits-test.cpp` - the finite maxima of the field table (every px length 65536, every multiplier 1000, ring 2048, lanes 64, falloff 32; positions and rates still unbounded), `BakeRing`'s clamp, and a fade across two widths past the cap (I112, I119)
-- `neon-ring-field-layout-test.cpp` - the edge ring field's four-strip packing: one hand-computed layout, and invariants over a sweep (box, hole, strip texel count, atlas, the conservative-hole contract)
-- `field-panel-test.cpp` - the demos' table-driven panel run headless (its own `field-panel-test` binary: ImGui's core sources, no GL; ImGui context with a font atlas, no window): every collection populated, every node forced open, every enable on, and every field id of the table must have been drawn (`FieldPanel::GetDrawnFieldIds`); plus `MergeEdit` and the label helpers
-(`neon-scale-check animation-target` is CPU only and registered with ctest by `tools/neon-scale-check/CMakeLists.txt` when the tools are built; it is not part of this binary.)
-(`neon-test-helpers.h` holds the config builders both neon files share.)
+### Config
 
-The two neon files test `renderer/neon/neon-geometry.h`, `neon-geometry-glow.h`,
-`neon-geometry-regions.h` and `neon-glow-cover-layout.h`. A test's expected value comes from the
-function's own comment, `CLAUDE.md` or a hand computation written beside it -
-never from the formula re-implemented - and the dirty-piece masks are tested
-exactly on hand-derived cases, not only as a subset of the supports, since a
-mask that drops a piece passes every subset check.
+- `config-test` - neon rect accessors, the rect cap, `IsAnyNeonEnabled`, `operator==`
+- `config-fields-test` - the field table: ids, paths, ranges, defaults, locators, and
+  every field changed through its locator seen by `operator==`. Its `sizeof` checks are
+  a first line only; `config-fields-completeness` (`tools/check-config-fields.py`, fed
+  by `config-field-paths.cpp`) is the real completeness check
+- `config-equality-test` - the derived equality: every leaf changed alone, at two slots
+  of every collection, makes two configs unequal. Leaves are told apart by offset, not
+  by name (I130)
+- `config-sanitize-test` - NaN to the default, infinity and out-of-range to the bound,
+  over every collection and type; `SetConfig` stores a finite base and an animated
+  overshoot is clamped in the active config only (I118)
+- `input-limits-test` - the finite maxima of the field table, `BakeRing`'s clamp, a fade
+  across two widths past the cap (I112, I119)
+- `shapes-test` - resolving a shape id (0, dangling, empty list), shared and disabled
+  shapes, and an erase or a shrink repointing references to the first shape
+- `shape-reference-test` - `SetConfig` repoints each of the five kinds of dangling
+  reference to 0 and logs once per change (I123); a copied shape gets a fresh id (I130).
+  Mutation: no repoint
+- `light-ids-test` - stable light ids: a new id is one past the highest, never above
+  `INT32_MAX`, an erased top id is reused, duplicates are seen
+- `lens-flare-key-test` - every leaf of `LensFlareConfig` moves the flare's reuse key
+
+### The effect and its renderers
+
+- `effect-reentry-test` - with fake renderers that call back into the effect: a stale
+  context heals exactly once from either `Render`; structural calls from inside a
+  callback are refused and work again after the frame; a renderer belongs to one effect
+  (I120, I121). It asserts the refusals only, since what the unfixed code did was
+  undefined. Mutations: five
+- `renderer-registry-test` - custom ids, refused registrations, the built-ins and their
+  default order, adding and permuting layers by id
+- `neon-registry-claim-test` - a neon kept after its first effect died claims the shared
+  buffer slot of the second (I121). Mutation: the old claim not released
+- `neon-instance-retry-test` - a rect count that failed to build is not retried until it
+  changes or the context is lost (I117). The decision only; its use needs GL
+- `gl-free-construction-test` - nothing built before the host loads glad calls GL, and
+  `Initialize` without glad is refused, naming glad and every layer (I115)
+- `color-transition-effect-test` - the effect stamps and clears colour fades; a seek back
+  before a fade's start drops it (I130)
+- `debug-hue-phase-test` - the debug strip keeps one hue phase per rect (I124). Mutation:
+  one shared accumulator
+- `field-panel-test` - the demo's panel run headless, in a binary of its own: with
+  everything populated and open, every field id of the table is drawn. Plus `MergeEdit`
+  and the label helpers
+
+### Time and animation
+
+- `clock-test` - `Clock` (a bad step advances nothing, I118), `WrapPeriod`,
+  `GetCyclePhase`, `PhaseAccumulator`, and the phases ~10 days in against a start at 0
+- `color-transition-test` - the fade itself, against values worked out by hand
+- `modulator-cycle-test` - `Sequence::Append` refuses any stage that reaches the sequence
+  and accepts a diamond (I90). A refused sequence is never evaluated: it would not return
+- `animation-compose-test` - OVERRIDE, ADD and MULTIPLY per channel, whatever the attach
+  order; an overflowing term leaves the channel's value (I130)
+- `animation-recipes-test` - the recipes, `SetDuration` refusals, `AlternatingSign`'s
+  parity, a NaN or negative step (I111)
+- `animation-restore-test` - a stopped `RESTORE` animation writes nothing under a manager
+  and restores once when applied standalone (I93)
+- `animation-group-settings-test` - a group refuses its own speed, mode, end action and
+  duration; a ONE_SHOT of duration 0 completes on its first `Update` (I122)
+- `animation-light-ids-test` - animations follow a light by its id across a reorder, an
+  erase and a re-append
+
+### The neon's CPU side
+
+- `neon-geometry-test` - regions, windows, UV maps, annulus covers, ring and lit extents,
+  gather scale, and the predicates that skip a pass
+- `neon-geometry-limits-test` - the same math at the field table's maxima (every int
+  sane), and `GetFilamentExtent` against a double-precision port of the shader (V40)
+- `neon-glow-cover-layout-test` - the coverage table's width, split and piece spans, and
+  the masks of pieces a moved light dirties
+- `neon-ring-field-layout-test` - the ring field's four-strip packing: one layout by hand,
+  then invariants over a sweep
+- `neon-shade-uniforms-test` - every shading uniform reaches the pass key
+- `neon-rect-block-test` - every per-rect value reaches the uniform block, at its std140
+  offset (`neon-scale-check uniforms` holds the offsets to the driver). Mutation: a member
+  not copied
+- `neon-batch-cells-test` - the summed blit draws every lit pixel outside the rings once
+- `neon-batch-tiles-test` - crossing tiles cover each crossing pixel once and pack into
+  the atlas without overlapping
+
+### The other layers and the GL kit
+
+- `spotlight-strips-test` - no lamp writes more than its share of half an 8-bit step
+  outside its strip, against a copy of `spotlight.frag`'s falloff; what a clip narrows,
+  and the lamp cap. Mutations: seven
+- `droplets-band-test` - the four strips tile the band exactly once (the pass blends, so a
+  pixel covered twice composites twice) over rect sizes, radii, sides and bands
+- `scaled-target-test` - `ScaledTarget`'s sizes, format list and reuse gate
+- `format-tier-walk-test` - a format tier is kept only when it allocates, and a total
+  failure goes back to the best one (I116). Mutation: the old latch on failure
+- `gl-state-test` - which calls the state cache issues, against a fake driver table
+- `pipeline-state-test` - the state presets, modifiers and byte equality
+- `gl-context-test` - names and stamps from before a context loss are forgotten, once
+- `uniform-test` - a handle's value cache, the null handle
+- `version-stamp-test` - stamps, versions and `PassKey` / `PassCache`; versions are 64-bit
+  (I130)
+- `pass-key-alloc-test` - a reused key allocates nothing (I125). An executable of its own,
+  since it replaces the global `operator new`. Mutation: `Clear` freeing its memory
+- `mesh-upload-test` - a mesh skips an upload only for byte-identical vertices into a
+  buffer that still holds data (I130)
+
+### Helpers and logging
+
+- `color-utils-test` - HSV / HSL, stop blending and sorting, ring sampling
+- `geometry-utils-test` - corner-radius clamp, perimeter positions, app to local
+- `log-util-test` - levels, sink, last error, failed layers; `FormatString` where
+  `vsnprintf` fails (I130)
+- `log-util-compiled-out-test` - a line below the compile-time level evaluates nothing (a
+  file of its own because that level is set per source file)
+
+Shared by several files: `test-helpers.h` (GL entry points that do nothing, a capture
+of the log) and `neon-test-helpers.h` (config builders). `animation-target`, which ctest
+also runs, is a mode of `neon-scale-check` and exists only when the tools are built.
+
+Five fixes of I130 have no CPU test because they need GL: `Texture2D::SetParams`
+bumping its stamp, the segment table's release after a failed fill program,
+`OffscreenCapture::End` after a context loss, the spotlight's dangling-shape latch, and
+two shader guards. `TimestampedPath`'s `localtime_r` has none either.
+
+In the neon files a test's expected value comes from the function's own comment,
+`CLAUDE.md` or a hand computation written beside it - never from the formula
+re-implemented. The dirty-piece masks are tested exactly on hand-derived cases, not only
+as a subset of the supports: a mask that drops a piece passes every subset check.
 
 ## Source-rule gates (Python, no GL)
 
