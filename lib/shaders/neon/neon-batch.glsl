@@ -29,8 +29,8 @@
 // `neon-scale-check partition` counts the draws per pixel.
 // ---------------------------------------------------------------------------
 
-#include "neon-edge-cut.glsl"
-#include "neon-fill-coverage.glsl"
+#include "neon/neon-edge-cut.glsl"
+#include "neon/neon-fill-coverage.glsl"
 precision highp float;
 
 /// A full-resolution position's screen derivative. A constant and not fwidth:

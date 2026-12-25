@@ -1,7 +1,7 @@
 #include "renderer/neon/neon-tuning.h"
-#include "neon-grade.glsl"
-#include "neon-sdf.glsl"
-#include "neon-field-common.glsl"
+#include "neon/neon-grade.glsl"
+#include "neon/neon-sdf.glsl"
+#include "neon/neon-field-common.glsl"
 // ---------------------------------------------------------------------------
 // The hue-invariant field's composite (pass 1c): draws pass 1b's glow quad into the
 // reduced buffer, unblended, in pass 1b's place, under a rotating hue or a moving

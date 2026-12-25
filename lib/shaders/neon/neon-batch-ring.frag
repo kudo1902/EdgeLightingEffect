@@ -1,12 +1,12 @@
 #define NEON_NO_CULL
 #define NEON_BATCH_TILES_READ
 #include "renderer/neon/neon-tuning.h"
-#include "neon-common.glsl"
-#include "neon-pieces.glsl"
-#include "neon-sdf.glsl"
-#include "neon-grade.glsl"
-#include "neon-shade.glsl"
-#include "neon-batch.glsl"
+#include "neon/neon-common.glsl"
+#include "neon/neon-pieces.glsl"
+#include "neon/neon-sdf.glsl"
+#include "neon/neon-grade.glsl"
+#include "neon/neon-shade.glsl"
+#include "neon/neon-batch.glsl"
 
 // Pass 2c with several rects drawing: rect uSelf's edge ring. Its own light is
 // shaded here at full resolution, every other rect's read from its window,

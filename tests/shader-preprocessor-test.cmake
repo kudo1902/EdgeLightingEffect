@@ -50,3 +50,34 @@ run_case(cycle "#include \"chunk.glsl\"\n" "#include \"chunk.glsl\"\n" FALSE "#i
 run_case(malformed "#include <chunk.glsl>\n" "" FALSE "malformed #include")
 run_case(placeholder "float a = @FOO@;\n" "" FALSE "leftover placeholder")
 run_case(comment_placeholder "#include \"chunk.glsl\"\n// names @FOO@ only in a comment\n" "float c;\n" TRUE "@FOO@")
+
+# Programs and chunks sit in one folder per layer: an include is found from the
+# shader root, and the variable drops the folder, so two programs of one file
+# name are refused rather than left to the C++ compiler.
+function(run_folder_case name list expect_ok expect_text)
+    set(dir "${WORK_DIR}/${name}")
+    file(REMOVE_RECURSE "${dir}")
+    file(WRITE "${dir}/shaders/one/a.frag" "#include \"one/chunk.glsl\"\n")
+    file(WRITE "${dir}/shaders/one/chunk.glsl" "float c;\n")
+    file(WRITE "${dir}/shaders/two/a.frag" "float d;\n")
+    file(WRITE "${dir}/list.cmake" "set(EDGE_LIGHTING_SHADERS ${list})\n")
+    execute_process(
+        COMMAND ${CMAKE_COMMAND} "-DGLSL_VERSION=#version 330 core"
+            -DSHADER_DIR=${dir}/shaders -DINCLUDE_DIR=${dir}/include
+            -DSHADER_LIST=${dir}/list.cmake -DOUTPUT=${dir}/out.h -P "${GENERATOR}"
+        RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE text)
+    if(expect_ok)
+        if(NOT rc EQUAL 0)
+            message(FATAL_ERROR "${name}: expected success, got ${rc}: ${text}")
+        endif()
+        file(READ "${dir}/out.h" text)
+    elseif(rc EQUAL 0)
+        message(FATAL_ERROR "${name}: expected a failure, got success")
+    endif()
+    string(FIND "${text}" "${expect_text}" at)
+    if(at EQUAL -1)
+        message(FATAL_ERROR "${name}: lacks '${expect_text}': ${text}")
+    endif()
+endfunction()
+run_folder_case(folder "one/a.frag" TRUE "A_FRAG_SRC = R\"shadersrc(#version 330 core\nfloat c;\n")
+run_folder_case(folder_same_name "one/a.frag two/a.frag" FALSE "already named A_FRAG_SRC")

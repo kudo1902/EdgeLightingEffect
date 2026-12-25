@@ -1,7 +1,7 @@
 #include "renderer/neon/neon-tuning.h"
-#include "neon-grade.glsl"
-#include "neon-sdf.glsl"
-#include "neon-batch.glsl"
+#include "neon/neon-grade.glsl"
+#include "neon/neon-sdf.glsl"
+#include "neon/neon-batch.glsl"
 precision highp float;
 
 // Pass 2b with several rects drawing, where a mask meets another rect's light

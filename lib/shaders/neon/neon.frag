@@ -1,9 +1,9 @@
 #include "renderer/neon/neon-tuning.h"
-#include "neon-common.glsl"
-#include "neon-pieces.glsl"
-#include "neon-sdf.glsl"
-#include "neon-grade.glsl"
-#include "neon-shade.glsl"
+#include "neon/neon-common.glsl"
+#include "neon/neon-pieces.glsl"
+#include "neon/neon-sdf.glsl"
+#include "neon/neon-grade.glsl"
+#include "neon/neon-shade.glsl"
 // ---------------------------------------------------------------------------
 // The neon's shading program, linked twice: pass 1b (at resolutionScale, into the
 // reduced buffer) and the edge ring (at full resolution, onto the target). See

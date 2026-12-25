@@ -1,10 +1,10 @@
 #define NEON_BATCH_TILES_READ
 #include "renderer/neon/neon-tuning.h"
-#include "neon-grade.glsl"
-#include "neon-sdf.glsl"
-#include "neon-field-common.glsl"
-#include "neon-batch.glsl"
-#include "neon-ring-lookup.glsl"
+#include "neon/neon-grade.glsl"
+#include "neon/neon-sdf.glsl"
+#include "neon/neon-field-common.glsl"
+#include "neon/neon-batch.glsl"
+#include "neon/neon-ring-lookup.glsl"
 
 // neon-batch-ring.frag with this rect's own light read from the ring's baked
 // field (neon-ring-field.frag's lookup) instead of shaded.

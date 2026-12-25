@@ -1,5 +1,5 @@
 #include "renderer/lens-flare/lens-flare-tuning.h"
-#include "lens-flare-dither.glsl"
+#include "lens-flare/lens-flare-dither.glsl"
 precision highp float;
 
 // Sun + hexagonal-aperture lens flare. Ported from the Shadertoy

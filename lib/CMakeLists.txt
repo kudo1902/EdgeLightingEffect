@@ -49,7 +49,7 @@ if(CMAKE_GENERATOR MATCHES "Ninja")
     set(SHADER_GEN_DEPFILE DEPFILE "${SHADER_HEADER}.d")
     list(APPEND SHADER_GEN_ARGS -DDEPFILE=${SHADER_HEADER}.d)
 else()
-    file(GLOB _shader_inputs
+    file(GLOB_RECURSE _shader_inputs
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.vert"
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.frag"
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.glsl"

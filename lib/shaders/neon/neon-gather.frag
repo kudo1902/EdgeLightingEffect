@@ -1,5 +1,5 @@
 #include "renderer/neon/neon-tuning.h"
-#include "neon-common.glsl"
+#include "neon/neon-common.glsl"
 // ---------------------------------------------------------------------------
 // The gather pass (pass 1a)
 // ---------------------------------------------------------------------------

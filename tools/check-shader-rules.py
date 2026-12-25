@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the shader rules CLAUDE.md states and desktop GL cannot catch (I127).
 
-Over lib/shaders/*.{vert,frag,glsl} and the four lib/include/renderer/*/*-tuning.h:
+Over lib/shaders/**/*.{vert,frag,glsl} and the four lib/include/renderer/*/*-tuning.h:
 
 1. No bare uniform array: `uniform vec4 uFoo[4];` (any qualifiers) outside a
    uniform block. It compiles and runs on desktop GL and is not available on the
@@ -176,7 +176,7 @@ def self_test():
 def main():
     if "--self-test" in sys.argv:
         return self_test()
-    files = sorted(p for p in (ROOT / SHADER_DIR).iterdir() if p.suffix in SHADER_SUFFIXES)
+    files = sorted(p for p in (ROOT / SHADER_DIR).rglob("*") if p.suffix in SHADER_SUFFIXES)
     files += sorted(ROOT.glob(TUNING_GLOB))
     problems = []
     for path in files:

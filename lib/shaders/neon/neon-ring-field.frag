@@ -1,7 +1,7 @@
 #include "renderer/neon/neon-tuning.h"
-#include "neon-grade.glsl"
-#include "neon-sdf.glsl"
-#include "neon-field-common.glsl"
+#include "neon/neon-grade.glsl"
+#include "neon/neon-sdf.glsl"
+#include "neon/neon-field-common.glsl"
 // ---------------------------------------------------------------------------
 // The edge ring's field composite (pass 2r): onto the caller's framebuffer, in pass
 // 2c's place. The factorisation and the shading itself, fieldShade, are in

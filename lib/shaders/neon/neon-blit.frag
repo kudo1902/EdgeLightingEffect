@@ -1,7 +1,7 @@
 #include "renderer/neon/neon-tuning.h"
-#include "neon-grade.glsl"
-#include "neon-sdf.glsl"
-#include "neon-edge-cut.glsl"
+#include "neon/neon-grade.glsl"
+#include "neon/neon-sdf.glsl"
+#include "neon/neon-edge-cut.glsl"
 precision highp float;
 
 // Pass 2b: the bilinear composite of the neon's reduced buffer (premultiplied

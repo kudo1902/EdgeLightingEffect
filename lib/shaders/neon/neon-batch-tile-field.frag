@@ -1,8 +1,8 @@
 #include "renderer/neon/neon-tuning.h"
-#include "neon-grade.glsl"
-#include "neon-sdf.glsl"
-#include "neon-field-common.glsl"
-#include "neon-ring-lookup.glsl"
+#include "neon/neon-grade.glsl"
+#include "neon/neon-sdf.glsl"
+#include "neon/neon-field-common.glsl"
+#include "neon/neon-ring-lookup.glsl"
 
 // neon-batch-tile.frag with the rect's light read from its ring's baked field,
 // on the frames its ring is drawn through that field.

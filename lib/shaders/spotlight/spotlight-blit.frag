@@ -1,5 +1,5 @@
 #include "renderer/spotlight/spotlight-tuning.h"
-#include "spotlight-dither.glsl"
+#include "spotlight/spotlight-dither.glsl"
 precision highp float;
 
 // SpotlightRenderer's composite of its reduced buffer over the caller's

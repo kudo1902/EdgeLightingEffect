@@ -1,5 +1,5 @@
-#include "neon-sdf.glsl"
-#include "neon-fill-coverage.glsl"
+#include "neon/neon-sdf.glsl"
+#include "neon/neon-fill-coverage.glsl"
 precision highp float;
 
 // The opaque fill, drawn behind the neon when opaqueMode != NONE: a rounded-rect

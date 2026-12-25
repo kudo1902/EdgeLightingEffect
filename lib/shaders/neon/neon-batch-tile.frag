@@ -1,10 +1,10 @@
 #define NEON_NO_CULL
 #include "renderer/neon/neon-tuning.h"
-#include "neon-common.glsl"
-#include "neon-pieces.glsl"
-#include "neon-sdf.glsl"
-#include "neon-grade.glsl"
-#include "neon-shade.glsl"
+#include "neon/neon-common.glsl"
+#include "neon/neon-pieces.glsl"
+#include "neon/neon-sdf.glsl"
+#include "neon/neon-grade.glsl"
+#include "neon/neon-shade.glsl"
 
 // One crossing tile (neon-batch-tiles.h): a rect's linear light at full
 // resolution where a lower ring draws over its own, shaded as its ring would.

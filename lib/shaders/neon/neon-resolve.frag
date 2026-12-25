@@ -1,5 +1,5 @@
 #include "renderer/neon/neon-tuning.h"
-#include "neon-grade.glsl"
+#include "neon/neon-grade.glsl"
 precision highp float;
 
 // The shared buffer while several rects' glows are summed (NeonRenderer):

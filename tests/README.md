@@ -169,7 +169,7 @@ Registered in `tests/CMakeLists.txt` (Python 3 is required, see above), each wit
 every rule passing) so a checker that stopped checking fails too:
 
 - `shader-rules` / `shader-rules-self-test` - `tools/check-shader-rules.py` over
-  `lib/shaders/*.{vert,frag,glsl}` and the four `*-tuning.h`: no bare uniform
+  `lib/shaders/**/*.{vert,frag,glsl}` and the four `*-tuning.h`: no bare uniform
   array (desktop GL accepts one, the restricted targets do not; block members are
   fine), ASCII only, `invariant gl_Position` in `neon.vert` (the blit and the edge
   ring tile the frame only if their positions agree), no derivative inside the
