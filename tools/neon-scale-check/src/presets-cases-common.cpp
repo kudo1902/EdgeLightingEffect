@@ -1,5 +1,4 @@
 #include "presets-cases.h"
-#include "config-shapes.h"
 #include "util/light-ids.h"
 
 #include "scenes.h"

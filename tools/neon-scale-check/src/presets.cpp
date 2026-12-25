@@ -14,7 +14,6 @@
 #include <fstream>
 #include <iterator>
 #include <map>
-#include <sstream>
 #include <string>
 #include <sys/stat.h>
 #include <vector>
@@ -643,7 +642,7 @@ namespace NeonScaleCheck
             return same;
         }
 
-        int Generate(int argc, char **argv)
+        int GeneratePresets(int argc, char **argv)
         {
             if (argc < 4)
             {
@@ -677,7 +676,7 @@ namespace NeonScaleCheck
             return 0;
         }
 
-        int Diff(int argc, char **argv)
+        int DiffPresets(int argc, char **argv)
         {
             // Options may come anywhere after "diff". They used to be read only
             // after the two directories, so "--ignore .id A B" took "--ignore"
@@ -783,11 +782,11 @@ namespace NeonScaleCheck
     {
         if (argc >= 3 && std::strcmp(argv[2], "generate") == 0)
         {
-            return Generate(argc, argv);
+            return GeneratePresets(argc, argv);
         }
         if (argc >= 3 && std::strcmp(argv[2], "diff") == 0)
         {
-            return Diff(argc, argv);
+            return DiffPresets(argc, argv);
         }
         std::fprintf(stderr, "usage: neon-scale-check presets generate DIR [--only SUBSTRING]\n"
                              "       neon-scale-check presets diff DIR_A DIR_B [--legacy-paths] [--ignore SUBSTRING]...\n");

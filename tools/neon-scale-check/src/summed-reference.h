@@ -5,9 +5,9 @@
 // tonemap(sum E_i), built from each rect's OWN single-rect effect by inverting
 // its tone map. `notch` measures over-compositing against it and
 // `batch-reference` holds the library's summed buffer to it, so both share one
-// construction. Include after instances-common.h (BufferProbe).
+// construction.
 
-#include "instances-common.h"
+#include "buffer-probe.h"
 
 #include "renderer/neon/neon-tuning.h"
 
@@ -20,7 +20,6 @@ namespace NeonScaleCheck
 {
     namespace SummedReference
     {
-
         /// The inverse's ceiling for the peak channel before the tone map's own
         /// m = max(c)^(1/GAMMA): a half-float texel that rounded up to 1.0 has no
         /// finite emission; it is clamped here and counted.

@@ -15,7 +15,6 @@
 // show, and the column its cross-section is taken down.
 
 #include "config/config.h"
-#include "config-shapes.h"
 
 namespace NeonScaleCheck
 {
@@ -149,6 +148,15 @@ namespace NeonScaleCheck
     static const float SCALES[] = {1.0f, 0.75f, 0.5f, 0.35f, 0.25f, 0.125f};
     static const char *const SCALE_TAGS[] = {"s1000", "s750", "s500", "s350", "s250", "s125"};
     static const int SCALE_COUNT = 6;
+
+    /// @p scene applied to BaseConfig() at @p scale.
+    inline Config SceneConfig(const Scene &scene, float scale)
+    {
+        Config c = BaseConfig();
+        scene.apply(c);
+        c.neon.resolutionScale = scale;
+        return c;
+    }
 }
 
 #endif

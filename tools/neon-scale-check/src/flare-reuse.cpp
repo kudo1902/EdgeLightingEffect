@@ -1,5 +1,4 @@
 #include "modes.h"
-#include "config-shapes.h"
 
 #include "harness.h"
 #include "scenes.h"
@@ -8,11 +7,7 @@
 #include "renderer/base-renderer.h"
 #include "renderer/lens-flare/lens-flare-renderer.h"
 #include "buffer/shared-buffer.h"
-#include "gl/capture-util.h"
 
-#include <algorithm>
-#include <chrono>
-#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>

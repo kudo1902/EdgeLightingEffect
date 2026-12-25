@@ -1,5 +1,4 @@
 #include "modes.h"
-#include "config-shapes.h"
 
 #include "animation/animation-group.h"
 #include "animation/animation.h"

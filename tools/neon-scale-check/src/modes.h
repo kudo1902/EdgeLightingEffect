@@ -7,6 +7,11 @@
 
 namespace NeonScaleCheck
 {
+    int Check(int argc, char **argv);    ///< page.cpp
+    int Diff(int argc, char **argv);     ///< cover-diff.cpp
+    int Generate(int argc, char **argv); ///< page.cpp
+    int Time(int argc, char **argv);
+
     int AnimationTargetCheck(int argc, char **argv);
     int BatchReferenceCheck(int argc, char **argv);
     int ClockCheck(int argc, char **argv);

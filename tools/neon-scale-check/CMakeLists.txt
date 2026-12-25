@@ -13,6 +13,7 @@ add_executable(neon-scale-check
     src/batch-reference.cpp
     src/clock-check.cpp
     src/context-loss.cpp
+    src/cover-diff.cpp
     src/flare-reuse.cpp
     src/gl-tracker.cpp
     src/host.cpp
@@ -20,16 +21,21 @@ add_executable(neon-scale-check
     src/instances.cpp
     src/mirrors.cpp
     src/notch.cpp
+    src/page.cpp
     src/partition.cpp
     src/presets.cpp
     src/presets-cases.cpp
     src/presets-cases-common.cpp
     src/presets-cases-restore.cpp
     src/sequence.cpp
+    src/sequence-isolation.cpp
+    src/sequence-random.cpp
+    src/sequence-scripted.cpp
     src/shapes-check.cpp
     src/shared-buffer.cpp
     src/spotlight-reuse.cpp
     src/state-calls.cpp
+    src/time.cpp
     src/uniforms-check.cpp
     ../common/pass-recorder.cpp
 )

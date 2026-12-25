@@ -12,11 +12,9 @@
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
 #include "renderer/frame-context.h"
-#include "renderer/neon/neon-instance.h"
-#include "renderer/neon/neon-renderer.h"
 #include "gl/capture-util.h"
+#include "renderer/neon/neon-rect-types.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>

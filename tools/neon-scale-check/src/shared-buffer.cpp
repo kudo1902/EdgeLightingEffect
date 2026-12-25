@@ -8,10 +8,8 @@
 #include "pass-recorder.h"
 
 #include "buffer/shared-buffer-registry.h"
-#include "buffer/shared-buffer.h"
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
-#include "gl/capture-util.h"
 #include "util/geometry-utils.h"
 
 #include <algorithm>

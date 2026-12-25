@@ -12,10 +12,7 @@
 #include "harness.h"
 #include "scenes.h"
 
-#include "buffer/shared-buffer-registry.h"
-#include "buffer/shared-buffer.h"
 #include "renderer/base-renderer.h"
-#include "renderer/neon/neon-renderer.h"
 #include "gl/capture-util.h"
 
 #include "pass-recorder.h"
@@ -23,7 +20,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <memory>
 #include <vector>
 
 namespace NeonScaleCheck

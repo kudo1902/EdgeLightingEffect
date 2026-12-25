@@ -3,7 +3,6 @@
 
 #include "probe-id.h"
 #include "buffer/shared-buffer-registry.h"
-#include "buffer/shared-buffer.h"
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
 

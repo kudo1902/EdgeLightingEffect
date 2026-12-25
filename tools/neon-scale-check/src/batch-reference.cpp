@@ -5,6 +5,7 @@
 #include "renderer/neon/neon-batch-block.h"
 #include "renderer/neon/neon-programs.h"
 #include "util/geometry-utils.h"
+#include "renderer/neon/neon-rect-types.h"
 
 #include <algorithm>
 #include <cmath>

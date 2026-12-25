@@ -1,5 +1,4 @@
 #include "harness.h"
-#include "config-shapes.h"
 
 #include "gl/gl-header.h"
 #define GLFW_INCLUDE_NONE
@@ -15,7 +14,10 @@
 #if defined(__APPLE__)
 #include <mach/mach.h>
 #endif
+#include <sys/stat.h>
+
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -842,5 +844,49 @@ namespace NeonScaleCheck
     bool WritePNG4(const std::string &path, const RGBA &rgba, int width, int height)
     {
         return stbi_write_png(path.c_str(), width, height, 4, rgba.data(), width * 4) != 0;
+    }
+
+    bool MakeDirs(const std::string &path)
+    {
+        for (size_t i = 1; i <= path.size(); ++i)
+        {
+            if (i == path.size() || path[i] == '/')
+            {
+                const std::string prefix = path.substr(0, i);
+                if (::mkdir(prefix.c_str(), 0755) != 0 && errno != EEXIST)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    std::vector<std::string> SplitList(const std::string &list)
+    {
+        std::vector<std::string> out;
+        size_t begin = 0;
+        while (begin <= list.size())
+        {
+            const size_t end = std::min(list.find(',', begin), list.size());
+            if (end > begin)
+            {
+                out.push_back(list.substr(begin, end - begin));
+            }
+            begin = end + 1;
+        }
+        return out;
+    }
+
+    bool Selected(const std::vector<std::string> &only, const char *id)
+    {
+        return only.empty() || std::find(only.begin(), only.end(), std::string(id)) != only.end();
+    }
+
+    std::string ScaleTag(float scale)
+    {
+        char tag[16];
+        std::snprintf(tag, sizeof(tag), "s%d", int(std::lround(scale * 1000.0f)));
+        return tag;
     }
 }

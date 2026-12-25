@@ -20,7 +20,6 @@
 // `cover` directory stops describing it.
 
 #include "config/config.h"
-#include "config-shapes.h"
 
 #include <cmath>
 #include <vector>

@@ -245,6 +245,16 @@ namespace NeonScaleCheck
     bool WritePNG(const std::string &path, const RGB &rgb, int width, int height);
     bool LoadPNG4(const std::string &path, RGBA &out, int &width, int &height);
     bool WritePNG4(const std::string &path, const RGBA &rgba, int width, int height);
+
+    /// `mkdir -p` without a shell: every component of @p path, in turn. Existing
+    /// directories are fine; anything else that fails is reported.
+    bool MakeDirs(const std::string &path);
+    /// The comparison page's tag for @p scale: s1000 for 1.0, s500 for 0.5, ...
+    std::string ScaleTag(float scale);
+    /// @p list split at commas, empty items dropped.
+    std::vector<std::string> SplitList(const std::string &list);
+    /// Whether @p id passes the --scene filter @p only (empty: every scene).
+    bool Selected(const std::vector<std::string> &only, const char *id);
 }
 
 #endif

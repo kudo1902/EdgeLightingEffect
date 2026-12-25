@@ -4,8 +4,6 @@
 #include "harness.h"
 #include "pass-recorder.h"
 
-#include "renderer/neon/neon-tuning.h"
-
 #include "gl/gl-header.h"
 #include "gl/capture-util.h"
 

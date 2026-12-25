@@ -1,6 +1,7 @@
 #include "modes.h"
 #include "instances-common.h"
 #include "summed-reference.h"
+#include "renderer/neon/neon-rect-types.h"
 
 #include <algorithm>
 #include <chrono>

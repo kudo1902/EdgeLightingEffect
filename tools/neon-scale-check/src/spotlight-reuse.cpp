@@ -6,11 +6,7 @@
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
 #include "buffer/shared-buffer.h"
-#include "gl/capture-util.h"
 
-#include <algorithm>
-#include <chrono>
-#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -135,7 +131,6 @@ namespace NeonScaleCheck
             return TimeStillFrames(effect, width, height);
         }
     }
-
 
     namespace
     {
