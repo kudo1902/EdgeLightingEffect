@@ -108,6 +108,23 @@ function(el_find_header OUT REL)
     set(${OUT} "${_el_checkout}/lib/include/${REL}" PARENT_SCOPE)
 endfunction()
 
+# Whether any header of the checkout has a line matching REGEX. The probes below
+# ask this rather than reading one named file: a header split moved a symbol out
+# of the file a probe read and the mode vanished, or the build broke.
+function(el_checkout_has OUT REGEX)
+    set(${OUT} FALSE PARENT_SCOPE)
+    foreach(_dir lib/include lib/internal lib/gl-kit/include)
+        file(GLOB_RECURSE _headers "${_el_checkout}/${_dir}/*.h")
+        foreach(_header ${_headers})
+            file(STRINGS "${_header}" _hit REGEX "${REGEX}" LIMIT_COUNT 1)
+            if(_hit)
+                set(${OUT} TRUE PARENT_SCOPE)
+                return()
+            endif()
+        endforeach()
+    endforeach()
+endfunction()
+
 if(NOT TARGET edge-lighting)
     set(_el_standalone TRUE)
     project(neon-scale-check CXX)
@@ -214,8 +231,7 @@ if(NOT _el_standalone)
 else()
     # `sequence` needs NeonRenderer::SetBypass, which a checkout from before it
     # does not have: built standalone against one, the tool is built without it.
-    el_find_header(_el_neon_header renderer/neon/neon-renderer.h)
-    file(STRINGS "${_el_neon_header}" _el_has_bypass REGEX "NeonBypass")
+    el_checkout_has(_el_has_bypass "NeonBypass")
     if(_el_has_bypass)
         target_sources(neon-scale-check PRIVATE src/sequence.cpp)
         target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_SEQUENCE=1)
@@ -238,7 +254,7 @@ else()
     else()
         set(_el_src "${_el_root}/lib/src")
     endif()
-    file(STRINGS "${_el_neon_header}" _el_has_shortcuts REGEX "GLOW_COVER_UNREAD")
+    el_checkout_has(_el_has_shortcuts "GLOW_COVER_UNREAD")
     if(_el_has_shortcuts AND EXISTS "${_el_src}/renderer/neon/neon-geometry.h")
         target_sources(neon-scale-check PRIVATE src/mirrors.cpp)
         target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_MIRRORS=1)
@@ -249,8 +265,7 @@ else()
     # on the rect: the tool is then built with EL_TOOLS_PRE_SHAPES, which makes
     # tools/common/config-shapes.h read and write the outline there, and without the
     # `shapes` mode and the shape cases of `animation-target` and `presets`.
-    el_find_header(_el_config_header config/config.h)
-    file(STRINGS "${_el_config_header}" _el_has_shapes REGEX "} Shape;")
+    el_checkout_has(_el_has_shapes "} Shape;")
     if(_el_has_shapes)
         target_sources(neon-scale-check PRIVATE src/shapes-check.cpp)
     else()
@@ -259,8 +274,7 @@ else()
 
     # `instances` needs NeonRectConfig (the per-rect group), which a checkout from before the
     # several-rects neon does not have.
-    el_find_header(_el_config_header config/config.h)
-    file(STRINGS "${_el_config_header}" _el_has_extra_neons REGEX "NeonRectConfig")
+    el_checkout_has(_el_has_extra_neons "NeonRectConfig")
     if(_el_has_extra_neons)
         target_sources(neon-scale-check PRIVATE src/instances.cpp src/notch.cpp)
         target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_INSTANCES=1)
@@ -270,7 +284,7 @@ else()
     # plan, NeonBypass::CROSSING_TILES). Until 2026-12-24 its call was compiled
     # with `instances` while its source was never added here, so every
     # standalone build failed to link.
-    file(STRINGS "${_el_neon_header}" _el_has_crossing_tiles REGEX "CROSSING_TILES")
+    el_checkout_has(_el_has_crossing_tiles "CROSSING_TILES")
     if(_el_has_crossing_tiles)
         target_sources(neon-scale-check PRIVATE src/batch-reference.cpp)
         target_compile_definitions(neon-scale-check PRIVATE NEON_SCALE_CHECK_BATCH_REFERENCE=1)
