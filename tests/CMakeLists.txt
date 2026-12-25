@@ -2,6 +2,32 @@
 # edge-lighting but never creates a context. See README.md.
 include(GoogleTest)
 
+# A Python gate: el_add_python_gate(<name> <script under tools/> [args...]). A
+# gate that is not registered reports nothing, which reads as a pass, so one that
+# cannot run is recorded and the end of this file refuses to configure.
+# `NEEDS <variable>` ahead of the arguments names anything else it needs.
+find_package(Python3 COMPONENTS Interpreter)
+function(el_add_python_gate name script)
+    set(_args ${ARGN})
+    set(_missing "")
+    if(NOT Python3_FOUND)
+        set(_missing "Python 3")
+    endif()
+    if("${ARGV2}" STREQUAL "NEEDS")
+        list(REMOVE_AT _args 0 1)
+        if(NOT ${ARGV3})
+            list(APPEND _missing "${ARGV3}")
+        endif()
+    endif()
+    if(_missing)
+        string(REPLACE ";" ", " _missing "${_missing}")
+        set_property(GLOBAL APPEND PROPERTY EL_SKIPPED_GATES "${name} (needs ${_missing})")
+        return()
+    endif()
+    add_test(NAME ${name}
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/${script}" ${_args})
+endfunction()
+
 add_executable(edge-lighting-tests
     animation-compose-test.cpp
     animation-recipes-test.cpp
@@ -64,79 +90,51 @@ gtest_discover_tests(pass-key-alloc-test)
 
 # The completeness check of the Config field table: clang's record layouts of
 # config.h against the table (tools/check-config-fields.py). Needs Python 3 and
-# a clang. Without either, configuring fails (see the gate requirements below),
-# unless EDGE_LIGHTING_ALLOW_SKIPPED_GATES is on; the sizeof tripwires in
+# a clang. Without either, configuring fails (see the end of this file), unless
+# EDGE_LIGHTING_ALLOW_SKIPPED_GATES is on; the sizeof tripwires in
 # config-fields-test.cpp are then the first line of defence.
 add_executable(config-field-paths config-field-paths.cpp)
 target_link_libraries(config-field-paths PRIVATE edge-lighting)
 
-find_package(Python3 COMPONENTS Interpreter)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     set(EDGE_LIGHTING_CLANG "${CMAKE_CXX_COMPILER}")
 else()
     find_program(EDGE_LIGHTING_CLANG NAMES clang++)
 endif()
 
-# A gate that is not registered reports nothing, which reads as a pass. So a
-# missing interpreter or clang is an error, naming what it would drop.
-set(_python_gates "core-renderer-free, neon-isolation (+ self-test), shader-rules (+ self-test), no-emdash (+ self-test), exports-static, public-headers-closure, doc-links, core-renderer-free-self-test")
-if(NOT Python3_FOUND)
-    set(_gate_message "Python 3 not found: these ctest gates would not exist: ${_python_gates}, config-fields-completeness.")
-elseif(NOT EDGE_LIGHTING_CLANG)
-    set(_gate_message "no clang++ found: the ctest gate config-fields-completeness would not exist.")
+set(_fields_check_args
+    --clang "${EDGE_LIGHTING_CLANG}"
+    --config-header "${PROJECT_SOURCE_DIR}/lib/include/config/config.h"
+    --paths-binary $<TARGET_FILE:config-field-paths>
+    -I "${PROJECT_SOURCE_DIR}/lib/include"
+    -I "${PROJECT_SOURCE_DIR}/external/include")
+if(CMAKE_OSX_SYSROOT)
+    list(APPEND _fields_check_args --isysroot "${CMAKE_OSX_SYSROOT}")
 endif()
-if(_gate_message)
-    if(EDGE_LIGHTING_ALLOW_SKIPPED_GATES)
-        message(WARNING "${_gate_message} (EDGE_LIGHTING_ALLOW_SKIPPED_GATES is on.)")
-    else()
-        message(FATAL_ERROR "${_gate_message} Install it, or set -DEDGE_LIGHTING_ALLOW_SKIPPED_GATES=ON on a box that cannot have it.")
-    endif()
-endif()
+el_add_python_gate(config-fields-completeness check-config-fields.py
+    NEEDS EDGE_LIGHTING_CLANG ${_fields_check_args})
+
 add_subdirectory(public-headers)
-if(Python3_FOUND AND EDGE_LIGHTING_CLANG)
-    set(_fields_check_args
-        --clang "${EDGE_LIGHTING_CLANG}"
-        --config-header "${PROJECT_SOURCE_DIR}/lib/include/config/config.h"
-        --paths-binary $<TARGET_FILE:config-field-paths>
-        -I "${PROJECT_SOURCE_DIR}/lib/include"
-        -I "${PROJECT_SOURCE_DIR}/external/include")
-    if(CMAKE_OSX_SYSROOT)
-        list(APPEND _fields_check_args --isysroot "${CMAKE_OSX_SYSROOT}")
-    endif()
-    add_test(NAME config-fields-completeness
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-config-fields.py" ${_fields_check_args})
-endif()
 
 # Core (core/, config/ and buffer/ in lib/src and lib/include)
 # must not name a concrete renderer: adding a built-in layer touches
 # builtin-renderers.cpp and a sub-config, never the effect.
-if(Python3_FOUND)
-    add_test(NAME core-renderer-free
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-core-renderer-free.py")
-    add_test(NAME core-renderer-free-self-test
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-core-renderer-free.py" --self-test)
-    # Every relative link, anchor and docs/ path in docs/ and the code comments.
-    add_test(NAME doc-links
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-doc-links.py")
-endif()
-
+el_add_python_gate(core-renderer-free check-core-renderer-free.py)
+el_add_python_gate(core-renderer-free-self-test check-core-renderer-free.py --self-test)
 # Only the neon and the debug annotations read neon config (E1): the droplets,
 # the lens flare and the spotlight follow a Shape by id.
-if(Python3_FOUND)
-    add_test(NAME neon-isolation
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-neon-isolation.py")
-    add_test(NAME neon-isolation-self-test
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-neon-isolation.py" --self-test)
-    # The shader rules desktop GL cannot catch (I127), and the em-dash ban.
-    add_test(NAME shader-rules
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-shader-rules.py")
-    add_test(NAME shader-rules-self-test
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-shader-rules.py" --self-test)
-    add_test(NAME no-emdash
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-no-emdash.py")
-    add_test(NAME no-emdash-self-test
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-no-emdash.py" --self-test)
-endif()
+el_add_python_gate(neon-isolation check-neon-isolation.py)
+el_add_python_gate(neon-isolation-self-test check-neon-isolation.py --self-test)
+# The shader rules desktop GL cannot catch (I127).
+el_add_python_gate(shader-rules check-shader-rules.py)
+el_add_python_gate(shader-rules-self-test check-shader-rules.py --self-test)
+el_add_python_gate(no-emdash check-no-emdash.py)
+el_add_python_gate(no-emdash-self-test check-no-emdash.py --self-test)
+# Every relative link, anchor and docs/ path in docs/ and the code comments.
+el_add_python_gate(doc-links check-doc-links.py)
+# The library's symbol table (E2): the static library defines no glad symbol and
+# holds no glad member.
+el_add_python_gate(exports-static check-exports.py --static $<TARGET_FILE:edge-lighting>)
 
 # Every comment in lib/include through Doxygen, any warning a
 # failure: a @ref to a renamed or removed symbol, a @p naming no parameter,
@@ -188,16 +186,22 @@ target_include_directories(field-panel-test PRIVATE
 target_link_libraries(field-panel-test PRIVATE edge-lighting glad GTest::gtest_main)
 gtest_discover_tests(field-panel-test)
 
-# The library's symbol table (E2): the static library defines no glad symbol and
-# holds no glad member.
-if(Python3_FOUND)
-    add_test(NAME exports-static
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-exports.py"
-            --static $<TARGET_FILE:edge-lighting>)
-endif()
-
 # First-party warnings (I129): cmake/edge-lighting-warnings.cmake.
 edge_lighting_set_warnings(edge-lighting-tests)
 edge_lighting_set_warnings(pass-key-alloc-test)
 edge_lighting_set_warnings(config-field-paths)
 edge_lighting_set_warnings(field-panel-test)
+
+# See el_add_python_gate. Last, so it names every gate that was left out,
+# public-headers/ included.
+get_property(_skipped_gates GLOBAL PROPERTY EL_SKIPPED_GATES)
+if(_skipped_gates)
+    string(REPLACE ";" "\n  " _skipped_gates "${_skipped_gates}")
+    set(_gate_message "These ctest gates would not exist:\n  ${_skipped_gates}\n")
+    if(EDGE_LIGHTING_ALLOW_SKIPPED_GATES)
+        message(WARNING "${_gate_message}EDGE_LIGHTING_ALLOW_SKIPPED_GATES is on.")
+    else()
+        message(FATAL_ERROR "${_gate_message}Install what is missing, or set "
+            "-DEDGE_LIGHTING_ALLOW_SKIPPED_GATES=ON on a box that cannot have it.")
+    endif()
+endif()

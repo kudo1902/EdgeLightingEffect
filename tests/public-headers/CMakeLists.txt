@@ -57,18 +57,15 @@ target_link_libraries(gl-kit-host PRIVATE edge-lighting glad) # a host that incl
 add_test(NAME gl-kit-host COMMAND gl-kit-host)
 
 # --- public-headers-closure ------------------------------------------------
-if(Python3_FOUND)
-    set(_closure_args
-        --compiler "${CMAKE_CXX_COMPILER}"
-        --public-root "${_lib}/include"
-        --gl-headers "${EDGE_LIGHTING_GL_HEADERS_REGEX}"
-        --glm-dir "${EDGE_LIGHTING_GLM_DIR}")
-    if(CMAKE_OSX_SYSROOT)
-        list(APPEND _closure_args --isysroot "${CMAKE_OSX_SYSROOT}")
-    endif()
-    add_test(NAME public-headers-closure
-        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-public-headers-closure.py" ${_closure_args})
+set(_closure_args
+    --compiler "${CMAKE_CXX_COMPILER}"
+    --public-root "${_lib}/include"
+    --gl-headers "${EDGE_LIGHTING_GL_HEADERS_REGEX}"
+    --glm-dir "${EDGE_LIGHTING_GLM_DIR}")
+if(CMAKE_OSX_SYSROOT)
+    list(APPEND _closure_args --isysroot "${CMAKE_OSX_SYSROOT}")
 endif()
+el_add_python_gate(public-headers-closure check-public-headers-closure.py ${_closure_args})
 
 # First-party warnings (I129): cmake/edge-lighting-warnings.cmake.
 edge_lighting_set_warnings(public-headers-host-objects)
