@@ -6,12 +6,9 @@
 
 #include "gl/shader-program.h"
 #include "renderer/renderer-id.h"
-#if __has_include("renderer/neon/neon-rect-block.h")
-#include "renderer/neon/neon-rect-block.h"
-#define EL_HAS_RECT_BLOCK 1
-#endif
-
 #include "renderer/neon/neon-batch-block.h"
+#include "renderer/neon/neon-rect-block.h"
+
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -336,7 +333,6 @@ void main()
             return programs;
         }
 
-#ifdef EL_HAS_RECT_BLOCK
         /// The rect block's layout as the DRIVER has it against the C++ struct
         /// that fills it: a std140 struct that disagrees with its GLSL twin is
         /// silent garbage. For every live program that declares RectBlock, the
@@ -403,7 +399,6 @@ void main()
             }
             return programs;
         }
-#endif
 
         /// The other half of the check, which names alone cannot make: walk
         /// each live program's ACTIVE uniforms and compare them to the handles
@@ -503,7 +498,6 @@ void main()
             {
                 std::printf("walked %zu active uniforms in %zu programs\n", walked, ids.size());
             }
-#ifdef EL_HAS_RECT_BLOCK
             // Gather, pass 1b, the ring and the field bake: four programs.
             const size_t blocks = CheckRectBlockLayout(ids, verbose);
             if (blocks < 4)
@@ -511,7 +505,6 @@ void main()
                 std::fprintf(stderr, "FAIL: %zu program(s) declare RectBlock, expected at least 4\n", blocks);
                 ++gFailures;
             }
-#endif
             // The batched blit and the two batched rings.
             const size_t batchBlocks = CheckBatchBlockLayout(ids, verbose);
             if (batchBlocks < 3)
@@ -540,7 +533,7 @@ void main()
             segment.id = 1;
             rect.segmentBoosts = {segment};
             NeonRectConfig second = rect;
-            ToolShapes::ShapeData secondShape = ToolShapes::ShapeAt(c, 0);
+            Shape secondShape = c.shapes[0];
             secondShape.geometry.position = glm::vec2(500.0f, 260.0f);
             ToolShapes::AddRectOnShape(c, second, secondShape);
             c.droplets.enable = true;

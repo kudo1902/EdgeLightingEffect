@@ -74,7 +74,7 @@ namespace NeonScaleCheck
     }
 
     /// The shape a spec's rect is drawn on: its own, so rect i sits on shape i.
-    inline ToolShapes::ShapeData AsShape(const RectSpec &spec)
+    inline Shape AsShape(const RectSpec &spec)
     {
         return ToolShapes::MakeShape(spec.geometry, spec.glowSide, spec.glowSideSoftness);
     }
@@ -170,7 +170,7 @@ namespace NeonScaleCheck
         {
             Config c = BaseConfig();
             SCENES[(variant * 5 + i * 7) % sceneCount].apply(c);
-            RectGeometry &g = ToolShapes::Sh(c, 0).geometry;
+            RectGeometry &g = c.shapes[0].geometry;
             g.width = 420.0f + 70.0f * float((i + variant) % 4);
             g.height = 240.0f + 50.0f * float((i * 2 + variant) % 3);
             g.position = glm::vec2(80.0f + 190.0f * float(i), 60.0f + 120.0f * float((i + variant) % 3));
@@ -179,7 +179,7 @@ namespace NeonScaleCheck
             // One-sided glow, cutoffs and arcs on the second and third.
             if (i == 1 && variant % 2 == 0)
             {
-                ToolShapes::Sh(c, 0).glowSide = GlowSide::OUTSIDE;
+                c.shapes[0].glowSide = GlowSide::OUTSIDE;
                 n.outsideCutoff = Cutoff{true, 18.0f, 4.0f};
             }
             if (i == 2)
@@ -243,14 +243,14 @@ namespace NeonScaleCheck
                 }
                 if (k % 3 == 2)
                 {
-                    ToolShapes::Sh(c, 0).glowSide = GlowSide::INSIDE;
+                    c.shapes[0].glowSide = GlowSide::INSIDE;
                     n.insideCutoff = Cutoff{true, 30.0f, 8.0f};
                 }
             }
             RectSpec spec;
-            spec.geometry = ToolShapes::Sh(c, 0).geometry;
-            spec.glowSide = ToolShapes::Sh(c, 0).glowSide;
-            spec.glowSideSoftness = ToolShapes::Sh(c, 0).glowSideSoftness;
+            spec.geometry = c.shapes[0].geometry;
+            spec.glowSide = c.shapes[0].glowSide;
+            spec.glowSideSoftness = c.shapes[0].glowSideSoftness;
             spec.neon = c.neon.rects[0];
             spec.scale = scale;
             rects.push_back(spec);
@@ -274,7 +274,7 @@ namespace NeonScaleCheck
         {
             Config c = BaseConfig();
             SCENES[(i * 5) % sceneCount].apply(c);
-            RectGeometry &g = ToolShapes::Sh(c, 0).geometry;
+            RectGeometry &g = c.shapes[0].geometry;
             g.width = cellW * CARD_FRACTION;
             g.height = cellH * CARD_FRACTION;
             g.position = glm::vec2(cellW * float(i % cols) + 0.5f * cellW * (1.0f - CARD_FRACTION),
@@ -283,8 +283,8 @@ namespace NeonScaleCheck
             n.opaqueMode = OpaqueMode::NONE;
             RectSpec spec;
             spec.geometry = g;
-            spec.glowSide = ToolShapes::Sh(c, 0).glowSide;
-            spec.glowSideSoftness = ToolShapes::Sh(c, 0).glowSideSoftness;
+            spec.glowSide = c.shapes[0].glowSide;
+            spec.glowSideSoftness = c.shapes[0].glowSideSoftness;
             spec.neon = n;
             spec.scale = scale;
             rects.push_back(spec);
@@ -353,7 +353,7 @@ namespace NeonScaleCheck
         RendererId GetRendererId() const override { return mId; }
         void Render(const FrameContext &ctx) override
         {
-            const auto buffer = /* a shared_ptr to the reader's view (a SharedBuffer before E2) */ GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
+            const auto buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
             ready = buffer && buffer->IsReady();
             texels = ready ? buffer->GetTexels() : glm::ivec2(0);
             data.clear();

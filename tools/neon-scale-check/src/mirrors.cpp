@@ -12,12 +12,8 @@
 // the public API does not expose: whether a shortcut ENGAGES for a config,
 // asked of the very functions the renderer calls.
 #include "renderer/neon/neon-geometry.h"
-// The bounds moved to a header of their own; a checkout from before has them in
-// neon-geometry.h.
-#if __has_include("renderer/neon/neon-geometry-glow.h")
 #include "renderer/neon/neon-geometry-glow.h"
 #include "renderer/neon/neon-geometry-regions.h"
-#endif
 #include "renderer/neon/neon-glow-cover-layout.h"
 
 #include <algorithm>
@@ -272,7 +268,7 @@ namespace NeonScaleCheck
         Config Rect(float w, float h, float radius, float scale)
         {
             Config c = BaseConfig();
-            RectGeometry &g = ToolShapes::Sh(c, 0).geometry;
+            RectGeometry &g = c.shapes[0].geometry;
             g.width = w;
             g.height = h;
             g.position = glm::vec2((FRAME_WIDTH - w) * 0.5f, (FRAME_HEIGHT - h) * 0.5f);
@@ -349,7 +345,7 @@ namespace NeonScaleCheck
                                         }
                                         case 3:
                                         {
-                                            ToolShapes::Sh(c, 0).glowSide = GlowSide::INSIDE;
+                                            c.shapes[0].glowSide = GlowSide::INSIDE;
                                             break;
                                         }
                                         case 4:
@@ -423,7 +419,7 @@ namespace NeonScaleCheck
                                     }
                                     case 3:
                                     {
-                                        ToolShapes::Sh(c, 0).glowSide = GlowSide::OUTSIDE;
+                                        c.shapes[0].glowSide = GlowSide::OUTSIDE;
                                         n.lineWidth = 8.0f;
                                         break;
                                     }
@@ -481,7 +477,7 @@ namespace NeonScaleCheck
                                     }
                                     case 2:
                                     {
-                                        ToolShapes::Sh(c, 0).glowSide = GlowSide::OUTSIDE;
+                                        c.shapes[0].glowSide = GlowSide::OUTSIDE;
                                         break;
                                     }
                                     case 3:
@@ -541,7 +537,7 @@ namespace NeonScaleCheck
         {
             InstanceConfig ic;
             const NeonRectConfig &rect = c.neon.rects[0];
-            const ToolShapes::ShapeData shape = ToolShapes::ShapeOf(c, rect);
+            const Shape shape = c.GetShapeOf(rect);
             ic.geometry = shape.geometry;
             static_cast<NeonRectConfig &>(ic.neon) = rect;
             ic.neon.glowSide = shape.glowSide;

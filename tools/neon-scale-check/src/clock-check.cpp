@@ -190,7 +190,6 @@ namespace NeonScaleCheck
             std::printf("clock: a float accumulator advances %.6f s over the same frames\n",
                         static_cast<double>(legacy) - CLOCK_START_SECONDS);
 
-#ifdef DROPLET_TIME_PERIOD
             // The phase a shader is handed, stepped frame by frame from the
             // start time: every step rate / 60 of a cycle, mod 1.
             double worst = 0.0;
@@ -209,9 +208,6 @@ namespace NeonScaleCheck
             std::printf("phase: hue phase steps off rate / 60 by at most %.3g of a cycle - %s\n", worst,
                         phaseOk ? "ok" : "FAIL");
             ok = ok && phaseOk;
-#else
-            std::printf("phase: this library has no GetCyclePhase - skipped\n");
-#endif
             return ok;
         }
 

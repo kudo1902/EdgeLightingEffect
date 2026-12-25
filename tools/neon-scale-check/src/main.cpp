@@ -105,32 +105,20 @@
 #include "state-calls.h"
 #include "flare-reuse.h"
 #include "host.h"
-#ifdef NEON_SCALE_CHECK_CONTEXT_LOSS
 #include "context-loss.h"
-#endif
 #include "spotlight-reuse.h"
 #include "uniforms-check.h"
 #include "cover.h"
 #include "harness.h"
 #include "partition.h"
-#ifdef NEON_SCALE_CHECK_SEQUENCE
 #include "sequence.h"
-#endif
-#ifdef NEON_SCALE_CHECK_MIRRORS
 #include "mirrors.h"
-#endif
-#ifdef NEON_SCALE_CHECK_INSTANCES
 #include "instances.h"
 #include "notch.h"
 #include "batch-reference.h"
 #include "animation-target.h"
-#ifndef EL_TOOLS_PRE_SHAPES
 #include "shapes-check.h"
-#endif
-#endif
-#ifdef NEON_SCALE_CHECK_PRESETS
 #include "presets.h"
-#endif
 #include "shared-buffer.h"
 #include "scenes.h"
 #include "pass-recorder.h"
@@ -344,10 +332,10 @@ namespace
         for (int k = 0; k < SWEEP_STEPS; ++k)
         {
             Config c = SceneConfig(scene, scale);
-            ToolShapes::Sh(c, 0).geometry.position.y += float(k * SWEEP_STEP_PX);
+            c.shapes[0].geometry.position.y += float(k * SWEEP_STEP_PX);
             const RGB frame = Render(effect, c);
-            const int column = int(ToolShapes::Sh(c, 0).geometry.position.x + ToolShapes::Sh(c, 0).geometry.width * 0.5f);
-            steps.push_back(MeasureSweep(frame, column, ToolShapes::Sh(c, 0).geometry.position.y));
+            const int column = int(c.shapes[0].geometry.position.x + c.shapes[0].geometry.width * 0.5f);
+            steps.push_back(MeasureSweep(frame, column, c.shapes[0].geometry.position.y));
             if (sprite && k < SPRITE_FRAMES)
             {
                 for (int y = 0; y < SPRITE_H; ++y)
@@ -670,11 +658,11 @@ namespace
                     continue;
                 }
                 Config c = SceneConfig(scene, 1.0f);
-                ToolShapes::Sh(c, 0).geometry.position.x *= kx;
-                ToolShapes::Sh(c, 0).geometry.position.y *= ky;
-                ToolShapes::Sh(c, 0).geometry.width *= kx;
-                ToolShapes::Sh(c, 0).geometry.height *= ky;
-                ToolShapes::Sh(c, 0).geometry.cornerRadius *= std::min(kx, ky);
+                c.shapes[0].geometry.position.x *= kx;
+                c.shapes[0].geometry.position.y *= ky;
+                c.shapes[0].geometry.width *= kx;
+                c.shapes[0].geometry.height *= ky;
+                c.shapes[0].geometry.cornerRadius *= std::min(kx, ky);
                 timed.push_back({scene.id, c, width, height});
             }
         }
@@ -1095,18 +1083,14 @@ int main(int argc, char **argv)
     {
         return SharedBufferCheck(argc, argv);
     }
-#ifdef NEON_SCALE_CHECK_SEQUENCE
     if (argc >= 2 && std::strcmp(argv[1], "sequence") == 0)
     {
         return SequenceCheck(argc, argv);
     }
-#endif
-#ifdef NEON_SCALE_CHECK_MIRRORS
     if (argc >= 2 && std::strcmp(argv[1], "mirrors") == 0)
     {
         return MirrorsCheck(argc, argv);
     }
-#endif
     if (argc >= 2 && std::strcmp(argv[1], "state-calls") == 0)
     {
         return StateCallsCheck(argc, argv);
@@ -1119,7 +1103,6 @@ int main(int argc, char **argv)
     {
         return ClockCheck(argc, argv);
     }
-#ifdef NEON_SCALE_CHECK_INSTANCES
     if (argc >= 2 && std::strcmp(argv[1], "instances") == 0)
     {
         return InstancesCheck(argc, argv);
@@ -1128,59 +1111,42 @@ int main(int argc, char **argv)
     {
         return NotchCheck(argc, argv);
     }
-#endif
-#ifdef NEON_SCALE_CHECK_BATCH_REFERENCE
     if (argc >= 2 && std::strcmp(argv[1], "batch-reference") == 0)
     {
         return BatchReferenceCheck(argc, argv);
     }
-#endif
-#ifndef EL_TOOLS_PRE_SHAPES
     if (argc >= 2 && std::strcmp(argv[1], "shapes") == 0)
     {
         return ShapesCheck(argc, argv);
     }
-#endif
-#ifdef NEON_SCALE_CHECK_ANIMATION_TARGET
     if (argc >= 2 && std::strcmp(argv[1], "animation-target") == 0)
     {
         return AnimationTargetCheck(argc, argv);
     }
-#endif
-#ifdef NEON_SCALE_CHECK_PRESETS
     if (argc >= 2 && std::strcmp(argv[1], "presets") == 0)
     {
         return PresetsCheck(argc, argv);
     }
-#endif
-#ifdef NEON_SCALE_CHECK_HOST
     if (argc >= 2 && std::strcmp(argv[1], "host") == 0)
     {
         return HostCheck(argc, argv);
     }
-#endif
-#ifdef NEON_SCALE_CHECK_CONTEXT_LOSS
     if (argc >= 2 && std::strcmp(argv[1], "context-loss") == 0)
     {
         return ContextLossCheck(argc, argv);
     }
-#endif
-#ifdef NEON_SCALE_CHECK_UNIFORMS
     if (argc >= 2 && std::strcmp(argv[1], "uniforms") == 0)
     {
         return UniformsCheck(argc, argv);
     }
-#endif
     if (argc >= 2 && std::strcmp(argv[1], "spotlight-reuse") == 0)
     {
         return SpotlightReuseCheck(argc, argv);
     }
-#ifdef NEON_SCALE_CHECK_FLARE_REUSE
     if (argc >= 2 && std::strcmp(argv[1], "flare-reuse") == 0)
     {
         return FlareReuseCheck(argc, argv);
     }
-#endif
     std::fprintf(stderr,
                  "usage:\n"
                  "  neon-scale-check generate <outdir> [--label NAME] [--images] [--no-timing] [--mode MODE] [--verbose]\n"

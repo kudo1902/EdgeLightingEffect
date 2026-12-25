@@ -57,10 +57,10 @@ namespace NeonGuideFigures
         Config Scene(int frameW, int frameH, float rectW, float rectH, float radius)
         {
             Config c;
-            ToolShapes::Sh(c, 0).geometry.width = rectW;
-            ToolShapes::Sh(c, 0).geometry.height = rectH;
-            ToolShapes::Sh(c, 0).geometry.cornerRadius = radius;
-            ToolShapes::Sh(c, 0).geometry.position = glm::vec2((frameW - rectW) * 0.5f, (frameH - rectH) * 0.5f);
+            c.shapes[0].geometry.width = rectW;
+            c.shapes[0].geometry.height = rectH;
+            c.shapes[0].geometry.cornerRadius = radius;
+            c.shapes[0].geometry.position = glm::vec2((frameW - rectW) * 0.5f, (frameH - rectH) * 0.5f);
             c.neon.enable = true;
             c.neon.rects[0].hueRotationRate = 0.0f;
             c.neon.rects[0].colorTransitionDuration = 0.0f;
@@ -385,8 +385,8 @@ namespace NeonGuideFigures
         /// line included, which in the real frame the ring redraws.
         Canvas NaiveUpscale(const Attachment &reduced, const DrawRecord &blit, const Config &config, int w, int h)
         {
-            const float cx = ToolShapes::Sh(config, 0).geometry.position.x + ToolShapes::Sh(config, 0).geometry.width * 0.5f;
-            const float cy = float(h) - ToolShapes::Sh(config, 0).geometry.position.y - ToolShapes::Sh(config, 0).geometry.height * 0.5f;
+            const float cx = config.shapes[0].geometry.position.x + config.shapes[0].geometry.width * 0.5f;
+            const float cy = float(h) - config.shapes[0].geometry.position.y - config.shapes[0].geometry.height * 0.5f;
             Canvas out(w, h);
             for (int py = 0; py < h; ++py)
             {
@@ -689,9 +689,9 @@ namespace NeonGuideFigures
             c.neon.rects[0].arcs = {arc};
             c.neon.rects[0].glowRadius = 6.0f;
             c.neon.rects[0].bloomStrength = 0.4f;
-            ToolShapes::Sh(c, 0).geometry.winding = Winding::COUNTER_CLOCKWISE;
+            c.shapes[0].geometry.winding = Winding::COUNTER_CLOCKWISE;
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "winding-ccw.png"));
-            ToolShapes::Sh(c, 0).geometry.winding = Winding::CLOCKWISE;
+            c.shapes[0].geometry.winding = Winding::CLOCKWISE;
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "winding-cw.png"));
         }
 
@@ -704,8 +704,8 @@ namespace NeonGuideFigures
             c.neon.rects[0].glowRadius = 24.0f;
             c.neon.rects[0].bloomStrength = 1.0f;
             const Canvas real = Render(effect, c, PASS_W, PASS_H);
-            const float cx = ToolShapes::Sh(c, 0).geometry.position.x + ToolShapes::Sh(c, 0).geometry.width * 0.5f;
-            const float cy = ToolShapes::Sh(c, 0).geometry.position.y + ToolShapes::Sh(c, 0).geometry.height * 0.5f;
+            const float cx = c.shapes[0].geometry.position.x + c.shapes[0].geometry.width * 0.5f;
+            const float cy = c.shapes[0].geometry.position.y + c.shapes[0].geometry.height * 0.5f;
             Canvas naive(PASS_W, PASS_H);
             for (int y = 0; y < PASS_H; ++y)
             {
@@ -714,8 +714,8 @@ namespace NeonGuideFigures
                     const glm::vec3 &px = real.At(x, y);
                     const float peak = std::max(px.r, std::max(px.g, px.b));
                     const glm::vec2 p(x + 0.5f - cx, cy - (y + 0.5f));
-                    const float t = PerimeterPosition(p, ToolShapes::Sh(c, 0).geometry.width, ToolShapes::Sh(c, 0).geometry.height,
-                                                      ToolShapes::Sh(c, 0).geometry.cornerRadius, false);
+                    const float t = PerimeterPosition(p, c.shapes[0].geometry.width, c.shapes[0].geometry.height,
+                                                      c.shapes[0].geometry.cornerRadius, false);
                     const glm::vec3 hue = GradientAt(c.neon.rects[0].colorStops, t);
                     naive.At(x, y) = hue / std::max(std::max(hue.r, std::max(hue.g, hue.b)), 1e-4f) * peak;
                 }
@@ -828,8 +828,8 @@ namespace NeonGuideFigures
             c.neon.rects[0].colorStops = {Stop(0.0f, CYAN)};
             c.neon.rects[0].glowRadius = 10.0f;
             c.neon.rects[0].bloomStrength = 0.6f;
-            const float tMid = PerimeterPosition(glm::vec2(0.0f, -ToolShapes::Sh(c, 0).geometry.height * 0.5f), ToolShapes::Sh(c, 0).geometry.width,
-                                                 ToolShapes::Sh(c, 0).geometry.height, ToolShapes::Sh(c, 0).geometry.cornerRadius, false);
+            const float tMid = PerimeterPosition(glm::vec2(0.0f, -c.shapes[0].geometry.height * 0.5f), c.shapes[0].geometry.width,
+                                                 c.shapes[0].geometry.height, c.shapes[0].geometry.cornerRadius, false);
             Arc half;
             half.start = tMid + 0.5f - std::floor(tMid + 0.5f);
             half.length = 0.5f;
@@ -929,14 +929,14 @@ namespace NeonGuideFigures
             c.neon.rects[0].colorStops = ShowcaseStops();
             c.neon.rects[0].glowRadius = 10.0f;
             c.neon.rects[0].bloomStrength = 0.6f;
-            ToolShapes::Sh(c, 0).glowSide = GlowSide::BOTH;
+            c.shapes[0].glowSide = GlowSide::BOTH;
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "glow-side-both.png"));
-            ToolShapes::Sh(c, 0).glowSide = GlowSide::INSIDE;
+            c.shapes[0].glowSide = GlowSide::INSIDE;
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "glow-side-inside.png"));
-            ToolShapes::Sh(c, 0).glowSide = GlowSide::OUTSIDE;
+            c.shapes[0].glowSide = GlowSide::OUTSIDE;
             SavePNG(Render(effect, c, PANEL_W, PANEL_H), Path(dir, "glow-side-outside.png"));
 
-            ToolShapes::Sh(c, 0).glowSide = GlowSide::BOTH;
+            c.shapes[0].glowSide = GlowSide::BOTH;
             c.neon.rects[0].glowRadius = 16.0f;
             c.neon.rects[0].bloomStrength = 1.0f;
             c.neon.rects[0].insideCutoff = Cutoff{true, 20.0f, 12.0f};

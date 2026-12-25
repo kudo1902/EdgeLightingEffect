@@ -79,19 +79,19 @@ namespace NeonScaleCheck
             c.neon.enable = true;
             c.neon.rects[0].hueRotationRate = 0.0f;
             c.neon.rects[0].colorTransitionDuration = 0.0f;
-            ToolShapes::Sh(c, 0).geometry.width = generator.Uniform(8.0f, w * 1.1f);
-            ToolShapes::Sh(c, 0).geometry.height = generator.Uniform(8.0f, h * 1.1f);
-            ToolShapes::Sh(c, 0).geometry.position = glm::vec2(generator.Uniform(-0.3f * w, 0.9f * w), generator.Uniform(-0.3f * h, 0.9f * h));
-            ToolShapes::Sh(c, 0).geometry.cornerRadius = generator.Uniform(0.0f, 0.6f * std::min(ToolShapes::Sh(c, 0).geometry.width, ToolShapes::Sh(c, 0).geometry.height));
-            ToolShapes::Sh(c, 0).geometry.winding = generator.Pick(2) ? Winding::CLOCKWISE : Winding::COUNTER_CLOCKWISE;
+            c.shapes[0].geometry.width = generator.Uniform(8.0f, w * 1.1f);
+            c.shapes[0].geometry.height = generator.Uniform(8.0f, h * 1.1f);
+            c.shapes[0].geometry.position = glm::vec2(generator.Uniform(-0.3f * w, 0.9f * w), generator.Uniform(-0.3f * h, 0.9f * h));
+            c.shapes[0].geometry.cornerRadius = generator.Uniform(0.0f, 0.6f * std::min(c.shapes[0].geometry.width, c.shapes[0].geometry.height));
+            c.shapes[0].geometry.winding = generator.Pick(2) ? Winding::CLOCKWISE : Winding::COUNTER_CLOCKWISE;
             const float falloffs[] = {0.3f, 0.5f, 1.0f, 2.0f, 4.0f};
             c.neon.rects[0].lineWidth = generator.Uniform(0.0f, 20.0f);
             c.neon.rects[0].filamentFalloff = falloffs[generator.Pick(5)];
             c.neon.rects[0].glowRadius = generator.Uniform(0.0f, 40.0f);
             c.neon.rects[0].bloomStrength = generator.Uniform(0.0f, 1.5f);
             c.neon.rects[0].intensity = generator.Uniform(0.2f, 2.0f);
-            ToolShapes::Sh(c, 0).glowSide = static_cast<GlowSide>(generator.Pick(3));
-            ToolShapes::Sh(c, 0).glowSideSoftness = generator.Uniform(0.0f, 12.0f);
+            c.shapes[0].glowSide = static_cast<GlowSide>(generator.Pick(3));
+            c.shapes[0].glowSideSoftness = generator.Uniform(0.0f, 12.0f);
             c.neon.rects[0].insideCutoff = Cutoff{generator.Pick(3) == 0, generator.Uniform(0.0f, 80.0f), generator.Uniform(0.0f, 30.0f)};
             c.neon.rects[0].outsideCutoff = Cutoff{generator.Pick(3) == 0, generator.Uniform(0.0f, 80.0f), generator.Uniform(0.0f, 30.0f)};
             // Always drawn, so the stream (and every other field of every
@@ -189,7 +189,6 @@ namespace NeonScaleCheck
             return coverage;
         }
 
-#ifndef EL_TOOLS_PRE_SHAPES
         // --- Several rects: the summed glow's predicate partition -------------
         // With two or more rects drawing, one blit and each rect's ring split
         // the frame by predicates in the shaders (neon-batch.glsl), not by
@@ -299,14 +298,14 @@ namespace NeonScaleCheck
                     other.neon.resolutionScale = group.neon.resolutionScale;
                     // Sized and placed by this config's own frame, about the
                     // first rect, so the rects cross.
-                    RectGeometry &g = ToolShapes::Sh(other, 0).geometry;
-                    const RectGeometry &first = ToolShapes::Sh(group, 0).geometry;
+                    RectGeometry &g = other.shapes[0].geometry;
+                    const RectGeometry &first = group.shapes[0].geometry;
                     g.width = generator.Uniform(8.0f, static_cast<float>(width) * 0.8f);
                     g.height = generator.Uniform(8.0f, static_cast<float>(height) * 0.8f);
                     g.cornerRadius = std::min(g.cornerRadius, 0.6f * std::min(g.width, g.height));
                     g.position = first.position + glm::vec2(generator.Uniform(-0.7f, 0.7f) * g.width,
                                                             generator.Uniform(-0.7f, 0.7f) * g.height);
-                    ToolShapes::AddRectOnShape(group, other.neon.rects[0], ToolShapes::ShapeAt(other, 0));
+                    ToolShapes::AddRectOnShape(group, other.neon.rects[0], other.shapes[0]);
                     alone.push_back(other);
                 }
 
@@ -364,22 +363,21 @@ namespace NeonScaleCheck
             // A frame that drew no resolve tested the single-rect meshes again.
             return summed > 0 && covered > 0 ? failing : -1;
         }
-#endif
 
         void PrintConfig(int index, int width, int height, const Config &c, const Coverage &coverage)
         {
             std::printf("  config %d: %d x %d frame, overlap %ld px, seam gap %ld px\n", index, width, height,
                         coverage.overlap, coverage.seamGap);
-            std::printf("    rect %.3f x %.3f at (%.3f, %.3f), cornerRadius %.3f, %s\n", ToolShapes::Sh(c, 0).geometry.width,
-                        ToolShapes::Sh(c, 0).geometry.height, ToolShapes::Sh(c, 0).geometry.position.x, ToolShapes::Sh(c, 0).geometry.position.y, ToolShapes::Sh(c, 0).geometry.cornerRadius,
-                        ToolShapes::Sh(c, 0).geometry.winding == Winding::CLOCKWISE ? "CLOCKWISE" : "COUNTER_CLOCKWISE");
+            std::printf("    rect %.3f x %.3f at (%.3f, %.3f), cornerRadius %.3f, %s\n", c.shapes[0].geometry.width,
+                        c.shapes[0].geometry.height, c.shapes[0].geometry.position.x, c.shapes[0].geometry.position.y, c.shapes[0].geometry.cornerRadius,
+                        c.shapes[0].geometry.winding == Winding::CLOCKWISE ? "CLOCKWISE" : "COUNTER_CLOCKWISE");
             std::printf("    resolutionScale %.4f, lineWidth %.3f, filamentFalloff %.2f, glowRadius %.3f, "
                         "bloomStrength %.3f, intensity %.3f\n",
                         c.neon.resolutionScale, c.neon.rects[0].lineWidth, c.neon.rects[0].filamentFalloff, c.neon.rects[0].glowRadius,
                         c.neon.rects[0].bloomStrength, c.neon.rects[0].intensity);
             std::printf("    glowSide %d, glowSideSoftness %.3f, insideCutoff {%d, %.3f, %.3f}, "
                         "outsideCutoff {%d, %.3f, %.3f}\n",
-                        static_cast<int>(ToolShapes::Sh(c, 0).glowSide), ToolShapes::Sh(c, 0).glowSideSoftness,
+                        static_cast<int>(c.shapes[0].glowSide), c.shapes[0].glowSideSoftness,
                         static_cast<int>(c.neon.rects[0].insideCutoff.enable), c.neon.rects[0].insideCutoff.size,
                         c.neon.rects[0].insideCutoff.softness, static_cast<int>(c.neon.rects[0].outsideCutoff.enable),
                         c.neon.rects[0].outsideCutoff.size, c.neon.rects[0].outsideCutoff.softness);
@@ -469,14 +467,12 @@ namespace NeonScaleCheck
                 }
             }
         }
-#ifndef EL_TOOLS_PRE_SHAPES
         const int summedMost = std::min(4, int(MAX_NEON_RECTS));
         failingRects = PartitionRects(configs, seed, 2, summedMost);
         if (failingRects == 0 && MAX_NEON_RECTS > summedMost)
         {
             failingRects = PartitionRects(std::max(1, configs / 5), seed + 1, summedMost + 1, MAX_NEON_RECTS);
         }
-#endif
         PassRecorder::Release();
 
         std::printf("%d configs (%d at scale 0.5, %d at 1.0), seed %u: ring drawn in %ld, %ld px covered, %ld px overlapping, %ld px of seam gap\n",

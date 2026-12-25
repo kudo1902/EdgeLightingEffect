@@ -89,7 +89,7 @@ namespace NeonScaleCheck
             push("ghost-colour", 4);
             for (int i = 0; i < 4; ++i)
             {
-                ToolShapes::Sh(s.config, 0).geometry.position += glm::vec2(7.5f, -3.25f);
+                s.config.shapes[0].geometry.position += glm::vec2(7.5f, -3.25f);
                 push("rect-move", 1);
             }
             push("still", 3);

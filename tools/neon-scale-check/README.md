@@ -26,40 +26,26 @@ cmake -S . -B build -G Ninja -DEDGE_LIGHTING_BUILD_TOOLS=ON
 cmake --build build --target neon-scale-check
 ```
 
-Standalone, against another checkout's library - how to measure a commit from
-before this tool existed. That checkout must already be built in its own
-`build/`:
+Every mode's source is always compiled: a library symbol a mode needs that was
+renamed or moved is a compile error, not a mode that quietly vanishes (I113).
+
+**Comparing two commits.** Build each commit's own tool in a worktree of its own,
+then compare what the two wrote (`generate --set cover` and `diff`, `presets
+generate` and `presets diff`, the `--digest` modes, `time` in rounds):
 
 ```bash
-cmake -S tools/neon-scale-check -B build/neon-scale-check-other -G Ninja -DEL_ROOT=/path/to/other/checkout
-cmake --build build/neon-scale-check-other
+git worktree add /tmp/el-before <commit>
+cmake -S /tmp/el-before -B /tmp/el-before/build -G Ninja -DEDGE_LIGHTING_BUILD_TOOLS=ON
+cmake --build /tmp/el-before/build -j 4 --target neon-scale-check
 ```
 
-The tool uses only public headers (`core/`, `gl/capture-util.h`, and for
-`partition` `gl/shader-program.h` plus the generated `shaders.h`), taken from
-`EL_ROOT` and `EL_ROOT/build` so they match the library.
-
-**Against a checkout from before E1** (no `Shape`), the same command still
-builds. Every scene writes a rect's outline - geometry, one-sided cut and its
-softness - through `tools/common/config-shapes.h` (`Sh(config, i)`, `ShapeAt`,
-`ShapeOf`, `AssignShape`, `AddRectOnShape`), which maps it to `Config::shapes`
-with E1 and onto the rect itself without. The CMake file probes the checkout's
-`config/config.h` for `Shape` and defines `EL_TOOLS_PRE_SHAPES` when it has none;
-that also compiles out the modes that only make sense with shapes (`shapes`
-below, and the shape case of `animation-target`). The convention both layouts
-share is "rect i sits on shape i", which is what lets an old rect stand in for
-its shape. A new scene writes through the shim, never `rect.geometry` or
-`config.shapes` directly, or the standalone build breaks again.
-
-**Which modes are built.** In-tree, EVERY mode's source is added and its
-`NEON_SCALE_CHECK_*` macro defined unconditionally, and `EL_TOOLS_PRE_SHAPES`
-is never defined: a library symbol a mode needs that was renamed or moved is a
-compile error, not a mode that quietly vanishes (it used to be decided by
-`file(STRINGS)` probes of the library headers, which ran in-tree too, I113).
-The probes now run only with `EL_ROOT`, where an old checkout cannot support
-every mode. `tools/neon-guide-figures` is in-tree only and has no probes.
-Verified against commit e1b9297 (a scratch worktree, tools off): the standalone
-build configures, defines `EL_TOOLS_PRE_SHAPES` and builds.
+Why each its own: until 2026-12-25 the tool could also be built standalone against
+another checkout's library (`-DEL_ROOT=...`). That took probes of the old headers, a
+table of renamed ones, a second version of `tools/common/config-shapes.h` and 60
+`#if`s, all of which every header move had to keep in step, and it was
+found broken more than once. What it cost to remove: today's checks no longer run against older code. For
+a commit from before this tool existed, `f9fcd914` is the last commit whose tool
+builds standalone.
 
 ## `check`
 
@@ -403,9 +389,8 @@ It also prints how far a float accumulator moves over the same 600 frames (0 s
 there). On an Apple M2 Pro the late run matches the early one byte for byte
 and its first and last frames differ by up to 154 levels; the library before the
 double clock fails all three (clock 0 s, frames up to 174 levels off, first
-and last frame within 1 level). It builds against an older checkout's headers
-too (the phase step is skipped where there is no `GetCyclePhase`), which is
-how that was measured. `--dump DIR` writes the run from 0 as
+and last frame within 1 level).
+`--dump DIR` writes the run from 0 as
 `DIR/clock_NNN.png`, for `diff` against another build's - what a change does to
 frames at an ordinary uptime.
 
@@ -984,8 +969,7 @@ the top of `presets-cases.cpp` (one place per construction) and runs `generate`
 into a second directory and `diff`; the recipe is byte-identical or it does
 not ship. A case that cannot match on purpose (a documented change in how
 animations compose) is changed in the table in the same commit, with the
-reason. Against another checkout's library, build the tool standalone
-(`-DEL_ROOT=...`) - it needs `config-fields.h` and `Animation::SetNeonTarget`.
+reason.
 **Baselines.** `b5-base` (from the library before B5, 119 cases) is the
 pre-B5 truth. B5b added two cases that exist only with `Bind`, so they have no
 pre-B5 baseline: `endaction.field.restore_after_arcwipe` (an `ArcWipe` attached
@@ -1052,8 +1036,7 @@ Self-test: planting a 1-ulp change in `IntensityPulse`'s amplitude makes
 The effect drawn into a SUB-RECTANGLE of a larger target - what a host does
 when it puts the effect in a panel of its window - through
 `EdgeLightingEffect::Render(fbo, origin, size)`, against the same frames drawn
-at origin 0 into a frame-sized target. Built only against a library that has
-`FrameContext` (the same standalone-build gate as the other modes).
+at origin 0 into a frame-sized target.
 
 Per case (a layer set and config; `neon-s1.0` / `0.5` / `0.25` under a rotating
 hue, `neon-edge`, `neon-cut`, `fill-all`, `fill-cutoff`, `rects2` with the
@@ -1404,12 +1387,8 @@ milliseconds do not. The default figure, wall-clock between `glFinish` calls,
 is the frame's real cost. (The per-pass queries also serialise the draws, so
 the passes add up to more than the frame.)
 
-(Since the several-rects step 2b the tool reads `config.neon.rects[0]`, so it
-no longer builds against a checkout from before the per-rect `NeonConfig`
-group; take such a checkout's numbers from that checkout's own tools build.)
-
-For a before / after comparison, build the tool once per library (standalone
-mode, above), run `time` for every build in rounds with the build order
+For a before / after comparison, build each commit's own tool
+("Comparing two commits", above), run `time` for every build in rounds with the build order
 rotated each round, and take the MEDIAN per figure over the rounds the builds
 ran in together. Not the minimum: it was measurably biased toward whichever
 build ran first on a cooler GPU (0.770 ms against 0.806 and 0.802 for one
@@ -1452,10 +1431,11 @@ differing.
 
 ## Regenerating the comparison page
 
-1. Build the tool in-tree, and once more standalone against the build the page
-   compares with (for the edge ring, `542dad4`, the last commit before the
-   plan): `git archive 542dad4 | tar -x -C /tmp/el-before`, build that tree in
-   `/tmp/el-before/build`, then configure the tool with
+1. Build the tool in-tree, and once more against the build the page compares with
+   (for the edge ring, `542dad4`, the last commit before the plan). That commit has
+   no tool of its own, so build `f9fcd914`'s standalone against it: `git archive
+   542dad4 | tar -x -C /tmp/el-before`, build that tree in `/tmp/el-before/build`,
+   then configure `tools/neon-scale-check` of an `f9fcd914` worktree with
    `-DEL_ROOT=/tmp/el-before`.
 2. Run `generate --mode hue` three times per build, INTERLEAVED (after,
    before, before, after, after, before), each into its own directory; one

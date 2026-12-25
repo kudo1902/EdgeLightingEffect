@@ -48,9 +48,9 @@ namespace NeonScaleCheck
         c.neon.enable = true;
         c.neon.rects[0].colorTransitionDuration = 0.0f;
         c.debug.showWireframe = false;
-        ToolShapes::Sh(c, 0).geometry.position = glm::vec2(x, y);
-        ToolShapes::Sh(c, 0).geometry.width = w;
-        ToolShapes::Sh(c, 0).geometry.height = h;
+        c.shapes[0].geometry.position = glm::vec2(x, y);
+        c.shapes[0].geometry.width = w;
+        c.shapes[0].geometry.height = h;
         return c;
     }
 
@@ -127,13 +127,13 @@ namespace NeonScaleCheck
          }, true, true, false},
         {"circle", 1920, 1080, [](Config &c) {
              c = CoverRect(710, 290, 500, 500);
-             ToolShapes::Sh(c, 0).geometry.cornerRadius = 250.0f;
+             c.shapes[0].geometry.cornerRadius = 250.0f;
              CoverArcs(c, 3, 0.6f);
              CoverSegments(c, 2, 0.1f);
          }, true, true, false},
         {"band_cut", 1920, 1080, [](Config &c) {
              c = CoverRect(40, 40, 1840, 1000);
-             ToolShapes::Sh(c, 0).glowSide = GlowSide::OUTSIDE;
+             c.shapes[0].glowSide = GlowSide::OUTSIDE;
              c.neon.rects[0].outsideCutoff = {true, 20.0f, 4.0f};
              CoverArcs(c, 2, 0.8f);
              CoverSegments(c, 2, 0.05f);
@@ -167,19 +167,19 @@ namespace NeonScaleCheck
          }, false, false, true},
         {"sharp", 1920, 1080, [](Config &c) {
              c = CoverRect(480, 270, 960, 540);
-             ToolShapes::Sh(c, 0).geometry.cornerRadius = 0.0f;
+             c.shapes[0].geometry.cornerRadius = 0.0f;
              CoverArcs(c, 3, 0.7f);
              CoverSegments(c, 2, 0.08f);
          }, true, true, false},
         {"big_radius", 1920, 1080, [](Config &c) {
              c = CoverRect(480, 270, 960, 540);
-             ToolShapes::Sh(c, 0).geometry.cornerRadius = 200.0f;
+             c.shapes[0].geometry.cornerRadius = 200.0f;
              CoverArcs(c, 3, 0.6f);
              CoverSegments(c, 2, 0.1f);
          }, true, true, false},
         {"ccw", 1920, 1080, [](Config &c) {
              c = CoverRect(480, 270, 960, 540);
-             ToolShapes::Sh(c, 0).geometry.winding = Winding::COUNTER_CLOCKWISE;
+             c.shapes[0].geometry.winding = Winding::COUNTER_CLOCKWISE;
              CoverArcs(c, 3, 0.6f);
              CoverSegments(c, 3, 0.06f);
          }, true, true, true},

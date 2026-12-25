@@ -322,7 +322,7 @@ namespace NeonScaleCheck
                 SCENES[scene].apply(one);
                 one.neon.resolutionScale = 0.5f;
                 Config two = one;
-                ToolShapes::AddRectOnShape(two, one.neon.rects[0], ToolShapes::ShapeAt(one, 0));
+                ToolShapes::AddRectOnShape(two, one.neon.rects[0], one.shapes[0]);
                 // The same light from ONE rect at twice the intensity - the noise a
                 // single layer's dither gives the same tail value.
                 Config twice = one;

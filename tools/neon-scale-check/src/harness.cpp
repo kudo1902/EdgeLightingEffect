@@ -325,8 +325,8 @@ namespace NeonScaleCheck
             }
             else if (mode == TimeMode::RESIZE)
             {
-                ToolShapes::Sh(c, 0).geometry.width = ToolShapes::Sh(start, 0).geometry.width * (1.0f + 0.15f * std::sin(0.05f * f));
-                ToolShapes::Sh(c, 0).geometry.height = ToolShapes::Sh(start, 0).geometry.height * (1.0f + 0.15f * std::cos(0.05f * f));
+                c.shapes[0].geometry.width = start.shapes[0].geometry.width * (1.0f + 0.15f * std::sin(0.05f * f));
+                c.shapes[0].geometry.height = start.shapes[0].geometry.height * (1.0f + 0.15f * std::cos(0.05f * f));
             }
             else if (mode == TimeMode::SEGMENT_TRAVEL)
             {

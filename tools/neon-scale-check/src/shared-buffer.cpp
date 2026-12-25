@@ -69,7 +69,7 @@ namespace NeonScaleCheck
             void Update(const FrameContext &) override {}
             void Render(const FrameContext &) override
             {
-                const auto buffer = /* a shared_ptr to the reader's view (a SharedBuffer before E2) */ GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
+                const auto buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
                 mSeen = Seen{};
                 if (buffer)
                 {
@@ -94,7 +94,7 @@ namespace NeonScaleCheck
         /// those, so its light is compared only where none is set.
         bool IsUnmasked(const Config &c)
         {
-            return ToolShapes::Sh(c, 0).glowSide == GlowSide::BOTH && !c.neon.rects[0].insideCutoff.enable &&
+            return c.shapes[0].glowSide == GlowSide::BOTH && !c.neon.rects[0].insideCutoff.enable &&
                    !c.neon.rects[0].outsideCutoff.enable && c.neon.rects[0].opaqueMode == OpaqueMode::NONE;
         }
 
@@ -198,7 +198,7 @@ namespace NeonScaleCheck
         /// A rect with the shape it is drawn on (E1: the outline is the shape's).
         typedef struct ShapedRect : public NeonRectConfig
         {
-            ToolShapes::ShapeData shape;
+            Shape shape;
         } ShapedRect;
 
         /// The light of @p image on the line of @p config's rect - Rec. 709
@@ -239,7 +239,7 @@ namespace NeonScaleCheck
         {
             ShapedRect rect;
             static_cast<NeonRectConfig &>(rect) = config.neon.rects[0];
-            rect.shape = ToolShapes::ShapeOf(config, config.neon.rects[0]);
+            rect.shape = config.GetShapeOf(config.neon.rects[0]);
             return LineEnergyRatioRect(image, reference, rect);
         }
 
@@ -260,10 +260,10 @@ namespace NeonScaleCheck
         Config MovedRect(const Config &from)
         {
             Config to = from;
-            ToolShapes::Sh(to, 0).geometry.width *= 0.5f;
-            ToolShapes::Sh(to, 0).geometry.height *= 0.5f;
-            ToolShapes::Sh(to, 0).geometry.position.x += ToolShapes::Sh(from, 0).geometry.width * 0.4f;
-            ToolShapes::Sh(to, 0).geometry.position.y += ToolShapes::Sh(from, 0).geometry.height * 0.3f;
+            to.shapes[0].geometry.width *= 0.5f;
+            to.shapes[0].geometry.height *= 0.5f;
+            to.shapes[0].geometry.position.x += from.shapes[0].geometry.width * 0.4f;
+            to.shapes[0].geometry.position.y += from.shapes[0].geometry.height * 0.3f;
             return to;
         }
 
@@ -286,7 +286,6 @@ namespace NeonScaleCheck
             return differ;
         }
 
-#ifdef NEON_SCALE_CHECK_INSTANCES
         /// Scene @p scene's rect, placed at @p position and sized, with
         /// nothing that masks the glow: the shared buffer holds none of the
         /// cut, the cutoffs or the fill, so its light on the line is compared
@@ -297,7 +296,7 @@ namespace NeonScaleCheck
             SCENES[scene].apply(c);
             ShapedRect r;
             static_cast<NeonRectConfig &>(r) = c.neon.rects[0];
-            r.shape = ToolShapes::ShapeAt(c, 0);
+            r.shape = c.shapes[0];
             r.shape.geometry.position = position;
             r.shape.geometry.width = width;
             r.shape.geometry.height = height;
@@ -725,7 +724,6 @@ namespace NeonScaleCheck
             NeonTools::PassRecorder::Release();
             return failures;
         }
-#endif
     }
 
     int SharedBufferCheck(int argc, char **argv)
@@ -915,9 +913,7 @@ namespace NeonScaleCheck
         std::printf("\n");
         failures += movingMisses;
 
-#ifdef NEON_SCALE_CHECK_INSTANCES
         failures += MultiRectChecks(probe, imagesDir);
-#endif
 
         if (failures)
         {

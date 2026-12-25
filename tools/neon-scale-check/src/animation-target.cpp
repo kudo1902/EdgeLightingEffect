@@ -151,7 +151,6 @@ namespace NeonScaleCheck
                    "segment and arc bindings, target 2 write rect 2 only");
         }
 
-#ifndef EL_TOOLS_PRE_SHAPES
         /// Three rects, each on a shape of its own (rect i on shape id i + 1).
         Config ThreeRectsOnThreeShapes()
         {
@@ -160,7 +159,7 @@ namespace NeonScaleCheck
             for (size_t i = 0; i < 3; ++i)
             {
                 c.shapes[i].id = static_cast<uint32_t>(i + 1);
-                ToolShapes::Sh(c, i).geometry.width = 100.0f + static_cast<float>(i);
+                c.shapes[i].geometry.width = 100.0f + static_cast<float>(i);
                 c.neon.rects[i].shapeId = static_cast<uint32_t>(i + 1);
             }
             return c;
@@ -195,7 +194,7 @@ namespace NeonScaleCheck
                 a->Apply(c);
                 char msg[112];
                 std::snprintf(msg, sizeof(msg), "item 0, target %d writes the shape of rect %d only", t, t);
-                Expect(ShapesChanged(base, c) == (1u << t) && ToolShapes::Sh(c, t).geometry.width == 55.0f &&
+                Expect(ShapesChanged(base, c) == (1u << t) && c.shapes[t].geometry.width == 55.0f &&
                            c.neon.rects == base.neon.rects,
                        msg);
             }
@@ -208,7 +207,7 @@ namespace NeonScaleCheck
                 a->Update(0.1f);
                 Config c = base;
                 a->Apply(c);
-                Expect(ShapesChanged(base, c) == (1u << 2) && ToolShapes::Sh(c, 2).geometry.width == 66.0f,
+                Expect(ShapesChanged(base, c) == (1u << 2) && c.shapes[2].geometry.width == 66.0f,
                        "item = shape id 3 writes shape 3 whatever the target");
             }
             {
@@ -243,13 +242,12 @@ namespace NeonScaleCheck
                 a->Update(0.1f);
                 Config before = c;
                 a->Apply(c);
-                Expect(ShapesChanged(before, c) == 1u && ToolShapes::Sh(c, 0).geometry.width == 88.0f,
+                Expect(ShapesChanged(before, c) == 1u && c.shapes[0].geometry.width == 88.0f,
                        "item 0 on a rect with a dangling shapeId writes the first shape");
                 Expect(!a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, -1, 0}, std::make_shared<Constant>(1.0f)),
                        "a negative shape id is refused at Bind");
             }
         }
-#endif // EL_TOOLS_PRE_SHAPES
 
         void CheckRestoreAndBaseline()
         {
@@ -323,9 +321,7 @@ namespace NeonScaleCheck
         CheckAccessor();
         CheckPresetTargets();
         CheckFieldBoundTargets();
-#ifndef EL_TOOLS_PRE_SHAPES
         CheckShapeBindings();
-#endif
         CheckRestoreAndBaseline();
         CheckGroup();
         std::printf("animation-target: %s (%d failure%s)\n", gFailures == 0 ? "PASS" : "FAIL", gFailures,

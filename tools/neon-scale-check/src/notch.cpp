@@ -71,18 +71,18 @@ namespace NeonScaleCheck
         RectSpec MakeRect(float width, float height, float x, float y, float cornerRadius, float glowRadius)
         {
             Config c = BaseConfig();
-            ToolShapes::Sh(c, 0).geometry.width = width;
-            ToolShapes::Sh(c, 0).geometry.height = height;
-            ToolShapes::Sh(c, 0).geometry.position = glm::vec2(x, y);
-            ToolShapes::Sh(c, 0).geometry.cornerRadius = cornerRadius;
+            c.shapes[0].geometry.width = width;
+            c.shapes[0].geometry.height = height;
+            c.shapes[0].geometry.position = glm::vec2(x, y);
+            c.shapes[0].geometry.cornerRadius = cornerRadius;
             NeonRectConfig &n = c.neon.rects[0];
             n.glowRadius = glowRadius;
             n.opaqueMode = OpaqueMode::NONE;
             n.hueRotationRate = 0.0f;
             RectSpec spec;
-            spec.geometry = ToolShapes::Sh(c, 0).geometry;
-            spec.glowSide = ToolShapes::Sh(c, 0).glowSide;
-            spec.glowSideSoftness = ToolShapes::Sh(c, 0).glowSideSoftness;
+            spec.geometry = c.shapes[0].geometry;
+            spec.glowSide = c.shapes[0].glowSide;
+            spec.glowSideSoftness = c.shapes[0].glowSideSoftness;
             spec.neon = n;
             spec.scale = NOTCH_SCALE;
             return spec;
