@@ -1,12 +1,10 @@
 precision highp float;
 
-// Debug: the neon's shared buffer (SharedBufferId::NEON) as DebugRenderer's
-// inset, drawn on a quad in a corner of the frame. Each texel of the buffer is
-// a block of the inset, read with texelFetch, so the buffer's own grid shows
-// and its filter is never touched - a reader of a shared buffer must not change
-// its texture's parameters. The buffer is premultiplied, so its colour IS the
-// layer over black; the inset is opaque, drawn with blending off, with a 1 px
-// frame so it reads against whatever the frame holds behind it.
+// Debug: the neon's shared buffer (SharedBufferId::NEON) as an inset. Read with
+// texelFetch, so its grid shows and its filter is never touched: a reader of a
+// shared buffer must not change its texture's parameters. The buffer is
+// premultiplied, so its colour IS the layer over black. The inset is opaque, with a
+// 1 px frame.
 
 in vec2 vPos; // inset-local px, (0, 0) at its lower-left corner
 out vec4 fragColor;

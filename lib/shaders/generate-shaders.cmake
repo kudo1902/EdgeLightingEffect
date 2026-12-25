@@ -29,9 +29,8 @@
 #
 # in OUTPUT (shaders.h). The build fails, naming the file and line, on an
 # include that cannot be found, and on an `#include` or an `@NAME@` left in a
-# generated source (a stale placeholder from the configure-time scheme) - an
-# `@NAME@` inside a `//` comment line is exempt, since the chunks' comments
-# still name the old placeholders. With DEPFILE set it also writes a Ninja
+# generated source, since nothing substitutes one (a `//` comment line is
+# exempt). With DEPFILE set it also writes a Ninja
 # depfile naming every file it read, so a new #include needs no list edit.
 
 cmake_minimum_required(VERSION 3.15)
@@ -148,8 +147,7 @@ function(check_generated file text)
         string(STRIP "${leftover}" leftover)
         message(FATAL_ERROR "generate-shaders: ${file}: unresolved directive in the output: ${leftover}")
     endif()
-    # An @NAME@ is a placeholder of the old configure-time scheme that nothing
-    # substituted. Comment lines are exempt (they still name the old ones).
+    # Nothing substitutes an @NAME@ placeholder. Comment lines are exempt.
     set(rest "${text}")
     while(TRUE)
         string(REGEX MATCH "\n[^\n]*@[A-Z][A-Z0-9_]*@[^\n]*" found "${rest}")

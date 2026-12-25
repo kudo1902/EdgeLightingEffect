@@ -14,33 +14,15 @@ precision highp float;
 //   permissive re-license from the original author. The prior version in git
 //   history (based on Shadertoy 4sX3Rs, explicit Unlicense) is safe to ship.
 //
-// Structure (matches the reference so the visual reads the same):
-//   10x ghosts    - `circle()` called in a loop. Each iteration is a group of
-//                   {big pow-based ghost, ring, hex sprite} at a pseudo-random
-//                   distance / size along the sun axis. The distance and the
-//                   group's colour are read from uGhosts, which the renderer
-//                   bakes; the reference derived them here, per fragment.
-//                   Hex shape comes from regShape(N=6).
-//   sun rays+core - three layered terms on top of the ghosts, tinted by
-//                   uSunColor so the sun's temperature is controllable.
+// Structure:
+//   10x ghosts    - `circle()` in a loop, each a group of {big pow-based ghost,
+//                   ring, hex sprite} at a pseudo-random distance along the sun
+//                   axis. Distance and colour are baked by the renderer
+//                   (uGhosts).
+//   sun rays+core - three layered terms on top, tinted by uSunColor.
 //   post          - global exp() vignette away from the sun.
 //
-// Cleanups vs the reference: dead sun() function removed, dead per-iteration
-// `circColor` params dropped (the function overrides them with a procedural
-// palette anyway), noise-texture reads replaced with hash so no atlas needed,
-// sky-gradient background removed (this renderer's single responsibility is
-// the flare itself - use a dedicated background renderer for atmosphere).
-//
-// Three departures from the reference are performance, not looks. The
-// reference's hex distance went through atan(); it is a max of three dot
-// products instead. Its two compactly-supported ghost terms were evaluated at
-// every fragment; they are now gated on the exact radius outside which each is
-// zero. Both are value-preserving - see hexCoverage and circle below. And its
-// per-ghost distance and palette, pure functions of the ghost index and the
-// config, were re-derived in every fragment; they now arrive baked in uGhosts.
-// That last one shifts ghost placement in the third decimal, for the reason
-// the renderer's BakeGhostTable spells out. The ghost loop was 88% of this
-// shader's cost, and hexCoverage alone 43%.
+// Notes: docs/design/source-notes.md, "What differs from the reference shader".
 
 out vec4 fragColor;
 
@@ -63,55 +45,27 @@ uniform float uHexRadiusSq;   // Squared radius, in the hex sprite's own units, 
 uniform float uHexPx;         // How far the hex sprite's argument steps per pixel: FLARE_HEX_SCALE / uResolution.y. Its closed-form edge width.
 uniform float uDither;        // 1 where this pass writes an 8-bit target (the caller's at 1.0, the RGBA8 fallback buffer), 0 into the half-float buffer, whose blit dithers.
 
-// Per-ghost table as a std140 uniform block, baked by the renderer: xyz is a
-// ghost's final colour, w its distance along the sun axis.
-//
-// Both were derived here, per fragment, from the ghost index and three
-// uniforms - LensFlareConfig's ghostOffset, ghostColor and ghostTint, which is
-// why those no longer appear above. They were the same ten values in every
-// fragment of the viewport, so they are the renderer's work, not the shader's.
-// Same split the neon emission pre-pass is built on, one tier cheaper: one
-// 160-byte block, no texture and no pass.
-//
-// A BLOCK, not a bare `uniform vec4 uGhosts[N]`: every per-index array in this
-// tree is packed into a std140 block, because the bare array form is not
-// available on the restricted GL targets this library ships against. Same
-// pattern as neon.frag's LoopSamplesBlock / SegmentBlock / ArcBlock.
+// Per-ghost table, baked by the renderer (BakeGhostTable): xyz is a ghost's final
+// colour, w its distance along the sun axis. Pure functions of the ghost index and
+// the config, so CPU work: ghostOffset, ghostColor and ghostTint reach the shader
+// only through it.
 layout(std140) uniform GhostBlock
 {
     vec4 uGhosts[FLARE_GHOST_COUNT];
 };
 
-// Hex aperture sprite. Returns anti-aliased *inside* coverage: 1 within the
-// hexagon, 0 outside, with the edge feathered over the pixel footprint of the
-// polygon distance.
+// Hex aperture sprite: anti-aliased *inside* coverage, 1 within the hexagon and 0
+// outside, the edge feathered over one pixel of the polygon distance.
 //
-// The reference sliced the sprite out with `max(0.01 - regShape, 0)`, where
-// regShape was a 0.5..0.51 smoothstep. That threshold lands at the flat bottom
-// of the smoothstep, so the *visible* fill boundary was razor-thin (sub-pixel)
-// no matter how wide the smoothstep band was - it aliased into stair-steps,
-// and worse in the half-res optimized pass where a pixel spans ~2x the width.
-// Building coverage straight from the polygon distance with a pixel-sized
-// edge keeps the boundary ~1px wide at whatever resolution the pass runs at,
-// so the hex ghosts resolve cleanly at full and half res alike.
+// The distance is the hexagon's support function: p projected onto the nearest of
+// the six edge normals. For a convex regular polygon that is also the normal with
+// the LARGEST projection, so it is a plain max of dot products, with no atan;
+// opposite normals differ only in sign, so three abs()-ed dots cover all six.
 //
-// WHY THERE IS NO atan HERE
-//   The distance being measured is the hexagon's support function: p projected
-//   onto whichever of the six edge normals it lies nearest. The reference found
-//   that normal by angle - atan(p.x, p.y), snapped to the nearest multiple of
-//   2 PI / N, then cos(snapped - a) * length(p). But for a convex regular
-//   polygon the nearest normal is also the one with the LARGEST projection:
-//   every other normal sits further round, so its cosine is smaller. That makes
-//   the whole construction a plain max over the six dot products, with no
-//   transcendental in it. Opposite normals differ only in sign, so three
-//   abs()-ed dots cover all six.
+// HEX_AXIS_* are dir(k * 2 PI / 6 - 0.2) for k = 0, 1, 2, in (sin, cos) convention,
+// with a +0.2 radian aperture roll.
 //
-//   Same value to within float noise (max deviation 5e-6 over the plane, which
-//   is the reference's own 6.28319 truncation), at roughly a third of the cost.
-//   atan alone was ~43% of this shader.
-//
-// HEX_AXIS_* are dir(k * 2 PI / 6 - 0.2) for k = 0, 1, 2, in the reference's
-// (sin, cos) convention and carrying its +0.2 radian aperture roll.
+// Notes: docs/design/source-notes.md, "The hex sprite without an atan".
 const vec2 HEX_AXIS_0 = vec2(-0.198669331,  0.980066578);
 const vec2 HEX_AXIS_1 = vec2( 0.749428406,  0.662085390);
 const vec2 HEX_AXIS_2 = vec2( 0.948096722, -0.317982085);
@@ -123,14 +77,10 @@ const float HEX_SPAN_0 = 1.178735909;
 const float HEX_SPAN_1 = 1.411513796;
 const float HEX_SPAN_2 = 1.266078807;
 
-// WHY THE EDGE WIDTH IS NOT fwidth
-//   It was fwidth(d), which kept circle() from gating the sprite: a derivative
-//   taken in non-uniform control flow is undefined in GLSL. But q is an affine
-//   function of gl_FragCoord that steps uHexPx per pixel on both axes, so on
-//   the winning axis n, fwidth(d) is exactly uHexPx * (|n.x| + |n.y|). The
-//   closed form differs from the hardware's only where a 2x2 quad straddles a
-//   change of winning axis (a hex vertex), by one level on a handful of
-//   pixels. Derivation in lens-flare-tuning.h.
+// NOT fwidth(d): circle() gates this sprite, and a derivative in non-uniform
+// control flow is undefined. q steps uHexPx per pixel on both axes, so on the
+// winning axis n the width is exactly uHexPx * (|n.x| + |n.y|). Derivation in
+// docs/design/tuning-notes.md, "The ghost gates and their derivations".
 float hexCoverage(vec2 q)
 {
     float d0 = abs(dot(q, HEX_AXIS_0));
@@ -156,20 +106,13 @@ float hexCoverage(vec2 q)
 
 // One ghost group at parametric distance `dist` along the sun axis.
 //
-// All three terms are compactly supported - each is exactly zero outside a
-// disc whose radius depends only on `size` and the buffer height - so each is
-// gated on the bound the renderer solved for it, as a squared distance against
-// a squared radius. A ghost covers a few percent of the viewport but used to
-// be evaluated in full at every fragment of it; outside all three discs a
-// fragment now pays three dot products per ghost and nothing else.
-// lens-flare-tuning.h carries the derivation of every bound and the constants
-// they share with the terms below.
+// All three terms are exactly zero outside a disc whose radius depends only on
+// `size` and the buffer height, so each is gated on the bound the renderer solved
+// for it, squared distance against squared radius. A constant those bounds share
+// with the terms lives in lens-flare-tuning.h: change one without the derivation
+// and ghost pixels are clipped.
 //
-// No derivative is taken anywhere in here (see hexCoverage), which is what
-// makes the gates legal: the control flow they create is non-uniform.
-//
-// `color` arrives from uGhosts rather than being derived here; `dist` still
-// shapes all three terms, so it is still a parameter.
+// No derivative may be taken in here: the gates make the control flow non-uniform.
 vec3 circle(vec2 p, float size, float dist, vec2 sunUV, vec3 color)
 {
     // Bloom. `pow` is strictly increasing, so lq inside the bloom radius is
@@ -182,11 +125,9 @@ vec3 circle(vec2 p, float size, float dist, vec2 sunUV, vec3 color)
         c = max(FLARE_BLOOM_CUT - pow(sqrt(lq2), size * FLARE_BLOOM_EXP), 0.0) * 50.0;
     }
 
-    // Ring. The disc test is a necessary condition (sin <= 1) that turns away
-    // almost every fragment for one dot product. Inside it the sin is the cheap
-    // half of the comparison and uRingFloor bounds the expensive half from
-    // below, so test the sin first and only pay for the pow on the thin annuli
-    // where the term can actually be non-zero.
+    // Ring. The disc test turns away almost every fragment for one dot product.
+    // Inside it uRingFloor bounds the pow from below, so the sin is tested first
+    // and the pow paid for only on the thin annuli where the term can be non-zero.
     vec2  rp  = p + sunUV * (dist * 4.0);
     float lr2 = dot(rp, rp);
     float c1  = 0.0;
@@ -200,9 +141,8 @@ vec3 circle(vec2 p, float size, float dist, vec2 sunUV, vec3 color)
         }
     }
 
-    // Flat-filled hex sprite (magnitude 0.05, matching the reference's
-    // 0.01 * 5) with an anti-aliased edge from hexCoverage. Gated on the
-    // hexagon's circumradius, widened by the widest edge hexCoverage can use.
+    // Flat hex sprite with an anti-aliased edge, gated on the hexagon's
+    // circumradius widened by the widest edge hexCoverage can use.
     vec2  q  = bp * FLARE_HEX_SCALE + 0.9;
     float s  = 0.0;
     if (dot(q, q) < uHexRadiusSq)
@@ -233,31 +173,19 @@ void main()
 
     vec3 color = vec3(0.0);
 
-    // Ghost convergence point ("optical centre"). Converts the normalised
-    // screen coord (0..1, y-down) into this shader's aspect-corrected, y-up,
-    // centre-origin space. (0.5, 0.5) maps to (0, 0) = the screen centre, which
-    // is the reference the ghosts historically pivoted about.
+    // Ghost convergence point ("optical centre"), from the normalised screen coord
+    // (0..1, y-down) to this shader's aspect-corrected, y-up, centre-origin space.
     vec2 flareCentre = vec2((uFlareCenter.x - 0.5) * aspect,
                             0.5 - uFlareCenter.y);
 
     // --- Ghost groups scattered along the sun -> flare-centre axis.
-    // Working relative to flareCentre re-anchors the whole cluster: ghostP puts
-    // dist 0 at flareCentre, and ghostAxis is the flareCentre -> sun direction,
-    // so the ghost line runs through flareCentre and the sun. uGhostSpacing
-    // stretches the placement axis without touching per-ghost colour/size.
+    // ghostP puts dist 0 at flareCentre and ghostAxis is the flareCentre -> sun
+    // direction, so the line runs through both; dist ~ -1 is the sun. uGhostSpacing
+    // stretches the placement alone.
     //
-    // uGhostSize replaces the reference's per-ghost random size so every ghost
-    // reads the same size; only distance (placement) still varies, and that
-    // distance now arrives baked in uGhosts[i].w. dist 0 is the flare centre
-    // and dist ~ -1 is the sun, which is the axis LensFlareConfig::ghostOffset
-    // slides the cluster along before the bake.
-    //
-    // Every term the loop produces is multiplied by uSpread, so at zero the
-    // whole block contributes exactly nothing and is skipped outright - and
-    // zero is a documented setting (LensFlareConfig::spread, "suppress
-    // ghosts"), not a degenerate one. uSpread is a uniform, so this is uniform
-    // control flow: every invocation in the draw takes the same side, which is
-    // what makes the branch itself free.
+    // Every term is multiplied by uSpread, and zero is a documented setting
+    // ("suppress ghosts"), so the whole block is skipped there. A uniform, so
+    // uniform control flow.
     if (uSpread != 0.0)
     {
         vec2 ghostP    = uv    - flareCentre;
@@ -268,34 +196,23 @@ void main()
         }
     }
 
-    // --- Sun rays + core; tint governed by uSunColor. Size scale divides the
-    // distance so uSize > 1 grows the disc and uSize < 1 shrinks it. Ray extent
-    // is NOT scaled by uSize: the `ray / 8.0` term below has no distance
-    // falloff, so how far the rays reach is set by the global exp(1 - sunDist)
-    // envelope, which is in unscaled units.
+    // --- Sun rays + core; tint governed by uSunColor. uSize > 1 grows the disc. The
+    // ray extent is NOT scaled by uSize: how far the rays reach is set by the
+    // global exp(1 - sunDist) envelope.
     //
     // Ray recipe for a "sunburst" look:
     //   primary  = pow(|sin(a * N/2)|, 8)  -> N very thin countable spikes.
-    //   sub      = pow(|cos(a * N/2)|, 20) -> even thinner "sparkle" needles
-    //              at the half-angles between primaries. Fainter (0.15 weight).
-    //   lenMod   = per-slot hash-based length scale in [0.15, 1.0]
-    //              (rayLength). Slots are indexed off @c mod(a, 2 PI) so the
-    //              hash is stable across rotation, and slot boundaries land
-    //              at primary valleys (primary = 0), so the primary never
+    //   sub      = pow(|cos(a * N/2)|, 20) -> even thinner "sparkle" needles at
+    //              the half-angles between primaries. Fainter (0.15 weight).
+    //   lenMod   = per-slot hash-based length scale in [0.15, 1.0] (rayLength).
+    //              Slot boundaries land at primary valleys, so the primary never
     //              shows the jump from one slot's length to the next.
-    //   subLen   = the sub needles' length. They PEAK on the boundaries, so
-    //              a needle scaled by its slot's lenMod was cut down its
-    //              middle by the two slots' lengths - a straight radial
-    //              seam, 0.64 levels at 1000 px from the sun where the haze
-    //              moves 0.002 a pixel (V36). Each needle takes the mean of
-    //              the two slots it straddles instead, so short rays still
-    //              shorten the needles beside them - avoids "flower"
-    //              uniformity - and nothing is discontinuous.
+    //   subLen   = the sub needles' length. They PEAK on the boundaries, so each
+    //              takes the mean of the two slots it straddles: one slot's length
+    //              on each half draws a straight radial seam down the needle.
     const float TWO_PI = 6.28318530717958647692;
-    // atan(0, 0) is undefined in GLSL: at the sun's own pixel, when the sun sits
-    // on a pixel centre, both arguments are 0. Substituting x = 1 there gives
-    // atan(0, 1) = 0, the value this GPU returns for (0, 0) (I130); every
-    // other pixel takes the unchanged call.
+    // atan(0, 0) is undefined in GLSL, and the sun can sit on a pixel centre.
+    // Substituting x = 1 there gives 0; every other pixel takes the unchanged call.
     vec2  toSun   = vec2(uv.x - sunUV.x, uv.y - sunUV.y);
     float a       = atan(toSun.y, (toSun.x == 0.0 && toSun.y == 0.0) ? 1.0 : toSun.x) + uRotation;
     float sunDist = length(uv - sunUV);
@@ -306,13 +223,12 @@ void main()
     float aWrapped = mod(a, TWO_PI);
     float slot     = floor(aWrapped * N / TWO_PI);
     float lenMod   = rayLength(slot);
-    // The sub needle centred on boundary k straddles the slots below and
-    // above it, so it takes the mean of their two lengths (V36): constant
-    // across the needle, and changing only at the slot centres, where the
-    // needle is exactly 0. `slot` is always one of the two, so this costs one
-    // more hash, not two. The wrap is spelled out rather than taken with
-    // mod(), whose division need not return a whole number on a GPU - a
-    // needle reading slot N instead of 0 would be the seam again.
+    // The sub needle centred on boundary k takes the mean length of the slots below
+    // and above it: constant across the needle, and changing only at the slot
+    // centres, where the needle is exactly 0. `slot` is one of the two, so this
+    // costs one more hash. The wrap is spelled out because mod()'s division need
+    // not return a whole number on a GPU, and a needle reading slot N instead of 0
+    // is a seam.
     float k        = floor(aWrapped * N / TWO_PI + 0.5);
     float below    = (k < 1.0) ? N - 1.0 : k - 1.0;
     float above    = (k >= N) ? 0.0 : k;
@@ -321,14 +237,10 @@ void main()
     float sub      = pow(abs(cos(a * N * 0.5)), 20.0) * subLen * 0.15;
     float ray      = primary + sub;
 
-    // Softening floors give each falloff an intrinsic scale, so its peak is
-    // finite and size-invariant. Without them the terms are pure power laws -
-    // scale free, so dividing the radius by uSize is algebraically identical to
-    // multiplying the term by uSize^k, and `size` acted as a second, non-linear
-    // brightness knob (uSize^5 on the core term). The floor only bites near
-    // sDist = 0, so far-field values - and the reference look - are unchanged.
-    // It also removes the divide-by-zero inf the reference had at the exact sun
-    // centre, which is why the max(..., 0.0) guards are gone.
+    // Softening floors: they give each falloff an intrinsic scale, so its peak is
+    // finite and `size` does not act as a second brightness knob (a pure power law
+    // is scale free). They bite only near sDist = 0, and also remove the divide by
+    // zero at the sun's exact centre.
     const float CORE_SOFT = 0.35; // core term, k = 5
     const float HAZE_SOFT = 0.02; // haze term, k = 1/20
     const float GLOW_SOFT = 0.10; // glow term, k = 1/2
@@ -350,20 +262,15 @@ void main()
     // cores occlude and thin ghost wings blend additively.
     float alpha = clamp(max(max(color.r, color.g), color.b), 0.0, 1.0);
 
-    // Clamped here rather than by the target: the core and the rays run past
-    // 1, which an 8-bit target - the caller's at 1.0, the old scaled buffer -
-    // clamped on the write, but the half-float buffer below 1.0 stores as
-    // they are, and the blit's bilinear read would then spread the saturated
-    // core a texel wider than it draws at 1.0. On an 8-bit target the same
-    // value either way.
+    // Clamped here because the half-float buffer below 1.0 does not clamp on write,
+    // and the blit's bilinear read would spread the saturated core a texel wider
+    // than it draws at 1.0.
     color = min(color, vec3(1.0));
 
-    // DITHER (V32). The haze lights the whole frame in gradients that cross an
-    // 8-bit level only every 20 to 600 px, and rounding them draws wide
-    // contour rings. Half a level of noise before the rounding spreads each
-    // band edge over the band. Skipped where the flare drew nothing (an exact
-    // 0 stays 0 on any target) and, on the half-float buffer, left to the
-    // blit - see lens-flare-dither.glsl.
+    // DITHER: the haze's gradients cross an 8-bit level only every 20 to 600 px,
+    // and rounding them draws wide contour rings. Skipped where the flare drew
+    // nothing and, on the half-float buffer, left to the blit
+    // (lens-flare-dither.glsl).
     if (uDither > 0.0 && alpha > 0.0) {
         color = max(color + flareDitherOffset(fragPx), 0.0);
     }

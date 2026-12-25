@@ -2,42 +2,24 @@
 #include "spotlight-dither.glsl"
 precision highp float;
 
-// SpotlightRenderer's composite of its reduced-resolution buffer back over the
-// caller's framebuffer, below resolutionScale 1.0. Drawn with neon.vert over an
-// NDC quad at an identity uMVP, so vPos is NDC. The renderer's screen blend
-// (`dst + src * (1 - dst)`, colour and alpha) is still in force.
+// SpotlightRenderer's composite of its reduced buffer over the caller's
+// framebuffer, below resolutionScale 1.0. Drawn with neon.vert over an NDC quad at
+// an identity uMVP, so vPos is NDC, under the layer's screen blend.
 //
-// Its own program rather than blit.frag, because it does one thing more: it is
-// where the scaled path DITHERS. spotlight.frag dithers its own output at 1.0,
-// but on this path it writes a buffer the bilinear read below filters, and a
-// filtered read averages a per-texel dither into blotches - while an RGBA8
-// buffer has already rounded the dark tail into one-level plateaus that no
-// later noise can recover. So the buffer is half float and undithered, and the
-// noise goes on here, once per destination pixel, after the filter: the same
-// split the neon makes between the neon's reduced buffer and neon-blit.frag (R7).
-// The format list is ScaledTarget::DefaultFormats (buffer/scaled-target.h).
+// This is where the scaled path DITHERS: once per destination pixel, after the
+// bilinear read, never into the buffer, whose noise the filter would average into
+// blotches. The same offset on colour and coverage, since the layer's alpha screens
+// as its colour does. On the RGBA8 fallback spotlight.frag dithers into the buffer
+// as well (uDither 1).
 //
-// The same offset on colour and coverage, as spotlight.frag adds it - the
-// layer's alpha screens exactly as its colour does, so the two take the same
-// noise and the premultiplication is unchanged.
+// TWO THINGS HERE ARE FOR SPEED, both measured, because this pass covers the whole
+// viewport:
 //
-// On a driver that will not render to half float the buffer falls back to
-// RGBA8 and spotlight.frag dithers into it as well (uDither 1); this pass
-// still dithers on top, which joins the plateaus' rounding to the target's.
+//   - the pixel position comes from vPos and uViewportSize, NOT gl_FragCoord,
+//     which alone cost 1.29x the frame (AMD Radeon Pro 5300M).
+//   - an EMPTY texel writes an exact 0, a write the blend can skip.
 //
-// TWO THINGS HERE ARE FOR SPEED, and both were measured, because this pass
-// covers the whole viewport and is the fixed cost that decides whether the
-// scale pays at all (AMD Radeon Pro 5300M, 1920 x 1080, one lamp at 0.25,
-// against the undithered blit):
-//
-//   - the pixel position comes from vPos and uViewportSize, NOT gl_FragCoord.
-//     Reading gl_FragCoord in this pass alone cost +0.05 ms (1.29x the frame);
-//     the same noise from the interpolated position costs 1.06x. Same pixel
-//     centres to well under the noise's own precision.
-//   - an EMPTY texel writes an exact 0, not max(0 + noise, 0). The result is
-//     the same - under half a level screened onto anything rounds back to it -
-//     but a zero source is a write the blend can skip, and most of the
-//     viewport is empty.
+// Notes: docs/design/source-notes.md, "What the blit does for speed".
 
 in vec2 vPos;
 out vec4 fragColor;

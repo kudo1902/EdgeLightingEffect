@@ -2,29 +2,18 @@
 #include "lens-flare-dither.glsl"
 precision highp float;
 
-// LensFlareRenderer's composite of its reduced-resolution buffer back over the
-// caller's framebuffer, below resolutionScale 1.0. Drawn with neon.vert over an
-// NDC quad at an identity uMVP, so vPos is NDC. The renderer's premultiplied
-// over (GL_ONE, GL_ONE_MINUS_SRC_ALPHA) is in force.
+// LensFlareRenderer's composite of its reduced buffer over the caller's
+// framebuffer, below resolutionScale 1.0. Drawn with neon.vert over an NDC quad at
+// an identity uMVP, so vPos is NDC, under the premultiplied over.
 //
-// Its own program rather than a plain texture read, because it is where the
-// scaled path DITHERS (V32). lens-flare.frag dithers its own output at 1.0, but
-// on this path it writes a buffer the bilinear read below filters, and a
-// filtered read averages a per-texel dither into blotches - while an RGBA8
-// buffer has already rounded the haze into one-level plateaus that no later
-// noise can recover. So the buffer is half float and undithered, and the noise
-// goes on here, once per destination pixel, after the filter: the split the
-// neon (R7) and the spotlight (V27) make.
+// This is where the scaled path DITHERS: once per destination pixel, after the
+// bilinear read, never into the buffer, whose noise the filter would average into
+// blotches. On the RGBA8 fallback lens-flare.frag dithers into the buffer as well
+// (uDither 1).
 //
-// On a driver that will not render to half float the buffer falls back to
-// RGBA8 and lens-flare.frag dithers into it as well (uDither 1); this pass
-// still dithers on top.
-//
-// Two things are kept from spotlight-blit.frag, where both were measured for
-// speed (this pass covers the whole viewport): the pixel position comes from
-// vPos and uViewportSize, not gl_FragCoord, and an EMPTY texel writes an exact
-// 0, so the blend can skip it and a host target that is not 8 bits gets no
-// noise where the flare drew nothing.
+// For speed, as in spotlight-blit.frag: the pixel position comes from vPos and
+// uViewportSize, not gl_FragCoord, and an EMPTY texel writes an exact 0, so the
+// blend can skip it and a host target that is not 8 bits gets no noise there.
 
 in vec2 vPos;
 out vec4 fragColor;
