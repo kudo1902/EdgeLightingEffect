@@ -6,7 +6,6 @@
 #include "shaders.h"
 #include "util/geometry-utils.h"
 #include "util/log-util.h"
-#include "gl/gl-utils.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
