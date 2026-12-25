@@ -82,6 +82,7 @@ Studies of specific mechanisms:
 | [`emission-prepass.md`](design/emission-prepass.md) | The per-sample emission table: why it exists, what it is keyed on, and its before / after. |
 | [`neon-frag-notes.md`](design/neon-frag-notes.md) | The measured history behind `neon.frag`'s lines, one section per block in shader order. |
 | [`tuning-notes.md`](design/tuning-notes.md) | The derivations, sweeps and measurements behind the four tuning headers (neon, spotlight, lens flare, droplets), one section per constant, moved verbatim out of the headers. The headers keep each constant's meaning, units and invariants, and name a section here. |
+| [`source-notes.md`](design/source-notes.md) | The measurements and rejected alternatives behind a few blocks of `lib/src/` (the spotlight's blend, clip pin and strip bound; the flare's buffer format and ghost table; the glow quad's two margins), moved verbatim out of the comments. |
 | [`corner-crease-and-filament-nyquist.md`](design/corner-crease-and-filament-nyquist.md) | The analytic emission's corner and filament defects and their fixes. Read before touching the halo / bloom or filament blocks. |
 | [`glow-side-comparison.md`](design/glow-side-comparison.md) | Edges as coverage on the graded output, and the one-sided cut moved into the blit. |
 | [`glow-inner-reach.md`](design/glow-inner-reach.md) | The glow quad's interior hole with no cutoff set, and the proof it changes no pixel. |
