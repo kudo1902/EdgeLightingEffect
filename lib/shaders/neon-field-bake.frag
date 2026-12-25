@@ -5,23 +5,17 @@
 #include "neon-grade.glsl"
 #include "neon-shade.glsl"
 // ---------------------------------------------------------------------------
-// The hue-invariant field's bake (pass 1f, and pass 1r for the edge ring's
-// field): the neon's shading, neonShade from neon-shade.glsl, with the arc
-// hue on red alone and the segment hue on green alone, written as it leaves
-// the shading - before the grade.
+// The hue-invariant field's bake (pass 1f, and pass 1r for the edge ring's field):
+// neonShade with the arc hue on red alone and the segment hue on green alone,
+// written before the grade. fieldShade (neon-field-common.glsl) tone-maps it times
+// the gathered hues.
 //
-// Fa and Fs: the pre-tone-map result per unit of each hue, which fieldShade
-// (neon-field-common.glsl) tone-maps times the gathered hues. The masks
-// below the grade (neon.frag's main) are not in it: for the shading's field
-// the blit owns both; the edge ring's field, baked with the ring's uniforms,
-// has its composite apply them (neon-ring-field.frag). Nor are the culls
-// above it (V35): neonShade(true) discards nothing, and each composite makes
-// them on its own grid - see the culls in neon-shade.glsl.
+// The masks below the grade are not in it: the blit applies them to the glow's
+// field, and neon-ring-field.frag to the ring's. Nor are the culls: neonShade
+// discards nothing here, and each composite makes them on its own grid.
 //
-// uGlowSide and uGlowSideSoftness reach only the culls and the NeonEdge this
-// program never reads, so it may compile both out, and NeonRenderer leaves
-// them out of the bake's upload (UploadEdgeMaskUniforms): a read of either
-// that reaches neonShade's result has to go back into that upload.
+// uGlowSide and uGlowSideSoftness reach nothing this program writes, so a compiler
+// may remove both; their handles are then null.
 // ---------------------------------------------------------------------------
 
 void main() {

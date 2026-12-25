@@ -1,39 +1,31 @@
 // ---------------------------------------------------------------------------
-// What the batched composites of the neon share: the per-rect block, the
-// linear windows, the masks and the pixel predicates that split one frame
-// between the one blit and each rect's edge ring.
+// What the batched composites share (two or more rects drawing): the per-rect
+// block, the linear windows, the masks and the pixel predicates that split one
+// frame between the one blit and each rect's edge ring.
 //
-// Not a shader: it has no main(). neon-batch-blit.frag, neon-batch-ring.frag
-// and neon-batch-ring-field.frag include it, after neon-grade.glsl and
-// neon-sdf.glsl, and take the pixel position and the derivative in their own
-// main() (every function here is derivative-free, so a predicate may discard
-// before it).
+// Not a shader: it has no main(). Include after neon-grade.glsl and neon-sdf.glsl.
+// Every function here is derivative-free, so a predicate may discard before it.
 //
-// With two or more rects drawing, each rect's reduced buffer holds its
-// PRE-tone-map emission E_k. Unmasked, a pixel is tonemap(sum E_k). Each
-// rect's mask m_k (its one-sided cut and cutoffs, and the opaque fills of the
-// rects in front of it) is read as the probability that the rect is there at
-// all, and the pixel is the EXPECTED tone-mapped colour over every way of
-// having them:
+// Each rect's reduced buffer holds its PRE-tone-map emission E_k. Unmasked, a pixel
+// is tonemap(sum E_k). Each rect's mask m_k (its one-sided cut and cutoffs, and the
+// opaque fills of the rects in front of it) is read as the probability that the
+// rect is there at all, and the pixel is the EXPECTED tone-mapped colour over every
+// way of having them:
 //
 //     out = sum over subsets A of the rects with 0 < m_k < 1 of
 //           prod_{k in A} m_k * prod_{k not in A} (1 - m_k)
 //           * tonemap( sum_{m_k = 1} E_k + sum_{k in A} E_k )
 //
-// A rect alone is then exactly m * tonemap(E), the mask below the grade as
-// ever; a rect fully cut (m_k = 0) is never there, so the others show the tone
-// map of their own sum; with every mask 1 it is tonemap(sum E). And out moves
-// monotonically with every m_k, the tone map being monotone, so no soft edge
-// draws a dark rim where another rect's light crosses it. Both ways of putting
-// a mask on a ratio of tone maps did: the tone map's slope is infinite at 0,
-// so a barely-there rect weighed far more in the divisor than in the sum.
+// A rect alone is then exactly m * tonemap(E), and out moves monotonically with
+// every m_k. Do NOT put the mask on a ratio of tone maps instead: the tone map's
+// slope is infinite at 0, so a barely-there rect weighs far more in the divisor
+// than in the sum, and a soft edge draws a dark rim across the other's light.
 //
-// THE PARTITION. Every test below compares the pixel position, in the
-// effect's frame (gl_FragCoord less the viewport origin, exact half
-// integers), with floats uploaded once for every program, half open
-// ([lo, hi)), so the blit and every ring decide the same way: a pixel inside
-// some rect's ring is that rect's, the LOWEST such index's; otherwise the
-// blit's, if it is inside some rect's lit band. So each pixel is drawn once.
+// THE PARTITION. Every test below compares the pixel position, in the effect's
+// frame (gl_FragCoord less the viewport origin, exact half integers), with floats
+// uploaded once for every program, half open ([lo, hi)), so the blit and every ring
+// decide alike: a pixel inside some rect's ring is that rect's, the LOWEST such
+// index's; otherwise the blit's, if it is inside some rect's lit band.
 // `neon-scale-check partition` counts the draws per pixel.
 // ---------------------------------------------------------------------------
 
@@ -41,10 +33,9 @@
 #include "neon-fill-coverage.glsl"
 precision highp float;
 
-/// A full-resolution position's screen derivative, which every composite's
-/// position has by construction. A constant and not fwidth: Apple's compiler
-/// sinks a derivative past a discard that precedes its use, and at a ring's
-/// corner pixel it then read 4 px or more, softening the cut to 0.6 there.
+/// A full-resolution position's screen derivative. A constant and not fwidth:
+/// Apple's compiler sinks a derivative past a discard that precedes its use, and at
+/// a ring's corner pixel it then read 4 px or more.
 const vec2 BATCH_PX = vec2(1.0);
 
 /// One rect, in the effect's frame (px, y up). The C++ twin is
@@ -145,9 +136,9 @@ float batchCut(int k, vec2 local) {
     return neonEdgeCut(local, d, aa, halfSize, radius, side, uBatch[k].shape.z, uBatch[k].cut);
 }
 
-/// What the opaque fills of the rects in front of rect @p k leave of its
-/// light at @p p: the fills are drawn under the whole glow, so a fill that
-/// used to be drawn over a rect behind it is taken off that rect's mask here.
+/// What the opaque fills of the rects in front of rect @p k leave of its light at
+/// @p p: the fills are drawn under the whole glow, so they are taken off the masks
+/// of the rects behind them here.
 float batchFills(int k, vec2 p) {
     float kept = 1.0;
     int   count = int(uBatchInfo.x);

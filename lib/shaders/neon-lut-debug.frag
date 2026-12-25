@@ -1,8 +1,6 @@
 precision highp float;
 
-// Debug: sample the baked gradient LUT along the strip's x axis so the
-// colour ring baked by GradientRingLUT can be verified visually.
-// Drawn on a small quad centred on the rect origin.
+// Debug: the baked gradient ring along a strip centred on the rect.
 
 in vec2 vPos;
 out vec4 fragColor;
@@ -12,16 +10,12 @@ uniform vec2  uStripHalfSize; ///< half-width, half-height of the strip in local
 uniform float uHuePhase; ///< hueRotationRate integrated over the clock, in double on the CPU (PhaseAccumulator).
 
 void main() {
-    // Map local x in [-halfW, +halfW] to u in [0, 1], then apply the same
-    // time-based hue scroll as the neon shader so this preview matches what
-    // the perimeter is actually reading each frame (REPEAT-wrapped LUT).
+    // Local x in [-halfW, +halfW] to u in [0, 1], under the neon's own hue phase,
+    // so the strip shows what the perimeter reads this frame.
     float u = vPos.x / (2.0 * uStripHalfSize.x) + 0.5;
     u -= uHuePhase;
     vec4 lut = texture(uGradientLUT, vec2(u, 0.5));
-    // Scale by the baked alpha so the strip previews the EMISSION, matching
-    // how neon.frag applies stop alpha to the magnitude. A stop faded to
-    // alpha 0 reads black here, exactly as it renders on the perimeter.
-    // The strip itself stays fully opaque - it is drawn with blending off to
-    // overwrite the glow underneath.
+    // Scaled by the baked alpha, so the strip shows the EMISSION: a stop faded to
+    // alpha 0 reads black, as on the perimeter. The strip itself is opaque.
     fragColor = vec4(lut.rgb * lut.a, 1.0);
 }

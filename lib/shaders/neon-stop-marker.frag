@@ -1,11 +1,9 @@
 precision highp float;
 
-// Debug: draws a filled disc in uMarkerColor with a thin white ring so the
-// marker reads on any background - used to spot each colour-stop position
-// on the perimeter (see NeonRenderer::Render, showColorStops).
+// Debug: a filled disc in uMarkerColor with a thin white ring, at each colour stop
+// on the perimeter (DebugConfig::showColorStops).
 //
-// The vertex data is a unit quad in [-1, +1]; the C++ side scales the model
-// matrix by the desired marker radius so vPos here is always in disc space.
+// vPos is in disc space: the quad is [-1, +1] and the model matrix scales it.
 
 in vec2 vPos;
 out vec4 fragColor;

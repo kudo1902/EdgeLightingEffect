@@ -4,73 +4,28 @@
 #include "neon-edge-cut.glsl"
 precision highp float;
 
-// Pass 2b of the scaled neon path: bilinear composite of the reduced-resolution
-// neon FBO (premultiplied colour + coverage alpha) onto the backbuffer, over
-// the part of the frame outside the thin edge ring that pass 2c re-shades at
-// full resolution - and only where the glow can still be non-zero there: past
-// the cut, the cutoffs and the glow's own fade margin this shader would write
-// exactly 0, so NeonInputs::SetupRingGeometry, which builds both areas,
-// leaves those pixels out. The
-// opaque-mode silhouette is handled entirely by the black-rect fullscreen pass
-// drawn just before this blit in NeonRenderer::Render - the black quad's
-// analytic SDF anti-aliasing lands cleanly on rounded corners regardless of
-// softness, whereas the old per-fragment discard here stair-stepped at any
-// corner radius > 0.
+// Pass 2b: the bilinear composite of the neon's reduced buffer (premultiplied
+// colour + coverage alpha) onto the caller's framebuffer, over the part of the
+// frame outside the edge ring - and only where the glow can still be non-zero.
+// NeonInputs::SetupRingGeometry builds both areas.
 //
-// THE ONE-SIDED CUT IS APPLIED HERE, not in neon.frag, whenever this pass runs
-// at all. That is the whole reason this shader knows anything about geometry.
+// THE ONE-SIDED CUT AND THE CUTOFFS ARE APPLIED HERE, not in neon.frag. A cut made
+// in the reduced buffer is made in the wrong units: each destination pixel is
+// rebuilt from the 2x2 buffer texels round it, so light washes 1/scale pixels over
+// the line and the feather loses its bottom range. This pass is full-res, so its
+// pixel width (sdRoundBoxFwidth) is one DESTINATION pixel.
 //
-// neon.frag rasterises into a buffer at NeonConfig::resolutionScale and this
-// pass bilinearly upsamples it, so a cut made in there is a cut made in the
-// wrong units: each destination pixel is rebuilt from the 2x2 buffer texels
-// around it, and a texel whose centre is on the lit side contributes to
-// destination pixels 1/scale away in BOTH directions. Measured at scale 0.5,
-// glowSide OUTSIDE, softness 0, with the cut made in neon.frag at d = 0: the
-// destination pixel at d = -0.5 - on the DARK side of the line, over backdrop
-// an OpaqueMode fill never covers - came back at 59/255. At scale 0.25 the
-// same wash ran four destination pixels deep, 105 / 75 / 45 / 15 going inward
-// from the line.
+// neon.frag culls BLIT_SIDE_GUARD_PX past the cut and BLIT_CUTOFF_GUARD_PX past
+// each cutoff's ramp, leaving a lit guard band for the filter to rebuild the
+// boundary from; the hard step where that cull bites is inside what this masks.
 //
-// No placement inside the buffer fixes that, because the buffer does not
-// contain a destination-resolution edge to place. This pass does: it runs
-// full-res on the caller's framebuffer, exactly like black-rect.frag, so
-// its pixel width here (sdRoundBoxFwidth) is one DESTINATION pixel and the cut lands where the direct
-// path puts it. Measured on the same scene after the move, first lit pixel
-// against the direct path's 239: scale 0.5 gives 237, scale 0.25 gives 230,
-// and the dark side is 0 at both.
-//
-// The emission it cuts is real rather than reconstructed-from-black because
-// neon.frag culls BLIT_SIDE_GUARD_PX past the cut instead of at it, leaving a
-// lit guard band for the filter to rebuild the boundary from. See
-// neon-tuning.h. The hard step where that cull finally bites sits well inside
-// the region this mask zeroes, so it is never visible.
-//
-// It also puts glowSideSoftness back on a destination-pixel footing, which is
-// what makes the feather scale-invariant. Sized in buffer px it lost its whole
-// bottom range: at scale 0.25 a softness of 0, 2 and 4 rendered BYTE-IDENTICAL,
-// because 4 px is one buffer texel there and the filter is wider than that.
-// The first lit pixel now reads 37 / 37 / 36 at softness 4 across scales
-// 1.0 / 0.5 / 0.25, against 37 / 56 / 29 with the cut made in the gather and
-// everything else held here. That sequence is the point: it tracks neither the
-// scale nor the 4 px the caller asked for, it just wanders with where the
-// boundary falls between buffer texels.
-//
-// THE INSIDE AND OUTSIDE CUTOFFS ARE APPLIED HERE TOO, for the same reason and
-// in the same way. They are edges as hard as the cut - softness 0 is legal -
-// and drawn into the buffer they were softened across a buffer texel and
-// snapped toward its grid. neon.frag now culls BLIT_CUTOFF_GUARD_PX past the end
-// of each ramp and leaves the ramps themselves to this pass.
+// Notes: docs/design/source-notes.md, "Why the blit applies the cut and the
+// cutoffs".
 
-// NEON ONLY. SpotlightRenderer and LensFlareRenderer used to compile this
-// shader as a plain composite of their own reduced-resolution buffers, and had
-// to upload GLOW_SIDE_BOTH to switch off a cut they have no rect for. They
-// use their own blits now (lens-flare-blit.frag, spotlight-blit.frag), so
-// anything added here lands on the neon alone - which is also why the neon's
-// tuning header is included by this shader and not by those.
+// The neon's alone: the spotlight and the flare have blits of their own.
 //
-// These three values are the ordinals of EdgeLighting::GlowSide, which
-// neon-renderer.cpp casts straight to an int. The two numberings are one
-// numbering, kept in step by hand: renumber the enum and these follow.
+// The ordinals of EdgeLighting::GlowSide, cast straight to an int on the CPU:
+// renumber the enum and these follow.
 #define GLOW_SIDE_BOTH    0
 #define GLOW_SIDE_INSIDE  1
 #define GLOW_SIDE_OUTSIDE 2
@@ -80,29 +35,21 @@ out vec4 fragColor;
 
 uniform sampler2D uSource;
 
-// vPos -> uSource UV. This pass draws the EDGE RING'S COMPLEMENT (see
-// NeonInputs::SetupRingGeometry) in rect-local full-res px under a full-res
-// transform, so vPos is no longer NDC: the CPU uploads the reduced buffer's
-// region map, 1 / region.size and -region.origin / region.size (see
-// GetBufferRegion). For a buffer covering the whole viewport that is
-// 1 / viewport and rectCentre / viewport, the mapping the fullscreen NDC quad
-// gave. The ring reads the gather buffer through a map of the same form.
+// vPos -> uSource UV. vPos is rect-local full-res px, not NDC: the CPU uploads the
+// reduced buffer's region map, 1 / region.size and -region.origin / region.size
+// (GetBufferRegion).
 uniform vec2 uUVScale;
 uniform vec2 uUVOffset;
 
-// Geometry of the cut, all in FULL-RES px - this pass is never scaled. The
-// centre is in gl_FragCoord space (y up), mirrored CPU-side out of Config's
-// y-down convention, exactly as black-rect.frag takes it.
+// Geometry of the cut, all in FULL-RES px: this pass is never scaled.
 uniform vec2  uRectSize;
 uniform float uCornerRadius;
 uniform vec2  uRectCenter;
 uniform int   uGlowSide;
 uniform float uGlowSideSoftness; // NOT pre-multiplied by the resolution scale.
 
-// The inside / outside cutoffs, in FULL-RES px like everything above: the same
-// four values neon.frag receives, without the scale. A disabled side arrives
-// as the CPU's CUTOFF_DISABLED_SIZE sentinel, which no realistic geometry
-// reaches - see CUTOFF_NEUTRALISED in neon-tuning.h, included above.
+// The cutoffs, in FULL-RES px: the values neon.frag receives, without the scale. A
+// disabled side arrives as a huge sentinel (CUTOFF_NEUTRALISED in neon-tuning.h).
 uniform float uInsideCutoff;
 uniform float uInsideCutoffSoftness;
 uniform float uOutsideCutoff;
@@ -114,27 +61,15 @@ void main() {
     vec2 uv = vPos * uUVScale + uUVOffset; // rect-local full-res px -> buffer UV
     vec4 src = texture(uSource, uv); // premultiplied colour + coverage alpha
 
-    // GlowSide::BOTH pays nothing, and the branch that arranges that is safe
-    // BECAUSE uGlowSide IS A UNIFORM: every invocation in the draw takes the
-    // same side, helper invocations included, which is the "uniform control
-    // flow" a derivative is allowed to sit inside. The rule it must not break
-    // is a derivative under control flow that varies BETWEEN fragments.
+    // GlowSide::BOTH with no cutoff, the default, pays only the texture read. The
+    // derivative inside the branch is safe BECAUSE the condition is uniform; it
+    // must never sit under control flow that varies between fragments. Re-measure
+    // BOTH as well as a one-sided scene if this block is restructured.
     //
-    // Not the same shape as the early returns black-rect.frag's main() warns
-    // about at length, and measured not to behave like them. Those sat ABOVE
-    // the derivative and cost 35% on this driver whichever mode ran; this one
-    // CONTAINS it, and skipping the block is a straight saving: scaled BOTH at
-    // 1920x1320 runs 1.255 ms branched against 1.396 ms with the SDF hoisted
-    // unconditionally, which is back to what the pass cost before it grew a cut
-    // at all. One-sided is unmoved either way. Re-measure BOTH as well as a
-    // one-sided scene if this block is ever restructured.
+    // A cutoff is live when it is enabled AND glowSide does not already cull its
+    // side; neon.frag neutralises exactly that side.
     //
-    // The cutoffs join the same branch, on the same terms: whether a side is
-    // live is a function of uniforms alone, so control flow stays uniform and
-    // a config with neither a cut nor a cutoff - the default - still pays only
-    // the texture read. A side is live when it is enabled AND glowSide does not
-    // already cull it; neon.frag neutralises exactly that side (its band
-    // distance block), because the cut subsumes it.
+    // Notes: docs/design/source-notes.md, "The blit's one branch".
     bool cutIn  = uGlowSide != GLOW_SIDE_OUTSIDE && uInsideCutoff  < 0.5 * CUTOFF_NEUTRALISED;
     bool cutOut = uGlowSide != GLOW_SIDE_INSIDE  && uOutsideCutoff < 0.5 * CUTOFF_NEUTRALISED;
     float cut = 1.0;
@@ -150,8 +85,7 @@ void main() {
 
     fragColor = src * cut;
 
-    // The output dither (neon-grade.glsl): this is the write to the caller's
-    // framebuffer, so the place the reduced buffer's half-float precision
-    // finally meets 8 bits.
+    // This is the write to the caller's framebuffer, so where the half-float buffer
+    // meets 8 bits: the dither goes here.
     fragColor.rgb = neonDither(fragColor.rgb);
 }
