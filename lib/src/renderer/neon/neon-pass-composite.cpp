@@ -107,19 +107,16 @@ namespace EdgeLighting
                 return;
             }
 
-            const bool ring = (inst.mFillMesh.count > 0);
-            glm::mat4 fillMvp(1.0f);
-            if (ring)
-            {
-                const glm::mat4 proj = glm::ortho(0.0f, static_cast<float>(viewportWidth),
-                                                  0.0f, static_cast<float>(viewportHeight), -1.0f, 1.0f);
-                fillMvp = proj * glm::translate(glm::mat4(1.0f), glm::vec3(centerFull, 0.0f));
-            }
-
             if (!inst.mPrograms.EnsureFillProgram())
             {
                 return;
             }
+
+            // Every fill that reaches the shader has a band mesh, in full-res
+            // rect-local px.
+            const glm::mat4 proj = glm::ortho(0.0f, static_cast<float>(viewportWidth),
+                                              0.0f, static_cast<float>(viewportHeight), -1.0f, 1.0f);
+            const glm::mat4 fillMvp = proj * glm::translate(glm::mat4(1.0f), glm::vec3(centerFull, 0.0f));
             inst.mPrograms.fill.Use();
             NeonUniforms::Fill &fill = inst.mPrograms.fillUniforms;
             fill.mvp.Set(fillMvp);
@@ -141,14 +138,7 @@ namespace EdgeLighting
             fill.outsideCutoff.Set(GetCutoffSize(fillOut));
             fill.outsideCutoffSoftness.Set(fillOut.softness);
             fill.opaqueColor.Set(config.neon.opaqueColor);
-            if (ring)
-            {
-                inst.mFillMesh.Draw();
-            }
-            else
-            {
-                inst.mPrograms.fullscreenVertexArray.DrawArrays(GL_TRIANGLES, 6);
-            }
+            inst.mFillMesh.Draw();
             inst.mPrograms.fill.Unuse();
         }
 

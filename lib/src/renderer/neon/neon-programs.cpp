@@ -223,12 +223,9 @@ namespace EdgeLighting
 
     void NeonPrograms::SetupFullscreenQuad()
     {
-        // Static NDC quad, shared by the three passes that cover their whole
-        // target with an identity MVP: the emission bake, the opaque-mode
-        // fill at OpaqueMode::ALL (whose shader derives its shape from
-        // gl_FragCoord, not aPos - every narrower mode is bounded by
-        // @ref NeonInputs::SetupFillGeometry's ring instead). The blit used
-        // to share it; it now draws mBlitMesh.
+        // Static NDC quad, shared by the offscreen passes that place it with
+        // the viewport or a transform of their own: the emission bake, the
+        // coverage table's bakes and the shared buffer's combine and resolve.
         //
         // Unlike SetupGeometry's quad this one never changes - it is in NDC,
         // so it is independent of the geometry, the viewport and the
