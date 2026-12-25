@@ -28,6 +28,15 @@ Measurements that stood nowhere else moved to
 [tuning notes](../design/tuning-notes.md), "Neon geometry" and "Strip rebuild".
 Cover set byte-identical, ctest 646/646.
 
+### Source comments
+
+The same for `lib/src/`: 3315 -> 1885 comment lines, no code changed. A comment
+there now says the rule, the reason and what must change with it; history and
+finding ids are left to git and these records. Eight blocks held a measurement or
+a rejected alternative worth keeping whole and moved verbatim to
+[source notes](../design/source-notes.md). Cover set byte-identical, ctest
+646/646.
+
 ## 2026-12-23 - NeonInstance shrunk
 
 1d99640..92067ec, a pure refactor (the batch plan has the note): one rect's
