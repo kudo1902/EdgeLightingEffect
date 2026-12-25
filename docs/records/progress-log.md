@@ -63,6 +63,13 @@ from before E1, not old code.
 In `tests/`, the GL stubs and the log capture two files each had a copy of are in
 `test-helpers.h`, and the README names all files (fourteen were missing), grouped.
 
+### Preset baseline re-recorded
+
+`presets diff` had failed on five `target.*` frame hashes since C3 without anybody
+saying so. Cause proven by building the commits on either side: `3b0c5bb8` (glows add)
+and `dfe1f4cf` (crossing tiles) moved them on purpose, every config identical. The new
+baseline is `gate-baselines/presets`; the pre-E1 one is kept as `presets-pre-e1`.
+
 ### Header comments
 
 Every header read and its comments cut to what a thing means, its contract,

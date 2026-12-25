@@ -1023,6 +1023,16 @@ ones with an unmoved base included, is identical. The baseline after I93 is
 `/private/tmp/claude-501/s/198896304316/scratchpad/i93-after`); it is not
 committed, so regenerate it from the commit that fixed I93 before comparing.
 
+**Re-recorded 2026-12-25.** The working baseline is `gate-baselines/presets` in the
+Release build directory (133 cases, not committed), compared without
+`--legacy-paths`. The one it replaces, from before E1, is kept beside it as
+`presets-pre-e1`. Five frame hashes moved between them, `target.mixed`, `.negative`,
+`.past_group`, `.rect0` and `.rect1`, the cases that draw several rects, and no config
+did. Two commits moved them, both on purpose: `3b0c5bb8` (overlapping glows add before
+one tone map) and `dfe1f4cf` (crossing rings at full resolution). Checked by building
+each commit's own tool: 0 differences just before the first, and 0 between the second
+and today.
+
 Self-test: planting a 1-ulp change in `IntensityPulse`'s amplitude makes
 `diff` name `lib.IntensityPulse.default`, the frame and
 `neon.rects[].intensity[0,0,0]`.
