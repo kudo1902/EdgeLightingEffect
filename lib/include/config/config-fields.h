@@ -30,10 +30,10 @@ namespace EdgeLighting
         NEON_ENABLE = 0,
         NEON_RESOLUTION_SCALE = 1,
 
-        // --- shapes (E1; one Shape, addressed by FieldIndex::item): 50.. ---
+        // --- shapes (one Shape, addressed by FieldIndex::item): 50.. ---
         // The rect geometry ids 100..104 and the glow side ids 121, 122 were
         // retired when these moved here; they are never reused.
-        SHAPE_ID = 50, ///< read-only identity (B6)
+        SHAPE_ID = 50, ///< read-only identity
         SHAPE_ENABLE = 51,
         SHAPE_GEOMETRY_WIDTH = 52,
         SHAPE_GEOMETRY_HEIGHT = 53,
@@ -82,7 +82,7 @@ namespace EdgeLighting
         NEON_RECT_ARC_BLEND_SPACE = 303,
         NEON_RECT_ARC_STOP_POSITION = 304,
         NEON_RECT_ARC_STOP_COLOR = 305,
-        NEON_RECT_ARC_ID = 306, ///< read-only identity (B6)
+        NEON_RECT_ARC_ID = 306, ///< read-only identity
 
         // --- segment boosts (rect, item) and their stops (+ stop): 400.. ---
         NEON_RECT_SEGMENT_POSITION = 400,
@@ -91,7 +91,7 @@ namespace EdgeLighting
         NEON_RECT_SEGMENT_BLEND_SPACE = 403,
         NEON_RECT_SEGMENT_STOP_POSITION = 404,
         NEON_RECT_SEGMENT_STOP_COLOR = 405,
-        NEON_RECT_SEGMENT_ID = 406, ///< read-only identity (B6)
+        NEON_RECT_SEGMENT_ID = 406, ///< read-only identity
 
         // --- debug: 600.. ---
         DEBUG_ENABLE = 600,
@@ -188,7 +188,7 @@ namespace EdgeLighting
         ARC_STOPS,          ///< neon.rects[rect].arcs[item].colorStops[stop].\<leaf\>
         SEGMENT_STOPS,      ///< neon.rects[rect].segmentBoosts[item].colorStops[stop].\<leaf\>
         LAMPS,              ///< spotlight.lamps[item].\<leaf\>
-        SHAPES              ///< shapes[item].\<leaf\> (E1; addressed by item, like a lamp)
+        SHAPES              ///< shapes[item].\<leaf\> (addressed by item, like a lamp)
     } FieldCollection;
 
     /// The indices a locator reads; the ones the field's collection does not use
@@ -201,7 +201,7 @@ namespace EdgeLighting
     } FieldIndex;
 
     /// The struct that DIRECTLY holds a leaf, whatever its path: the unit a
-    /// per-struct operator== is written over (B2). A Cutoff or a ColorStop sits
+    /// per-struct operator== is written over. A Cutoff or a ColorStop sits
     /// under several parents (four cutoffs, three colour-stop vectors); its owner
     /// is CUTOFF / COLOR_STOP and the path says which parent.
     typedef enum class FieldOwner
@@ -226,7 +226,7 @@ namespace EdgeLighting
     /// Number of FieldOwner values (CONFIG is the last).
     constexpr int FIELD_OWNER_COUNT = static_cast<int>(FieldOwner::CONFIG) + 1;
 
-    /// A widget hint for a UI that draws a field from the table (B4), for the
+    /// A widget hint for a UI that draws a field from the table, for the
     /// places where the field's type and range alone pick the wrong control. A
     /// hint is added only where a real widget in the demos needs it: nothing
     /// here is speculative, and a field with no row below is drawn from its
@@ -310,7 +310,7 @@ namespace EdgeLighting
         const void *(*locateConst)(const Config &config, const FieldIndex &index);
         /// The leaf inside its direct @c owner object: @p owner is a pointer to
         /// the struct @c owner names (a Cutoff, a ColorStop, a NeonRectConfig, ...)
-        /// and must not be null. What B2's per-struct operator== is written over.
+        /// and must not be null. What the per-struct operator== is written over.
         const void *(*locateIn)(const void *owner);
         /// True for a leaf that is IDENTITY, not configuration: the host never
         /// sets it, it can only read it: Arc::id and SegmentBoost::id (handed out
@@ -326,7 +326,7 @@ namespace EdgeLighting
     /// (geometry, a Cutoff, SpotlightConfig::clipArea,
     /// Config's five layers) or a vector (rects, colorStops, arcs, ...). Together
     /// with the leaf descriptors, one row per such member makes the table cover
-    /// EVERY direct member of every struct in config.h, which is what B2's
+    /// EVERY direct member of every struct in config.h, which is what the
     /// derived operator== folds over and what the completeness ctest checks.
     typedef struct FieldChild
     {
@@ -450,7 +450,7 @@ namespace EdgeLighting
     /// @c lensFlare.followShape, @c debug.shape, @c spotlight.clipShape) back
     /// to 0, "the first shape" - which is what such a reference already drew on.
     /// Without it a later grow that hands out the named id would silently move
-    /// the layer onto the new shape (I123). 0 and valid ids are untouched.
+    /// the layer onto the new shape. 0 and valid ids are untouched.
     /// @return how many references were repointed.
     size_t RepointDanglingShapeReferences(Config &config);
 

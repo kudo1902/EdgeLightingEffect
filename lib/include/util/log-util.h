@@ -76,8 +76,8 @@ namespace EdgeLighting
             if (len < 0)
             {
                 // An encoding error (a wide string the locale cannot convert):
-                // never throw out of a log call, which runs inside C entry
-                // points (I130).
+                // never throw out of a log call, which may run under a
+                // host's callback.
                 va_end(args);
                 return "(log message could not be formatted)";
             }

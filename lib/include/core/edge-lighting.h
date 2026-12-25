@@ -225,7 +225,7 @@ namespace EdgeLighting
         /// True (and logs an error) while the effect is walking its renderers:
         /// a call from inside a renderer's Update / Render / OnConfigChanged /
         /// Initialize / context callback would change the list or the config
-        /// under that walk, so it is refused (I121).
+        /// under that walk, so it is refused.
         bool refuseWhileDispatching(const char *call);
 
         /// True (and logs once per loss) while the context is lost.

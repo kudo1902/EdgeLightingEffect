@@ -80,7 +80,7 @@ namespace EdgeLighting
         OUTSIDE, ///< Fill only the outer half of the band: 0 <= d <= opaqueOutsideCutoff.
         INSIDE,  ///< Fill only the inner half of the band: -opaqueInsideCutoff <= d <= 0.
         BOTH,    ///< Fill the whole band: -opaqueInsideCutoff <= d <= +opaqueOutsideCutoff.
-        ALL      ///< Fill the whole viewport (matches the old opaque=true + glowSide=BOTH behaviour).
+        ALL      ///< Fill the whole viewport.
     } OpaqueMode;
 
     /// Interpolation colour space for multi-stop blending.
@@ -170,21 +170,16 @@ namespace EdgeLighting
     } ColorStop;
 
     /// A travelling coloured light on the perimeter. Several can be active at
-    /// once; each contributes additively to the shader output (independent of
-    /// @c NeonRectConfig::intensity), so a segment can shine on a dark arc.
+    /// once; each adds to the shader output, independent of
+    /// @c NeonRectConfig::intensity, so a segment can shine on a dark arc.
     ///
-    /// The @c boost sets its peak brightness (was a multiplier under the old
-    /// multiplicative model; now the segment's absolute amplitude in the
-    /// additive compose). The @c length sets the segment's visible span on the
-    /// perimeter - @c colorStops are laid across that span head-to-tail.
-    ///
-    /// If @c colorStops is empty, the segment inherits the base gradient at
-    /// its current perimeter samples - so a plain boost without stops looks
-    /// like a bright spot in the base colour, matching the old feel.
+    /// @c boost is its peak brightness and @c length its visible span, across
+    /// which @c colorStops are laid head-to-tail. With no stops it takes the base
+    /// gradient's colour: a bright spot in the base colour.
     typedef struct SegmentBoost
     {
         float position = 0.0f; ///< Centre in [0, 1) perimeter position.
-        float length = 0.15f;  ///< Width as a fraction of the perimeter (~2σ).
+        float length = 0.15f;  ///< Width as a fraction of the perimeter (~2 sigma).
         float boost = 0.0f;    ///< Peak brightness (absolute; added on top of the base arc).
         /// Colour stops laid across the segment's span, head-to-tail. Empty
         /// means "inherit the base gradient" - the segment then reads its

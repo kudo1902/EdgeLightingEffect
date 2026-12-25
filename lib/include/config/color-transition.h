@@ -41,9 +41,8 @@ namespace EdgeLighting
         float duration = 0.0f;
 
         /// The fade was retargeted while another was in flight: approach the
-        /// target exponentially instead of by smoothstep. Restarting a
-        /// smoothstep each retarget moved the ring 0.9% of the way a frame, so
-        /// a one-second colour drag ended with 23% of it on screen (V34).
+        /// target exponentially instead of by smoothstep, which restarted at
+        /// every retarget would barely move.
         bool chase = false;
 
         bool Active() const { return !from.empty(); }
@@ -66,7 +65,7 @@ namespace EdgeLighting
     /// A time before the fade's start gives @c from; an inactive fade, a
     /// size mismatch or a non-positive duration give @p to, and so does a
     /// non-finite @p time (logged once): a NaN would otherwise reach the
-    /// ring bytes (I130).
+    /// ring bytes.
     /// @return true once the fade has landed (out is then exactly @p to).
     inline bool EvaluateRing(const ColorTransition &transition, const std::vector<float> &to,
                              double time, std::vector<float> &out)

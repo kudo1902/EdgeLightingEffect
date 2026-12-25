@@ -173,11 +173,8 @@ namespace EdgeLighting
                              hueToRgb(p, q, h - 1.0f / 3.0f));
         }
 
-        /// Blend two stops. The colour blends in @p space; alpha always blends
-        /// linearly, because it is an emission scale (see @ref SampleRing)
-        /// rather than a colour channel - there is no hue-space analogue for
-        /// it, and routing it through HSV/HSL would make a fade depend on the
-        /// blend space.
+        /// Blend two stops: the colour in @p space, alpha always linearly, since it is
+        /// an emission scale and not a colour channel.
         inline glm::vec4 BlendStops(glm::vec4 a, glm::vec4 b, float t, BlendSpace space)
         {
             float alpha = glm::mix(a.a, b.a, t);
@@ -185,12 +182,8 @@ namespace EdgeLighting
             {
                 glm::vec3 ha = (space == BlendSpace::HSV) ? RgbToHsv(glm::vec3(a)) : RgbToHsl(glm::vec3(a));
                 glm::vec3 hb = (space == BlendSpace::HSV) ? RgbToHsv(glm::vec3(b)) : RgbToHsl(glm::vec3(b));
-                // An ACHROMATIC stop - white, a grey, black - has no hue, and
-                // the conversions report 0, red, for it; blending toward that
-                // swept the hue through colours neither stop has (blue -> white
-                // peaked at pink in HSV, V33). It takes the other stop's hue,
-                // so only the saturation and the value / lightness move. Its
-                // saturation is 0, or for HSV its value is (black).
+                // A grey stop has no hue, and the conversions report 0 (red) for it: it takes
+                // the other stop's hue, or a blue -> white blend passes through pink.
                 const auto achromatic = [space](const glm::vec3 &c)
                 { return c.y <= 1e-6f || (space == BlendSpace::HSV && c.z <= 1e-6f); };
                 if (achromatic(ha) && !achromatic(hb))
@@ -219,36 +212,18 @@ namespace EdgeLighting
             return glm::vec4(glm::mix(glm::vec3(a), glm::vec3(b), t), alpha);
         }
 
-        /// Quantise a [0, 1] colour channel to 8 bits, rounding to nearest.
-        ///
-        /// The `+ 0.5f` is the whole point. Without it the cast truncates, so
-        /// every baked texel lands up to 1 LSB low and about 0.5 LSB low on
-        /// average, across all three LUTs - a systematic darkening of the
-        /// authored colours. GL's own float-to-unorm conversion rounds, so
-        /// truncating here was the CPU bake disagreeing with the hardware it
-        /// feeds. The clamp comes after the bias so 1.0 still maps to 255.
+        /// Quantise a [0, 1] channel to 8 bits, rounding to nearest as GL's own
+        /// float-to-unorm conversion does. A bare cast truncates and darkens.
         inline unsigned char ToByte(float v)
         {
             return static_cast<unsigned char>(std::clamp(v * 255.0f + 0.5f, 0.0f, 255.0f));
         }
 
-        /// @p stops ordered ascending by position, as @ref SampleRing and
-        /// @ref SampleSpan both require.
-        ///
-        /// Call this once when baking a LUT, not per sample - it copies. The
-        /// sort is stable, so stops sharing a position keep their authored
-        /// order (which decides which one wins the hard edge between them),
-        /// and an already-sorted list comes back byte-identical.
-        ///
-        /// Ordering is not something a caller can be relied on to maintain:
-        /// nothing in @ref NeonRectConfig enforces it, the debug UI lets a stop be
-        /// dragged past its neighbour, and a bound @c NEON_RECT_SEGMENT_STOP_POSITION
-        /// animation can drive two stops through each other mid-playback. An
-        /// unsorted ring does not fail loudly - it renders a silently wrong
-        /// gradient (a 4-stop ring authored out of order disagreed with the
-        /// sorted one at 7 of 8 sample positions and never reached two of its
-        /// four colours), so the renderers sort at the bake instead of trusting
-        /// the input.
+        /// @p stops in ascending position, as @ref SampleRing and @ref SampleSpan
+        /// require; an unsorted list gives a wrong gradient, not an error, and nothing
+        /// upstream guarantees the order (an animation can move one stop past
+        /// another). Stable: stops at one position keep their order, which decides the
+        /// hard edge between them. Copies, so sort once per bake, not per sample.
         inline std::vector<ColorStop> SortStops(std::vector<ColorStop> stops)
         {
             std::stable_sort(stops.begin(), stops.end(),
@@ -259,35 +234,15 @@ namespace EdgeLighting
             return stops;
         }
 
-        /// Sample a CYCLIC stop ring at normalised perimeter position @p pos:
-        /// past the last stop the walk wraps back round to the first.
+        /// Sample a cyclic stop ring at perimeter position @p pos: past the last stop
+        /// it wraps to the first. For @c NeonRectConfig::colorStops. The rows of an arc
+        /// or a segment are spans, not rings: @ref SampleSpan. Using the wrong one is
+        /// silent.
         ///
-        /// The counterpart is @ref SampleSpan, which holds its end colours
-        /// instead. Neither is the "default" - they describe two different data
-        /// shapes, and picking the wrong one is silent:
+        /// Returns straight RGBA; do not premultiply. Alpha scales the emission, and
+        /// the shader normalises the gathered colour, which would divide it back out.
         ///
-        ///   ring - @c NeonRectConfig::colorStops. Genuinely circular (position 1.0
-        ///          IS position 0.0), baked into a @c GL_REPEAT texture.
-        ///   span - a per-arc or per-segment row, laid head-to-tail across a
-        ///          finite stretch and baked @c CLAMP_TO_EDGE.
-        ///
-        /// Both are named for their domain so the mismatch is visible at the
-        /// call site; baking a span with this function is what produced the
-        /// reversed gradients described in @ref SampleSpan.
-        ///
-        /// Returns straight (non-premultiplied) RGBA. The @c .a channel is the
-        /// stop's emission scale at this position: the renderers bake it into
-        /// the LUT alpha channel and the neon shaders apply it to the emission
-        /// MAGNITUDE, not to the colour - see the alpha gather in neon.frag.
-        /// Premultiplying here would be wrong: the shader normalises the
-        /// gathered colour to unit magnitude (@c acc/wsumLit), which would
-        /// divide any alpha folded into RGB straight back out.
-        ///
-        /// @note @p stops must be sorted ascending by @c position - the ring
-        ///       walk below assumes it, and an unsorted list yields a silently
-        ///       distorted gradient rather than an error. Run them through
-        ///       @ref SortStops first; the renderers do this once per LUT bake,
-        ///       so anything reaching the shaders is already ordered.
+        /// @pre @p stops sorted (@ref SortStops).
         inline glm::vec4 SampleRing(float pos,
                                     const std::vector<ColorStop> &stops,
                                     BlendSpace blendSpace)
@@ -332,26 +287,11 @@ namespace EdgeLighting
             return stops[0].color;
         }
 
-        /// Sample a NON-cyclic head-to-tail span at @p pos, holding the first
-        /// and last stop colours outside the stops' own range.
+        /// Sample a head-to-tail span at @p pos: outside the stops' range it holds the
+        /// first or last colour. For the rows of an arc or a segment; the cyclic
+        /// @ref SampleRing would wrap the last colour into the span's head.
         ///
-        /// The counterpart of @ref SampleRing - see there for which data shape
-        /// takes which. This one is for the per-segment and per-arc atlas rows,
-        /// which are laid out head-to-tail across a finite stretch (see
-        /// @ref SegmentBoost) and sampled @c CLAMP_TO_EDGE.
-        ///
-        /// Baking those rows with the cyclic sampler put the wrap interval
-        /// inside the visible span: stops at 0.2 and 0.8 rendered the head of
-        /// the row (t = 0) as a blend of the LAST and FIRST colours rather than
-        /// the first, and ramped the tail back toward the head colour instead
-        /// of holding it. A two-stop white-to-red span came out white, red,
-        /// then white again. The two samplers agree exactly at the midpoint,
-        /// which is why it was easy to miss - the error lives at the ends,
-        /// where the emission is dimmest.
-        ///
-        /// @note @p stops must be sorted ascending by @c position - run them
-        ///       through @ref SortStops first, exactly as @ref SampleRing
-        ///       requires.
+        /// @pre @p stops sorted (@ref SortStops).
         inline glm::vec4 SampleSpan(float pos,
                                     const std::vector<ColorStop> &stops,
                                     BlendSpace blendSpace)
@@ -382,13 +322,11 @@ namespace EdgeLighting
             return stops[count - 1].color;
         }
 
-        /// The smallest ring the LUTs bake: only a guard against a nonsense
-        /// width reaching glTexImage2D (the documented range is 32-256).
+        /// The narrowest ring a LUT bakes.
         constexpr int MIN_RING_SIZE = 4;
 
-        /// The widest ring the LUTs bake: GLES 3.0 guarantees GL_MAX_TEXTURE_SIZE of
-        /// only 2048, so a wider ring may not upload (I112). The field table's max
-        /// for gradientLutSize is this value.
+        /// The widest ring a LUT bakes: the texture size GLES 3.0 guarantees. The
+        /// field table's maximum for gradientLutSize.
         constexpr int MAX_RING_SIZE = 2048;
 
         /// A ring width as the LUTs use it: inside [MIN_RING_SIZE, MAX_RING_SIZE].
@@ -397,21 +335,18 @@ namespace EdgeLighting
             return std::clamp(size, MIN_RING_SIZE, MAX_RING_SIZE);
         }
 
-        /// The base colour ring of @p stops as RGBA floats, @p size texels
-        /// (clamped to MIN_RING_SIZE): what GradientRingLUT bakes, and the
-        /// target a ColorTransition fades toward.
+        /// The ring of @p stops as RGBA floats, @p size texels (clamped): what
+        /// GradientRingLUT bakes and a ColorTransition fades toward.
         inline std::vector<float> BakeRing(const std::vector<ColorStop> &stops, BlendSpace space, int size)
         {
             size = ClampRingSize(size);
-            // Sorted once here, not per texel - SampleRing walks the ring in
-            // order and an unsorted list bakes a silently wrong gradient.
+            // Sorted once here, not per texel.
             const std::vector<ColorStop> sorted = SortStops(stops);
             std::vector<float> ring(static_cast<size_t>(size) * 4);
             for (int i = 0; i < size; ++i)
             {
-                // t = i / size, NOT i / (size - 1): the ring is cyclic, so the
-                // last texel must land one step BEFORE the wrap point rather
-                // than on it, or the gradient repeats its first colour.
+                // i / size, not i / (size - 1): the ring is cyclic, so its last texel sits
+                // one step before the wrap.
                 const float t = static_cast<float>(i) / static_cast<float>(size);
                 const glm::vec4 c = SampleRing(t, sorted, space);
                 ring[i * 4 + 0] = c.r;

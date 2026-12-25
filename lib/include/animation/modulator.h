@@ -71,7 +71,7 @@ namespace EdgeLighting
         SINE,     ///< Smooth periodic (default).
         TRIANGLE, ///< Linear up + linear down.
         SQUARE,   ///< Hard on/off - useful for strobes.
-        SAWTOOTH  ///< Linear ramp 0→1, snap back.
+        SAWTOOTH  ///< Linear ramp 0->1, snap back.
     } Waveform;
 
     /// @brief Periodic modulator producing a waveform in [min, max].
@@ -289,7 +289,7 @@ namespace EdgeLighting
 
     /// @brief Product of two modulators.
     /// @details Useful for amplitude-modulating an oscillator with a slow
-    ///          envelope (e.g. fade-in × pulse).
+    ///          envelope (e.g. fade-in x pulse).
     class Multiplier : public Modulator
     {
     public:

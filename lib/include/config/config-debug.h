@@ -14,15 +14,9 @@ namespace EdgeLighting
     /// passes.
     typedef struct DebugConfig
     {
-        /// Master switch for the overlay layer. Defaults ON, and so does
-        /// @c showWireframe, so a registered @ref DebugRenderer draws the
-        /// bounding box out of the box exactly as the old WireframeRenderer
-        /// did. This is the mute for turning the whole layer off without
-        /// disturbing which overlays were selected.
-        ///
-        /// Applies to the four overlays only. @c opaqueOnly is a mode of the
-        /// neon renderer, not something this layer draws, so it is not gated
-        /// by this flag.
+        /// Master switch for the four overlays: mutes the layer and keeps which
+        /// overlays were selected. @c opaqueOnly is a mode of the neon renderer, not
+        /// an overlay, so this does not gate it.
         bool enable = true;
 
         /// Draw the baked gradient LUT texture as a horizontal strip at the
@@ -35,14 +29,10 @@ namespace EdgeLighting
         /// against the LUT strip and the on-screen glow.
         bool showColorStops = false;
 
-        /// Draw a 1 px bounding box around the rectangle. Deliberately SHARP
-        /// even when @c RectGeometry::cornerRadius is set: it shows the extent
-        /// the config asked for, not the rounded outline the neon traces, so
-        /// the two can be compared.
-        ///
-        /// Defaults ON, unlike the two overlays above - this is the old
-        /// @c WireframeConfig::enable, kept at its original default so a host
-        /// that had the box sees no change. Still gated by @c enable.
+        /// Draw a 1 px bounding box around the shape. Sharp even when
+        /// @c RectGeometry::cornerRadius is set: it shows the extent the config asks
+        /// for, to compare with the rounded outline the neon traces. The one overlay
+        /// on by default; still gated by @c enable.
         bool showWireframe = true;
 
         /// Colour of that box. Opaque green by default: it reads against the

@@ -26,7 +26,7 @@ namespace EdgeLighting
     class UniformBuffer
     {
     public:
-        /// Makes the object; calls no GL function (I115). The UBO is generated
+        /// Makes the object; calls no GL function. The UBO is generated
         /// by the first SetData / BindBase.
         /// @param name  Optional label used in log messages (default "unnamed").
         UniformBuffer(const char *name = nullptr)

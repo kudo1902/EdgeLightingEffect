@@ -9,14 +9,10 @@
 
 namespace EdgeLighting
 {
-    /// @brief Two values that swap every half period: @c +base, then @c -base,
-    ///        with an abrupt flip, forever.
-    /// @details The step is taken from the half-period count
-    ///          @c floor(time / halfPeriod), odd counts negative. It is NOT an
-    ///          @ref Oscillator with a SQUARE waveform: that reduces time to a
-    ///          cycle phase first, and a flip on the very boundary rounds the
-    ///          other way. This is the shape @ref MakeHueRotationReverse needs
-    ///          to stay bit-identical to the animation it replaced.
+    /// @brief Two values that swap every half period: @c +base, then @c -base.
+    /// @details Not an @ref Oscillator with a SQUARE waveform, which reduces time
+    ///          to a cycle phase first and rounds a flip on the boundary the other
+    ///          way. For @ref MakeHueRotationReverse.
     class AlternatingSign : public Modulator
     {
     public:
@@ -31,9 +27,8 @@ namespace EdgeLighting
             {
                 return mBase;
             }
-            // The parity of the half-period count, taken in double: an int cast of
-            // floor(t / half) is undefined past INT_MAX (a long run, a tiny half).
-            // fmod keeps the sign of its operand, so an odd count is +/-1.
+            // The half-period count's parity, in double: an int cast of it would
+            // overflow on a long run. fmod keeps the sign, so an odd count is +/-1.
             const double count = std::floor(time / static_cast<double>(mHalfPeriod));
             return std::fabs(std::fmod(count, 2.0)) == 1.0 ? -mBase : mBase;
         }
@@ -44,13 +39,10 @@ namespace EdgeLighting
     };
 
     /// @brief One output of the three-phase arc wipe (grow, chase, shrink).
-    /// @details The wipe sets TWO channels of one arc, its start and its length,
-    ///          from one timeline, so each is a modulator over the same phase
-    ///          math: bind one @c START and one @c LENGTH built from the same
-    ///          arguments. The math is the one @c ArcWipe used (see
-    ///          @ref MakeArcWipe for the geometry): per-phase durations that keep
-    ///          the head and the tail at one constant speed, an optional easing
-    ///          of the whole timeline, a start wrapped into [0, 1).
+    /// @details The wipe sets an arc's start and its length from one timeline:
+    ///          bind one @c START and one @c LENGTH built from the same arguments.
+    ///          Phase durations keep the head and the tail at one constant speed.
+    ///          See @ref MakeArcWipe.
     class ArcWipeProfile : public Modulator
     {
     public:
@@ -104,10 +96,8 @@ namespace EdgeLighting
             float arcStart = mStartPos;
             float arcLength = 0.0f;
 
-            // The curve maps [0, 1] to [0, 1]; multiplying back by the duration
-            // keeps t in seconds for the phase comparisons. A one-shot (or a LOOP
-            // wrapped at the duration), so the time is bounded by it and a float
-            // holds it exactly enough.
+            // Multiplied back by the duration, so t stays in seconds for the phase
+            // comparisons. Bounded by the duration, so a float holds it.
             float t = static_cast<float>(time);
             float dur = mDuration;
             if (mCurve && dur > 0.0f)

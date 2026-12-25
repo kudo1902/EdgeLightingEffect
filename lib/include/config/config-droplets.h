@@ -10,16 +10,13 @@ namespace EdgeLighting
     /// Rain-on-glass droplets configuration.
     ///
     /// Droplets live in a band that follows the rounded-rect perimeter, whose
-    /// thickness is @c bandWidth and whose side comes from
-    /// @c Shape::glowSide of the shape it follows. Rain falls with screen-space gravity, so it
-    /// streaks down the vertical runs of the band and beads along the
-    /// horizontal ones. Droplet size scales with @c bandWidth, so the effect
-    /// holds up however thin the band is.
+    /// thickness is @c bandWidth and whose side comes from @c Shape::glowSide of
+    /// the shape it follows. Rain falls with screen-space gravity, so it streaks
+    /// down the vertical runs of the band and beads along the horizontal ones.
+    /// Droplet size scales with @c bandWidth.
     ///
-    /// Drops are self-lit (transparent body + crescent rim + specular dot);
-    /// there is no framebuffer capture or refraction pass. Refraction had
-    /// nothing to displace over the smooth neon gradient this band lives on,
-    /// so the whole capture/lens/wet-glass path was removed.
+    /// Drops are self-lit (transparent body, crescent rim, specular dot); nothing
+    /// behind them is captured or refracted.
     typedef struct DropletsConfig
     {
         bool enable = false; ///< Enable or disable the droplets renderer

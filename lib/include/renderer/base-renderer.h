@@ -20,7 +20,7 @@ namespace EdgeLighting
     /// each frame is @ref Update, then every layer's @ref RenderOffscreen, then
     /// every layer's @ref Render.
     ///
-    /// @par One effect, no re-entry (I121)
+    /// @par One effect, no re-entry
     /// A renderer belongs to ONE effect: @ref EdgeLightingEffect::AddRenderer
     /// refuses one already in an effect, which frees it when destroyed. While the
     /// effect calls into a renderer, a call back into that effect that would

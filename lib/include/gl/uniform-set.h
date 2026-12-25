@@ -3,7 +3,7 @@
 
 #include "gl/pass-key.h"
 
-/// One list of a pass's uniforms that both KEYS and (from D5 on) APPLIES them,
+/// One list of a pass's uniforms that both keys and applies them,
 /// so a uniform cannot be uploaded without being part of the pass's reuse key:
 /// the rule "add an input to the pass's key" has nothing left to forget.
 ///

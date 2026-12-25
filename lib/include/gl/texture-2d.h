@@ -59,7 +59,7 @@ namespace EdgeLighting
         {
             Bind();
             // Sampling is part of what a pass reads: a parameter that really
-            // changes moves the stamp (I130), one that is set again does not.
+            // changes moves the stamp, one that is set again does not.
             const bool changed = !mParamsSet || mMinFilter != minFilter || mMagFilter != magFilter ||
                                  mWrapS != wrapS || mWrapT != wrapT;
             mParamsSet = true;

@@ -41,11 +41,8 @@ namespace EdgeLighting
         Framebuffer(const Framebuffer &) = delete;
         Framebuffer &operator=(const Framebuffer &) = delete;
 
-        /// Largest attachment count @ref Resize accepts. Sized for what the
-        /// neon's reduced pass used to write (colour + two gather targets);
-        /// its gather buffer now takes at most two. GL 3.3 guarantees 8 draw
-        /// buffers and GLES 3.0 guarantees 4, so this is never the driver's
-        /// limit on a conforming one.
+        /// Largest attachment count @ref Resize accepts, below the 4 draw buffers
+        /// GLES 3.0 guarantees.
         static constexpr int MAX_COLOR_ATTACHMENTS = 3;
 
         Framebuffer(Framebuffer &&other) noexcept
@@ -328,7 +325,7 @@ namespace EdgeLighting
 
         /// The id bound for DRAWING (0 is the window's default framebuffer). A
         /// state query, which can stall a tiler: the effect asks it once per frame
-        /// and hands the answer to every renderer in the @ref FrameContext (I5).
+        /// and hands the answer to every renderer in the @ref FrameContext.
         /// Never replace it with @ref BindDefault "BindDefault": under an
         /// @c OffscreenCapture the target is a real FBO.
         static GLuint GetBoundId()

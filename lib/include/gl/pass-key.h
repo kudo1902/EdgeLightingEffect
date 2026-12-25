@@ -56,7 +56,7 @@ namespace EdgeLighting
     /// RETAINED, cleared and rebuilt to the same length allocates only the
     /// first time. A fresh local PassKey allocates on every build (it grows
     /// by resize from empty): a pass that builds its key every frame keeps a
-    /// scratch key and clears it (I125).
+    /// scratch key and clears it.
     class PassKey
     {
     public:

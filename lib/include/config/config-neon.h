@@ -183,11 +183,11 @@ namespace EdgeLighting
         // effective mask (arcMask * intensity) at a sample owns its colour
         // and intensity there.
         //
-        //   arcs = { {0, 1, 1} }         → full perimeter lit (default)
-        //   arcs = { {0, 0.5, 1} }       → first half lit
-        //   arcs = { {0.8, 0.4, 1} }     → wraps: lit from 0.8 to 0.2
+        //   arcs = { {0, 1, 1} }         -> full perimeter lit (default)
+        //   arcs = { {0, 0.5, 1} }       -> first half lit
+        //   arcs = { {0.8, 0.4, 1} }     -> wraps: lit from 0.8 to 0.2
         //   arcs = { {0, 0.3, 1},
-        //            {0.5, 0.3, 0.5} }   → two independent slices, second dimmer
+        //            {0.5, 0.3, 0.5} }   -> two independent slices, second dimmer
         //
         // The @ref MakeOutlineTracer / @ref MakeArcWipe animations drive the arc with
         // id 1 (the default arc's) unless given another id.
@@ -196,12 +196,11 @@ namespace EdgeLighting
 
         // --- Colour transition ---
 
-        /// Seconds to cross-fade the baked gradient when the colour stops (or
-        /// blend space) change. 0 = instant snap (the old behaviour). Because
-        /// the fade blends the whole 256-texel LUT rather than pairing stops,
-        /// it works even when the two stop sets differ in count or position.
-        /// The fade runs on the effect's CLOCK: a fade in flight freezes when
-        /// the clock pauses, and a colour edit made while it is paused snaps.
+        /// Seconds to cross-fade the baked gradient when the colour stops (or blend
+        /// space) change; 0 snaps. The fade blends whole rings, so the two stop sets
+        /// may differ in count or position. It runs on the effect's clock: a fade in
+        /// flight freezes when the clock pauses, and a colour edit made while it is
+        /// paused snaps.
         float colorTransitionDuration = 0.3f;
 
         /// The cross-fade in flight toward @c colorStops, DERIVED: stamped into the
@@ -224,7 +223,7 @@ namespace EdgeLighting
     /// The neon LAYER: its switch, the resolution scale every rect shares, and
     /// the rects in z-order (index 0 backmost). Overlapping glows ADD before one
     /// tone map for the backmost four drawing rects (in half float); later rects
-    /// composite over them. An EMPTY @c rects is legal and draws no neon (D10):
+    /// composite over them. An EMPTY @c rects is legal and draws no neon:
     /// everything reading the group is safe on it, and the layers that follow a
     /// shape are unaffected.
     typedef struct NeonConfig
@@ -237,7 +236,7 @@ namespace EdgeLighting
         // --- Resolution and cost knob ---
 
         /// The fraction of the viewport the glow is shaded at, clamped to (0, 1] at
-        /// draw time; default 0.5 (I57). The gather runs at its own coarser scale;
+        /// draw time; default 0.5. The gather runs at its own coarser scale;
         /// the shaded buffer is bilinear-blitted back everywhere but a thin ring
         /// round the edge, re-shaded at FULL resolution, so the filament, the cut and
         /// the cutoffs are full resolution at any value.

@@ -35,7 +35,7 @@ namespace EdgeLighting
     /// any subset; their visual layers composite via additive blending.
     typedef struct Config
     {
-        /// The outlines (E1): a vector so a scene can hold several, one default
+        /// The outlines: a vector so a scene can hold several, one default
         /// shape of id 1. Never indexed by a host: name a shape by id (@ref GetShape).
         std::vector<Shape> shapes = DefaultShapes();
         NeonConfig neon;           ///< The neon layer: its switch, its resolution scale and its rects (each names a shape)
@@ -45,9 +45,9 @@ namespace EdgeLighting
         SpotlightConfig spotlight; ///< Freely placed and aimed cones of light
 
         /// The neon rect at @p index, or nullptr when @p index is negative or
-        /// past @c neon.rects (D10: an empty group has none). THE ONE place the
-        /// animations turn a target index into a rect (step 5):
-        /// a writer that gets nullptr does nothing.
+        /// past @c neon.rects (an empty group has none). The one place the
+        /// animations turn a target index into a rect: a writer that gets nullptr
+        /// does nothing.
         NeonRectConfig *GetNeonRect(int index)
         {
             return (index < 0 || static_cast<size_t>(index) >= neon.rects.size())

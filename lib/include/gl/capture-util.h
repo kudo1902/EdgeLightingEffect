@@ -93,7 +93,7 @@ namespace EdgeLighting
         OffscreenCapture(const OffscreenCapture &) = delete;
         OffscreenCapture &operator=(const OffscreenCapture &) = delete;
 
-        /// Allocates (or reuses) the capture target at @p width × @p height,
+        /// Allocates (or reuses) the capture target at @p width x @p height,
         /// binds it, and sets the viewport to match. Does NOT clear - the
         /// caller's scene draw is expected to.
         /// @return @c false if the size is invalid or the FBO is incomplete, in

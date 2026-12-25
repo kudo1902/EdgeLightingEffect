@@ -1,8 +1,7 @@
 #ifndef _EDGE_LIGHTING_ANIMATION_GROUP_H_
 #define _EDGE_LIGHTING_ANIMATION_GROUP_H_
 
-// AnimationGroup: an Animation that holds others and forwards to them. Split
-// out of animation.h on 2026-12-24; animation.h holds the Animation base.
+// AnimationGroup: an Animation that holds others and forwards to them.
 
 #include "animation/animation.h"
 #include <memory>

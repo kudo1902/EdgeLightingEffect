@@ -9,7 +9,7 @@
 
 namespace EdgeLighting
 {
-    /// The fixed-function state a draw (or a clear) depends on, as ONE value (D4):
+    /// The fixed-function state a draw (or a clear) depends on, as one value:
     /// a pass names its WHOLE state - @ref PipelineState::Opaque "Opaque",
     /// @ref PipelineState::PremultipliedOver "PremultipliedOver",
     /// @ref PipelineState::Screen "Screen", with the modifiers below - and

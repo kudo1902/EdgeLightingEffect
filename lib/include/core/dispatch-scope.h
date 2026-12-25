@@ -6,8 +6,9 @@
 
 namespace EdgeLighting
 {
-    /// Counts the calls into renderers (and host code) an effect has open.
-    /// While it is above 0 the effect's structural calls are refused (I121).
+    /// Counts the calls into renderers (and host code) an effect has open. While
+    /// it is above 0 the effect refuses every call that would change what it is
+    /// walking.
     class DispatchScope
     {
     public:
