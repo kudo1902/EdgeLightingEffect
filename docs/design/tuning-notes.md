@@ -805,7 +805,7 @@ GetFilamentExtent.
 ### Neon geometry
 
 The measurements and the reasons that stood in the comments of the
-`neon-geometry-*.h` and `neon-glow-cover-dirty.h` headers, moved here verbatim
+`neon-geometry*.h` and `neon-glow-cover-layout.h` headers, moved here verbatim
 on 2026-12-25. The headers keep the rule.
 
 `GetRegionLayout` (`REGION_ORIGIN_SNAP`):

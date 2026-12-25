@@ -1222,6 +1222,9 @@ now on a host's include path. They are not the API: add a layer with
 `AddRenderer(RendererLayer)` and configure it through `Config`. Their classes
 change without a note here.
 
+**One GL header is gone.** `gl/texture.h` is part of `gl/texture-2d.h`; `Texture` is
+unchanged. Include `gl/texture-2d.h` for either class.
+
 **What still holds.** A host can include the API beside `<OpenGL/gl3.h>` or its
 own glad, in any order. That was a property of the root; it is now a property
 of the folder. Every header is GL-free except those in `gl/`, in

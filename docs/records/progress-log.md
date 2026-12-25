@@ -16,6 +16,19 @@ Found on the way: built standalone, `neon-scale-check` had not compiled since
 `batch-reference` silently; the probes now search every header. What a host
 changes: [upgrade notes section 26](../guides/upgrade-notes.md#26-one-header-root-2026-12-25).
 
+### Fewer headers
+
+99 -> 88 headers, `renderer/neon/` 30 -> 20 (owner: the tree felt fragmented).
+The seven `neon-geometry-*.h` parts are three files, the coverage table's four are
+one, `mesh-upload.h` and `neon-instance-retry.h` (one function each) sit beside
+`NeonDetail::Mesh` and `NeonRenderer`, and `gl/texture.h` is in `texture-2d.h`.
+Why: every source included the whole family, so the split cost files and hid
+nothing. The include lists copied when the neon sources were split are cut to what
+clangd's include checker says each uses, 315 -> 122 lines, and `neon-geometry.h`
+takes `neon-rect-types.h` instead of all of `neon-instance.h`. No function body
+changed. Cover set byte-identical, ctest 646/646, `check`, `uniforms`, `mirrors` and
+`context-loss` pass.
+
 ### Header comments
 
 Every header read and its comments cut to what a thing means, its contract,
