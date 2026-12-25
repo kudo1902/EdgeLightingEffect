@@ -802,6 +802,174 @@ GetFilamentExtent.
 ```
 
 
+### Neon geometry
+
+The measurements and the reasons that stood in the comments of the
+`neon-geometry-*.h` and `neon-glow-cover-dirty.h` headers, moved here verbatim
+on 2026-12-25. The headers keep the rule.
+
+`GetRegionLayout` (`REGION_ORIGIN_SNAP`):
+
+```text
+A reduced buffer sized to the glow window @p window of a grid of
+@p grid texels (the instances' own buffers once several rects draw,
+plan section 5): the window with its corner snapped DOWN to a
+multiple of REGION_ORIGIN_SNAP and its far side snapped UP to one
+(or the grid's edge, so a window reaching the viewport's edge ends
+where the viewport-wide buffer does and a bilinear read clamps to
+the same texel). Why snap: the buffer is drawn through the grid's
+own projection with the viewport shifted by minus the origin, which
+keeps every vertex and texel centre where it is in a grid-sized
+buffer - but the GPU's varying interpolation is not shift
+invariant in the last float bits, and a shift that is not a multiple
+of its tile size moved a few texels by one 8-bit level (373 pixels
+in 1728 frames at 1 texel granularity, 7 at 32). The cost is under
+REGION_ORIGIN_SNAP texels of margin on each side, clamped to the
+grid.
+```
+
+`GetBufferRegion`, why the gather's region is never cut at the viewport:
+
+```text
+
+NEVER capped at the viewport: ending the buffer AT the viewport's
+edge, as the reduced buffer does, leaves a reader's bilinear
+footprint clamping to the last texel - harmless at the reduced
+buffer's pitch, but a gather texel is 1 / gatherScale px (11 px for
+an 800 x 500 rect), and a rect running off the bottom of the frame
+read 5/255 off 1.0 along the last rows from holding one gather value
+across them.
+
+The texel grid stays where a viewport-sized buffer would put it -
+texel centres (i + 0.5) / @p scale from the viewport's corner - so a
+reader still lands on the same texel centres. The texel COUNT comes
+from the unsnapped box plus one, which covers the box whatever its
+offset from that grid, so a rect that moves without reaching the
+viewport's edge keeps the same buffer. Rounding it up to
+REGION_ALLOC_STEP grows the region on its upper side; the texels
+past what was asked for are cleared and never read.
+```
+
+`GetViewportRegion`, why the projection covers the exact extent:
+
+```text
+The whole viewport at @p scale, for the rect centred at
+@p centerFull: what the reduced buffer covers, as the neon's shared
+buffer (SharedBufferId::NEON) - so a reader's uv is its pixel over
+the viewport, wherever the rect is. @c floor(viewport * scale)
+texels (GetScaledExtent) drawn through an ortho over the EXACT
+scaled extent, viewport * scale.
+
+The exact extent is a global stretch, not a rounding detail. Map
+the truncated texel count instead and the round trip (draw at
+x * scale, blit back over the viewport) scales everything by
+viewport * scale / floor(viewport * scale), pushing it outward from
+the viewport origin by an amount that grows with distance from it:
+measured on a 1234 px viewport at scale 0.7, the outside-cutoff
+boundary landed 0.9 px past its stated size. With the exact extent
+the buffer just samples at floor(viewport * scale) / viewport rather
+```
+
+`GetGlowMargin`, why the margin is a function of the glow alone:
+
+```text
+bounds the far region instead of a per-fragment discard
+(tiler-friendly). Factors come from the shared neon-tuning.h.
+
+glowRadius ONLY - deliberately not the old
+max(glowRadius * RADIUS, sampleSpacing * SPACING). sampleSpacing is
+perimeter / NEON_MAX_LOOP_SAMPLES, so the spacing term won on any
+reasonably large rect at default glowRadius and made the quad - and
+with it the distance the bloom got truncated at, and the brightness
+it still had there - track the rect size: the fade began at 250 px on
+a 200x150 rect and 1542 px on a 1920x1080 one. The bloom's reach is a
+function of glowRadius and nothing else, so that is all that sizes the
+quad now. It also caps the worst case: the old spacing term asked for
+a ~5800x4900 px quad on a 1920x1080 rect.
+
+The wide bloom (1/D tail) stays visible further out as bloomStrength /
+intensity rise, so grow the quad with them. The shader reproduces this
+exact expression to place its bloom pedestal, which is what lets the
+margin stay this tight without the truncation showing - keep the two
+in step.
+```
+
+`FillsWholeViewport`, why the test is not `mode == ALL`:
+
+```text
+Does this config's opaque fill cover EVERY pixel at coverage 1?
+
+The question the fill passes actually need answered is not "which
+OpaqueMode did the host pick" but "is the coverage uniformly 1",
+because that is what decides between a scissored glClear and a
+shaded draw. ALL says so by definition. BOTH says so too whenever
+NEITHER of the fill's cutoffs is enabled - and since both default to
+disabled (@ref NeonRectConfig::opaqueInsideCutoff / opaqueOutsideCutoff),
+that is the state a host lands in by simply selecting BOTH. The
+glow's own cutoffs play no part: they no longer shape the fill.
+
+Trace it: a disabled cutoff arrives as CUTOFF_DISABLED_SIZE, so in
+black-rect.frag dIn = d + 1e6 is hugely positive and dOut = d - 1e6
+hugely negative, both smoothsteps saturate, and coverage is exactly
+1 at every fragment. @ref NeonInputs::SetupFillGeometry independently
+degenerates its ring to a solid +-1e6 quad in the same case (the
+hole collapses to zero extent). The two together were drawing the
+whole viewport through the shader to write what a clear writes -
+measured at ~0.4 ms per frame at 3840x2160, the exact cost the ALL
+clear path exists to avoid.
+
+Deliberately NOT normalised into the stored config: the config
+getters round-trip @c opaqueMode, so a host that sets BOTH must
+read BOTH back. This is a render-time question, asked at both the
+geometry build and the draw so the two cannot disagree.
+
+The partial cases stay on the shader path, and must: BOTH with one
+cutoff enabled is bounded on that side, OUTSIDE with its cutoff
+disabled covers the viewport MINUS the rect interior, and INSIDE
+with its cutoff disabled covers only the interior. None of those is
+a clear.
+```
+
+`NeonPasses::RenderFillPass`, what the clear is worth: with
+`debug.opaqueOnly` isolating the pass, 3600 x 2126, min of 200 frames around
+`glFinish`, `BOTH` with its cutoffs off took 1.18 ms through the shader and
+0.59 ms as a clear, stable to 0.07 ms, byte-identical. It saves the fragments,
+the blending and the vertex work, nothing more: the clear is scissored and
+runs mid-pass, so on a tiler it does not avoid the tile load (reasoned, not
+measured on a device).
+
+`GetGlowCoverDirtyArcPieces`, an arc that only moved:
+
+```text
+An arc whose ends moved but whose intensity and abut flags did
+not: its trapezoid is a ramp at each end and a plateau between,
+so its coverage changed only where an end's ramp was or is - from
+the old end to the new, the short way, plus the feather each
+side. Not elsewhere, provided the arc never shrinks through 0 or
+grows through the whole ring on the way, which `wrapped` checks.
+So a wipe re-bakes round its head, a travelling arc round both
+ends, rather than every piece either support meets.
+
+"Moved" is BITWISE, since the table is compared - and has to stay -
+texel for texel with a full bake: an end moved if the float the
+bake computes it as changed (arc.x for the tail, arc.x + arc.y for
+the head, which a start wrapping past 0 changes by a whole lap
+with the head where it was), or if its ramp's width did (the bake
+caps each feather at ARC_FEATHER_MAX_SHARE of the length, computed
+here as arcsOnPiece computes it). And when ONE end moved, the
+pieces holding the other end's ramp that lie half a perimeter on
+from the moved band are dirtied too: arcsOnPiece shifts each
+arc's image by k = floor(lo + 0.5), lo measured from one end, so
+an end passing a piece's antipode sends that piece's other ramp
+down another float path to the same value. (A piece wholly on the
+plateau or off the arc clips to the same span or to nothing
+whatever k is.) Measured: without both rules 1 table in 795
+random edits differed from a full bake by a half-float step.
+
+Never more than the two supports: those are exact too, and for a
+short arc they are the smaller set.
+```
+
 ## Spotlight
 
 From [`spotlight-tuning.h`](../../lib/include/renderer/spotlight/spotlight-tuning.h).
@@ -962,6 +1130,15 @@ as segments get longer: at 12 the deepest cut measured is ~1.7 px against
 other side. See the widening note in buildStrips for the grid evaluation,
 and re-run it before shipping a lower value.
 ```
+
+### Strip rebuild
+
+`SpotlightRenderer::buildStrips` runs whenever `Config::spotlight` or the
+resolved clip changes, so every frame under an animation of a lamp. Over 2,000
+rebuilds, best of nine runs: about 20 us for one lamp and 32 us for eight, the
+upload of at most 37 KB included, or 0.1 - 0.2% of a 16.7 ms frame. Taken
+before the clip attribute, which added one float per vertex. Moved here from
+`spotlight-renderer.h` on 2026-12-25.
 
 ### Spotlight dither
 
