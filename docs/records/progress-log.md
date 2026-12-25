@@ -84,6 +84,23 @@ Two files whose names had stopped being true were renamed: `neon.vert` is `quad.
 calls it the fill. Older entries here keep the old names. The 30 generated programs are
 byte-identical but for comments naming the two files.
 
+### Documents
+
+- The status lines said "nothing built" of work that is: the redesign plan (phases A to
+  F), the batch plan (C1 to C6; C7 needs other GPUs), the multi-rect steps and the render
+  kit. The index listed five of them as proposals.
+- `review-findings.md`'s open items hold only open ones. I86, I90 and I93 were fixed, I91
+  went with the C ABI, I83 is cut to what D4 left, V39 has an entry of its own, and the
+  audit's closed items moved under "What is left".
+- `docs/perf/` held one file, now in `docs/design/`. The upgrade notes' table of removed
+  C functions is a pointer to git.
+- `CLAUDE.md` went from 180 KB to 25 KB. It is read whole into every session, and most of
+  it was mechanism and measurement. That text moved, unedited but for headings and links,
+  to [`internals.md`](../guides/internals.md); what stayed is each rule and a link to its
+  section. A rule nobody can find is lost, so the split was checked line by line: every
+  old line is in one of the two files, but for the document list (the index has it) and
+  the setup steps, which were reworded.
+
 ### Header comments
 
 Every header read and its comments cut to what a thing means, its contract,
