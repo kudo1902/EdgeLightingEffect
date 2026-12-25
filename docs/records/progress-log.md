@@ -5,6 +5,17 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-25 - One header root
+
+`lib/internal/` folded into `lib/include/` at the same relative paths and the
+`edge-lighting-internal` target removed (owner). No include line changed. The
+GL-free rule E2 introduced is now by folder, one regex in `lib/CMakeLists.txt`
+that both header gates read; `gl-kit-host` compiles every header in one file.
+Found on the way: built standalone, `neon-scale-check` had not compiled since
+`config.h` was split (its `Shape` probe read that one file) and dropped
+`batch-reference` silently; the probes now search every header. What a host
+changes: [upgrade notes section 26](../guides/upgrade-notes.md#26-one-header-root-2026-12-25).
+
 ## 2026-12-23 - NeonInstance shrunk
 
 1d99640..92067ec, a pure refactor (the batch plan has the note): one rect's

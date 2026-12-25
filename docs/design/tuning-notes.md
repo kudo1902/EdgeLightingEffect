@@ -18,7 +18,7 @@ leave what it replaced in place rather than rewriting it.
 
 ## Neon
 
-From [`neon-tuning.h`](../../lib/internal/renderer/neon/neon-tuning.h).
+From [`neon-tuning.h`](../../lib/include/renderer/neon/neon-tuning.h).
 
 ### The file and its conventions
 
@@ -804,7 +804,7 @@ GetFilamentExtent.
 
 ## Spotlight
 
-From [`spotlight-tuning.h`](../../lib/internal/renderer/spotlight/spotlight-tuning.h).
+From [`spotlight-tuning.h`](../../lib/include/renderer/spotlight/spotlight-tuning.h).
 
 ### The file, who reads what, and the solve
 
@@ -1092,7 +1092,7 @@ one the dither removes.
 
 ## Lens flare
 
-From [`lens-flare-tuning.h`](../../lib/internal/renderer/lens-flare/lens-flare-tuning.h).
+From [`lens-flare-tuning.h`](../../lib/include/renderer/lens-flare/lens-flare-tuning.h).
 
 ### The ghost gates and their derivations
 
@@ -1214,7 +1214,7 @@ undithered output.
 
 ## Droplets
 
-From [`droplets-tuning.h`](../../lib/internal/renderer/droplets/droplets-tuning.h).
+From [`droplets-tuning.h`](../../lib/include/renderer/droplets/droplets-tuning.h).
 
 ### The file
 

@@ -25,8 +25,8 @@ then a `WARNING` naming the dropped gates, and the configure goes on.
 ## Rule: no GL context
 
 A test never creates a window or a GL context, and never calls a function that
-touches GL. The binary links `edge-lighting-internal` (the library, its
-internal headers and, as the host, this tree's glad) only for the pure CPU code; calling any `gl*` function would crash. Test only headers and
+touches GL. The binary links `edge-lighting` and, as any host that includes
+GL headers does, this tree's glad; calling any `gl*` function would crash. Test only headers and
 units that compute, not draw.
 
 ## What is tested
@@ -63,9 +63,7 @@ One file per unit, `*-test.cpp`:
 (`neon-scale-check animation-target` is CPU only and registered with ctest by `tools/neon-scale-check/CMakeLists.txt` when the tools are built; it is not part of this binary.)
 (`neon-test-helpers.h` holds the config builders both neon files share.)
 
-The test target links `edge-lighting-internal`, which puts `lib/internal` on
-its include path: that is how the two neon files reach
-`renderer/neon/neon-geometry.h` (one include for the `neon-geometry-*.h`
+The two neon files include `renderer/neon/neon-geometry.h` (one include for the `neon-geometry-*.h`
 family) and `renderer/neon/neon-glow-cover-layout.h` (the same for
 `neon-glow-cover-table.h`, `-pieces.h` and `-dirty.h`). A test's expected value comes from the
 function's own comment, `CLAUDE.md` or a hand computation written beside it -
@@ -93,13 +91,13 @@ every rule passing) so a checker that stopped checking fails too:
   any text file `git ls-files` lists (`external/`, `.codegraph/` and binaries
   skipped; its `ALLOWED` map is empty today). It fails, rather than passing,
   when git cannot list the files, and when fewer than 200 text files are checked.
-- `core-renderer-free` / `core-renderer-free-self-test` - core (`lib/src/core`,
-  `lib/include/core`, `lib/internal/core`) names no concrete renderer
+- `core-renderer-free` / `core-renderer-free-self-test` - core (`core/`, `config/` and
+  `buffer/` under `lib/src` and `lib/include`) names no concrete renderer
   and includes only the renderer interface headers. Its comment stripper is
   string-aware (a `//` or `/*` inside a string literal is not a comment, as in
   `check-neon-isolation.py`); the self-test holds that, plus the include and
   name rules.
-- `neon-isolation` also scans `lib/include` (the public root) and catches `::neon` member-pointer forms such as `&Config::neon`.
+- `neon-isolation` scans `lib/src` and `lib/include`, and catches `::neon` member-pointer forms such as `&Config::neon`.
   The one allow-list entry added is `lib/include/config/config.h`, which defines
   the neon types; every other mention in those roots (`config-fields.h`, the
   animation headers) is a comment, which the check ignores, so no

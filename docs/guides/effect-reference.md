@@ -10,7 +10,7 @@ together) - here we focus on *what the parameters do to the picture*.
 
 Field defaults come from [`lib/include/config/config.h`](../../lib/include/config/config.h);
 tuning constants from
-[`lib/internal/renderer/neon/neon-tuning.h`](../../lib/internal/renderer/neon/neon-tuning.h).
+[`lib/include/renderer/neon/neon-tuning.h`](../../lib/include/renderer/neon/neon-tuning.h).
 When a doc value drifts from those headers, the headers win.
 
 > **Config paths (2026-12-03, step 2b of the several-rects plan).** `NeonConfig`

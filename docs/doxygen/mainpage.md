@@ -9,21 +9,28 @@ type and function promises. The documents under `docs/` explain how and why;
 `docs/README.md` indexes them. Where a document and a header disagree, the
 header wins.
 
-## Two header roots
+## The headers
 
-- **`lib/include/`** is the host's API, by folder:
-  - `core/`: the effect, and the GL context generation.
-  - `config/`: the configuration and its field table.
-  - `animation/`: modulators, animations and recipes.
-  - `renderer/`: the renderer base class, ids and registry.
-  - `buffer/`: the reader's side of a shared buffer.
-  - `util/`: logging, geometry and light ids.
-  - `gl/`: the GL kit (RAII wrappers and pipeline state), the one public
-    folder that includes glad's header.
-- **`lib/internal/`** is the library's own: the five renderers, their tuning
-  headers, the LUTs, `SharedBuffer` and `ScaledTarget`. Only in-tree tools and
-  tests reach it; it is documented here because most of the reasoning lives
-  on its private members (skip keys, caches, pass schedules).
+Every header is under `lib/include/`, by folder.
+
+The host's API includes no GL header, so a host can include it beside its own:
+
+- `core/`: the effect, and the GL context generation.
+- `config/`: the configuration and its field table.
+- `animation/`: modulators, animations and recipes.
+- `renderer/`: the renderer base class, ids and registry.
+- `buffer/`: the reader's side of a shared buffer.
+- `util/`: logging, geometry and light ids.
+
+The rest includes glad's header, so a host that includes it links its own glad:
+
+- `gl/`: the GL kit (RAII wrappers and pipeline state).
+- `renderer/<layer>/`: the five built-in layers, one folder each, and
+  `renderer/lut/`. A host adds a layer by id and configures it through
+  `Config`; these are documented because most of the reasoning lives on their
+  private members (skip keys, caches, pass schedules).
+- `buffer/shared-buffer.h` and `buffer/scaled-target.h`: the producer's side of
+  a shared buffer.
 
 ## Where to start
 

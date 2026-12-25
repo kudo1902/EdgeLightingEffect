@@ -1,7 +1,7 @@
 # Doxygen reference
 
-`Doxyfile` builds an HTML reference from the comments in `lib/include/` and
-`lib/internal/`, with `mainpage.md` as its front page.
+`Doxyfile` builds an HTML reference from the comments in `lib/include/`, with
+`mainpage.md` as its front page.
 
 ## Building it
 

@@ -258,7 +258,7 @@ runtime file I/O, no shader directory to ship.
 - The GLSL version line comes from `lib/CMakeLists.txt` (`330 core` on desktop,
   `300 es` on the mobile branches).
 - `#include "renderer/neon/neon-tuning.h"` pastes in
-  [`renderer/neon/neon-tuning.h`](../../lib/internal/renderer/neon/neon-tuning.h)
+  [`renderer/neon/neon-tuning.h`](../../lib/include/renderer/neon/neon-tuning.h)
   verbatim, so tuning constants are shared between shader and C++ and cannot
   drift. That is why the file is `#define`-based: GLSL ES 3.00 has no
   `constexpr` and rejects the `f` literal suffix, so plain macros are the only

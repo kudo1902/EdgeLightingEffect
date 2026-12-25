@@ -980,6 +980,9 @@ host test that includes the public headers alongside `<OpenGL/gl3.h>`
 compiles, and `nm` shows no glad symbols exported from either library (the
 open glad leak from the 2026-11-08 review).
 
+(Since 2026-12-25 there is one root: `lib/internal/` and the kit's are folded
+into `lib/include/`, and GL-free is a rule by folder. See upgrade notes 26.)
+
 Built (2026-12-19), `578cd76`..`968ade1`, with three owner decisions the
 paragraph above did not have: the library ships NO glad at all (the host owns
 and loads it); the concrete renderer headers are internal; no

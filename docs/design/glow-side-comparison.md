@@ -334,7 +334,7 @@ two ramps and fixed, still live in `neon.frag` afterwards, with the two drawn on
 top of each other at a shared boundary. `CUTOFF_SOFT_FLOOR_PX` moved 0.5 -> 1.0
 to keep the scaled path's ramp unchanged: it was a half width pretending to be a
 width, and the placement table in
-[`neon-tuning.h`](../../lib/internal/renderer/neon/neon-tuning.h) was measured against the
+[`neon-tuning.h`](../../lib/include/renderer/neon/neon-tuning.h) was measured against the
 1.0 buffer px it actually produced.
 
 **Since superseded.** Below scale 1.0 the cutoffs are no longer drawn into the

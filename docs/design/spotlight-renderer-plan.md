@@ -183,7 +183,7 @@ coordinate space.
 
 ## Part 2 - Tuning header and shaders
 
-### `lib/internal/renderer/spotlight/spotlight-tuning.h`
+### `lib/include/renderer/spotlight/spotlight-tuning.h`
 
 Plain `#define`s so the file compiles as both GLSL ES 3.00 and C++, ASCII only,
 same reasoning as `neon-tuning.h`.
@@ -292,7 +292,7 @@ Three places, per the rule in `CLAUDE.md`:
 3. `lib/shaders/shaders.h.in` - add `SPOTLIGHT_VERT_SRC` and
    `SPOTLIGHT_FRAG_SRC`, the latter with `@SPOTLIGHT_TUNING@` above the content.
 
-## Part 4 - The renderer (`lib/internal/renderer/spotlight/spotlight-renderer.h`, `lib/src/renderer/spotlight/spotlight-renderer.cpp`)
+## Part 4 - The renderer (`lib/include/renderer/spotlight/spotlight-renderer.h`, `lib/src/renderer/spotlight/spotlight-renderer.cpp`)
 
 ### Geometry: a solved strip per lamp
 

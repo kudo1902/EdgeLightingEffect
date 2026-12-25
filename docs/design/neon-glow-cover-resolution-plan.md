@@ -420,8 +420,8 @@ harness and on both GPUs:
 | `lib/shaders/neon-pieces.glsl` | Every map takes `vec4 layout` (section 3.1); the four constants leave the maps. |
 | `lib/shaders/neon.frag` | `uniform vec4 uGlowCoverLayout;`, passed to `glowCoverStraightUV` / `glowCoverCornerUV`. |
 | `lib/shaders/neon-glow-cover.frag` | The same uniform; `main()`'s `split` (`2 * OVERHANG + inner`) and the two `*At` calls take it. |
-| `lib/internal/renderer/neon/neon-tuning.h` | `GLOW_COVER_WIDTH` becomes `GLOW_COVER_MAX_WIDTH`, `GLOW_COVER_SHARED` goes, `GLOW_COVER_MIN_WIDTH` and `GLOW_COVER_WIDTH_STEP` join. |
-| `lib/internal/renderer/neon/neon-renderer.h` | `GlowCoverLayout`; `GlowCoverTable::layout`. |
+| `lib/include/renderer/neon/neon-tuning.h` | `GLOW_COVER_WIDTH` becomes `GLOW_COVER_MAX_WIDTH`, `GLOW_COVER_SHARED` goes, `GLOW_COVER_MIN_WIDTH` and `GLOW_COVER_WIDTH_STEP` join. |
+| `lib/include/renderer/neon/neon-renderer.h` | `GlowCoverLayout`; `GlowCoverTable::layout`. |
 | `lib/src/renderer/neon/neon-renderer.cpp` | The layout set at allocation, always `{1024, 64, 32, 16}` in this step. `GetGlowCoverSplit(config, layout)`, `renderGlowCoverPass` and `uploadNeonUniforms` read `mGlowCover.layout`. The `static_assert` on the shared columns becomes a check where the layout is built. |
 
 Gates:

@@ -968,8 +968,8 @@ glad's ~4000 symbols (4508 exports in all, 89 of them the C ABI). Now:
   is `EdgeLighting::Limits::SPOT_BLOOM_SUPPORT`. The tuning headers are
   internal.
 - **CMake.** Link `edge-lighting` (core) and, for the wrappers,
-  `edge-lighting::gl-kit`, plus your glad. `edge-lighting-internal` is for the
-  library's own tools and tests.
+  `edge-lighting::gl-kit`, plus your glad. (`edge-lighting-internal`, for the library's own tools and
+  tests, is gone since: section 26.)
 
 ## 21. Shapes own geometry (E1)
 
@@ -1208,3 +1208,29 @@ and a GL buffer's view all sat in `core/`. `config.h` (1387 lines) and
 `core-renderer-free` now holds all three folders to its rule: the effect,
 the config and the buffers name no concrete renderer.
 
+
+## 26. One header root (2026-12-25)
+
+**What moved.** `lib/internal/` is gone. Its headers are under `lib/include/`
+at the same relative paths, so no include line changes:
+`renderer/neon/neon-renderer.h` is the same name it always was, now in the one
+root. The `edge-lighting-internal` target is removed; link `edge-lighting`,
+plus your own glad when you include a GL header.
+
+**What a host sees.** The built-in layers' headers (`renderer/<layer>/`) are
+now on a host's include path. They are not the API: add a layer with
+`AddRenderer(RendererLayer)` and configure it through `Config`. Their classes
+change without a note here.
+
+**What still holds.** A host can include the API beside `<OpenGL/gl3.h>` or its
+own glad, in any order. That was a property of the root; it is now a property
+of the folder. Every header is GL-free except those in `gl/`, in
+`renderer/<layer>/`, and `buffer/shared-buffer.h` and `buffer/scaled-target.h`.
+`EDGE_LIGHTING_GL_HEADERS_REGEX` in `lib/CMakeLists.txt` is that list, and
+`public-headers-host` and `public-headers-closure` hold every other header to it,
+a new one included.
+
+**Why.** Two roots with the same folder names in each (`buffer/`, `core/`,
+`renderer/`, `util/`) meant looking in two places for every header, a second
+target for tools and tests, and a rule about which root a new header goes in.
+The owner chose one root over keeping the built-in layers off a host's path.

@@ -19,7 +19,7 @@ combined**, so a reader never has to know how many rects there are.
 | place | what it assumes |
 | ----- | --------------- |
 | `Config::geometry` + `Config::neon` | one of each; every dirty flag, skip key and `LazyBake` in `NeonRenderer` is keyed on that pair |
-| `NeonRenderer`'s members (`lib/internal/renderer/neon/neon-renderer.h`) | the tables, buffers, meshes, skip keys, hue phase and `FrameState` all describe one rect |
+| `NeonRenderer`'s members (`lib/include/renderer/neon/neon-renderer.h`) | the tables, buffers, meshes, skip keys, hue phase and `FrameState` all describe one rect |
 | `mScaled`, the reduced buffer | covers the whole viewport because it IS the shared buffer - 4.1 MB at 1080p and 0.5 in RGBA16F, 16.6 MB at 4K |
 | the blit / edge-ring partition | proven (`neon-scale-check partition`) for one rect's blit against that rect's ring |
 | droplets, lens flare, debug | read `config.geometry`: the droplets' band, the flare's sun on the perimeter, the wireframe and the strip |

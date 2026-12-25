@@ -48,9 +48,9 @@ library; [`config-reference.md`](config-reference.md) and
 ## Part 0. Conventions used in this guide
 
 **Files.** `neon-renderer.cpp` means `lib/src/renderer/neon/neon-renderer.cpp`;
-`neon-renderer.h` is `lib/internal/renderer/neon/neon-renderer.h`; `neon.frag`,
+`neon-renderer.h` is `lib/include/renderer/neon/neon-renderer.h`; `neon.frag`,
 `neon.vert`, `neon-emission.frag`, `neon-blit.frag` and `black-rect.frag` live
-in `lib/shaders/`; `neon-tuning.h` is `lib/internal/renderer/neon/neon-tuning.h`;
+in `lib/shaders/`; `neon-tuning.h` is `lib/include/renderer/neon/neon-tuning.h`;
 `config.h` is `lib/include/config/config.h`. Line numbers are deliberately left
 out: they move with every commit. Search for the function or constant name.
 
