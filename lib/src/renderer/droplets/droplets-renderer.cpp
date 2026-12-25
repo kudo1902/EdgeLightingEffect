@@ -20,10 +20,8 @@ namespace EdgeLighting
             LOG_E("Failed to compile/link DropletsRenderer shaders.");
             return false;
         }
-        // mCurrentConfig is whatever the last OnConfigChanged left - the effect
-        // calls it on registration, so by here it is usually the host's real
-        // config rather than the defaults. Either way the quad exists from
-        // this point on, and OnConfigChanged re-sizes it on every change.
+        // mCurrentConfig is whatever the last OnConfigChanged left, usually the
+        // host's real config: the effect calls it on registration.
         setupGeometry(mCurrentConfig);
         return true;
     }
@@ -37,9 +35,7 @@ namespace EdgeLighting
 
     double DropletsRenderer::advanceDropTime(double time, const Config &config)
     {
-        // The rate in drop-time per clock second. At speed 1 the product is
-        // DROPLET_TIME_SCALE exactly, so a constant speed reads the
-        // `time * DROPLET_TIME_SCALE * speed` it always did.
+        // The rate in drop-time per clock second.
         return mDropTime.Advance(time, DROPLET_TIME_SCALE * static_cast<double>(config.droplets.speed),
                                  DROPLET_TIME_PERIOD);
     }
@@ -50,8 +46,7 @@ namespace EdgeLighting
         const Config &config = mCurrentConfig;
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
-        // The shape the band follows: its place, size, corner radius and side,
-        // and its switch - a shape that is off hides the layer (E1).
+        // The shape the band follows: place, size, corner radius, side and switch.
         const Shape &shape = config.ResolveShape(config.droplets.followShape);
         if (!config.droplets.enable || !shape.enable || viewportWidth <= 0 || viewportHeight <= 0)
         {
@@ -65,22 +60,16 @@ namespace EdgeLighting
         glm::vec2 rectCenter(shape.geometry.position.x + halfRectW,
                              static_cast<float>(viewportHeight) - shape.geometry.position.y - halfRectH);
 
-        // The quad is built in rect-local px around the origin (@ref
-        // setupGeometry), so the transform is just "put the origin at the rect
-        // centre" under a projection that maps px 1:1 onto gl_FragCoord. This
-        // is what carries geometry.position - setupGeometry does not read it,
-        // which is why a pure move never re-uploads the quad.
-        //
-        // The shader shapes everything from gl_FragCoord, not vPos, so the
-        // transform only decides WHICH fragments are rasterised. Every one it
-        // drops was discarded by the shader anyway.
+        // The quad is in rect-local px round the origin, so the transform carries
+        // geometry.position and a pure move never re-uploads it. The shader shapes
+        // everything from gl_FragCoord, so this only decides WHICH fragments are
+        // rasterised.
         const glm::mat4 proj = glm::ortho(0.0f, static_cast<float>(viewportWidth),
                                           0.0f, static_cast<float>(viewportHeight), -1.0f, 1.0f);
         const glm::mat4 mvp = proj * glm::translate(glm::mat4(1.0f), glm::vec3(rectCenter, 0.0f));
 
-        // Premultiplied-alpha "over" - the band feathers into the existing
-        // framebuffer at its discard boundary - under the host's clip. The
-        // whole state, so nothing of the host's is a precondition.
+        // Premultiplied-alpha "over", under the host's clip: the band feathers into
+        // the framebuffer at its discard boundary.
         GLStateScope glScope = EnterGLState(ctx);
         GLState &gl = glScope.Get();
         gl.Apply(gl.OnCaller(PipelineState::PremultipliedOver()));
@@ -91,10 +80,9 @@ namespace EdgeLighting
         mUniforms.rectCenter.Set(rectCenter);
         mUniforms.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
         mUniforms.cornerRadius.Set(GeometryUtils::GetEffectiveCornerRadius(shape.geometry));
-        // The field's own time, wrapped in double before it becomes a float:
-        // see DROPLET_HASH_ROWS for why the wrap leaves no seam. The speed is
-        // integrated rather than multiplied by the time (mDropTime): a changed
-        // speed used to jump the whole field by time * the change.
+        // The field's own time, the speed integrated (mDropTime) and wrapped in
+        // double before it becomes a float: see DROPLET_HASH_ROWS for why the wrap
+        // leaves no seam.
         const double dropTime = advanceDropTime(ctx.clockTime, config);
         mUniforms.dropTime.Set(static_cast<float>(dropTime));
         mUniforms.amount.Set(config.droplets.amount);
@@ -102,9 +90,7 @@ namespace EdgeLighting
         mUniforms.bandWidth.Set(config.droplets.bandWidth);
         mUniforms.bandOffset.Set(config.droplets.bandOffset);
         mUniforms.tint.Set(config.droplets.tint);
-        // The band's side-mask is the followed shape's own glow side - there
-        // is no droplet-side duplicate. Change the shape's side (or softness)
-        // and the wet region re-masks automatically.
+        // The band's side-mask is the followed shape's own glow side.
         mUniforms.glowSide.Set(static_cast<int>(shape.glowSide));
         mUniforms.glowSideSoftness.Set(shape.glowSideSoftness);
 
@@ -115,24 +101,10 @@ namespace EdgeLighting
 
     void DropletsRenderer::OnConfigChanged(const Config &config)
     {
-        // The ring is sized from the rect's extents and the band's extent, so
-        // it is rebuilt when either moves and left alone otherwise - every
-        // other droplet parameter is a per-frame uniform. Dragging Rain Amount
-        // or Speed must not re-upload a VBO.
-        //
-        // The band is compared as the extent setupGeometry builds from
-        // (GetBandExtent), not as a list of the fields behind it, so the gate
-        // cannot miss one. It did: the extent follows Shape::glowSide as
-        // well as the band's width and offset, and a gate on those two alone
-        // kept the ring built for the old side - switching OUTSIDE to INSIDE
-        // drew 8409 of a fresh renderer's 12891 lit px, the inner third of the
-        // band falling into the old ring's hole.
-        //
-        // geometry.position is compared along with the rest of RectGeometry
-        // even though setupGeometry ignores it (Render's transform carries the
-        // position instead): one redundant rebuild on a move is cheaper than a
-        // gate that silently stops matching if the ring ever grows a
-        // dependency on it.
+        // The ring is rebuilt when the rect or the band's extent moves; every other
+        // droplet parameter is a per-frame uniform. The band is compared as the
+        // extent setupGeometry builds from (GetBandExtent), not as a list of the
+        // fields behind it, so the gate cannot miss one.
         bool dangling = false;
         const Shape &shape = config.ResolveShape(config.droplets.followShape, &dangling);
         const Shape &lastShape = mCurrentConfig.ResolveShape(mCurrentConfig.droplets.followShape);
@@ -183,17 +155,12 @@ namespace EdgeLighting
 
     void DropletsRenderer::setupGeometry(const Config &config)
     {
-        // A RING of four strips around the band, in rect-local px centred on
-        // the origin - not a fullscreen quad, and no longer a solid one.
+        // A RING of four strips round the band, in rect-local px centred on the
+        // origin (DropletsBand::BuildBandStrips): the band hugs the perimeter, so a
+        // fullscreen quad would spend almost every fragment on a discard.
         //
-        // The band is a thin rounded ring hugging the perimeter, so a
-        // fullscreen quad spent almost every fragment computing a band
-        // coordinate and discarding: on an 800x600 rect in a 1600x1200
-        // viewport, ~1.9M invocations to shade a band of ~100k. Bounding the
-        // geometry by the rect took that to ~570k; cutting the rect's own
-        // interior out takes it to ~140k. Neither changes a drawn pixel -
-        // everything removed was discarded by the shader anyway. The strips
-        // themselves are built by DropletsBand::BuildBandStrips.
+        // Measured on an 800x600 rect in a 1600x1200 viewport, for a band of ~100k
+        // px: ~1.9M fragments for a fullscreen quad, ~140k for the ring.
         const std::vector<float> strips = DropletsBand::BuildBandStrips(config);
         mVertexCount = static_cast<int>(strips.size() / 2);
         mVertexArray.SetVertexData(strips.data(), strips.size() * sizeof(float));

@@ -1,5 +1,5 @@
-// EdgeLightingEffect: the renderer stack - adding renderers by pointer or id,
-// their order, and the host-selectable layer order (C2).
+// EdgeLightingEffect: the renderer stack - adding renderers by pointer or id, and
+// the host-selectable layer order.
 
 #include "core/edge-lighting.h"
 #include "core/dispatch-scope.h"
@@ -26,10 +26,9 @@ namespace EdgeLighting
             return false;
         }
         healIfStale();
-        // One renderer belongs to one effect: a second would replace its
-        // registry and the two effects would overwrite each other's config in
-        // it (I121). The registry is set by the effect alone, so its presence
-        // is the membership.
+        // One renderer belongs to one effect: a second would replace its registry,
+        // and the two would overwrite each other's config in it. Only an effect
+        // sets the registry, so its presence is the membership.
         if (renderer->GetSharedBufferRegistry())
         {
             LOG_E("EdgeLightingEffect: renderer id 0x%x already belongs to an effect - not added.",
@@ -37,12 +36,8 @@ namespace EdgeLighting
             return false;
         }
 
-        // The layer-order calls address a renderer by its id and treat the
-        // stack as a PERMUTATION of the ids, which only holds if every id is
-        // registered and appears once per effect. (Before the registry a
-        // CUSTOM renderer was exempt from both and kept its slot by special
-        // case; now it has an id like any other.) So an unregistered or
-        // repeated id is refused here rather than corrupting a later reorder.
+        // The layer-order calls treat the stack as a PERMUTATION of the ids, which
+        // only holds if every id is registered and appears once per effect.
         const RendererId id = renderer->GetRendererId();
         if (!RendererRegistry::Instance().IsKnown(id))
         {
@@ -68,11 +63,8 @@ namespace EdgeLighting
         // Initialize on: a producer publishes into them, a reader reads them.
         renderer->setSharedBufferRegistry(mSharedBufferRegistry);
 
-        // Registering after Initialize used to leave the renderer with no
-        // shaders: Initialize walks the list exactly once, so nothing would
-        // ever compile them, and the renderer's Render then drew with program
-        // 0 every frame. Initialise it here instead, and drop it if that fails
-        // - the same contract Initialize applies to the batch.
+        // Initialize walks the list once, so a renderer registered after it is
+        // initialised here, and dropped if that fails.
         if (mInitialized && !renderer->Initialize())
         {
             mFailedLayers.push_back(id);
@@ -83,10 +75,8 @@ namespace EdgeLighting
         }
 
         mRenderers.push_back(renderer);
-        // Hand over the current composited config, not the base: a renderer
-        // joining mid-animation should see what every other renderer sees.
-        // Renderers gate their own rebuilds on shader validity, so this is also
-        // safe on the pre-Initialize path where nothing is compiled yet.
+        // The current composited config, not the base: a renderer joining
+        // mid-animation should see what every other renderer sees.
         renderer->OnConfigChanged(mActiveConfig);
         return true;
     }
@@ -102,10 +92,9 @@ namespace EdgeLighting
         {
             return false;
         }
-        // A permutation check by identity. Quadratic, but over a handful of
-        // layers, and only when a host asks for a new order - never per frame.
-        // Equal sizes plus "every entry is registered and appears once" is
-        // enough: n distinct members of an n-element set are all of it.
+        // A permutation check by identity: equal sizes plus "every entry is
+        // registered and appears once" is enough. Quadratic, over a handful of
+        // layers, and never per frame.
         if (order.size() != mRenderers.size())
         {
             LOG_E("EdgeLightingEffect: SetRendererOrder given %zu renderers, %zu registered - "

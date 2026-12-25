@@ -1,5 +1,5 @@
-// EdgeLightingEffect: context loss (D6) - telling renderers, rebuilding them,
-// and healing an effect that was not told.
+// EdgeLightingEffect: context loss - telling renderers, rebuilding them, and
+// healing an effect that was not told.
 
 #include "core/edge-lighting.h"
 #include "core/dispatch-scope.h"
@@ -73,10 +73,8 @@ namespace EdgeLighting
                 ++it;
             }
         }
-        // The latest config, including whatever was set while lost (the
-        // renderers were not told then), so every renderer's rebuild gates run
-        // on state the new context has none of: uploads of LUTs, blocks and
-        // meshes.
+        // The latest config, including whatever was set while lost, so every
+        // renderer's rebuild gates run on state the new context has none of.
         for (auto &renderer : mRenderers)
         {
             renderer->OnConfigChanged(mActiveConfig);

@@ -1,8 +1,7 @@
-// EdgeLightingEffect: construction, the host-state switch, Initialize, Update
-// and Render, the clock. The rest of the class is defined beside it:
-// edge-lighting-config.cpp (the config and its animations),
-// edge-lighting-renderers.cpp (the renderer stack and layer order) and
-// edge-lighting-context.cpp (context loss).
+// EdgeLightingEffect: construction, the host-state switch, Initialize, Update and
+// Render, the clock. The rest of the class is defined beside it, in
+// edge-lighting-config.cpp, edge-lighting-renderers.cpp and
+// edge-lighting-context.cpp.
 
 #include "core/edge-lighting.h"
 #include "core/dispatch-scope.h"
@@ -26,11 +25,10 @@ namespace EdgeLighting
 
     EdgeLightingEffect::~EdgeLightingEffect()
     {
-        // A renderer the host still holds outlives this effect with a pointer to
-        // this effect's registry. Clear it so the host can register that
-        // renderer with another effect (AddRenderer refuses one that still has a
-        // registry). A renderer only this effect holds dies below with its
-        // registry intact, unregistering its slots as it always did (I121).
+        // A renderer the host still holds outlives this effect: clear its pointer
+        // to this effect's registry, so another effect can take it (AddRenderer
+        // refuses one that still has a registry). A renderer only this effect holds
+        // dies below with its registry intact, unregistering its slots.
         for (auto &renderer : mRenderers)
         {
             if (renderer.use_count() > 1)
@@ -63,10 +61,10 @@ namespace EdgeLighting
 
     namespace
     {
-        /// The first GL entry point the library needs at once that the host has
-        /// not loaded, or nullptr. The library ships no glad: the host loads
-        /// it (gladLoadGLLoader) and these pointers are null until it has. One
-        /// list, here. The Linux/GLES build links GL directly, so it has none.
+        /// The first GL entry point the library needs that the host has not loaded,
+        /// or nullptr. The library ships no glad: the host loads it
+        /// (gladLoadGLLoader). The Linux/GLES build links GL directly, so it has
+        /// none.
         const char *FirstMissingGLEntryPoint()
         {
 #if !defined(PLATFORM_LINUX)
@@ -107,10 +105,9 @@ namespace EdgeLighting
             LOG_E("EdgeLightingEffect: Initialize refused - the GL context is lost; call OnContextRestored first.");
             return false;
         }
-        // Tested BEFORE any GL call, glGetString included: through a null
-        // pointer that call is itself the crash (I115). Every layer is then
-        // reported failed and kept, so Initialize can be called again once
-        // the host has loaded glad.
+        // Tested BEFORE any GL call: through a null pointer that call is itself the
+        // crash. Every layer is reported failed and kept, so Initialize can be
+        // called again once the host has loaded glad.
         if (const char *missing = FirstMissingGLEntryPoint())
         {
             LOG_E("EdgeLightingEffect: Initialize refused - glad is not loaded (%s is null); call gladLoadGLLoader with a current context first.", missing);
@@ -165,8 +162,7 @@ namespace EdgeLighting
         healIfStale();
         DispatchScope dispatch(mDispatchDepth);
         // A host's NaN or negative step is 0 for everyone: the clock, every
-        // animation, and the wall delta the renderers read (the coverage table's
-        // idle timer would otherwise add NaN and never release).
+        // animation and the renderers' wall delta.
         deltaTime = SanitizeFrameDelta(deltaTime);
         mAnimationManager->Update(mClock.Update(deltaTime));
         refreshActiveConfig();
@@ -205,11 +201,9 @@ namespace EdgeLighting
         {
             return;
         }
-        // The three-argument overload heals (once, I120).
-        // The one query of the bound framebuffer per frame, for a host that
-        // draws into whatever is bound with the effect at the target's origin.
-        // A host that knows its target says so with the overload below and no
-        // query is made.
+        // The one query of the bound framebuffer per frame, for a host that draws
+        // into whatever is bound. A host that knows its target uses the overload
+        // below.
         Render(Framebuffer::GetBoundId(), glm::ivec2(0), glm::ivec2(viewportWidth, viewportHeight));
     }
 
@@ -220,7 +214,7 @@ namespace EdgeLighting
             return;
         }
         // Every way into a frame comes through here, so this is the one place a
-        // context the host did not report is noticed at render time (I120).
+        // context the host did not report is noticed at render time.
         healIfStale();
         DispatchScope dispatch(mDispatchDepth);
         FrameContext ctx;
@@ -229,18 +223,14 @@ namespace EdgeLighting
         ctx.viewportSize = size;
         ctx.wallDeltaTime = mLastWallDelta;
         ctx.clockTime = mClock.GetTime();
-        // The context is the single source of truth for where the frame goes,
-        // so the effect binds it rather than relying on a precondition a host
-        // can get wrong; every pass then restores exactly this.
+        // The context says where the frame goes, so the effect binds it; every pass
+        // then restores exactly this.
         RestoreTarget(ctx);
 
-        // The host's fixed-function state: read once, here, and given back at
-        // the end, so no layer needs the host to have set anything and the host
-        // finds its own state afterwards. Valid for this frame only - the host
-        // may change any of it between frames - hence a fresh read every Render.
-        // With the switch off nothing is read but the host's scissor (an input
-        // to the frame: the clip a composite honours), and the cache starts
-        // unknown so every field of every state is set.
+        // The host's fixed-function state: read once, here, and given back at the
+        // end. A fresh read every Render, since the host may change it between
+        // frames. With the switch off only the host's scissor is read (the clip a
+        // composite honours), and the cache starts unknown so every field is set.
         GLState &gl = *mGLState;
         PipelineState hostState;
         if (mRestoreHostState)
@@ -255,23 +245,14 @@ namespace EdgeLighting
         ctx.glState = &gl;
 
         // Two phases: every layer's offscreen work first, then every layer's
-        // composite. A layer that reads another's shared image (SharedBufferRegistry)
-        // then sees this frame's wherever it sits in the order, and the
-        // caller's target is drawn in one unbroken run - see
-        // BaseRenderer::RenderOffscreen.
+        // composite, so a layer that reads another's shared image sees this
+        // frame's, and the caller's target is drawn in one unbroken run
+        // (BaseRenderer::RenderOffscreen).
         //
-        // A host's own renderer (a custom id) sees the state its host set, not
-        // whatever the built-in layer before it left (Opaque with the scissor
-        // off in the offscreen phase, premultiplied or screen state in the
-        // draw phase): the captured state is put back before its call. It may
-        // then change any GL state behind the cache, so the cache is forgotten
-        // after the call and the next built-in layer sets every field again. A
-        // built-in goes through the cache and needs no such care.
-        //
-        // With the switch off nothing was captured, so there is nothing to put
-        // back: the custom renderer sees the previous built-in's state, and the
-        // host that chose that must set whatever it relies on itself. The
-        // Forget after the call stays.
+        // A host's own renderer sees the state its host set: the captured state is
+        // put back before its call. It may change any GL state behind the cache, so
+        // the cache is forgotten after it. With the switch off nothing was
+        // captured, and that renderer sees whatever the layer before it left.
         const auto callHostRenderer = [&](const std::shared_ptr<BaseRenderer> &renderer, auto &&call) {
             if (IsBuiltin(renderer->GetRendererId()))
             {
