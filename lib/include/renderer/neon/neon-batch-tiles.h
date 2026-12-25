@@ -10,16 +10,15 @@
 #include <vector>
 
 /// @file
-/// Where two or more edge rings cross, the lowest index draws the pixel and
-/// would read the other rects from their reduced windows: their lines go soft
-/// for a ring's width. These are the pieces of each rect's ring that a LOWER
-/// ring draws, computed on the CPU from the boxes the shaders test (snapped by
-/// @ref EdgeLighting::NeonBatchCells::Snap), so that rect's full-resolution
-/// light can be shaded into a tile of a crossing atlas and read from there.
+/// Where edge rings cross, the lowest rect draws the pixel, and reading the
+/// others from their reduced windows would soften their lines there. These are
+/// the pieces of each rect's ring that a lower ring draws, so that rect's light
+/// can be shaded at full resolution into a tile of a crossing atlas. Computed
+/// from the boxes the shaders test
+/// (@ref EdgeLighting::NeonBatchCells::Snap).
 ///
-/// A tile belongs to a rect, not to a crossing: E_k at full resolution is the
-/// same whichever lower ring reads it, so no crossing needs an owner of its
-/// own, and a rect's tiles never overlap.
+/// A tile belongs to a rect, not to a crossing: its light is the same whichever
+/// lower ring reads it, and a rect's tiles never overlap.
 
 namespace EdgeLighting
 {

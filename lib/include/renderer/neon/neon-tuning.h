@@ -179,7 +179,7 @@
 #define TONE_MAP_SHOULDER         0.6
 #define GAMMA_EXPONENT            0.85
 
-// --- The output dither (R7), peak to peak in 8-bit levels: neonDither
+// --- The output dither, peak to peak in 8-bit levels: neonDither
 //     (neon-grade.glsl) adds noise in +/- half this to every colour the neon
 //     writes to the caller's framebuffer - the blit, the edge ring and the
 //     ring's field composite, never an offscreen buffer. The halo and bloom
@@ -243,7 +243,7 @@
 #define QUAD_FADE_START_FRAC      0.8
 
 // --- Where each piece's bloom starts fading out, as a FRACTION of `reach`
-//     (V23): bloom *= 1 - smoothstep(FRAC * reach, reach, a) of its own distance,
+//     bloom *= 1 - smoothstep(FRAC * reach, reach, a) of its own distance,
 //     both sides, so the glow does not stop on a crease. 0.5 is about the latest
 //     start that does not steepen the tail. A factor of position alone and at
 //     most 1, which GetGlowInnerReach, the coverage ratios and the field rely
@@ -259,7 +259,7 @@
 #define FILAMENT_CUTOFF           0.002
 #define FILAMENT_REACH_MIN_SIGMAS 2.0
 #define FILAMENT_REACH_MAX_SIGMAS 64.0
-// --- Cap on the exponent 1 / N of the two pows above (V40): at the slider's
+// --- Cap on the exponent 1 / N of the two pows above: at the slider's
 //     floor 1 / N is 500 and the pow overflows float. Capping at 8 changes no
 //     result. Keep it in step across neon-shade.glsl and GetFilamentExtent.
 //     Notes: "Filament exponent cap". ---

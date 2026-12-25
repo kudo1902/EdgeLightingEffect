@@ -103,7 +103,7 @@ namespace EdgeLighting
         /// the composite multiplies in exactly what the ring's own shading would.
         /// Pixel-valued (times @p scale); a disabled cutoff at its sentinel. Set on
         /// every program that declares them: where a compiler removed one as dead
-        /// (Tizen's, in the field bake - I63) the handle is null and the write is
+        /// (Tizen's, in the field bake) the handle is null and the write is
         /// ignored.
         void UploadEdgeMaskUniforms(NeonUniforms::EdgeMask &mask, float scale, const InstanceConfig &config);
 
@@ -167,7 +167,7 @@ namespace EdgeLighting
         // whose colour-stop alpha cannot move with time its output is
         // tonemap(col * Fa + segColHue * Fs), only the gathered hues moving, so 1f
         // bakes Fa (and Fs) once the config has held and 1c composites it with the
-        // hue in 1b's place (I50, I56).
+        // hue in 1b's place.
 
         /// Pass 1f: bake the field into @c mGlowField.buffer, @p texels, drawn
         /// through @p mvp - the projection of the field's region at @p scale, a
@@ -215,7 +215,7 @@ namespace EdgeLighting
         // framebuffer; its output is mask * tonemap(col * Fa + segColHue * Fs),
         // the mask (cut and cutoffs) a function of position alone, so 1r bakes Fa
         // over the ring's four packed strips (@ref RingFieldLayout) and 2r
-        // composites it and multiplies the mask back in (I52, I53).
+        // composites it and multiplies the mask back in.
 
         /// Pass 1r: bake the ring's field into @c mRingField.buffer, laid out
         /// as @c mRingField.layout - the ring's shading uploaded exactly as

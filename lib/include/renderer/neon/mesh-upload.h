@@ -7,12 +7,10 @@
 
 namespace EdgeLighting
 {
-    /// Whether an upload of @p floatCount floats from @p data can be skipped:
-    /// the buffer still holds data (@p bufferHoldsData: false after a context
-    /// loss or before the first upload) and @p last is byte-identical to the
-    /// new vertices. Exact byte comparison on purpose - never a hash: a
-    /// collision would leave a stale mesh on screen with nothing to catch it.
-    /// Compared as bytes, so -0.0 / +0.0 and NaN payloads count as different.
+    /// Whether an upload of @p floatCount floats from @p data can be skipped: the
+    /// buffer still holds data (not before the first upload or after a context
+    /// loss) and @p last is byte-identical. Never a hash: a collision would leave a
+    /// stale mesh on screen.
     inline bool MeshUploadIsRedundant(const std::vector<float> &last, bool bufferHoldsData, const float *data,
                                       size_t floatCount)
     {

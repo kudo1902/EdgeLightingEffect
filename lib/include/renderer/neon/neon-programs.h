@@ -10,51 +10,41 @@ namespace EdgeLighting
 {
     namespace NeonDetail
     {
-        /// The uniform-block binding points, one per block and the same in
-        /// every program that declares it: @ref NeonPrograms binds each
-        /// program's blocks to these by name, and the passes bind the buffers
-        /// to them (UniformBuffer::BindBase) before they draw. "The bakes"
-        /// below are the emission table's and the glow coverage table's;
-        /// "neon.frag" is every program built from it.
+        /// The uniform-block binding points, the same in every program that declares
+        /// the block. "The bakes" are the emission table's and the glow coverage
+        /// table's; "neon.frag" is every program built from it.
         constexpr GLuint SEGMENT_BLOCK_BINDING = 0;      ///< SegmentBlock: the gather, neon.frag and both bakes.
         constexpr GLuint LOOP_SAMPLES_BLOCK_BINDING = 1; ///< LoopSamplesBlock: the gather only.
         constexpr GLuint ARC_BLOCK_BINDING = 2;          ///< ArcBlock: neon.frag and both bakes.
         constexpr GLuint RECT_BLOCK_BINDING = 4;         ///< RectBlock: the gather, neon.frag and the field bake (3 is the flare's ghosts).
         constexpr GLuint BATCH_BLOCK_BINDING = 5;        ///< BatchBlock: the batched blit and rings.
-        /// The first of the texture units the rects' linear windows are bound
-        /// to (uWindow0..3), above every unit a ring's own shading uses.
+        /// The first of the texture units the rects' linear windows are bound to
+        /// (uWindow0..3), above every unit a ring's own shading uses.
         constexpr int BATCH_WINDOW_UNIT = 8;
         /// The crossing atlas, after the four windows.
         constexpr int BATCH_TILE_UNIT = 12;
     }
 
-    /// The GL objects every neon rect draws with, which depend on no rect:
-    /// the twelve programs, the record of which of them failed to build, and
-    /// the NDC quad two of the passes draw. Owned by @ref NeonRenderer and
-    /// handed by reference to each @ref NeonInstance, so several rects share
-    /// one set of programs - each program is a 70-125 ms first-draw stall on
-    /// the drivers measured, and it is built once, not once per rect.
+    /// The GL objects every neon rect draws with, which depend on no rect: the
+    /// programs and their uniform handles, the record of which failed to build, and
+    /// the NDC quad. Owned by @ref NeonRenderer and handed by reference to each
+    /// @ref NeonInstance, so a program is built once, not once per rect.
     ///
     /// @par Built on first use
     /// Only the emission pre-pass's program is built at
-    /// @ref NeonRenderer::Initialize; every other is built by the first frame
-    /// that needs it, through the @c Ensure* method that names it, exactly as
-    /// before the split. A program that fails to compile is logged once,
-    /// recorded here and never retried: a broken driver costs one compile and
-    /// one log line, not one per frame. The methods return false in that case
-    /// and the caller degrades (the glow is skipped, the frame draws the fill
-    /// alone). What a failure means for a rect's own state - a field that is
-    /// never used, segments baked straight into the coverage table - is the
-    /// rect's to record: see the wrappers in @ref NeonInstance.
+    /// @ref NeonRenderer::Initialize; every other by the first frame that needs it,
+    /// through its @c Ensure* method. One that fails to compile is logged once and
+    /// never retried: the method returns false and the caller degrades (no glow,
+    /// the fill alone). What a failure means for a rect's own state is the rect's
+    /// to record (@ref NeonInstance).
     ///
     /// @par One object per target
-    /// The shading is compiled twice from one source (@c shade for pass 1b and
-    /// @c ring for the edge ring) and the ring field's composite is its own
-    /// object, so each program draws ONE render target in one blend state per
-    /// frame (docs/design/neon-resolution-scale-plan.md section 7, build AB:
-    /// measured 93-624x slower on the AMD macOS driver otherwise). N rects
-    /// drawing one program into N targets in the same state is the case the
-    /// multi-rect plan expects to be fine and times first.
+    /// The shading is compiled into two objects (@c shade and @c ring), and the
+    /// ring field's composite is its own, so each program draws one kind of target
+    /// in one blend state. Do not merge them: one program drawing an offscreen
+    /// buffer unblended and the caller's framebuffer blended in the same frame is
+    /// 93-624x slower on the AMD macOS driver
+    /// (docs/design/neon-resolution-scale-plan.md section 7).
     class NeonPrograms
     {
     public:
@@ -66,71 +56,52 @@ namespace EdgeLighting
             Uniform<glm::vec2> sourceOrigin; ///< Whole texels; a vec2 in the shader.
         } CombineUniforms;
 
-        /// Build the emission pre-pass's program, the one every frame uses.
-        /// Called from @ref NeonRenderer::Initialize, whose failure it fails.
+        /// Build the emission pre-pass's program, the one every frame uses. A failure
+        /// fails @ref NeonRenderer::Initialize.
         bool EnsureEmissionProgram();
 
-        /// Make sure every program the glow draws with is built, building any
-        /// that are not: neon-gather.frag, neon.frag twice (pass 1b and the
-        /// ring - one program object per target) and the blit. Lazy rather
-        /// than at Initialize, so a host that never enables the glow never
-        /// compiles them. False if any of them failed, in which case the
-        /// glow is skipped and the frame degrades to the fill.
+        /// Build what the glow draws with, if it is not built: the gather, neon.frag
+        /// twice and the blit. False if any failed: the frame then draws the fill
+        /// alone.
         bool EnsureGlowPrograms();
 
-        /// Make sure the glow coverage bake (neon-glow-cover.frag) is built,
-        /// building it if not. Called only on a frame that will bake the
-        /// table, so a host whose ring is lit uniformly never compiles it. A
-        /// failed build is recorded and never retried, and the frame draws
-        /// the fill alone, as for a path program.
+        /// Build the glow coverage bake. Called only on a frame that bakes the table,
+        /// so a uniformly lit ring never compiles it. A failure degrades as
+        /// @ref EnsureGlowPrograms does.
         bool EnsureGlowCoverProgram();
 
-        /// The segment table's fill program (neon-glow-cover-fill.frag, pass
-        /// 0f), built on the first frame whose segments get a table of their
-        /// own. False on a failure, which the rect answers by baking its
+        /// Build the segment table's fill (pass 0f). On a failure the rect bakes its
         /// segments into the main table for good
         /// (@c NeonDetail::GlowCoverTable::fillUnavailable).
         bool EnsureGlowCoverFillProgram();
 
-        /// Make sure the field's two programs - neon-field-bake.frag and
-        /// neon-field.frag - are built, building them if not. Called on
-        /// every frame whose config the field can serve, so they are built on
-        /// the first such frame - which shades directly, and is compiling its
-        /// path's programs too - rather than stalling the bake frame after it.
-        /// False on a failure; the rect then never uses its field and the
-        /// shading draws as before.
+        /// Build the field's bake and the glow's composite. Called on every frame whose
+        /// config a field can serve, so they compile on the first such frame, which
+        /// shades directly, and not on the bake frame after it. On a failure the rect
+        /// never uses its fields.
         bool EnsureFieldPrograms();
 
-        /// Make sure the ring field's composite (neon-ring-field.frag) is
-        /// built. The bake it reads is @ref EnsureFieldPrograms's.
+        /// Build the ring field's composite. Its bake is @ref EnsureFieldPrograms's.
         bool EnsureRingFieldCompositeProgram();
 
-        /// Make sure the shared buffer's combine program (neon-combine.frag) is
-        /// built. Called only on a frame that combines two or more rects'
-        /// buffers, so a host with one rect never compiles it. False on a
-        /// failure, which the layer answers by leaving the combined buffer
-        /// not ready (a reader then sees no neon image) - the rects' own
-        /// frames are unaffected.
+        /// Build the shared buffer's combine. On a failure the combined buffer stays
+        /// not ready, so readers see no neon; the rects' own frames are unaffected.
         bool EnsureCombineProgram();
 
-        /// Make sure the opaque fill (black-rect.frag) is built, building it if
-        /// not. Called only when a fill draws through the shader, so a host
-        /// with no fill, or one a clear stands in for, never compiles it.
+        /// Build the opaque fill. Called only when a fill draws through the shader, not
+        /// when a clear stands in for it.
         bool EnsureFillProgram();
         /// The programs the summed-glow frame draws with: the resolve, the
         /// batched blit and the two batched rings. Built on the first frame
         /// with two or more rects drawing.
         bool EnsureBatchPrograms();
 
-        /// Upload the static NDC quad the fullscreen passes draw. Called once from
-        /// @ref NeonRenderer::Initialize "NeonRenderer::Initialize": the quad is in
-        /// clip space, so it is independent of every rect's geometry, the viewport
-        /// and the resolution scale, and never needs rebuilding.
+        /// Upload the static NDC quad. Once, from @ref NeonRenderer::Initialize
+        /// "Initialize".
         void SetupFullscreenQuad();
 
-        /// The context was lost: every program is stale (the wrappers forgot
-        /// them) and none of them failed - a failure recorded against the old
-        /// context says nothing about the new one - so every build is retried.
+        /// The context was lost: a failure it recorded says nothing about the new one,
+        /// so every build is retried.
         void OnContextLost() { mFailedPrograms = 0; }
 
         // --- Programs: every one built through ensureProgram -----------------
@@ -144,17 +115,18 @@ namespace EdgeLighting
         ShaderProgram combine;            ///< neon-combine.frag, into the combined shared buffer. Built on the first frame with two or more rects drawing.
         ShaderProgram fill;               ///< P2a, black-rect.frag. Built the first time a fill draws through it.
         ShaderProgram blit;               ///< P2b, neon-blit.frag. Built on the first frame.
-        ShaderProgram ring;               ///< P2c, neon.frag again, its own object - see EnsureGlowPrograms. Built on the first frame.
-        ShaderProgram ringFieldComposite; ///< P2r, neon-ring-field.frag. Its own object - it draws the caller's framebuffer, blended, in the frame pass 1c draws the reduced buffer unblended. Built on the first ring-field-eligible frame.
+        ShaderProgram ring;               ///< P2c, neon.frag again, its own object (one object per target). Built on the first frame.
+        ShaderProgram ringFieldComposite; ///< P2r, neon-ring-field.frag. Built on the first ring-field-eligible frame.
 
-        // --- Uniform handles, one struct per program, resolved by the
-        //     Ensure* call that builds the program (ensureProgram's @c link).
         ShaderProgram resolve;            ///< neon-resolve.frag, the linear sum into the shared buffer.
         ShaderProgram batchBlit;          ///< neon-batch-blit.frag.
         ShaderProgram batchRing;          ///< neon-batch-ring.frag.
         ShaderProgram batchRingField;     ///< neon-batch-ring-field.frag.
         ShaderProgram batchTile;          ///< neon-batch-tile.frag.
         ShaderProgram batchTileField;     ///< neon-batch-tile-field.frag.
+
+        // --- Uniform handles, one struct per program, resolved by the
+        //     Ensure* call that builds the program (ensureProgram's @c link).
         CombineUniforms combineUniforms;
         NeonUniforms::Resolve resolveUniforms;
         NeonUniforms::BatchBlit batchBlitUniforms;
@@ -174,12 +146,10 @@ namespace EdgeLighting
         NeonUniforms::Fill fillUniforms;
         NeonUniforms::Blit blitUniforms;
 
-        VertexArray fullscreenVertexArray{"NeonRenderer.Fullscreen"}; ///< NDC quad: emission bake, and the ALL-mode opaque fill when a clear cannot stand in.
+        VertexArray fullscreenVertexArray{"NeonRenderer.Fullscreen"}; ///< NDC quad: the offscreen passes that fill their target.
 
     private:
-        /// Bits of @c mFailedPrograms, one per program, each passed to
-        /// @ref ensureProgram with its program. The values only have to be
-        /// distinct; nothing stores or orders them.
+        /// Bits of @c mFailedPrograms, one per program.
         static constexpr unsigned int PROGRAM_GATHER = 1u << 0;               ///< @c gather, P1a.
         static constexpr unsigned int PROGRAM_SHADE = 1u << 1;                ///< @c shade, P1b.
         static constexpr unsigned int PROGRAM_BLIT = 1u << 2;                 ///< @c blit, P2b.
@@ -206,18 +176,13 @@ namespace EdgeLighting
         static constexpr unsigned int BLOCK_RECT = 1u << 3;    ///< RectBlock
         static constexpr unsigned int BLOCK_BATCH = 1u << 4;   ///< BatchBlock
 
-        /// Build @p program from @p fragSrc over neon.vert, once - every
-        /// program goes through here. Returns true if it is ready. A failed
-        /// build is recorded in @c mFailedPrograms under @p programBit, logged
-        /// once with @p consequence, and never retried, so a broken driver
-        /// costs one compile and one log line, not one per frame. @p blocks
-        /// (@c BLOCK_*) names the uniform blocks the source declares, each
-        /// bound to its binding point.
+        /// Build @p program from @p fragSrc over neon.vert, once. Returns true if it is
+        /// ready; a failure is recorded under @p programBit, logged once with
+        /// @p consequence, and never retried. @p blocks (@c BLOCK_*) names the uniform
+        /// blocks the source declares, to bind.
         ///
-        /// @p link runs once, right after a successful build, with the new
-        /// program: it resolves that program's uniform handles. A program that
-        /// is already built (or never will be) does not run it again, so a
-        /// handle's value cache lives exactly as long as the program it caches.
+        /// @p link runs once, right after a successful build, to resolve the program's
+        /// uniform handles, so a handle's value cache lives as long as its program.
         bool ensureProgram(ShaderProgram &program, const char *fragSrc, const char *name, unsigned int programBit,
                            unsigned int blocks, const char *consequence,
                            const std::function<void(ShaderProgram &)> &link = nullptr);

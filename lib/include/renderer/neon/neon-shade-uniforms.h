@@ -7,17 +7,12 @@
 
 namespace EdgeLighting
 {
-    /// Every VALUE the neon's shading passes (pass 1b, the field bake, the edge
-    /// ring) are handed as a uniform, in one list, so that the pass's reuse key
-    /// is built from exactly what the shader reads: a uniform that is uploaded
-    /// is a uniform that is keyed. Texture units are not here (a texture is
-    /// named by its Stamp in the key), and neither is the map onto the gather
-    /// buffer (uGatherUVScale / uGatherUVOffset), which the key names beside
-    /// the gather's stamp: the ring sets it from another region than pass 1b.
+    /// Every value the neon's shading passes (pass 1b, the field bake, the edge
+    /// ring) take, in one list that both sends them and builds the pass's reuse
+    /// key, so an uploaded value is a keyed one. A new shading uniform joins it.
     ///
-    /// The list is the value half of NeonUniforms::Shade, in the order the
-    /// upload sets them. Add a uniform to the shading and it joins this list
-    /// and the key moves with it.
+    /// Not here, and named by the key itself: the textures, by their Stamp, and the
+    /// map onto the gather buffer, which the ring takes from another region.
 #define NEON_SHADE_UNIFORMS(X)                       \
     X(glm::mat4, uMVP, mvp)                          \
     X(glm::vec2, uRectSize, rectSize)                \

@@ -33,8 +33,8 @@ namespace EdgeLighting
     /// many rects draw:
     ///   - one: that instance's own reduced buffer is registered, nothing drawn;
     ///   - two to NEON_BATCH_RECTS in half float: their linear windows are summed
-    ///     into @c mSum and tone-mapped once into @c mCombined (the glows ADD,
-    ///     C3); otherwise - RGBA8, or a summed rect failed - each window is
+    ///     into @c mSum and tone-mapped once into @c mCombined (the glows
+    ///     add); otherwise - RGBA8, or a summed rect failed - each window is
     ///     copied premultiplied over into @c mCombined (the combine);
     ///   - past NEON_BATCH_RECTS: @c mWithOver, the sum with the later rects'
     ///     buffers over it;
@@ -46,7 +46,7 @@ namespace EdgeLighting
     class NeonRenderer : public BaseRenderer
     {
     public:
-        /// Creates instance 0. Makes no GL call (I115), so it is safe before the
+        /// Creates instance 0. Makes no GL call, so it is safe before the
         /// host loads glad; builds no program and allocates no buffer: see
         /// @ref Initialize.
         NeonRenderer();
@@ -140,7 +140,7 @@ namespace EdgeLighting
         /// because the effect clears the base class's pointer when it dies
         /// while the host holds this renderer: the claim is then in a registry
         /// this renderer no longer reaches, and Initialize in the next effect
-        /// gives it back before claiming the new one (I121).
+        /// gives it back before claiming the new one.
         std::shared_ptr<SharedBufferRegistry> mClaimRegistry;
 
         // --- The shared buffer -------------------------------------------------
@@ -310,7 +310,7 @@ namespace EdgeLighting
         bool mLoggedDanglingShape = false;
 
         /// The instance count whose last build failed, 0 for none: not retried
-        /// until the wanted count changes or the context is lost (I117; see
+        /// until the wanted count changes or the context is lost (see
         /// ShouldRetryInstances).
         int mFailedInstanceCount = 0;
 
@@ -321,8 +321,7 @@ namespace EdgeLighting
 
         // --- One per rect ------------------------------------------------------
         /// The rects, in z-order - index 0 is the backmost. Never empty:
-        /// instance 0 is the first rect, the whole of the old single-rect
-        /// renderer. Owned through @c unique_ptr because an instance holds a
+        /// instance 0 is the first rect. Owned through @c unique_ptr because an instance holds a
         /// reference to @c mPrograms and move-only GL members, so it is
         /// neither copyable nor assignable, and a container of them must not
         /// move them as it grows.

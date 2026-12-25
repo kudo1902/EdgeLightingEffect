@@ -38,9 +38,7 @@ namespace EdgeLighting
             /// two per vertex, in triangles - and set @c count to match.
             /// Vertices byte-identical to the last upload, into a buffer that
             /// still holds them, respecify nothing and leave the stamp alone
-            /// (I130; an intensity animation re-built the same quad every
-            /// frame). Compared byte for byte against a kept copy, never a
-            /// hash: a collision would be a stale mesh.
+            /// (@ref MeshUploadIsRedundant).
             void Upload(const float *data, size_t floatCount);
             /// Draw @c count vertices as triangles. Binds the vertex array and
             /// nothing else: the caller has its program in use and its uniforms,
@@ -62,7 +60,7 @@ namespace EdgeLighting
         /// an animation of the glow's reach settles on its widest quad and stops
         /// gathering. Held while the key hits, the buffer is allocated and @c bounds
         /// covers this frame's quad (AnnulusCovers); within 1 level of a fresh
-        /// gather, not byte-identical (I55).
+        /// gather, not byte-identical.
         /// @warning An input added to @ref NeonPasses::RenderGatherPass belongs in
         /// makeGatherKey, or a frame that input alone moved draws stale.
         typedef struct GatherCache
@@ -79,7 +77,7 @@ namespace EdgeLighting
         /// frame a config the field can serve is drawn, which bakes while still
         /// shading directly, so every program's first-draw stall lands on one
         /// frame. An intensity moving below the one baked at is served scaled
-        /// (@c Decision::gain = I / I0, I56); the frame it stops on bakes again.
+        /// (@c Decision::gain = I / I0); the frame it stops on bakes again.
         /// @ref NeonInstance::PrepareOffscreen calls @ref LazyBake::Invalidate
         /// when the field's key (makeFieldKey / makeRingFieldKey) misses, then
         /// @ref LazyBake::Decide, then @ref LazyBake::OnBaked after a bake; a
@@ -263,7 +261,7 @@ namespace EdgeLighting
             /// Index into the glow coverage table's format lists of the best
             /// format the driver has not refused: the tier ResizeInBestFormat
             /// resumes from, one for both lists of the MAIN table. Advances
-            /// only past a refusal a lower tier survives (I116) - see
+            /// only past a refusal a lower tier survives - see
             /// @ref NeonInstance::ensureGlowCoverBuffer.
             size_t format = 0;
 
@@ -289,8 +287,7 @@ namespace EdgeLighting
 
             /// Seconds of frame time @c mGlowCover.buffer has gone unread - the
             /// ring lit uniformly, or the layer off. @ref NeonInstance::Update
-            /// releases the table at GLOW_COVER_RELEASE_SECONDS (neon-perf-plan.md
-            /// item 10).
+            /// releases the table at GLOW_COVER_RELEASE_SECONDS.
             float unreadSeconds = 0.0f;
 
             ProducedImage produced; ///< Marked drawn by @ref NeonPasses::RenderGlowCoverPass; nothing reads it yet.
@@ -324,7 +321,7 @@ namespace EdgeLighting
         typedef struct GlowField
         {
             /// The hue-invariant field (pass 1f): Fa, R16F - or Fa and Fs, RG16F,
-            /// with segments (GetFieldFormat, D3) - over a region of its own, the
+            /// with segments (GetFieldFormat) - over a region of its own, the
             /// glow quad's box as whole texels of the reduced buffer's grid
             /// (GetFieldRegion): the reduced buffer covers the whole viewport,
             /// and a field that size would fail FIELD_MIN_FILL for any rect
@@ -407,15 +404,14 @@ namespace EdgeLighting
         /// misses by whatever path it arrives, and one pass 1b does not read hits.
         /// The tables drawn earlier in the frame are predicted, not named. Committed
         /// inexact when the buffer holds the field's composite, which is never
-        /// reused. Byte-identical; 4.2x on a still frame at 0.5 (AMD 5300M).
+        /// reused. Byte-identical.
         typedef struct OffscreenState
         {
             PassCache cache; ///< The key pass 1b last drew under.
         } OffscreenState;
 
         /// What @ref NeonInstance::PrepareOffscreen decided and the later stages
-        /// carry out: the locals the offscreen phase used to hold across its
-        /// passes. Reset by every PrepareOffscreen; @c active false (the layer off,
+        /// carry out. Reset by every PrepareOffscreen; @c active false (the layer off,
         /// or opaqueOnly) makes every later stage do nothing.
         typedef struct OffscreenPlan
         {

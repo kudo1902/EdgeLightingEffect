@@ -45,7 +45,7 @@ namespace EdgeLighting
     {
     public:
         /// Makes no GL call: the meshes, uniform buffers and LUT textures create
-        /// their names on first use (I115). Builds no program and allocates no
+        /// their names on first use. Builds no program and allocates no
         /// buffer: see @ref Initialize.
         /// @p programs is held by reference and must outlive the instance.
         /// @p index is the rect's place in the layer (0 is the backmost, and
@@ -116,10 +116,10 @@ namespace EdgeLighting
         /// effective enable - layer, rect and shape - and @c OpaqueMode::ALL read as
         /// NONE unless @c layer.fillAllAllowed, logged once per demotion) and
         /// compares it with the last, so a change to another rect or layer finds
-        /// nothing moved (I47). Rebuilds only what moved - the loop samples, the glow
+        /// nothing moved. Rebuilds only what moved - the loop samples, the glow
         /// quad and the ring / blit / gather meshes, the fill's band, the LUTs - and
         /// marks the light blocks and the coverage table's pieces dirty for the next
-        /// frame. Clears no pass's reuse: each pass's key sees what it reads (D2).
+        /// frame. Clears no pass's reuse: each pass's key sees what it reads.
         /// Releases the reduced, gather and coverage buffers when the layer is
         /// disabled, and a field's buffer when the config can no longer use it. May
         /// run more than once between frames, and before @ref Initialize (its

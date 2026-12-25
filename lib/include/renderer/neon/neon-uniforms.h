@@ -6,23 +6,18 @@
 
 namespace EdgeLighting
 {
-    /// The uniform handles of the neon's programs, one struct per kind of
-    /// program, each with a @c Link that resolves every name ONCE on the
-    /// program it is handed (see @ref ShaderProgram::Resolve). @ref NeonPrograms
-    /// owns one instance per program and re-links it whenever it builds that
-    /// program, which also starts the handles' value caches over.
+    /// The uniform handles of the neon's programs, one struct per kind of program,
+    /// each with a @c Link that resolves every name on the program it is handed.
+    /// @ref NeonPrograms links one whenever it builds that program.
     ///
-    /// A struct lists exactly the uniforms its program's SOURCE declares, so
-    /// `neon-scale-check uniforms` can hold every name to the driver: a name
-    /// that resolves null on a desktop driver is a typo. A name a restricted
-    /// target's compiler removes (a uniform read only below the tone map in a
-    /// program that stops there) resolves null there and is silently ignored.
+    /// A struct lists exactly what its program's source declares, so that
+    /// `neon-scale-check uniforms` can treat a name a desktop driver does not find
+    /// as a typo. A name a restricted target's compiler removes is a null handle,
+    /// which ignores writes.
     namespace NeonUniforms
     {
-        /// The rect's transform and shape: uMVP (neon.vert) and the rect
-        /// block neon-common.glsl / neon-field-common.glsl declare. In every
-        /// program that draws the rect's own geometry through the neon vertex
-        /// shader and shapes by it.
+        /// The rect's transform and shape, for the programs that take them as plain
+        /// uniforms.
         typedef struct Shape
         {
             Uniform<glm::mat4> mvp;
@@ -37,10 +32,8 @@ namespace EdgeLighting
             }
         } Shape;
 
-        /// The one-sided cut and the cutoffs, in every program that applies or
-        /// culls by them. All six are always set: a program whose compiler
-        /// removed one (the field bake stops ahead of the cut) has a null
-        /// handle for it, and the write is ignored.
+        /// The one-sided cut and the cutoffs. All six are always set; one the compiler
+        /// removed is a null handle.
         typedef struct EdgeMask
         {
             Uniform<int> glowSide;
@@ -93,11 +86,9 @@ namespace EdgeLighting
             }
         } Gather;
 
-        /// neon.frag (the reduced pass 1b and the edge ring, two program
-        /// objects) and neon-field-bake.frag: what neonShade reads as a plain
-        /// uniform. Its per-RECT values (line width, the cut and cutoffs, the
-        /// two CPU predicates, the coverage table's layout, ...) are in the
-        /// rect block, neon-rect-block.h; what stays here differs per pass.
+        /// neon.frag (pass 1b and the edge ring, two objects) and neon-field-bake.frag:
+        /// what differs per pass. The per-rect values are in the rect block
+        /// (neon-rect-block.h).
         typedef struct Shade
         {
             Uniform<glm::mat4> mvp;
@@ -108,12 +99,10 @@ namespace EdgeLighting
             Uniform<int> arcLUT;
             Uniform<int> glowCover;
             GatherRead gather;
-            /// Only the edge ring draws the caller's target through neon.frag
-            /// (pass 1b is undithered), so only its link resolves this; null
-            /// on the others, which never read the window position.
+            /// The edge ring's alone, which draws the caller's target; null on the others.
             Uniform<glm::vec2> viewportOrigin;
-            /// neon.frag's linear output (several rects summed); null on the
-            /// programs built from other sources.
+            /// The linear output of a summed frame; null on programs not built from
+            /// neon.frag.
             Uniform<int> linearOut;
 
             static Shade Link(ShaderProgram &p, bool readsViewportOrigin, bool declaresLinearOut)

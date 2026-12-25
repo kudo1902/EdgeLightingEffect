@@ -8,17 +8,14 @@
 
 namespace EdgeLighting
 {
-    /// One rect's values as the shading reads them: the C++ twin of the
-    /// `NeonRect` struct in neon-common.glsl, laid out by std140 (every
-    /// scalar on its own 4 bytes, a vec2 on 8, the vec4 on 16, the struct
-    /// padded to a multiple of 16). A disagreement with the shader is silent
+    /// One rect's values as the shading reads them: the C++ twin of `NeonRect` in
+    /// neon-common.glsl, in std140. A disagreement with the shader is silent
     /// garbage, so the offsets are pinned here and `neon-scale-check uniforms`
-    /// asks the driver for the shader's. Change the member order in one place
-    /// and the other fails.
+    /// compares them with the driver's.
     ///
-    /// Filled FROM @ref NeonShadeUniforms by @ref PackNeonRect, so an uploaded
-    /// value is a keyed value. What is not here is per PASS, not per rect:
-    /// uMVP, uResolutionScale and uBlitOwnsCut stay plain uniforms.
+    /// Filled from @ref NeonShadeUniforms by @ref PackNeonRect, so an uploaded
+    /// value is a keyed one. uMVP, uResolutionScale and uBlitOwnsCut belong to the
+    /// pass and stay plain uniforms.
     typedef struct NeonRectData
     {
         float rectSize[2];
@@ -51,9 +48,8 @@ namespace EdgeLighting
         NeonRectData rects[NEON_RECT_SLOTS];
     } NeonRectBlockData;
 
-    /// The members, in order, with their std140 byte offsets: the one list the
-    /// CPU test and the driver check both walk. X(name, offset); the GLSL
-    /// member and the C++ member share the name.
+    /// The members with their std140 byte offsets, X(name, offset), for the CPU
+    /// test and the driver check.
 #define NEON_RECT_BLOCK_MEMBERS(X)       \
     X(rectSize, 0)                       \
     X(cornerRadius, 8)                   \
@@ -84,10 +80,8 @@ namespace EdgeLighting
     static_assert(sizeof(NeonRectData) == 112, "std140 pads a struct array element to 112 bytes here");
     static_assert(sizeof(NeonRectBlockData) == 112 * NEON_RECT_SLOTS, "the block is one element per slot");
 
-    /// The shading's per-rect values from the list the key is built from, for
-    /// slot 0 (the only slot while a rect draws its own passes). Unused bytes
-    /// are zero, so equal values give equal bytes and UniformBuffer::SetData
-    /// skips the repeat.
+    /// The shading's per-rect values, for slot 0. Unused bytes are zero, so equal
+    /// values give equal bytes and the upload is skipped.
     inline NeonRectBlockData PackNeonRect(const NeonShadeUniforms &u)
     {
         NeonRectBlockData block{};
