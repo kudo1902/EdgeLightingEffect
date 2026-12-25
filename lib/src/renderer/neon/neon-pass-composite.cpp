@@ -37,73 +37,29 @@ namespace EdgeLighting
             //   INSIDE  -> black only where d <= softEdge (off-side stays clear).
             //   OUTSIDE -> mirror of INSIDE.
             //
-            // ...except that the two of those whose coverage is 1 everywhere never
-            // reach the shader at all - see @ref FillsWholeViewport and the clear
-            // below.
+            // The two of those whose coverage is 1 everywhere take the clear below
+            // instead of the shader (@ref FillsWholeViewport).
             //
-            // Everything here is FULL-RES and unscaled, unlike every other pass:
-            // this one always draws on the caller's framebuffer. Rounded corners
-            // anti-alias analytically via fwidth(d), so drawing the silhouette at
-            // a reduced scale and letting the blit stretch it would trade its one
-            // real advantage - a clean edge at any radius - for nothing.
-            //
-            // The centre is derived here rather than taken from Render's scaled
-            // transform for the same reason. Viewport y runs down in Config but up
-            // in gl_FragCoord, hence the mirror about the viewport height.
+            // Full-res and unscaled, unlike every offscreen pass: this one draws
+            // the caller's framebuffer, and its edge antialiases analytically. So
+            // the centre is derived here, not taken from a scaled transform.
+            // Viewport y runs down in Config and up in gl_FragCoord, hence the
+            // mirror about the viewport height.
             const float halfRectW = config.geometry.width * 0.5f;
             const float halfRectH = config.geometry.height * 0.5f;
             const glm::vec2 centerFull(config.geometry.position.x + halfRectW,
                                        static_cast<float>(viewportHeight) - config.geometry.position.y - halfRectH);
 
-            // A shaped mode reaching the shader below draws the band ring built by
-            // @ref NeonInputs::SetupFillGeometry, which is in full-res rect-local pixels and so
-            // needs a full-res transform to place it. A coverage-1 mode that could
-            // not take the clear draws the identity-MVP fullscreen quad instead,
-            // which is what `ring` selects between - no ring was built for it. The
-            // SDF is unaffected either way: it reads gl_FragCoord, not the vertex
-            // position, so the transform decides only WHICH fragments are shaded,
-            // never what they shade to.
-            // A fill whose coverage is 1 at every pixel is a flat overwrite, so it
-            // does not need a shader at all. Premultiplied-over with coverage 1
-            // leaves exactly uOpaqueColor.rgb and alpha 1, which is what glClear
-            // writes - and a clear costs no fragments, no blending and no vertex
-            // work. Measured here at 3840x2160 it takes ~0.4 ms off the pass, the
-            // one case @ref NeonInputs::SetupFillGeometry's ring cannot help with because the
-            // coverage really is the whole screen.
-            //
-            // The test is @ref FillsWholeViewport, not `mode == ALL`: BOTH with
-            // both cutoffs disabled produces identical output, and that is the
-            // DEFAULT cutoff state, so it was the common way into this cost rather
-            // than a corner case. @ref NeonInputs::SetupFillGeometry asks the same function, so
-            // a coverage-1 mode always arrives with an empty mFillMesh.
-            //
-            // Measured on that BOTH case with debug.opaqueOnly isolating the pass,
-            // 3600x2126, min of 200 frames around glFinish: 1.18 ms before the
-            // routing, 0.59 ms after, stable to +-0.07 ms across runs. The frame
-            // is byte-identical either way - and byte-identical to ALL, which is
-            // the whole argument for the routing.
-            //
-            // WHAT THIS DOES NOT BUY, because an earlier version of this comment
-            // claimed it did: on a tile-based GPU a clear can mean "the previous
-            // contents are dead, never load the tile from memory". That is a
-            // property of an UNSCISSORED, full-attachment clear at the START of a
-            // render pass, and this clear is neither. It runs mid-pass - the host
-            // has already drawn its backdrop into this target and the neon is
-            // still to come - so the load has happened either way; and it is
-            // scissored by construction (see the box derivation below), which is
-            // enough on its own to keep most tilers off the fast path. Expect the
-            // saving here to be exactly what the numbers above measure - no
-            // fragments, no blending, no vertex work - and nothing structural
-            // beyond it. Still a clear win, just a smaller one than advertised.
-            // Both measurements are desktop macOS, an immediate-mode renderer;
-            // the tiler behaviour is reasoned, not measured on device.
-            //
+            // A fill whose coverage is 1 at every pixel is a flat overwrite: a
+            // clear writes the same pixels with no fragments. The test is
+            // @ref FillsWholeViewport, not `mode == ALL`, since BOTH with its
+            // cutoffs off, their default, is the same fill. The geometry build
+            // asks the same function, so such a mode has no mFillMesh. Measured:
+            // docs/design/tuning-notes.md, "Neon geometry".
             if (FillsWholeViewport(config.neon))
             {
-                // The state is applied whole first: the composite state has depth
-                // and stencil tests off, so a clear and the quad it replaces clip
-                // identically (the old guard against a host's tests is not
-                // needed), and the colour mask is full.
+                // The whole state first: depth and stencil tests off, so the clear
+                // clips as a draw would, and a full colour mask.
                 ApplyCompositeState(inst);
 
                 // glClear is bounded by the SCISSOR, not the viewport, so a
