@@ -3,7 +3,7 @@
 # Run from the repository root:
 #     doxygen docs/doxygen/Doxyfile
 # which writes docs/doxygen/html/ (ignored by git), or build the CMake target
-# `edge-lighting-docs`, which writes <build>/docs/doxygen/html/ - see
+# `edge-lighting-docs`, which writes <build>/doxygen/html/ - see
 # docs/doxygen/README.md. Only settings that differ from Doxygen's defaults
 # are listed; `doxygen -g` prints the rest.
 
@@ -13,12 +13,10 @@ OUTPUT_DIRECTORY       = docs/doxygen
 CREATE_SUBDIRS         = NO
 
 # --- Input -------------------------------------------------------------------
-# lib/include is the host's API; lib/internal is the library's own (the
-# renderers, buffers, LUTs). Both are documented, so @ref between them
-# resolves; the main page says which is which. Sources hold definitions only.
+# Every header is under lib/include; the main page says which are the host's
+# API and which are the built-in layers. Sources hold definitions only.
 INPUT                  = docs/doxygen/mainpage.md \
-                         lib/include \
-                         lib/internal
+                         lib/include
 FILE_PATTERNS          = *.h
 RECURSIVE              = YES
 USE_MDFILE_AS_MAINPAGE = docs/doxygen/mainpage.md
@@ -26,11 +24,11 @@ INPUT_ENCODING         = UTF-8
 
 # Include names as the code writes them ("renderer/neon/neon-instance.h").
 FULL_PATH_NAMES        = YES
-STRIP_FROM_PATH        = lib/include lib/internal
-STRIP_FROM_INC_PATH    = lib/include lib/internal
+STRIP_FROM_PATH        = lib/include
+STRIP_FROM_INC_PATH    = lib/include
 
 # --- What is extracted -------------------------------------------------------
-# Every member, documented or not, and private ones: the internal classes
+# Every member, documented or not, and private ones: the built-in layers
 # keep most of their reasoning on private members (skip keys, caches).
 EXTRACT_ALL            = YES
 EXTRACT_PRIVATE        = YES
@@ -51,7 +49,7 @@ ENABLE_PREPROCESSING   = YES
 MACRO_EXPANSION        = YES
 EXPAND_ONLY_PREDEF     = NO
 SEARCH_INCLUDES        = YES
-INCLUDE_PATH           = lib/include lib/internal
+INCLUDE_PATH           = lib/include
 
 # --- Warnings ----------------------------------------------------------------
 # Undocumented members are not warned about (EXTRACT_ALL lists them anyway);

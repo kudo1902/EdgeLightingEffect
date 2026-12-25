@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the shader rules CLAUDE.md states and desktop GL cannot catch (I127).
 
-Over lib/shaders/*.{vert,frag,glsl} and the four lib/internal/renderer/*/*-tuning.h:
+Over lib/shaders/*.{vert,frag,glsl} and the four lib/include/renderer/*/*-tuning.h:
 
 1. No bare uniform array: `uniform vec4 uFoo[4];` (any qualifiers) outside a
    uniform block. It compiles and runs on desktop GL and is not available on the
@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SHADER_DIR = "lib/shaders"
 SHADER_SUFFIXES = (".vert", ".frag", ".glsl")
-TUNING_GLOB = "lib/internal/renderer/*/*-tuning.h"
+TUNING_GLOB = "lib/include/renderer/*/*-tuning.h"
 MIN_FILES = 30
 
 # Uniforms named ...Time that a shader may declare, and why each is not an

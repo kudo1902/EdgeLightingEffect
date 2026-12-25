@@ -39,7 +39,7 @@ set(SHADER_LIST_FILE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shader-list.cmake")
 set(SHADER_GEN_ARGS
     -DGLSL_VERSION=${GLSL_VERSION}
     -DSHADER_DIR=${CMAKE_CURRENT_SOURCE_DIR}/shaders
-    -DINCLUDE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/internal
+    -DINCLUDE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/include
     -DSHADER_LIST=${SHADER_LIST_FILE}
     -DOUTPUT=${SHADER_HEADER}
 )
@@ -53,7 +53,7 @@ else()
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.vert"
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.frag"
         "${CMAKE_CURRENT_SOURCE_DIR}/shaders/*.glsl"
-        "${CMAKE_CURRENT_SOURCE_DIR}/internal/renderer/*/*-tuning.h")
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/renderer/*/*-tuning.h")
     list(APPEND SHADER_GEN_DEPENDS ${_shader_inputs})
 endif()
 
@@ -143,18 +143,17 @@ if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(EDGE_LIGHTING_GLM_DIR "${EDGE_LIGHTING_GLM_DIR}" PARENT_SCOPE)
 endif()
 
-# The two header roots (E2; the GL kit folded into include/gl on 2026-12-24):
-#   include/         PUBLIC. Every header OUTSIDE include/gl includes no GL
-#                    header: a host with its own GL headers (or glad) can include
-#                    all of them in any order. include/gl is the GL kit: the GL
-#                    wrappers (ShaderProgram, Framebuffer, ...), GLState,
-#                    BindSharedBuffer, gl-header.h and the capture helpers. It
-#                    includes glad's header, so a host that includes it links
-#                    its own glad (in this tree: `glad`) and includes no other
-#                    GL header.
-#   internal/        Concrete renderers, LUTs, shared buffers, tuning headers.
-#                    Not for hosts; tools and tests reach it through
-#                    edge-lighting-internal.
+# One header root, include/, by folder. Two kinds of header live in it:
+#   GL-free          A host with its own GL headers (or glad) can include these in
+#                    any order: core/, config/, animation/, util/, and buffer/ and
+#                    renderer/ outside the exceptions below. They are the API.
+#   GL               gl/ (the GL kit), renderer/<layer>/ (the built-in layers), and
+#                    buffer/shared-buffer.h and buffer/scaled-target.h. They include
+#                    glad's header, so a file that includes one links its own glad
+#                    (in this tree: `glad`) and includes no other GL header.
+# EDGE_LIGHTING_GL_HEADERS_REGEX is that split, matched against the path under
+# include/: tests/public-headers holds every header it does not match to GL-free.
+set(EDGE_LIGHTING_GL_HEADERS_REGEX "^(gl/|renderer/[^/]+/|buffer/(shared-buffer|scaled-target)\\.h$)")
 # The library ships NO glad. It compiles against glad's header (a private
 # include) and calls its glad_gl* pointers, which resolve to the HOST's glad
 # copy: the host links glad and calls gladLoadGLLoader itself.
@@ -163,26 +162,17 @@ target_include_directories(edge-lighting
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<BUILD_INTERFACE:${EDGE_LIGHTING_GLM_DIR}>
     PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/internal
         ${SHADER_GEN_DIR}
         ${EXTERNAL_INC_DIR}
 )
 
 add_dependencies(edge-lighting edge-lighting-shaders)
 
-# Everything a tool or a test needs to reach the library's internals: the
-# concrete renderers and the generated shaders.h. NOT FOR HOSTS. (lib/src
-# holds only definitions: every header is under include or internal.)
-add_library(edge-lighting-internal INTERFACE)
-target_include_directories(edge-lighting-internal INTERFACE
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/internal>
-    $<BUILD_INTERFACE:${SHADER_GEN_DIR}>
-)
-target_link_libraries(edge-lighting-internal INTERFACE edge-lighting)
-# In-tree only: tools and tests are hosts that own this glad. Configured alone
-# there is no glad target, and a host links its own.
-if(TARGET glad)
-    target_link_libraries(edge-lighting-internal INTERFACE glad)
+# For tests/ and tools/: the header split above, and where the generated
+# shaders.h is (the pass recorder replays draws through the library's shaders).
+if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(EDGE_LIGHTING_GL_HEADERS_REGEX "${EDGE_LIGHTING_GL_HEADERS_REGEX}" PARENT_SCOPE)
+    set(EDGE_LIGHTING_GENERATED_DIR "${SHADER_GEN_DIR}" PARENT_SCOPE)
 endif()
 
 edge_lighting_set_warnings(edge-lighting)

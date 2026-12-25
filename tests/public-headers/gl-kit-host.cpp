@@ -1,10 +1,10 @@
-// Gate gl-kit-host: a host that opts into the GL kit. Every public header and
-// every kit header, with NO GL header of the host's in front (the kit brings
-// glad's), compiled and linked against edge-lighting and glad. The bodies use the
+// Gate gl-kit-host: a host that opts into the GL headers (gl/, the built-in
+// layers, the two GL buffers). Every header under lib/include, with NO GL header
+// of the host's in front (these bring glad's), compiled and linked against edge-lighting and glad. The bodies use the
 // three kit pieces a host's renderer reaches for - ShaderProgram, GLStateScope
 // and BindSharedBuffer - but are never reached: nothing here runs GL.
 #include "all-public.inc"
-#include "all-kit.inc"
+#include "all-gl.inc"
 
 #include <cstdlib>
 

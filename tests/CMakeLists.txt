@@ -50,16 +50,15 @@ add_executable(edge-lighting-tests
     neon-registry-claim-test.cpp
 )
 
-# edge-lighting-internal: lib/internal (the concrete renderers' headers, for
-# example renderer/neon/neon-geometry.h) and the generated shaders.h, which hosts
-# never see. The tests never create a context.
-target_link_libraries(edge-lighting-tests PRIVATE edge-lighting-internal GTest::gtest_main)
+# glad: the tests include GL headers (renderer/neon/, gl/), so like any host they
+# link their own. They never create a context.
+target_link_libraries(edge-lighting-tests PRIVATE edge-lighting glad GTest::gtest_main)
 
 gtest_discover_tests(edge-lighting-tests)
 
 # Its own executable: it replaces the global operator new to count allocations.
 add_executable(pass-key-alloc-test pass-key-alloc-test.cpp)
-target_link_libraries(pass-key-alloc-test PRIVATE edge-lighting-internal GTest::gtest_main)
+target_link_libraries(pass-key-alloc-test PRIVATE edge-lighting glad GTest::gtest_main)
 gtest_discover_tests(pass-key-alloc-test)
 
 # The completeness check of the Config field table: clang's record layouts of
@@ -68,7 +67,7 @@ gtest_discover_tests(pass-key-alloc-test)
 # unless EDGE_LIGHTING_ALLOW_SKIPPED_GATES is on; the sizeof tripwires in
 # config-fields-test.cpp are then the first line of defence.
 add_executable(config-field-paths config-field-paths.cpp)
-target_link_libraries(config-field-paths PRIVATE edge-lighting-internal)
+target_link_libraries(config-field-paths PRIVATE edge-lighting)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -107,7 +106,7 @@ if(Python3_FOUND AND EDGE_LIGHTING_CLANG)
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-config-fields.py" ${_fields_check_args})
 endif()
 
-# Core (core/, config/ and buffer/ in lib/src, lib/include and lib/internal)
+# Core (core/, config/ and buffer/ in lib/src and lib/include)
 # must not name a concrete renderer: adding a built-in layer touches
 # builtin-renderers.cpp and a sub-config, never the effect.
 if(Python3_FOUND)
@@ -138,7 +137,7 @@ if(Python3_FOUND)
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check-no-emdash.py" --self-test)
 endif()
 
-# Every comment in lib/include and lib/internal through Doxygen, any warning a
+# Every comment in lib/include through Doxygen, any warning a
 # failure: a @ref to a renamed or removed symbol, a @p naming no parameter,
 # bad markup. Doxygen is optional (cmake/edge-lighting-docs.cmake), so this gate
 # exists only where it is installed; the configure log says when it is not.
@@ -171,7 +170,7 @@ add_executable(field-panel-test
 target_include_directories(field-panel-test PRIVATE
     ${PROJECT_SOURCE_DIR}/demo/src
     ${PROJECT_SOURCE_DIR}/external/include/imgui)
-target_link_libraries(field-panel-test PRIVATE edge-lighting-internal GTest::gtest_main)
+target_link_libraries(field-panel-test PRIVATE edge-lighting glad GTest::gtest_main)
 gtest_discover_tests(field-panel-test)
 
 # The library's symbol table (E2): the static library defines no glad symbol and

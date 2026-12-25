@@ -17,10 +17,10 @@
 
 cmake_minimum_required(VERSION 3.15)
 
-# Where a header lives differs between checkouts: since E2 the public headers
-# are under lib/include, the GL kit's under lib/gl-kit/include (lib/include/gl
-# since 2026-12-24) and the concrete renderers' under lib/internal; before E2 all
-# of them were under lib/include.
+# Where a header lives differs between checkouts. Today every header is under
+# lib/include, as before E2. Between E2 and 2026-12-25 the concrete renderers'
+# were under lib/internal, and until 2026-12-24 the GL kit's were under
+# lib/gl-kit/include.
 # el_find_header looks in the three, in that order of specificity, and falls
 # back to the lib/include path (which then does not exist) so a probe for a
 # header an old checkout lacks simply finds nothing.
@@ -132,8 +132,8 @@ if(NOT TARGET edge-lighting)
 
     add_library(glad STATIC IMPORTED)
     set_target_properties(glad PROPERTIES IMPORTED_LOCATION "${EL_BUILD}/libglad.a")
-    # Every header root the checkout has: lib/include alone before E2, plus
-    # lib/internal and (until 2026-12-24) lib/gl-kit/include after it. The tool links glad itself
+    # Every header root the checkout has: lib/include, and lib/internal and
+    # lib/gl-kit/include where it is from between. The tool links glad itself
     # (the library ships none since E2; before it the static library carried
     # no glad object either - it was linked from here - so the same line serves
     # both).
@@ -168,11 +168,6 @@ if(NOT TARGET edge-lighting)
         INTERFACE_LINK_LIBRARIES glad
         INTERFACE_COMPILE_DEFINITIONS PLATFORM_MACOS
     )
-    # In-tree this is the INTERFACE target that adds lib/internal and the kit;
-    # standalone the imported library above already carries every root, so it
-    # only has to bring the library (and its glad) along.
-    add_library(edge-lighting-internal INTERFACE)
-    target_link_libraries(edge-lighting-internal INTERFACE edge-lighting)
     add_library(glfw SHARED IMPORTED)
     set_target_properties(glfw PROPERTIES
         IMPORTED_LOCATION "${EL_ROOT}/external/lib/${_el_arch}/libglfw.3.dylib"
@@ -229,14 +224,16 @@ else()
     # `mirrors` needs the NeonBypass shortcut bits AND the library's private
     # NeonGeometry headers (to ask whether a shortcut engages for a config), which
     # a checkout from before them does not have.
-    # The headers moved from lib/src to lib/internal (2026-12-24); an older
-    # checkout still has them under lib/src.
+    # They are under lib/include; an older checkout has them under lib/internal
+    # or, before that, lib/src.
     if(EL_ROOT)
         set(_el_root "${EL_ROOT}")
     else()
         set(_el_root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
     endif()
-    if(EXISTS "${_el_root}/lib/internal/renderer/neon/neon-geometry.h")
+    if(EXISTS "${_el_root}/lib/include/renderer/neon/neon-geometry.h")
+        set(_el_src "${_el_root}/lib/include")
+    elseif(EXISTS "${_el_root}/lib/internal/renderer/neon/neon-geometry.h")
         set(_el_src "${_el_root}/lib/internal")
     else()
         set(_el_src "${_el_root}/lib/src")
@@ -353,7 +350,7 @@ endif()
 # with neon-guide-figures. It needs the generated shaders.h (the recorder
 # replays draws through the library's own neon.vert), which is why the
 # standalone target above carries EL_BUILD/lib/generated.
-target_include_directories(neon-scale-check PRIVATE ../common)
+target_include_directories(neon-scale-check PRIVATE ../common ${EDGE_LIGHTING_GENERATED_DIR})
 
 # Where `check` finds the page's committed images by default: this checkout's
 # docs, whichever library the tool is linked against.
@@ -362,7 +359,8 @@ target_compile_definitions(neon-scale-check PRIVATE
 )
 
 target_link_libraries(neon-scale-check PRIVATE
-    edge-lighting-internal # carries the kit and, in this tree, the glad target the tool owns
+    edge-lighting
+    glad # the tool is a host: it owns glad
     glfw
 )
 

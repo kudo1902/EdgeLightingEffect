@@ -15,7 +15,8 @@ add_executable(neon-guide-figures
 )
 
 # The pass recorder is shared with neon-scale-check.
-target_include_directories(neon-guide-figures PRIVATE ../common)
+# It needs the generated shaders.h.
+target_include_directories(neon-guide-figures PRIVATE ../common ${EDGE_LIGHTING_GENERATED_DIR})
 
 # Where the figures go by default: this checkout's docs.
 target_compile_definitions(neon-guide-figures PRIVATE
@@ -23,7 +24,8 @@ target_compile_definitions(neon-guide-figures PRIVATE
 )
 
 target_link_libraries(neon-guide-figures PRIVATE
-    edge-lighting-internal # carries the kit and, in this tree, the glad target the tool owns
+    edge-lighting
+    glad # the tool is a host: it owns glad
     glfw
 )
 

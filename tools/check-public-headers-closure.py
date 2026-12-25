@@ -1,26 +1,22 @@
 #!/usr/bin/env python3
-"""Fails if a public header's include closure leaves the public headers.
+"""Fails if a GL-free header's include closure leaves the GL-free headers.
 
-Every header under lib/include OUTSIDE lib/include/gl (the GL kit, which
-includes glad's header by design) is compiled with ONLY `-I lib/include` and glm
-(`-MM`, the compiler's own dependency output). The closure of each must stay
-inside lib/include and glm: nothing under glad/, KHR/ or internal/, nothing in
-the kit, and no header that is not itself public (a tuning header, a concrete
-renderer). A header that reaches for one fails to resolve or shows up in the
+Every header under lib/include that `--gl-headers` (a regex on its path there,
+EDGE_LIGHTING_GL_HEADERS_REGEX in lib/CMakeLists.txt) does not match is compiled
+with ONLY `-I lib/include` and glm (`-MM`, the compiler's own dependency
+output). The closure of each must stay inside the GL-free headers and glm:
+nothing under glad/ or KHR/, nothing from the GL kit, no concrete renderer, no
+tuning header. A header that reaches for one fails to resolve or shows up in the
 closure.
 
-`-MM` leaves system headers out, so a public header that includes the host's
+`-MM` leaves system headers out, so a GL-free header that includes the host's
 own GL header (<OpenGL/gl3.h>, <GLES3/gl3.h>, <EGL/egl.h>) would pass it. The
 full list (`-M`) is therefore taken too, and any system header that resolves
 under a GL framework or a GL/, GLES*/, EGL/ or KHR/ directory fails: a glad host
-that includes such a public header after glad dies with "gl.h included before
-glad", and the two host builds cannot see it (include guards make it harmless).
+that includes such a header after glad dies with "gl.h included before glad",
+and the two host builds cannot see it (include guards make it harmless).
 
-The public set is the glob of lib/include by default, so a header added there
-is covered with no edit here. `--public-list FILE` replaces the glob with the
-names in FILE (one path relative to lib/include per line): how this check is
-run against a tree from before the split, whose lib/include still holds the
-internal headers.
+A header added to lib/include is covered with no edit here.
 """
 import argparse
 import re
@@ -28,8 +24,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-FORBIDDEN_PARTS = ("glad", "KHR", "internal")
-KIT_DIR = "gl"  # lib/include/gl: the GL kit, outside the GL-free set
+FORBIDDEN_PARTS = ("glad", "KHR")
 GL_FRAMEWORKS = ("OpenGL.framework", "OpenGLES.framework")
 GL_DIR = re.compile(r"^(GL|GLES\d*|EGL|KHR)$")
 
@@ -57,20 +52,19 @@ def main():
     parser.add_argument("--compiler", required=True)
     parser.add_argument("--public-root", required=True, help="lib/include")
     parser.add_argument("--glm-dir", required=True, help="a directory holding glm/ and nothing else")
-    parser.add_argument("--public-list")
+    parser.add_argument("--gl-headers", required=True, help="regex: the headers that may include GL")
     parser.add_argument("--isysroot")
     args = parser.parse_args()
 
     root = Path(args.public_root).resolve()
     glm = Path(args.glm_dir)
     extra = ["-isysroot", args.isysroot] if args.isysroot else []
-    if args.public_list:
-        names = [n.strip() for n in Path(args.public_list).read_text().splitlines() if n.strip()]
-        headers = sorted(root / n for n in names)
-    else:
-        headers = sorted(root.rglob("*.h"))
-    kit = (root / KIT_DIR).resolve()
-    headers = [h for h in headers if kit not in h.resolve().parents]
+    gl_headers = re.compile(args.gl_headers)
+    everything = sorted(root.rglob("*.h"))
+    headers = [h for h in everything if not gl_headers.search(h.relative_to(root).as_posix())]
+    if not headers or len(headers) == len(everything):
+        print("--gl-headers matches every header or none: the split is wrong", file=sys.stderr)
+        return 1
     public = {h.resolve() for h in headers}
 
     problems = []
@@ -90,10 +84,10 @@ def main():
             if resolved in public or inside_glm:
                 continue
             bad = [p for p in FORBIDDEN_PARTS if p in resolved.parts]
-            if kit in resolved.parents:
-                why = "in the GL kit, lib/include/gl"
+            if root in resolved.parents:
+                why = "a GL header, see EDGE_LIGHTING_GL_HEADERS_REGEX"
             else:
-                why = f"under {bad[0]}/" if bad else "not a public header"
+                why = f"under {bad[0]}/" if bad else "not a library header"
             problems.append(f"{header.relative_to(root)}: includes {resolved} ({why})")
         full, errors = closure(args.compiler, header, root, glm, extra, flag="-M")
         if full is None:
@@ -108,7 +102,7 @@ def main():
     if problems:
         print(f"{len(problems)} public-header closure violation(s)", file=sys.stderr)
         return 1
-    print(f"{len(headers)} GL-free public headers: closure stays inside lib/include and glm")
+    print(f"{len(headers)} GL-free headers: closure stays inside them and glm")
     return 0
 
 

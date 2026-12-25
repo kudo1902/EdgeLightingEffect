@@ -8,14 +8,14 @@ lens flare and the spotlight never look at a neon rect. The debug layer is the
 one named exception - it annotates a rect (its colour strip, stops and hue) and
 so reads it - and is not checked here.
 
-Every C++ source under lib/src and lib/internal is checked EXCEPT the files that
+Every C++ source under lib/src and lib/include is checked EXCEPT the files that
 legitimately speak of the neon, listed in ALLOWED below with the reason for each.
 Scanning everything (not three name prefixes) means a new file - a renderer, a
 helper under util/ - is held to the rule by default, and a layer file renamed
 off its prefix cannot slip out. Comments and string literals are ignored. A
 source that mentions NeonRectConfig, NeonConfig, GetNeonRect*,
 `.neon`, `::neon` (a member pointer such as `&Config::neon`) or `rects` in code
-fails. lib/include is scanned with the rest.
+fails.
 
 `--self-test` runs the checker on a scratch file that reads `config.neon.rects`
 (it must fail), one whose only mention is in a comment or a string (it must
@@ -27,13 +27,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DIRS = ["lib/src", "lib/internal", "lib/include"]
+DIRS = ["lib/src", "lib/include"]
 # Path prefixes (relative to the root) and the reason each may read neon config.
 # Kept to files that actually need it: a prefix with no hit is removed, so a new
 # mention anywhere else fails. (The debug header names no neon config in code.)
 ALLOWED = [
     ("lib/src/renderer/neon/", "the neon layer itself"),
-    ("lib/internal/renderer/neon/", "the neon layer itself, its tuning header included"),
+    ("lib/include/renderer/neon/", "the neon layer itself, its tuning header included"),
     ("lib/src/renderer/debug/debug-renderer.cpp", "the one named exception: annotates a rect (strip, stops, hue)"),
     ("lib/src/config/config-", "the config's own field table, equality and sanitiser: they describe every field"),
     ("lib/src/core/edge-lighting-config.cpp", "the effect: stamps colour transitions per rect"),
@@ -42,9 +42,8 @@ ALLOWED = [
     ("lib/include/config/config.h", "Config holds the neon group and its rect accessors"),
     ("lib/include/config/config-neon.h", "defines NeonConfig and NeonRectConfig, the config's own types"),
 ]
-# The public root (lib/include) is scanned too: it names the neon in comments
-# and documentation only, which this check ignores, so config.h and
-# config-neon.h are the entries it needs. The animation headers and config-fields.h speak of "neon.rects" in
+# Outside renderer/neon/, the headers name the neon in comments only, which this
+# check ignores, so config.h and config-neon.h are the entries they need. The animation headers and config-fields.h speak of "neon.rects" in
 # comments.
 # `config.neon`, `.neon.`, `neon.rects`: the neon group as a member access.
 FORBIDDEN = re.compile(
