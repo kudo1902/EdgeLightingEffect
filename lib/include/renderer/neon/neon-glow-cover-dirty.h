@@ -14,39 +14,16 @@ namespace EdgeLighting
 {
     namespace NeonGeometry
     {
-        /// Which pieces' ARC channels (.r / .g) of the glow coverage table moved
-        /// between the arc blocks @p oldArcs and @p newArcs, for a config whose
-        /// shape, winding and glow radius did not change (those move every
-        /// piece, and the caller says so itself). The segments' channels are
-        /// @ref GetGlowCoverDirtySegmentPieces's: a piece's arc channels depend
-        /// on the arcs alone, its segment channels on the segments alone, so
-        /// each kind is re-baked only where it moved.
+        /// Which pieces' arc channels (.r / .g) of the glow coverage table moved
+        /// between the packed blocks @p oldArcs and @p newArcs, for a config whose
+        /// shape, winding and glow radius did not change (those move every piece).
         ///
-        /// Exact because every texel of neon-glow-cover.frag integrates the
-        /// arcs' and segments' coverage over ITS OWN piece and nothing else:
-        /// pieceCover clips each arc's trapezoid and each segment's bell to
-        /// [0, len] of the piece, and normalises by the kernel's mass over the
-        /// same span. So a light whose support misses a piece leaves that
-        /// piece's texels exactly as they were, and a changed light dirties
-        /// the pieces its old support and its new support meet. Compared as
-        /// PACKED, so a neighbour's move that changes an arc's abut flags -
-        /// and with them its trapezoid - counts as a change to that arc.
-        ///
-        /// What reaches every piece instead, and so dirties all of them:
-        ///   - the brightest arc's intensity, which arcsOnPiece clamps every
-        ///     piece's coverage to (`most`, over arcs with intensity above 0
-        ///     and length above 1e-6 - the same test, so an arc crossing either
-        ///     threshold moves it too);
-        ///   - an arc over the whole ring (length >= 1 - 1e-6), which lights
-        ///     every piece without a trapezoid;
-        ///   - a segment whose bell reaches round the whole ring (the bake's
-        ///     reach, min(GLOW_COVER_BELL_REACH / invSigma, 0.5), at its cap
-        ///     of 0.5).
-        /// The supports are the bake's own: an arc's trapezoid lies inside
-        /// [start - tail feather, start + length + head feather], a segment's
-        /// bell is cut at position +/- reach. An arc that only MOVED - its
-        /// intensity and abut flags the same - dirties less than its two
-        /// supports: only the bands its ends swept (see arcMoved below).
+        /// Exact, because each texel of neon-glow-cover.frag integrates the lights over
+        /// its own piece alone: a changed arc dirties only the pieces its old and new
+        /// supports meet, [start - tail feather, start + length + head feather].
+        /// Compared as packed, so a neighbour that changes an arc's abut flags counts.
+        /// Every piece is dirty when the brightest arc's intensity moves (the bake
+        /// clamps every piece to it) or an arc covers the whole ring.
         inline uint32_t GetGlowCoverDirtyArcPieces(const ArcBlockData &oldArcs, const ArcBlockData &newArcs,
                                                    const InstanceConfig &config)
         {
@@ -87,33 +64,17 @@ namespace EdgeLighting
                 }
                 return GetGlowCoverPiecesTouching(spans, arc.x - tailFeather, arc.x + arc.y + headFeather);
             };
-            // An arc whose ends moved but whose intensity and abut flags did
-            // not: its trapezoid is a ramp at each end and a plateau between,
-            // so its coverage changed only where an end's ramp was or is - from
-            // the old end to the new, the short way, plus the feather each
-            // side. Not elsewhere, provided the arc never shrinks through 0 or
-            // grows through the whole ring on the way, which `wrapped` checks.
-            // So a wipe re-bakes round its head, a travelling arc round both
-            // ends, rather than every piece either support meets.
+            // An arc that only moved (intensity and abut flags the same) changed coverage
+            // only where an end's ramp was or is: from the old end to the new, the short
+            // way, plus the feather each side. `wrapped` rules out an arc that shrank
+            // through 0 or grew past the ring on the way.
             //
-            // "Moved" is BITWISE, since the table is compared - and has to stay -
-            // texel for texel with a full bake: an end moved if the float the
-            // bake computes it as changed (arc.x for the tail, arc.x + arc.y for
-            // the head, which a start wrapping past 0 changes by a whole lap
-            // with the head where it was), or if its ramp's width did (the bake
-            // caps each feather at ARC_FEATHER_MAX_SHARE of the length, computed
-            // here as arcsOnPiece computes it). And when ONE end moved, the
-            // pieces holding the other end's ramp that lie half a perimeter on
-            // from the moved band are dirtied too: arcsOnPiece shifts each
-            // arc's image by k = floor(lo + 0.5), lo measured from one end, so
-            // an end passing a piece's antipode sends that piece's other ramp
-            // down another float path to the same value. (A piece wholly on the
-            // plateau or off the arc clips to the same span or to nothing
-            // whatever k is.) Measured: without both rules 1 table in 795
-            // random edits differed from a full bake by a half-float step.
-            //
-            // Never more than the two supports: those are exact too, and for a
-            // short arc they are the smaller set.
+            // "Moved" is bitwise, on the floats the bake computes, since the table must
+            // equal a full bake texel for texel. When one end moved, the pieces holding
+            // the other end's ramp half a perimeter on from it are dirty too: the bake
+            // shifts an arc's image by k = floor(lo + 0.5) measured from one end, so that
+            // ramp takes another float path there. See docs/design/tuning-notes.md,
+            // "Neon geometry". Never more than the two supports, which are exact too.
             auto feather = [](float full, const glm::vec4 &arc)
             {
                 return std::min(full, arc.y * static_cast<float>(ARC_FEATHER_MAX_SHARE));
@@ -186,11 +147,10 @@ namespace EdgeLighting
             return mask;
         }
 
-        /// Which pieces' SEGMENT channels (.b / .a) of the glow coverage table
-        /// moved between the segment blocks @p oldSegments and @p newSegments -
-        /// the segment half of @ref GetGlowCoverDirtyArcPieces, under the same
-        /// conditions and for the same reasons: a changed segment dirties the
-        /// pieces its old and new bells reach, cut where the bake cuts them.
+        /// The same for the segments: which pieces' segment channels (.b / .a) moved. A
+        /// changed segment dirties the pieces its old and
+        /// new bells reach, cut at GLOW_COVER_BELL_REACH as the bake cuts them; one that
+        /// reaches round the ring dirties all.
         inline uint32_t GetGlowCoverDirtySegmentPieces(const SegmentBlockData &oldSegments,
                                                        const SegmentBlockData &newSegments, const InstanceConfig &config)
         {

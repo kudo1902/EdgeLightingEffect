@@ -13,22 +13,17 @@ namespace EdgeLighting
 {
     namespace NeonGeometry
     {
-        /// How many reduced-buffer texels the blit's bilinear read can reach
-        /// past a boundary: one for the filter, one for the sub-0.2% density
-        /// difference between the buffer and the exact scaled viewport and for
-        /// rounding. Sizes the blit's outer frame past the glow's fade.
+        /// How many reduced-buffer texels the blit's bilinear read reaches past a
+        /// boundary: one for the filter, one for rounding and the density difference
+        /// between the buffer and the exact scaled viewport.
         inline constexpr float FOOTPRINT_TEXELS = 2.0f;
 
-        /// The magnitude a float may have and still convert to int exactly: 2^24,
-        /// the last power of two below which every integer is a float. Far beyond
-        /// any texture, so on a valid config the clamp below never engages; a
-        /// value past it (a 1e10 px glow, I119) would be undefined behaviour in
-        /// the conversion, which saturates on arm64 and wraps elsewhere.
+        /// 2^24: up to here every integer is a float, and far past any texture. A cast
+        /// of a larger value to int (a 1e10 px glow) is undefined.
         inline constexpr float INT_CONVERT_LIMIT = 16777216.0f;
 
-        /// @p value clamped to +/- INT_CONVERT_LIMIT in FLOAT, before any cast to
-        /// int (NaN becomes 0). Every float-to-int conversion in this file goes
-        /// through it.
+        /// @p value clamped to +/- INT_CONVERT_LIMIT before a cast to int; NaN becomes
+        /// 0. Every float-to-int conversion in this file goes through it.
         inline float ClampToIntRange(float value)
         {
             if (value != value)
@@ -44,41 +39,31 @@ namespace EdgeLighting
             return glm::vec2(ClampToIntRange(value.x), ClampToIntRange(value.y));
         }
 
-        /// A buffer's size in texels at @p scale of a @p viewport px axis:
-        /// truncated, and at least one - what a buffer covering the whole
-        /// viewport at @p scale holds: the reduced buffer (GetViewportRegion).
+        /// A buffer's texels along one axis at @p scale of @p viewport px: truncated,
+        /// and at least one.
         inline int GetScaledExtent(int viewport, float scale)
         {
             return std::max(static_cast<int>(ClampToIntRange(static_cast<float>(viewport) * scale)), 1);
         }
 
-        /// An offscreen buffer bounded to a region is sized per axis to a
-        /// multiple of this many texels. The region follows the rect's size
-        /// and, for a rect partly off screen, its position; rounded, an
-        /// animation of either reallocates the buffer once per this many texels
-        /// of change instead of on every frame (Framebuffer::Resize
-        /// reallocates on any size change).
+        /// A region-sized buffer's texels per axis are a multiple of this, so a rect
+        /// that moves or resizes reallocates it once per step, not every frame.
         inline constexpr int REGION_ALLOC_STEP = 16;
 
-        /// The multiple of texels a region-sized reduced buffer's origin and
-        /// far edge are snapped to - see GetRegionLayout.
+        /// What a region-sized reduced buffer's origin and far edge are snapped to; see
+        /// @ref GetRegionLayout.
         inline constexpr int REGION_ORIGIN_SNAP = 32;
 
-        /// A reduced buffer sized to the glow window @p window of a grid of
-        /// @p grid texels (the instances' own buffers once several rects draw,
-        /// plan section 5): the window with its corner snapped DOWN to a
-        /// multiple of REGION_ORIGIN_SNAP and its far side snapped UP to one
-        /// (or the grid's edge, so a window reaching the viewport's edge ends
-        /// where the viewport-wide buffer does and a bilinear read clamps to
-        /// the same texel). Why snap: the buffer is drawn through the grid's
-        /// own projection with the viewport shifted by minus the origin, which
-        /// keeps every vertex and texel centre where it is in a grid-sized
-        /// buffer - but the GPU's varying interpolation is not shift
-        /// invariant in the last float bits, and a shift that is not a multiple
-        /// of its tile size moved a few texels by one 8-bit level (373 pixels
-        /// in 1728 frames at 1 texel granularity, 7 at 32). The cost is under
-        /// REGION_ORIGIN_SNAP texels of margin on each side, clamped to the
-        /// grid.
+        /// A reduced buffer sized to the glow window @p window of a grid of @p grid
+        /// texels, as the instances use once several rects draw: the window grown to
+        /// multiples of REGION_ORIGIN_SNAP and clamped to the grid, so one reaching the
+        /// viewport's edge ends where the grid does and a bilinear read clamps to the
+        /// same texel.
+        ///
+        /// The snap is load-bearing: the buffer is drawn with the viewport shifted by
+        /// minus the origin, and the GPU's interpolation is not shift invariant in the
+        /// last bits unless the shift is a multiple of its tile size
+        /// (docs/design/tuning-notes.md, "Neon geometry").
         inline ReducedLayout GetRegionLayout(const glm::ivec2 &grid, const glm::ivec4 &window)
         {
             ReducedLayout layout;
@@ -94,38 +79,17 @@ namespace EdgeLighting
             return layout;
         }
 
-        /// Where the gather buffer at @p scale has to sit for its readers: the
-        /// box @p outer (half-extents in full-res px about the rect centre
-        /// @p centerFull) clipped to the viewport - grown past the viewport's
-        /// edge by the bilinear footprint (FOOTPRINT_TEXELS), since a fragment
-        /// on the edge reads that far.
+        /// The region the gather buffer covers at @p scale: the box @p outer
+        /// (half-extents in full-res px about the rect centre @p centerFull) clipped to
+        /// the viewport grown by the bilinear footprint, FOOTPRINT_TEXELS.
         ///
-        /// The gather buffer used to cover the whole viewport, whatever the
-        /// rect, and it is read only by pass 1 and the ring; a rect smaller
-        /// than the screen needed a fraction of it. A rect small enough to
-        /// gather at resolutionScale itself gathered into a whole viewport at
-        /// that scale, RGBA16F, with two attachments under segments - four
-        /// times the reduced buffer. (The reduced buffer had a region too until
-        /// it became the shared buffer; it is the whole viewport now -
-        /// GetViewportRegion - and the glow's field has a region of its grid,
-        /// GetSubWindow / GetWindowRegion.)
+        /// Never clip it at the viewport itself: a gather texel is ~10 px, and a reader
+        /// on the edge would clamp to the last one across all of them.
         ///
-        /// NEVER capped at the viewport: ending the buffer AT the viewport's
-        /// edge, as the reduced buffer does, leaves a reader's bilinear
-        /// footprint clamping to the last texel - harmless at the reduced
-        /// buffer's pitch, but a gather texel is 1 / gatherScale px (11 px for
-        /// an 800 x 500 rect), and a rect running off the bottom of the frame
-        /// read 5/255 off 1.0 along the last rows from holding one gather value
-        /// across them.
-        ///
-        /// The texel grid stays where a viewport-sized buffer would put it -
-        /// texel centres (i + 0.5) / @p scale from the viewport's corner - so a
-        /// reader still lands on the same texel centres. The texel COUNT comes
-        /// from the unsnapped box plus one, which covers the box whatever its
-        /// offset from that grid, so a rect that moves without reaching the
-        /// viewport's edge keeps the same buffer. Rounding it up to
-        /// REGION_ALLOC_STEP grows the region on its upper side; the texels
-        /// past what was asked for are cleared and never read.
+        /// Texel centres stay where a viewport-sized buffer puts them. The count is
+        /// that of the unsnapped box plus one, so it does not change as the rect moves,
+        /// rounded up to REGION_ALLOC_STEP; the extra texels are cleared and never
+        /// read.
         inline BufferRegion GetBufferRegion(const glm::vec2 &outer, const glm::vec2 &centerFull,
                                             int viewportWidth, int viewportHeight, float scale)
         {
@@ -138,8 +102,8 @@ namespace EdgeLighting
             BufferRegion region;
             for (int axis = 0; axis < 2; ++axis)
             {
-                // At least one texel even when the box misses the viewport
-                // entirely: nothing reads it then, but the passes still bind it.
+                // At least one texel, even when the box misses the viewport: the passes still
+                // bind it.
                 const float span = std::max(hi[axis] - lo[axis], 0.0f);
                 const int wanted = static_cast<int>(ClampToIntRange(std::ceil(span / pitch))) + 1;
                 const int rounded = (wanted + REGION_ALLOC_STEP - 1) / REGION_ALLOC_STEP * REGION_ALLOC_STEP;
@@ -150,38 +114,18 @@ namespace EdgeLighting
             return region;
         }
 
-        /// The hue-invariant field (pass 1f) is used only where the glow quad
-        /// fills at least this share of the box the field has to cover. The
-        /// field is a box - its texels sit on the viewport's pixels - while the
-        /// quad may be a thin frame: the production band's quad is ~7% of its
-        /// box, so its field was ~8 MB for a frame that measured 1.02x, the
-        /// shading there being too little for the field to save. At a half the
-        /// field holds at most two texels per shaded pixel, counted in the
-        /// reduced buffer's texels.
+        /// The glow's field is used only where the glow quad fills at least this share
+        /// of the field's box: a thin frame's box is mostly empty, and a field that
+        /// size costs more memory than the shading it saves. At a half the field holds
+        /// at most two texels per shaded one.
         inline constexpr float FIELD_MIN_FILL = 0.5f;
 
-        /// The whole viewport at @p scale, for the rect centred at
-        /// @p centerFull: what the reduced buffer covers, as the neon's shared
-        /// buffer (SharedBufferId::NEON) - so a reader's uv is its pixel over
-        /// the viewport, wherever the rect is. @c floor(viewport * scale)
-        /// texels (GetScaledExtent) drawn through an ortho over the EXACT
-        /// scaled extent, viewport * scale.
+        /// The whole viewport at @p scale, for the rect centred at @p centerFull: what
+        /// the reduced buffer covers, so a reader's uv is its pixel over the viewport.
         ///
-        /// The exact extent is a global stretch, not a rounding detail. Map
-        /// the truncated texel count instead and the round trip (draw at
-        /// x * scale, blit back over the viewport) scales everything by
-        /// viewport * scale / floor(viewport * scale), pushing it outward from
-        /// the viewport origin by an amount that grows with distance from it:
-        /// measured on a 1234 px viewport at scale 0.7, the outside-cutoff
-        /// boundary landed 0.9 px past its stated size. With the exact extent
-        /// the buffer just samples at floor(viewport * scale) / viewport rather
-        /// than at `scale`, a sub-0.2% density difference.
-        ///
-        /// The reduced buffer used to cover a region round the rect, capped
-        /// per axis to exactly this: a rect large enough to reach the
-        /// viewport's edges - the production band - had this buffer already,
-        /// and a smaller one had a window of this grid wherever
-        /// @c viewport * scale is whole, so its texels hold the same values.
+        /// GetScaledExtent texels drawn through an ortho over the exact extent,
+        /// viewport * scale. Mapping the truncated count instead would stretch the
+        /// image from the viewport's origin by a visible fraction of a pixel.
         inline BufferRegion GetViewportRegion(const glm::vec2 &centerFull, int viewportWidth, int viewportHeight,
                                               float scale)
         {
@@ -192,21 +136,17 @@ namespace EdgeLighting
             return region;
         }
 
-        /// The window [x0, x1) x [y0, y1) of @p whole's texel grid that holds
-        /// the box @p outer (half-extents, full-res px about the rect's
-        /// centre) plus a texel each side, as x0, y0, x1, y1. Its size is
-        /// rounded up to REGION_ALLOC_STEP (within @p whole, and at least one
-        /// texel), so a buffer sized to it does not reallocate every frame
-        /// under a moving or resizing rect, as GetBufferRegion's does not.
+        /// The window (x0, y0, x1, y1) of @p whole's texel grid that holds the box
+        /// @p outer (half-extents, full-res px about the rect's centre) plus a texel
+        /// each side, its size rounded up to REGION_ALLOC_STEP within @p whole.
         inline glm::ivec4 GetSubWindow(const BufferRegion &whole, const glm::vec2 &outer)
         {
             glm::ivec4 window(0);
             for (int axis = 0; axis < 2; ++axis)
             {
                 const int total = whole.texels[axis];
-                // A viewport not known yet - OnConfigChanged asks for the
-                // field's region at the last frame's viewport, 0 x 0 before the
-                // first - has no grid to place a window on: all of it.
+                // Before the first frame the viewport is 0 x 0 and there is no grid to place a
+                // window on: all of it.
                 if (whole.size[axis] <= 0.0f)
                 {
                     window[axis] = 0;
@@ -228,8 +168,8 @@ namespace EdgeLighting
             return window;
         }
 
-        /// The region @p window (GetSubWindow) of @p whole covers: whole texels
-        /// of @p whole, so a buffer over it shares that grid texel for texel.
+        /// The region @p window (@ref GetSubWindow) of @p whole covers, on the same
+        /// texel grid.
         inline BufferRegion GetWindowRegion(const BufferRegion &whole, const glm::ivec4 &window)
         {
             BufferRegion region;
@@ -243,16 +183,10 @@ namespace EdgeLighting
             return region;
         }
 
-        /// The box the field covers: its OWN region, not the reduced buffer's
-        /// - that is the whole viewport (GetViewportRegion), and a field that
-        /// size would hold a small rect's glow in a fraction of its texels,
-        /// fail FIELD_MIN_FILL and leave hue frames shading pass 1b directly.
-        /// So the part of the reduced buffer's grid pass 1c writes: the glow
-        /// quad's box @p glowOuter (@c mGlowBounds.outer) as a window of the
-        /// viewport's (GetSubWindow) - whole texels of the same grid, so pass
-        /// 1c still writes each texel of the reduced buffer from the field
-        /// texel under it. The same window bounds the reduced buffer's clear
-        /// (SharedBuffer::BeginWrite).
+        /// The region the glow's field covers: the glow quad's box @p glowOuter as a
+        /// window of the reduced buffer's grid, so pass 1c writes each reduced texel
+        /// from the field texel under it. Its own region, because one the size of the
+        /// viewport would fail FIELD_MIN_FILL for any small rect.
         inline BufferRegion GetFieldRegion(const InstanceConfig &config, const glm::vec2 &glowOuter, int viewportWidth,
                                            int viewportHeight)
         {
@@ -264,9 +198,8 @@ namespace EdgeLighting
             return GetWindowRegion(whole, GetSubWindow(whole, glowOuter));
         }
 
-        /// Whether a glow quad of @p glowArea FULL-RES px, drawn at @p scale,
-        /// fills enough of @p region for the field to be worth its memory
-        /// (FIELD_MIN_FILL).
+        /// Whether a glow quad of @p glowArea full-res px, drawn at @p scale, fills
+        /// FIELD_MIN_FILL of @p region.
         inline bool FieldFillsRegion(float glowArea, const BufferRegion &region, float scale)
         {
             const float box = static_cast<float>(region.texels.x) * static_cast<float>(region.texels.y);

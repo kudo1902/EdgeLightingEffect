@@ -21,11 +21,8 @@ namespace EdgeLighting
                           GLOW_COVER_MAX_WIDTH % GLOW_COVER_WIDTH_STEP == 0,
                       "the glow coverage table's width bounds are whole steps");
 
-        /// The glow coverage table's layout at @p width columns, with the
-        /// tuning header's overhangs. @p width is clamped to
-        /// [GLOW_COVER_MIN_WIDTH, GLOW_COVER_MAX_WIDTH], which the
-        /// static_assert above guarantees leaves both pieces of a band their
-        /// GLOW_COVER_MIN_INTERIOR.
+        /// The main table's layout at @p width columns, clamped to
+        /// [GLOW_COVER_MIN_WIDTH, GLOW_COVER_MAX_WIDTH].
         inline GlowCoverLayout MakeGlowCoverLayout(int width)
         {
             GlowCoverLayout layout;
@@ -36,19 +33,12 @@ namespace EdgeLighting
             return layout;
         }
 
-        /// The columns the glow coverage table wants for @p config: the
-        /// longest band's interior at one column per S full-res px, S set by
-        /// the halo width, plus the overhangs, in whole WIDTH_STEPs between
-        /// MIN_WIDTH and MAX_WIDTH - see the formula beside
-        /// GLOW_COVER_PX_PER_COLUMN_PER_KH in neon-tuning.h.
+        /// The columns the main table wants for @p config: the longest band at one
+        /// column per S full-res px, S set by the halo width, plus the overhangs, in
+        /// whole WIDTH_STEPs. See GLOW_COVER_PX_PER_COLUMN_PER_KH in neon-tuning.h.
         ///
-        /// A function of the width, height, corner radius and glow radius
-        /// only - all four in OnConfigChanged's glowCoverShapeDirty - so a new
-        /// width always comes with a full re-bake, and costs the reallocation
-        /// and nothing more. A narrow glow on a large rect still gets the
-        /// whole MAX_WIDTH: the table's overhangs resolve distance past a
-        /// piece's end in halo widths, and V21 sized the width for exactly
-        /// that case (768 columns read 6 levels off a 1 px halo on a 4K rect).
+        /// A function of the shape and the glow radius only, which re-bake every piece
+        /// anyway, so a new width costs only its reallocation.
         inline int GetGlowCoverWidth(const InstanceConfig &config)
         {
             const float r = GetDrawnCornerRadius(config);
@@ -58,8 +48,7 @@ namespace EdgeLighting
             const float spacing = std::clamp(static_cast<float>(GLOW_COVER_PX_PER_COLUMN_PER_KH) * kh,
                                              static_cast<float>(GLOW_COVER_MIN_PX_PER_COLUMN),
                                              static_cast<float>(GLOW_COVER_MAX_PX_PER_COLUMN));
-            // In float until the clamp: a degenerate rect's L / S must not
-            // overflow an int on its way to MAX_WIDTH.
+            // In float until the clamp, or a degenerate rect overflows an int.
             const float need = 2.0f + 2.0f * GLOW_COVER_OVERHANG + 2.0f * GLOW_COVER_CORNER_OVERHANG +
                                std::ceil(longest / spacing);
             const float step = static_cast<float>(GLOW_COVER_WIDTH_STEP);
@@ -75,9 +64,8 @@ namespace EdgeLighting
         static_assert(GLOW_COVER_SEG_MIN_WIDTH % GLOW_COVER_WIDTH_STEP == 0,
                       "the segment table's width floor is a whole step");
 
-        /// The segment table's layout at @p width columns: MakeGlowCoverLayout
-        /// with the segment overhangs, clamped to [GLOW_COVER_SEG_MIN_WIDTH,
-        /// GLOW_COVER_MAX_WIDTH].
+        /// The segment table's layout at @p width columns, clamped to
+        /// [GLOW_COVER_SEG_MIN_WIDTH, GLOW_COVER_MAX_WIDTH].
         inline GlowCoverLayout MakeGlowCoverSegmentLayout(int width)
         {
             GlowCoverLayout layout;
@@ -88,17 +76,13 @@ namespace EdgeLighting
             return layout;
         }
 
-        /// The columns the segment table wants for @p block, the segment block
-        /// the bake reads: the longest band at one column per
-        /// 1 / GLOW_COVER_SEG_COLUMNS_PER_SIGMA of the narrowest lit bell's
-        /// standard deviation, plus the segment overhangs, in whole
-        /// WIDTH_STEPs from GLOW_COVER_SEG_MIN_WIDTH up to @p mainWidth - see
-        /// neon-tuning.h. The bell is the bake's own: exp(-(d invSigma)^2),
-        /// so its standard deviation is 1 / (sqrt(2) invSigma) of the
-        /// perimeter, read from the PACKED block (.y) so the two cannot
-        /// disagree. A lit segment with invSigma at 0 lights the whole ring
-        /// uniformly (the bake's own branch) and sets no width.
-        /// @return GLOW_COVER_SEG_MIN_WIDTH when no segment sets a width.
+        /// The columns the segment table wants for @p block: the longest band at
+        /// GLOW_COVER_SEG_COLUMNS_PER_SIGMA columns per standard deviation of the
+        /// narrowest lit bell, plus the overhangs, up to @p mainWidth. The bell is
+        /// exp(-(d invSigma)^2), so its deviation is 1 / (sqrt(2) invSigma) of the
+        /// perimeter.
+        /// @return GLOW_COVER_SEG_MIN_WIDTH when no segment sets a width; one with
+        ///         invSigma 0 lights the whole ring uniformly and does not.
         inline int GetGlowCoverSegmentWidth(const SegmentBlockData &block, const InstanceConfig &config, int mainWidth)
         {
             float sigma = 0.0f;
@@ -129,19 +113,14 @@ namespace EdgeLighting
                                                static_cast<float>(std::max(mainWidth, int(GLOW_COVER_SEG_MIN_WIDTH)))));
         }
 
-        /// How many of each band's @p layout Shared() columns go to its
-        /// straight, the rest going to its corner (neon-pieces.glsl,
-        /// glowCoverInner): .x for the two vertical straights' bands, .y for
-        /// the two horizontal ones'. In proportion to the straight's and the
-        /// quarter arc's lengths, so every piece gets columns in proportion to
-        /// its length - a circle's corners take what its straights do not
-        /// need - and each keeps the layout's minInterior. Whole columns, and
-        /// computed HERE once for the bake and every neon.frag program alike:
-        /// the two shaders work in different units, and a split each rounded
-        /// for itself could land a column apart and read the whole band from
-        /// the wrong texels. A function of the geometry and the layout alone;
-        /// the bake stores it with the table (GlowCoverTable::split), and the
-        /// reads take it from there.
+        /// How many of each band's @p layout Shared() columns go to its straight, the
+        /// rest to its corner: .x for the vertical straights' bands, .y for the
+        /// horizontal ones'. In proportion to the two lengths, each keeping the
+        /// layout's minInterior.
+        ///
+        /// Computed here once and stored with the table: the bake and the reads work in
+        /// different units, and a split each rounded for itself could land a column
+        /// apart.
         inline glm::vec2 GetGlowCoverSplit(const InstanceConfig &config, const GlowCoverLayout &layout)
         {
             const float r = GetDrawnCornerRadius(config);

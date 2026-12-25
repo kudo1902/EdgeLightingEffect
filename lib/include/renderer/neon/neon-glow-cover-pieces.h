@@ -13,9 +13,8 @@ namespace EdgeLighting
 {
     namespace NeonGeometry
     {
-        /// The glow coverage table's eight pieces, numbered as its bands hold
-        /// them: piece 2b is band b's straight, piece 2b + 1 its corner. One
-        /// bit each in NeonRectState::mGlowCover's two dirty masks.
+        /// The table's pieces, numbered as its bands hold them: piece 2b is band b's
+        /// straight, piece 2b + 1 its corner. One bit each in the dirty masks.
         inline constexpr int GLOW_COVER_PIECES = 8;
 
         inline constexpr uint32_t GLOW_COVER_ALL_PIECES = (1u << GLOW_COVER_PIECES) - 1u; ///< The mask with every piece dirty.
@@ -32,13 +31,10 @@ namespace EdgeLighting
             float length; ///< How far it runs, perimeter fraction.
         } GlowCoverPieceSpan;
 
-        /// neon-glow-cover.frag's pieceStart, verbatim: the span of a piece
-        /// that starts at @p cwStart and runs @p length in direction
-        /// @p cwSigma when the perimeter is walked clockwise. Under
-        /// Winding::COUNTER_CLOCKWISE the parameter runs the other way, so the
-        /// start is mirrored to <tt>1 - arcLen - cwStart</tt>, wrapped into
-        /// [0, 1) (@p arcLen being a quarter arc's length, as the bake has
-        /// it), and the direction flipped.
+        /// neon-glow-cover.frag's pieceStart: the span of a piece that starts at
+        /// @p cwStart and runs @p length in direction @p cwSigma, walked clockwise.
+        /// Counter-clockwise mirrors the start and flips the direction. @p arcLen is a
+        /// quarter arc's length.
         inline GlowCoverPieceSpan GetGlowCoverPieceStart(float cwStart, float cwSigma, float arcLen, float length,
                                                          Winding winding)
         {
@@ -50,11 +46,9 @@ namespace EdgeLighting
             return GlowCoverPieceSpan{s - std::floor(s), -cwSigma, length};
         }
 
-        /// Every piece's span, from the same lengths RenderGlowCoverPass hands
-        /// the bake and through the same placement - straightStart and
-        /// cornerStart in neon-glow-cover.frag, mirrored here. The table's
-        /// dirty pieces are only exact while the two agree: change where the
-        /// bake places a piece and this has to follow.
+        /// Every piece's span, placed as straightStart and cornerStart in
+        /// neon-glow-cover.frag place them. The dirty pieces are exact only while the
+        /// two agree.
         inline std::array<GlowCoverPieceSpan, GLOW_COVER_PIECES> GetGlowCoverPieceSpans(const InstanceConfig &config)
         {
             const float perimeter = std::max(GetPerimeter(config), 1e-3f);
@@ -82,9 +76,8 @@ namespace EdgeLighting
             return spans;
         }
 
-        /// Slack added to every span tested against a piece, in perimeter
-        /// fractions: float round-off between this mirror and the bake, where
-        /// a support that only touches a piece's end adds nothing either way.
+        /// Slack on every span tested against a piece, in perimeter fractions, for
+        /// float round-off between this mirror and the bake.
         inline constexpr float GLOW_COVER_SPAN_SLACK = 1e-3f;
 
         /// The pieces whose perimeter span meets [@p lo, @p hi] (perimeter

@@ -13,53 +13,41 @@ namespace EdgeLighting
 {
     namespace NeonGeometry
     {
-        /// 1 - 1/sqrt(2): how far a rounded box's corner arc pulls the largest
-        /// axis-aligned rectangle inside it in from the box's half-extents, per
-        /// px of corner radius. That rectangle touches the arc at 45 degrees.
+        /// 1 - 1/sqrt(2): how far the largest axis-aligned box inside a rounded box
+        /// sits in from its half-extents, per px of corner radius.
         inline constexpr float CORNER_INSET_FACTOR = 0.2928932f;
 
-        /// Half-extents of the axis-aligned box that CONTAINS every point
-        /// within signed distance @p dist of a rounded box with half-extents
-        /// (@p hw, @p hh): the box itself grown by @p dist (shrunk for a
-        /// negative one). Clamped at 0.
+        /// Half-extents of the axis-aligned box containing every point within signed
+        /// distance @p dist of a rounded box with half-extents (@p hw, @p hh). Clamped
+        /// at 0.
         inline glm::vec2 GetCircumscribedBox(float hw, float hh, float dist)
         {
             return glm::max(glm::vec2(hw + dist, hh + dist), glm::vec2(0.0f));
         }
 
-        /// Half-extents of an axis-aligned box CONTAINED in the set of points
-        /// within signed distance @p dist of a rounded box (@p hw, @p hh,
-        /// corner radius @p r): that set is a rounded box grown by @p dist with
-        /// its radius grown to match, and its largest inscribed rectangle clears
-        /// the corner arc by CORNER_INSET_FACTOR of that radius. The hole
-        /// construction SetupFillGeometry and the glow quad have always used,
-        /// for either sign of @p dist. Clamped at 0.
+        /// Half-extents of an axis-aligned box contained in the set of points within
+        /// signed distance @p dist (either sign) of a rounded box (@p hw, @p hh, corner
+        /// radius @p r). Clamped at 0.
         inline glm::vec2 GetInscribedBox(float hw, float hh, float r, float dist)
         {
             const float inset = std::max(r + dist, 0.0f) * CORNER_INSET_FACTOR;
             return glm::max(glm::vec2(hw + dist - inset, hh + dist - inset), glm::vec2(0.0f));
         }
 
-        /// Append the two triangles of the rectangle [l, r] x [b, t], wound
-        /// counter-clockwise like every other strip in this renderer.
+        /// Append the two triangles of [l, r] x [b, t], counter-clockwise.
         inline void PushRect(std::vector<float> &v, float l, float b, float r, float t)
         {
             const float quad[] = {l, t, l, b, r, b, l, t, r, b, r, t};
             v.insert(v.end(), std::begin(quad), std::end(quad));
         }
 
-        /// Append the region inside the centred box @p outer and outside the
-        /// centred box @p inner (both half-extents) as up to four rectangles
-        /// that tile it without overlapping: top and bottom full width, left
-        /// and right across the inner box's height only. @p inner is clipped
-        /// to @p outer first, so this is the exact set difference whatever the
-        /// two are - nothing for an empty @p outer, all of it for an empty
-        /// @p inner.
+        /// Append the region inside the centred box @p outer and outside the centred
+        /// box @p inner (half-extents) as up to four rectangles that tile it. @p inner
+        /// is clipped to @p outer first; an empty @p inner gives the whole box.
         ///
-        /// Every edge comes straight from the two boxes' own floats, so two
-        /// calls that share a box share its edges bit for bit. That is what
-        /// lets NeonInputs::SetupRingGeometry split the screen between the
-        /// ring and the blit with no pixel drawn by both and none by neither.
+        /// Every edge is one of the boxes' own floats, so two calls that share a box
+        /// share its edges bit for bit: that is how the ring and the blit split the
+        /// screen with no pixel drawn by both or neither.
         inline void PushAnnulus(std::vector<float> &v, glm::vec2 outer, glm::vec2 inner)
         {
             if (outer.x <= 0.0f || outer.y <= 0.0f)
@@ -85,30 +73,22 @@ namespace EdgeLighting
             }
         }
 
-        /// How far either side of the rect edge the glow can still be non-zero
-        /// once the one-sided cut and the cutoffs have been applied, in
-        /// full-res px: @c in toward the centre, @c out away from it.
+        /// How far either side of the rect edge the glow can be non-zero once the
+        /// one-sided cut and the cutoffs are applied, in full-res px.
         typedef struct EdgeExtent
         {
             float in;  ///< Inward reach; CUTOFF_DISABLED_SIZE when nothing bounds it.
             float out; ///< Outward reach; CUTOFF_DISABLED_SIZE when nothing bounds it.
         } EdgeExtent;
 
-        /// Slack, in full-res px, on @ref GetLitExtent "GetLitExtent": the half
-        /// pixel the one-sided cut reaches back across the line (up to 0.71 px on a
-        /// diagonal, where fwidth is 1.41), the ~0.2 px a diagonal moves a cutoff
-        /// ramp's end past what CUTOFF_FLOOR_PX predicts, and rounding.
+        /// Slack, in full-res px, on @ref GetLitExtent "GetLitExtent": the half pixel
+        /// the one-sided cut reaches back across the line, a diagonal's longer ramps,
+        /// and rounding.
         inline constexpr float LIT_EDGE_SAFETY = 2.0f;
 
-        /// The glow's lit band, @ref EdgeExtent. Mirrors exactly what the
-        /// masks in neon.frag and neon-blit.frag take to an EXACT zero: past
-        /// the cut, `back` (half a destination pixel) on the side glowSide
-        /// culls; past a cutoff, the end of its fade (@ref GetCutoffEnd). A
-        /// cutoff on the side glowSide culls is neutralised exactly as those
-        /// shaders neutralise it. So beyond this extent, plus LIT_EDGE_SAFETY,
-        /// every pass that composites the glow writes 0 - and drawing there is
-        /// pure cost, which is what @ref NeonInputs::SetupRingGeometry stops
-        /// paying for.
+        /// The glow's lit band: past it (plus LIT_EDGE_SAFETY) the masks of neon.frag
+        /// and neon-blit.frag are an exact 0, so drawing there is pure cost. A cutoff on
+        /// the side glowSide culls is ignored, as those shaders ignore it.
         inline EdgeExtent GetLitExtent(const InstanceConfig &config)
         {
             const InstanceNeon &neon = config.neon;
@@ -133,13 +113,8 @@ namespace EdgeLighting
         }
 
         /// The edge ring's extent either side of the rect edge, in full-res px:
-        /// @ref GetRingWidth, clipped to the lit band (@ref GetLitExtent plus
-        /// LIT_EDGE_SAFETY). Past the lit band the ring would only shade
-        /// pixels its own masks then take to zero - and the blit, which gets
-        /// them instead, takes them to zero too - so the clip changes no
-        /// pixel. What it changes is the bill: a one-sided glow drops the half
-        /// of the ring on its dark side, and a cutoff band narrower than the
-        /// ring drops what lies past the band.
+        /// @ref GetRingWidth clipped to the lit band. The clip changes no pixel, since
+        /// the blit gets what the ring gives up and its masks are 0 there too.
         inline EdgeExtent GetRingExtent(const InstanceConfig &config, float scale)
         {
             const float ringWidth = GetRingWidth(config, scale);
@@ -147,16 +122,14 @@ namespace EdgeLighting
             return {std::min(ringWidth, lit.in + LIT_EDGE_SAFETY), std::min(ringWidth, lit.out + LIT_EDGE_SAFETY)};
         }
 
-        /// The area @p a covers, full-res px^2: the box less the hole. Unclipped
-        /// - the part off screen counts too. A hole of 0 on an axis subtracts
-        /// nothing, so a box with no hole is the whole box.
+        /// The area @p a covers, full-res px^2, the part off screen included.
         inline float GetAnnulusArea(const Annulus &a)
         {
             return 4.0f * (a.outer.x * a.outer.y - a.hole.x * a.hole.y);
         }
 
-        /// Whether @p outer covers @p inner, each drawn as PushAnnulus draws
-        /// it: a hole empty on either axis draws the whole box.
+        /// Whether @p outer covers @p inner, each as @ref PushAnnulus draws it: a hole
+        /// empty on either axis draws the whole box.
         inline bool AnnulusCovers(const Annulus &outer, const Annulus &inner)
         {
             const bool solid = outer.hole.x <= 0.0f || outer.hole.y <= 0.0f;
@@ -165,26 +138,22 @@ namespace EdgeLighting
                    (solid || (!innerSolid && glm::all(glm::greaterThanEqual(inner.hole, outer.hole))));
         }
 
-        /// The packing (RingFieldLayout) for the ring @p ring centred at
-        /// @p centerFull in a viewport of @p viewportWidth x @p viewportHeight.
-        /// The hole is CONSERVATIVE - only pixels whose centre lies more than a
-        /// pixel inside it - so every pixel the ring can draw falls in a strip.
+        /// The packing for the ring @p ring centred at @p centerFull. The hole is
+        /// conservative - only pixels more than a pixel inside it - so every pixel the
+        /// ring can draw falls in a strip.
         inline RingFieldLayout ComputeRingFieldLayout(const Annulus &ring, const glm::vec2 &centerFull,
                                                       int viewportWidth, int viewportHeight)
         {
             RingFieldLayout layout;
-            // The box, in viewport px: every pixel whose centre the ring's outer
-            // box can reach, with a pixel of slack each side, clipped to the
-            // viewport - the ring is never rasterised past it.
+            // The box, in viewport px: what the ring's outer box can reach, with a pixel
+            // of slack, clipped to the viewport.
             const glm::ivec2 lo = glm::max(glm::ivec2(ClampToIntRange(glm::floor(centerFull - ring.outer))) - 1, glm::ivec2(0));
             const glm::ivec2 hi =
                 glm::min(glm::ivec2(ClampToIntRange(glm::ceil(centerFull + ring.outer))) + 1, glm::ivec2(viewportWidth, viewportHeight));
             layout.size = glm::max(hi - lo, glm::ivec2(0));
             layout.origin = glm::vec2(lo) - centerFull;
 
-            // The hole, in box px: the pixels whose centre (lo + q + 0.5) lies
-            // more than a pixel inside the ring's hole, which the ring therefore
-            // never draws. With none, the bottom strip is the whole box.
+            // The hole, in box px. With none, the bottom strip is the whole box.
             glm::ivec2 h0(0, layout.size.y);
             glm::ivec2 h1(0, layout.size.y);
             if (ring.hole.x > 1.0f && ring.hole.y > 1.0f)
@@ -201,8 +170,8 @@ namespace EdgeLighting
             }
             layout.hole = glm::ivec4(h0, h1);
 
-            // Bottom rows, then the top's, then the two side strips' - each as
-            // many rows as it is wide, and as long as the hole is tall.
+            // Bottom rows, the top's, then the side strips, transposed: each as many rows
+            // as it is wide.
             const int bottom = h0.y;
             const int top = layout.size.y - h1.y;
             const int mid = h1.y - h0.y;
