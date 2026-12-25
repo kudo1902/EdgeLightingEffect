@@ -182,11 +182,8 @@ if(Python3_FOUND)
             --static $<TARGET_FILE:edge-lighting>)
 endif()
 
-# First-party warnings (I129): cmake/edge-lighting-warnings.cmake. The guard is for
-# the tool built standalone, outside this tree.
-if(COMMAND edge_lighting_set_warnings)
-    edge_lighting_set_warnings(edge-lighting-tests)
-    edge_lighting_set_warnings(pass-key-alloc-test)
-    edge_lighting_set_warnings(config-field-paths)
-    edge_lighting_set_warnings(field-panel-test)
-endif()
+# First-party warnings (I129): cmake/edge-lighting-warnings.cmake.
+edge_lighting_set_warnings(edge-lighting-tests)
+edge_lighting_set_warnings(pass-key-alloc-test)
+edge_lighting_set_warnings(config-field-paths)
+edge_lighting_set_warnings(field-panel-test)
