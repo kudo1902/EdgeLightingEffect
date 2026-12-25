@@ -110,6 +110,11 @@ forced build type). `lib/` alone built at `-O0`. The settings now sit on the tar
 behind a top-level check, and three `host-project-*` tests, seen to fail first, hold it.
 See [`internals.md`](../guides/internals.md#inside-a-hosts-build).
 
+Smaller things in the same files: one `el_add_python_gate` registers every Python gate,
+and the "these gates would not exist" error is built from the ones it skipped instead of a
+second hand-kept list; ImGui is one target for the demo and the panel test, so the demo's
+warning flags no longer reach it; the unused static GLFW libraries are deleted.
+
 ### Header comments
 
 Every header read and its comments cut to what a thing means, its contract,
