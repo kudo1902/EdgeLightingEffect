@@ -1,13 +1,6 @@
 #include "renderer/neon/neon-rect-state.h"
-#include "renderer/neon/mesh-upload.h"
-#include "renderer/neon/neon-batch-cells.h"
 #include "renderer/neon/neon-geometry.h"
-#include "renderer/neon/neon-glow-cover-layout.h"
-#include "util/geometry-utils.h"
-#include "util/log-util.h"
 #include <glm/gtc/matrix_transform.hpp>
-#include <algorithm>
-#include <cmath>
 #include <cstdint>
 
 namespace EdgeLighting

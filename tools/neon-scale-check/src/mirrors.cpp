@@ -12,6 +12,12 @@
 // the public API does not expose: whether a shortcut ENGAGES for a config,
 // asked of the very functions the renderer calls.
 #include "renderer/neon/neon-geometry.h"
+// The bounds moved to a header of their own; a checkout from before has them in
+// neon-geometry.h.
+#if __has_include("renderer/neon/neon-geometry-glow.h")
+#include "renderer/neon/neon-geometry-glow.h"
+#include "renderer/neon/neon-geometry-regions.h"
+#endif
 #include "renderer/neon/neon-glow-cover-layout.h"
 
 #include <algorithm>

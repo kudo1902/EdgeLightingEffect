@@ -11,11 +11,19 @@
 #include "renderer/neon/neon-programs.h"
 #include <cstdint>
 #include <memory>
-#include <utility>
 #include <vector>
 
 namespace EdgeLighting
 {
+    /// Whether NeonRenderer should try to build instances up to @p wanted, when a
+    /// build for @p failedCount failed last (0 for none; the caller clears it on a
+    /// context loss). Not for the same count: it would fail again, on every frame
+    /// under an animation.
+    inline bool ShouldRetryInstances(int wanted, int failedCount)
+    {
+        return failedCount == 0 || wanted != failedCount;
+    }
+
     /// The neon layer: one @ref NeonInstance per rect of @ref NeonConfig::rects
     /// (rect i is instance i, at most MAX_NEON_RECTS; instance 0 always exists,
     /// disabled while @c rects is empty, since it owns the shared buffer), and

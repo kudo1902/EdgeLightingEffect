@@ -5,6 +5,7 @@
 // only: nothing here touches GL.
 
 #include "renderer/neon/neon-geometry.h"
+#include "renderer/neon/neon-geometry-regions.h"
 
 #include <vector>
 

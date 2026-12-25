@@ -9,11 +9,27 @@
 #include "gl/version-stamp.h"
 #include "gl/vertex-array.h"
 #include <glm/glm.hpp>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 namespace EdgeLighting
 {
+    /// Whether an upload of @p floatCount floats from @p data can be skipped: the
+    /// buffer still holds data (not before the first upload or after a context
+    /// loss) and @p last is byte-identical. Never a hash: a collision would leave a
+    /// stale mesh on screen.
+    inline bool MeshUploadIsRedundant(const std::vector<float> &last, bool bufferHoldsData, const float *data,
+                                      size_t floatCount)
+    {
+        if (!bufferHoldsData || last.size() != floatCount)
+        {
+            return false;
+        }
+        return floatCount == 0 || std::memcmp(last.data(), data, floatCount * sizeof(float)) == 0;
+    }
+
     /// What one rect keeps per pass - meshes, caches, schedules, offscreen
     /// targets and the frame's plan - as @ref NeonRectState's members.
     namespace NeonDetail

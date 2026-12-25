@@ -1,20 +1,7 @@
 #include "renderer/neon/neon-passes.h"
-#include "renderer/neon/neon-batch-cells.h"
-#include "renderer/neon/neon-formats.h"
-#include "renderer/neon/neon-rect-block.h"
-#include "renderer/neon/neon-tuning.h"
-#include "renderer/neon/mesh-upload.h"
 #include "renderer/neon/neon-geometry.h"
-#include "renderer/neon/neon-glow-cover-layout.h"
-#include "util/geometry-utils.h"
-#include "gl/gl-utils.h"
-#include "util/log-util.h"
-#include <glm/gtc/matrix_transform.hpp>
-#include <algorithm>
-#include <array>
-#include <cmath>
-#include <cstdint>
-#include <iterator>
+#include "renderer/neon/neon-geometry-regions.h"
+#include <glm/glm.hpp>
 
 namespace EdgeLighting
 {

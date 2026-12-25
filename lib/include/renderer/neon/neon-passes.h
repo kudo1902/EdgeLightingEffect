@@ -4,7 +4,6 @@
 #include "renderer/base-renderer.h"
 #include "renderer/neon/neon-rect-state.h"
 #include <glm/glm.hpp>
-#include <cstdint>
 #include <vector>
 
 namespace EdgeLighting

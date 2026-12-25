@@ -1,11 +1,6 @@
 #include "renderer/neon/neon-renderer.h"
-#include "renderer/neon/neon-passes.h"
-#include "renderer/neon/neon-instance-retry.h"
-#include "renderer/neon/neon-batch-cells.h"
-#include "renderer/neon/neon-batch-tiles.h"
 #include "gl/gl-state-scope.h"
 #include "gl/framebuffer.h"
-#include "gl/gl-utils.h"
 #include "util/log-util.h"
 #include <algorithm>
 #include <vector>
