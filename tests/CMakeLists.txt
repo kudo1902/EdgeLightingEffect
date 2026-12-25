@@ -167,23 +167,17 @@ foreach(_mode lib root standalone)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/host-project-test.cmake)
 endforeach()
 
-# The demo's table-driven field panel, run headless (no GL context): ImGui's core
-# sources are compiled in, the panel and the C++ backend come from the demo.
+# The demo's table-driven field panel, run headless (no GL context): it
+# links ImGui's core, and the panel and the C++ backend come from the demo.
 add_executable(field-panel-test
     field-panel-test.cpp
     ${PROJECT_SOURCE_DIR}/demo/src/field-panel.cpp
     ${PROJECT_SOURCE_DIR}/demo/src/panel-labels.cpp
     ${PROJECT_SOURCE_DIR}/demo/src/panel-widgets.cpp
     ${PROJECT_SOURCE_DIR}/demo/src/config-field-backend.cpp
-    ${PROJECT_SOURCE_DIR}/external/include/imgui/imgui.cpp
-    ${PROJECT_SOURCE_DIR}/external/include/imgui/imgui_draw.cpp
-    ${PROJECT_SOURCE_DIR}/external/include/imgui/imgui_tables.cpp
-    ${PROJECT_SOURCE_DIR}/external/include/imgui/imgui_widgets.cpp
 )
-target_include_directories(field-panel-test PRIVATE
-    ${PROJECT_SOURCE_DIR}/demo/src
-    ${PROJECT_SOURCE_DIR}/external/include/imgui)
-target_link_libraries(field-panel-test PRIVATE edge-lighting glad GTest::gtest_main)
+target_include_directories(field-panel-test PRIVATE ${PROJECT_SOURCE_DIR}/demo/src)
+target_link_libraries(field-panel-test PRIVATE edge-lighting glad imgui GTest::gtest_main)
 gtest_discover_tests(field-panel-test)
 
 # First-party warnings (I129): cmake/edge-lighting-warnings.cmake.

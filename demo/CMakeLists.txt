@@ -12,13 +12,6 @@ add_executable(edge-lighting-demo
     src/layer-order-panel.cpp
     src/panel-hooks.cpp
     src/spotlight-tools.cpp
-    ${EXTERNAL_DIR}/include/imgui/imgui.cpp
-    ${EXTERNAL_DIR}/include/imgui/imgui_draw.cpp
-    ${EXTERNAL_DIR}/include/imgui/imgui_tables.cpp
-    ${EXTERNAL_DIR}/include/imgui/imgui_widgets.cpp
-    ${EXTERNAL_DIR}/include/imgui/imgui_demo.cpp
-    ${EXTERNAL_DIR}/include/imgui/imgui_impl_glfw.cpp
-    ${EXTERNAL_DIR}/include/imgui/imgui_impl_opengl3.cpp
 )
 
 target_compile_definitions(edge-lighting-demo PRIVATE
@@ -26,15 +19,13 @@ target_compile_definitions(edge-lighting-demo PRIVATE
     RES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../res"
 )
 
-target_include_directories(edge-lighting-demo PRIVATE
-    ${EXTERNAL_INC_DIR}
-    ${EXTERNAL_DIR}/include/imgui
-)
+target_include_directories(edge-lighting-demo PRIVATE ${EXTERNAL_INC_DIR})
 
 target_link_libraries(edge-lighting-demo PRIVATE
     edge-lighting
     glad # the host owns glad: lib/include/gl needs it and the library ships none
     glfw
+    imgui-backends
 )
 
 # First-party warnings (I129): cmake/edge-lighting-warnings.cmake.

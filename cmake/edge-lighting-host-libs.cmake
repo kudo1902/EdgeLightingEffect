@@ -1,5 +1,5 @@
-# glad and GLFW, for this repository's own hosts: the demo, the tools and the
-# tests. The library ships neither and links neither, so the root includes this
+# glad, GLFW and ImGui, for this repository's own hosts: the demo, the tools and the
+# tests. The library ships and links none of them, so the root includes this
 # only when it builds one of the three.
 include_guard(GLOBAL)
 
@@ -47,3 +47,20 @@ set_target_properties(glfw PROPERTIES
     IMPORTED_LOCATION "${EXTERNAL_LIB_DIR}/libglfw.3.dylib"
     INTERFACE_INCLUDE_DIRECTORIES "${EXTERNAL_INC_DIR}"
 )
+
+# ImGui: the core, which the field-panel test runs with no window or GL context,
+# and the GLFW + OpenGL 3 backends the demo adds. Built only when something links
+# them.
+set(_imgui_dir "${EXTERNAL_INC_DIR}/imgui")
+add_library(imgui STATIC EXCLUDE_FROM_ALL
+    ${_imgui_dir}/imgui.cpp
+    ${_imgui_dir}/imgui_draw.cpp
+    ${_imgui_dir}/imgui_tables.cpp
+    ${_imgui_dir}/imgui_widgets.cpp
+)
+target_include_directories(imgui PUBLIC ${_imgui_dir})
+add_library(imgui-backends STATIC EXCLUDE_FROM_ALL
+    ${_imgui_dir}/imgui_impl_glfw.cpp
+    ${_imgui_dir}/imgui_impl_opengl3.cpp
+)
+target_link_libraries(imgui-backends PUBLIC imgui glfw)
