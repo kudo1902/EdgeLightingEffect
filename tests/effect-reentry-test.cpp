@@ -13,7 +13,7 @@
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
 #include "renderer/renderer-registry.h"
-#include "util/log-util.h"
+#include "test-helpers.h"
 
 #include <gtest/gtest.h>
 
@@ -25,66 +25,6 @@ using namespace EdgeLighting;
 
 namespace
 {
-    const GLubyte *StubGetString(GLenum) { return reinterpret_cast<const GLubyte *>("stub"); }
-    const GLubyte *StubGetStringi(GLenum, GLuint) { return reinterpret_cast<const GLubyte *>("stub"); }
-    void StubGetIntegerv(GLenum, GLint *value) { *value = 0; }
-    GLenum StubGetError() { return GL_NO_ERROR; }
-    void StubGen(GLsizei, GLuint *) {}
-    GLuint StubCreateProgram() { return 0; }
-    void StubBindFramebuffer(GLenum, GLuint) {}
-    void StubViewport(GLint, GLint, GLsizei, GLsizei) {}
-    GLboolean StubIsEnabled(GLenum) { return GL_FALSE; }
-
-    /// Non-null stubs for every entry point Initialize and Render touch with
-    /// RestoreHostState off. Restored (null) on exit.
-    class GladStubs
-    {
-    public:
-        GladStubs()
-        {
-            glad_glGetString = &StubGetString;
-            glad_glGetStringi = &StubGetStringi;
-            glad_glGetIntegerv = &StubGetIntegerv;
-            glad_glGetError = &StubGetError;
-            glad_glGenVertexArrays = &StubGen;
-            glad_glGenBuffers = &StubGen;
-            glad_glGenTextures = &StubGen;
-            glad_glGenFramebuffers = &StubGen;
-            glad_glCreateProgram = &StubCreateProgram;
-            glad_glBindFramebuffer = &StubBindFramebuffer;
-            glad_glViewport = &StubViewport;
-            glad_glIsEnabled = &StubIsEnabled;
-        }
-        ~GladStubs()
-        {
-            glad_glGetString = nullptr;
-            glad_glGetStringi = nullptr;
-            glad_glGetIntegerv = nullptr;
-            glad_glGetError = nullptr;
-            glad_glGenVertexArrays = nullptr;
-            glad_glGenBuffers = nullptr;
-            glad_glGenTextures = nullptr;
-            glad_glGenFramebuffers = nullptr;
-            glad_glCreateProgram = nullptr;
-            glad_glBindFramebuffer = nullptr;
-            glad_glViewport = nullptr;
-            glad_glIsEnabled = nullptr;
-        }
-    };
-
-    typedef struct Capture
-    {
-        std::vector<std::string> errors;
-    } Capture;
-
-    void CaptureSink(Util::Level level, const char *, int, const char *, const char *message, void *user)
-    {
-        if (level == Util::Level::ERROR)
-        {
-            static_cast<Capture *>(user)->errors.push_back(message);
-        }
-    }
-
     /// A renderer that counts what the effect tells it and runs a hook inside
     /// each callback, so a test can call back into the effect from there.
     class ProbeRenderer : public BaseRenderer
@@ -182,10 +122,10 @@ namespace
     /// the loop in these tests.
     struct Rig
     {
-        GladStubs stubs;
+        TestHelpers::GladStubs stubs;
         EdgeLightingEffect effect;
         std::shared_ptr<ProbeRenderer> a, b, c, extra;
-        Capture capture;
+        TestHelpers::LogCapture capture{Util::Level::ERROR};
 
         explicit Rig(bool initialize = false)
         {
@@ -201,9 +141,8 @@ namespace
             {
                 EXPECT_TRUE(effect.Initialize());
             }
-            Util::SetLogSink(&CaptureSink, &capture);
+            capture.messages.clear(); // what the setup logged is not a refusal
         }
-        ~Rig() { Util::SetLogSink(nullptr); }
     };
 } // namespace
 
@@ -240,7 +179,7 @@ TEST(EffectReentryTest, StructuralCallsFromUpdateAreRefusedAndTheFrameCompletes)
     ExpectAllRefused(seen);
     EXPECT_EQ(rig.effect.GetRenderers().size(), 3u);
     EXPECT_FALSE(rig.extra->HasRegistry());
-    EXPECT_FALSE(rig.capture.errors.empty());
+    EXPECT_FALSE(rig.capture.messages.empty());
     // The flag is released with the frame: the same calls work outside it.
     EXPECT_TRUE(rig.effect.SetLayerOrder(rig.effect.GetLayerOrder()));
     EXPECT_TRUE(rig.effect.AddRenderer(rig.extra));
@@ -292,7 +231,7 @@ TEST(EffectReentryTest, ContextCallsFromACallbackAreRefused)
     rig.a->onUpdate = [&] { rig.effect.OnContextLost(); };
     rig.effect.Update(0.016f);
     EXPECT_EQ(rig.a->lost, 0); // not told: the call was refused
-    EXPECT_FALSE(rig.capture.errors.empty());
+    EXPECT_FALSE(rig.capture.messages.empty());
 }
 
 TEST(EffectReentryTest, AddRendererFromAnAddedRenderersInitializeIsRefused)
@@ -341,7 +280,7 @@ TEST(EffectOwnershipTest, ARendererIsFreeAgainOnceItsEffectIsDestroyed)
 
 TEST(EffectOwnershipTest, ARendererThatFailedToInitializeIsNotLeftOwned)
 {
-    GladStubs stubs;
+    TestHelpers::GladStubs stubs;
     EdgeLightingEffect effect;
     ASSERT_TRUE(effect.Initialize());
     auto bad = std::make_shared<ProbeRenderer>(NewId("owned-bad"), false);

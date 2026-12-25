@@ -4,30 +4,16 @@
 
 #include "config/config-fields.h"
 #include "core/edge-lighting.h"
-#include "util/log-util.h"
+#include "test-helpers.h"
 
 #include <gtest/gtest.h>
 
-#include <string>
 #include <vector>
 
 using namespace EdgeLighting;
 
 namespace
 {
-    typedef struct Capture
-    {
-        std::vector<std::string> warnings;
-    } Capture;
-
-    void CaptureSink(Util::Level level, const char *, int, const char *, const char *message, void *user)
-    {
-        if (level == Util::Level::WARN)
-        {
-            static_cast<Capture *>(user)->warnings.push_back(message);
-        }
-    }
-
     void GrowShapes(Config &config, int count)
     {
         GetCollectionInfo(FieldCollection::SHAPES)->resize(config, FieldIndex{}, count);
@@ -112,16 +98,14 @@ TEST(ShapeReferenceTest, ALaterGrowDoesNotRetargetARepointedReference)
 
 TEST(ShapeReferenceTest, ADanglingReferenceIsLoggedOncePerChange)
 {
-    Capture capture;
-    Util::SetLogSink(&CaptureSink, &capture);
+    TestHelpers::LogCapture capture(Util::Level::WARN);
     EdgeLightingEffect effect;
     Config config = TwoShapes();
     config.droplets.followShape = 5;
     effect.SetConfig(config);
     effect.SetConfig(config); // a host that sets the same config every frame
     effect.SetConfig(config);
-    Util::SetLogSink(nullptr);
-    EXPECT_EQ(capture.warnings.size(), 1u);
+    EXPECT_EQ(capture.messages.size(), 1u);
 }
 
 TEST(ShapeReferenceTest, ACopiedShapeGetsAFreshIdAndNothingIsRepointedToIt)
@@ -132,14 +116,12 @@ TEST(ShapeReferenceTest, ACopiedShapeGetsAFreshIdAndNothingIsRepointedToIt)
     config.shapes[1].geometry.width = 777.0f;
     ASSERT_EQ(config.shapes[0].id, config.shapes[1].id);
     config.droplets.followShape = config.shapes[0].id;
-    Capture capture;
-    Util::SetLogSink(&CaptureSink, &capture);
+    TestHelpers::LogCapture capture(Util::Level::WARN);
 
     // Act: twice, as a host that sets the config every frame does
     EdgeLightingEffect effect;
     effect.SetConfig(config);
     effect.SetConfig(config);
-    Util::SetLogSink(nullptr);
 
     // Assert
     const Config &stored = effect.GetConfig();
@@ -149,5 +131,5 @@ TEST(ShapeReferenceTest, ACopiedShapeGetsAFreshIdAndNothingIsRepointedToIt)
     EXPECT_EQ(stored.shapes[1].geometry.width, 777.0f) << "the copy keeps its data";
     EXPECT_EQ(stored.droplets.followShape, config.shapes[0].id) << "the original keeps its follower";
     EXPECT_FALSE(HasDuplicateShapeIds(stored));
-    EXPECT_EQ(capture.warnings.size(), 1u) << "logged once per change";
+    EXPECT_EQ(capture.messages.size(), 1u) << "logged once per change";
 }
