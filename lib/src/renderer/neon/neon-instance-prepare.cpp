@@ -1,7 +1,6 @@
-// NeonInstance's offscreen phase: PrepareOffscreen makes every CPU decision of
-// the frame (keys, schedules, regions) into mPlan, and RenderOffscreen runs one
-// rect's stages in order. Render is in neon-instance-render.cpp, the lazy
-// builders the stages call in neon-instance-ensure.cpp.
+// NeonInstance's offscreen phase: PrepareOffscreen makes every CPU decision of the
+// frame (keys, schedules, regions) into mPlan, and RenderOffscreen runs one rect's
+// stages in order.
 
 #include "renderer/neon/neon-instance.h"
 #include "renderer/neon/neon-inputs.h"
@@ -35,9 +34,8 @@ namespace EdgeLighting
     }
 
     // ===== The offscreen phase, one method per stage ===========================
-    // The passes below ran in this order inside one function, over locals; the
-    // locals are mPlan now. Each stage is the rect's own, so NeonRenderer can
-    // run a stage on every rect before the next.
+    // Each stage is the rect's own, so NeonRenderer can run a stage on every rect
+    // before the next.
 
     void NeonInstance::RenderOffscreen(const FrameContext &ctx)
     {
@@ -69,69 +67,44 @@ namespace EdgeLighting
             mScaled->MarkNotReady();
             return;
         }
-        // Whether the intensity moved since the last frame - the fields' gain
-        // (LazyBake). Consumed here, so a frame that changes nothing finds it
-        // false: that is the frame a scaled field is baked again exactly.
+        // Whether the intensity moved since the last frame, for the fields' gain
+        // (LazyBake). Consumed here, so the first still frame finds it false and
+        // bakes the field again exactly.
         const bool intensityMoving = mIntensityMoving;
         mIntensityMoving = false;
-        // The hue's phase, the rate integrated over the clock in double
-        // (mHuePhase): the only form in which time reaches a neon program
-        // (uHuePhase). Advanced in Update already; asked again here for a host
-        // that renders without updating.
+        // The hue's phase (mHuePhase): the only form in which time reaches a neon
+        // program. Advanced in Update already; asked again for a host that renders
+        // without updating.
         const float huePhase = mHuePhase.AdvanceCyclePhase(time, config.neon.hueRotationRate);
         mFrame.huePhase = huePhase;
 
-        // The frame is a pass schedule and nothing else: derive the transform,
-        // then one call per pass. Each pass owns its own shader and, where it
-        // retargets, its own framebuffer restore. Blend state is owned by the
-        // two phase methods.
+        // TWO PHASES: everything that renders OFFSCREEN here (the emission and
+        // coverage tables, the gather, pass 1b, the field bakes), then everything
+        // that lands on the caller's framebuffer (the fill, the blit, the edge
+        // ring) in Render. The effect runs this phase for every layer first, so the
+        // caller's target is drawn in one unbroken run per frame: a tile-based GPU
+        // stores and reloads its tiles at every switch away from it.
         //
-        // TWO PHASES, in this order: everything that renders OFFSCREEN first
-        // (the emission and coverage tables, the gather, pass 1b and the field
-        // bakes) - this method - then everything that lands on the caller's
-        // framebuffer (the fill, the blit, the edge ring) - Render. The effect
-        // runs this phase for every layer before any layer's Render, so the
-        // caller's target is drawn in one unbroken run per frame. On a tile-based GPU every switch away
-        // from it and back stores its tiles out and loads them in again, and
-        // the fill used to go first and force exactly that whenever an
-        // offscreen pass followed it. The fill depends on nothing offscreen
-        // and only has to land under the glow, so moving it costs nothing.
-        // ONE path at every resolution scale, 1.0 included: the glow is
-        // shaded into a reduced buffer - full size at 1.0 - blitted back, and
-        // the edge ring re-shaded at full resolution. (There used to be a
-        // direct path at 1.0 that shaded straight onto the target; no shipped
-        // config uses 1.0, and it went with I57.)
+        // ONE path at every resolution scale, 1.0 included.
         const float scale = GetClampedResolutionScale(config);
 
-        // The rect centre in the caller's framebuffer, full-res px. Viewport y
-        // runs down in Config but up in the projection, so the centre is
-        // mirrored about the viewport height. The offscreen passes draw
-        // through their own region projections (GetBufferRegion,
-        // GetRegionProjection) in SCALED space, so the quads, the rect size and
-        // the loop samples all agree; the passes on the caller's framebuffer
-        // share one full-res transform, built below.
+        // The rect centre in the caller's framebuffer, full-res px. Viewport y runs
+        // down in Config but up in the projection, hence the mirror. The offscreen
+        // passes draw through region projections in SCALED space; the passes on the
+        // caller's framebuffer share one full-res transform.
         const float halfRectW = config.geometry.width * 0.5f;
         const float halfRectH = config.geometry.height * 0.5f;
         const glm::vec2 centerFull(config.geometry.position.x + halfRectW,
                                    static_cast<float>(viewportHeight) - config.geometry.position.y - halfRectH);
 
-        // Debug: the fill and nothing else. What lands on
-        // screen is the opaque silhouette by itself - which is how the fill's
-        // square corner at cornerRadius 0 gets compared against the emission's
-        // round one. DebugRenderer honours the same flag, so the overlays do
-        // not reappear over a fill-only frame.
-        //
-        // The one field this renderer reads out of DebugConfig. It lives there
-        // because it is a debug control, and it is read HERE because it is a
-        // mode of this renderer's pass schedule rather than something another
-        // layer can draw - no other renderer can decline to run these passes.
-        // Ahead of everything else, so fill-only mode compiles no neon program,
-        // uploads no UBO and bakes no table it would never sample.
+        // Debug: the fill and nothing else, to compare its silhouette against the
+        // emission's. A mode of this renderer's pass schedule, so it is read here
+        // although it lives in DebugConfig. Ahead of everything else, so fill-only
+        // mode compiles no glow program and bakes no table.
         if (config.debug.opaqueOnly)
         {
-            // No glow this frame, so nothing to share - what the buffer holds
-            // is an earlier frame's - and nothing offscreen to draw: Render
-            // draws the fill alone.
+            // No glow this frame, so nothing to share, and nothing offscreen to
+            // draw.
             mScaled->MarkNotReady();
             return;
         }
@@ -141,38 +114,25 @@ namespace EdgeLighting
         mPlan.centerFull = centerFull;
         mPlan.viewport = glm::ivec2(viewportWidth, viewportHeight);
 
-        // The programs the glow draws with, compiled on the first frame -
-        // see ensureGlowPrograms. A failure is logged once and the
-        // frame degrades to the fill: no glow, nothing stale. The glow
-        // coverage table's program and buffer likewise, but only on a ring
-        // that reads the table. The gather is its own pass at every scale.
+        // The programs the glow draws with, compiled on the first frame that needs
+        // them. A failure is logged once and the frame degrades to the fill. The
+        // coverage table's program and buffer only on a ring that reads the table.
         bool glowReady = mPrograms.EnsureGlowPrograms() &&
                          (glowCoverUnread(config) ||
                           (mPrograms.EnsureGlowCoverProgram() && ensureGlowCoverFillProgram() &&
                            ensureGlowCoverBuffer(!mCurrentConfig.neon.segmentBoosts.empty())));
 
-        // The render target this renderer was handed - framebuffer AND
-        // viewport - is @p ctx's, and every pass that retargets puts both back
-        // from it (RestoreTarget); nothing here asks GL what is bound. It is
-        // the caller's target, not always the window's: an offscreen frame
-        // capture (@ref OffscreenCapture) binds a real FBO.
-        //
-        // The restore is only needed on a frame whose offscreen phase draws
-        // anything: one that reuses its offscreen buffers (mOffscreen.cache hit)
-        // and bakes no field never leaves the caller's framebuffer.
+        // Every pass that retargets puts back @p ctx's framebuffer and viewport
+        // (RestoreTarget); nothing here asks GL what is bound. A frame that reuses
+        // its offscreen buffers never leaves the caller's framebuffer.
 
-        // What the offscreen phase has to draw this frame. The light blocks
-        // are packed first, because the emission table's staleness reads
-        // their upload counts - the pack touches no framebuffer state, so the
-        // target is still the caller's at the restore below.
+        // What the offscreen phase has to draw this frame. The light blocks are
+        // packed first, because the emission table's key reads their versions.
         if (glowReady)
         {
             NeonInputs::PackLightBlocks(*this, config);
         }
-        // Pass 0 only when something it reads has actually moved - see
-        // isEmissionTableStale. A still ring therefore costs one FBO bind,
-        // eight uniform sets, three texture binds and a draw on the frame its
-        // inputs change, and nothing on the frames after.
+        // Pass 0 only when something it reads has moved - see isEmissionTableStale.
         const bool emissionStale =
             glowReady && (bypasses(NeonBypass::EMISSION) || isEmissionTableStale(huePhase, config));
         // NeonBypass::GLOW_COVER: every piece, on every frame that reads the
@@ -182,25 +142,16 @@ namespace EdgeLighting
             mGlowCover.dirtyArcPieces = GLOW_COVER_ALL_PIECES;
             mGlowCover.dirtySegmentPieces = GLOW_COVER_ALL_PIECES;
         }
-        // Pass 0b on a change to its inputs only. It never depends on time,
-        // and nothing else writes the buffer. Nor on a ring lit uniformly,
-        // which never reads it: the flag stays set, so the first change that
-        // breaks the uniformity bakes it.
+        // Pass 0b on a change to its inputs only, and not on a ring lit uniformly,
+        // which never reads it: the flag stays set, so the first change that breaks
+        // the uniformity bakes it.
         const bool glowCoverStale =
             glowReady && (mGlowCover.dirtyArcPieces | mGlowCover.dirtySegmentPieces) != 0 &&
             !glowCoverUnread(config);
-        // Passes 1a and 1b not at all when what their buffers already hold is
-        // what they would draw - see mOffscreen.cache. Then the frame never
-        // leaves the caller's framebuffer, so there is no target to restore
-        // either.
-        //
-        // The reduced buffer's layout is derived first, since a re-laid-out
-        // buffer holds nothing the old layout drew. It is the whole viewport
-        // (it is the shared buffer) with one rect; with several, the window of
-        // that grid the glow quad writes - whole texels of it, so every texel
-        // centre is where the whole one has it. Either way the glow quad
-        // writes only the window, which is both the field's region and what a
-        // write has to clear (SharedBuffer::BeginWrite).
+        // The reduced buffer's layout first, since a re-laid-out buffer holds
+        // nothing the old layout drew. The whole viewport with one rect (it is the
+        // shared buffer); with several, the window of that grid the glow quad
+        // writes, in whole texels, so every texel centre stays where it was.
         const BufferRegion scaledRegion = GetViewportRegion(centerFull, viewportWidth, viewportHeight, scale);
         const glm::ivec4 glowWindow = GetSubWindow(scaledRegion, mGlowBounds.outer);
         const BufferRegion fieldRegion = GetWindowRegion(scaledRegion, glowWindow);
@@ -213,19 +164,15 @@ namespace EdgeLighting
         }
         const glm::ivec2 viewport(viewportWidth, viewportHeight);
         const glm::mat4 scaledProj = GetRegionProjection(scaledRegion, scale);
-        // Pass 1b is held when its own key matches AND the gather would be: the
-        // emission table and the coverage table draw before pass 1b's key is
-        // read this frame and the gather draws after this decision, so what
-        // they would do is predicted rather than named - a table that bakes, or
-        // a gather whose key or quad moved, redraws pass 1b too. The gather's
-        // own bypass is not asked: a held pass 1b needs no gather, whether or
-        // not the gather would skip itself.
+        // Pass 1b is held when its own key matches AND the gather would be. The
+        // emission and coverage tables draw before pass 1b's key is read and the
+        // gather after this decision, so what they would do is predicted rather
+        // than named. The gather's own bypass is not asked: a held pass 1b needs no
+        // gather.
         bool reuseOffscreen = false;
-        // Whether mKeyScratch.gather holds this frame's gather key already: it
-        // is built here only past the two staleness tests, which are the only
-        // passes before the gather that move what it names (the emission
-        // table's stamp), so the build below it, under the same two, is the
-        // same key (I125).
+        // Whether mKeyScratch.gather holds this frame's gather key already: built
+        // past the two staleness tests, it is the key the gather stage would build
+        // again.
         bool gatherKeyBuilt = false;
         if (glowReady && !emissionStale && !glowCoverStale && mGather.buffer.IsValid() &&
             (gatherKeyBuilt = true) &&
@@ -237,18 +184,11 @@ namespace EdgeLighting
                              GetRegionUVMap(mGather.cache.region, scale), viewport, config),
                 bypasses(NeonBypass::OFFSCREEN));
         }
-        // The shading factored into the hue-invariant field (1f) and its
-        // composite (1c), in pass 1b's place where the config allows it, on
-        // LazyBake's schedule. A frame that reuses its offscreen buffers has
-        // no pass 1b for the field to replace.
-        // The fields' schedules are invalidated by what the fields are a
-        // function of (makeFieldKey, makeRingFieldKey), not by a config change
-        // wide enough to cover it: a frame whose key moved waits a frame for
-        // the config to hold before either field is baked again. An intensity move alone changes neither key
-        // (the field serves it as a gain, I56), and neither does another
-        // layer's change or a field of the config neither reads. Read on every
-        // frame that can draw, whether or not a field serves it, so the schedule
-        // sees every change when it next decides.
+        // The shading factored into the hue-invariant field (1f) and its composite
+        // (1c), in pass 1b's place where the config allows it, on LazyBake's
+        // schedule. A frame whose key (makeFieldKey, makeRingFieldKey) moved waits
+        // a frame for the config to hold before a field is baked again. Read on
+        // every frame that can draw, so the schedule sees every change.
         const RingFieldLayout ringLayout =
             NeonGeometry::ComputeRingFieldLayout(mRingBounds, centerFull, viewportWidth, viewportHeight);
         if (glowReady)
@@ -281,11 +221,9 @@ namespace EdgeLighting
             field = mGlowField.schedule.Decide(viewport, mGradientLUT.GetVersion(), !fieldProgramsBuilt,
                                                config.neon.intensity, intensityMoving);
         }
-        // The edge ring factored the same way (pass 1r bakes its field, pass
-        // 2r composites it in pass 2c's place), on a schedule of its own - it
-        // serves configs the shading's field does not (a hue that is not
-        // rotating) - and on still frames too, since the ring is re-shaded on
-        // every frame.
+        // The edge ring factored the same way (pass 1r bakes, pass 2r composites in
+        // pass 2c's place), on a schedule of its own, and on still frames too: the
+        // ring is re-shaded on every frame.
         LazyBake::Decision ringField;
         if (glowReady && mRingMesh.count > 0 && !mRingField.schedule.unavailable &&
             !bypasses(NeonBypass::RING_FIELD) && IsRingFieldEligible(config, mGradientLUT.IsOpaque()))
@@ -304,12 +242,9 @@ namespace EdgeLighting
             }
         }
 
-        // NeonBypass::FIELD_REBAKE: a field that would be composited from what
-        // it already holds is baked again first, at this frame's intensity, so
-        // its composite carries gain 1 and `sequence` can hold the reused
-        // field to a fresh bake byte for byte (a missing input in a field key
-        // is then a stale field the comparison sees). The schedule's other
-        // decisions are untouched.
+        // NeonBypass::FIELD_REBAKE: a field about to be composited from what it
+        // holds is baked again first, at this frame's intensity, so `sequence` can
+        // hold the reused field to a fresh bake byte for byte.
         if (bypasses(NeonBypass::FIELD_REBAKE))
         {
             if (field.use && !field.bake)

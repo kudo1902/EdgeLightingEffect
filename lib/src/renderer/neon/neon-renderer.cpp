@@ -27,8 +27,7 @@ namespace EdgeLighting
     NeonRenderer::~NeonRenderer()
     {
         // The slot back first: a reader holding the buffer then finds it a
-        // released, not-ready shell (each instance releases its GL buffer in
-        // its own destructor, while the context is still current).
+        // released, not-ready shell.
         releaseSlot();
         mCombined->Release();
         mSum->Release();
@@ -64,15 +63,12 @@ namespace EdgeLighting
 
     void NeonRenderer::ClaimSharedSlot()
     {
-        // The slot is claimed once, here, for instance 0's reduced buffer - the
-        // placeholder every layer starts with - and moved by updateSharedBuffer
-        // as the rects that draw change. A second neon in one effect is
-        // refused and keeps its buffers to itself.
+        // The slot is claimed once, for instance 0's reduced buffer, and moved by
+        // updateSharedBuffer as the rects that draw change. A second neon in one
+        // effect is refused and keeps its buffers to itself.
         //
         // The claim is per REGISTRY: a neon the host kept after its first effect
-        // died, and adds to another, holds a claim in a registry that is no longer
-        // its effect's. It gives that one back and claims the new one, or a reader
-        // in the new effect would find nothing (I121).
+        // died gives that claim back and makes a new one in the effect it joins.
         if (mScaledShared && mClaimRegistry != GetSharedBufferRegistry())
         {
             releaseSlot();
@@ -124,9 +120,8 @@ namespace EdgeLighting
 
     bool NeonRenderer::OnContextRestored()
     {
-        // Rebuilds the emission program and each instance's fixed buffers and
-        // meshes; every other program is built lazily by the first frame that
-        // needs it, as on a fresh renderer. The registry slot stays claimed.
+        // The emission program and each instance's fixed buffers and meshes; every
+        // other program is built lazily. The registry slot stays claimed.
         mFailedInstanceCount = 0;
         return Initialize();
     }
@@ -141,10 +136,9 @@ namespace EdgeLighting
 
     void NeonRenderer::RenderOffscreen(const FrameContext &hostCtx)
     {
-        // The instances and the combine share one state cache: the effect's,
-        // or - driven without an effect - this call's own scope, which
-        // captures the host's state now and gives it back on return. The
-        // instances are handed the cache and never capture again.
+        // The instances and the combine share one state cache: the effect's, or,
+        // driven without an effect, this call's own scope. The instances never
+        // capture the host's state again.
         GLStateScope glScope = EnterGLState(hostCtx);
         const FrameContext &ctx = glScope.Context();
         const int viewportWidth = ctx.viewportSize.x;
@@ -168,22 +162,17 @@ namespace EdgeLighting
             slot += instance->WillDraw() ? 1 : 0;
             instance->SetLinearWanted(linear && summedSlot);
         }
-        // PASS-MAJOR (C2a): every rect's stage 0 (the decisions), then every
-        // rect's emission, every rect's coverage tables, every rect's gather,
-        // every rect's shading, then each rect's closing. A rect's passes keep
-        // their order and every decision is its own; passes of different rects
-        // read and write nothing of each other's, so the frame is the one the
-        // rect-by-rect order drew. What changes is that the draws of one pass
-        // kind sit together, so the driver sees the same bound target and
-        // program across them.
+        // PASS-MAJOR: every rect's decisions, then every rect's emission, coverage
+        // tables, gather, shading and closing. Passes of different rects read and
+        // write nothing of each other's, so the frame is the rect-by-rect one; the
+        // draws of one kind sit together under one bound target and program.
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
             instance->PrepareOffscreen(ctx);
         }
-        // The emission stage is ONE render pass for every rect's table: the
-        // atlas is bound once and each rect draws its two rows through a
-        // viewport of them. Binding it when no rect has a table to draw would
-        // cost a pass for nothing, so it waits for the first that does.
+        // The emission stage is ONE render pass for every rect's table. The atlas
+        // is bound at the first rect that has one to draw, so a frame with none
+        // costs no pass.
         bool emissionBegun = false;
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
@@ -233,10 +222,9 @@ namespace EdgeLighting
         const FrameContext &ctx = glScope.Context();
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
-        // The offscreen phase for this frame, if nothing ran it - a host that
-        // drives the renderer without EdgeLightingEffect. Run here, at the
-        // layer, so the shared buffer is combined too; the instances then
-        // find their own phase done.
+        // The offscreen phase for this frame, if nothing ran it: a host that drives
+        // the renderer without EdgeLightingEffect. Run here, at the layer, so the
+        // shared buffer is combined too.
         if (!mOffscreenDone || mOffscreenViewport != glm::ivec2(viewportWidth, viewportHeight))
         {
             RenderOffscreen(ctx);
@@ -267,11 +255,8 @@ namespace EdgeLighting
     void NeonRenderer::resizeInstances(int count)
     {
         const int old = static_cast<int>(mInstances.size());
-        // Released from the end: identity is the index, so removing rect 1 of
-        // 3 makes instance 1 take over rect 2's config (a rebuild frame for it)
-        // and releases the last. The instances' GL objects go in their
-        // destructors, with the context current as it is for every config
-        // change.
+        // Released from the end: identity is the index, so removing rect 1 of 3
+        // makes instance 1 take over rect 2's config and releases the last.
         if (count < old)
         {
             mInstances.resize(static_cast<size_t>(count));
@@ -298,9 +283,8 @@ namespace EdgeLighting
             mLoggedRectCount = configured;
         }
         int count = config.GetDrawnNeonRectCount();
-        // A count whose build just failed is not tried again (I117): the rects
-        // past the instances that exist are simply not drawn until the count
-        // changes. Instance 0 always exists, so the floor is 1.
+        // A count whose build just failed is not tried again until it changes.
+        // Instance 0 always exists, so the floor is 1.
         if (!ShouldRetryInstances(std::max(count, 1), mFailedInstanceCount))
         {
             count = std::min(count, static_cast<int>(mInstances.size()));
@@ -309,29 +293,23 @@ namespace EdgeLighting
         {
             mFailedInstanceCount = 0;
         }
-        // Instance 0 always exists: it owns the reduced buffer registered as the
-        // shared buffer, and an empty group (D10) draws nothing by handing it a
-        // disabled rect - which releases its buffers and leaves the shared
-        // buffer not ready, exactly as a disabled layer does.
+        // Instance 0 always exists: it owns the buffer registered as the shared
+        // one. An empty group draws nothing by handing it a disabled rect.
         const int wanted = std::max(count, 1);
         const int old = static_cast<int>(mInstances.size());
         resizeInstances(wanted);
 
-        // Each instance gets its own rect and the layer-wide inputs, and
-        // nothing else: it cannot see another rect's change, or another
-        // layer's. The resolution scale is the group's (D2, by type).
-        // OpaqueMode::ALL clears the whole viewport, so it is honoured only on
-        // the backmost ENABLED rect (D8): a rect that is disabled is not drawn
-        // and does not count, so the rect behind it inherits the right.
+        // Each instance gets its own rect and the layer-wide inputs, and nothing
+        // else. OpaqueMode::ALL clears the whole viewport, so only the backmost
+        // ENABLED rect may.
         NeonLayerInputs layer;
         layer.enable = config.neon.enable;
         layer.resolutionScale = config.neon.resolutionScale;
         layer.opaqueOnly = config.debug.opaqueOnly;
-        // The shape each rect is drawn on: a dangling id falls back to the
-        // first shape (logged once per change), and a shape that is off hides
-        // its rects, so the EFFECTIVE switch below is the layer's AND the
-        // rect's AND the shape's - the one that counts the drawing rects, the
-        // "behind" rects for OpaqueMode::ALL and Config::IsAnyNeonEnabled.
+        // The shape each rect is drawn on: a dangling id falls back to the first
+        // shape (logged once per change), and a shape that is off hides its rects.
+        // So the EFFECTIVE switch below is the layer's AND the rect's AND the
+        // shape's.
         std::vector<const Shape *> shapes(static_cast<size_t>(wanted), nullptr);
         std::vector<bool> effective(static_cast<size_t>(wanted), false);
         bool anyDangling = false;
@@ -351,11 +329,9 @@ namespace EdgeLighting
             }
             mLoggedDanglingShape = anyDangling;
         }
-        // Known before any instance draws: with two or more rects drawing,
-        // each one's reduced buffer is sized to its own glow window instead
-        // of the viewport (plan section 5). One rect keeps the viewport-wide
-        // buffer it shares. The count is the rects that WILL draw, which is
-        // what NeonInstance computes its own switch from.
+        // Known before any instance draws: with two or more rects drawing, each
+        // one's reduced buffer is sized to its own glow window; one rect keeps the
+        // viewport-wide buffer it shares.
         int drawing = 0;
         for (int i = 0; layer.enable && !layer.opaqueOnly && i < count; ++i)
         {
@@ -386,9 +362,8 @@ namespace EdgeLighting
             enabledBehind = enabledBehind || on;
         }
 
-        // An instance created after Initialize builds its GL state from the
-        // config it was just handed. One that fails is dropped, with the ones
-        // after it: the rest of the layer carries on.
+        // An instance created after Initialize builds its GL state now. One that
+        // fails is dropped, with the ones after it.
         if (mInitialized)
         {
             for (int i = old; i < wanted; ++i)

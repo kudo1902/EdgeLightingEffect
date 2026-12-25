@@ -1,7 +1,6 @@
-// NeonInstance::Render: the rect's composites on the caller's framebuffer -
-// the opaque fill, then the blit and the edge ring (or the ring field's
-// composite) - from what the offscreen stages in neon-instance-prepare.cpp
-// left in mFrame.
+// NeonInstance::Render: the rect's composites on the caller's framebuffer (the
+// opaque fill, then the blit and the edge ring) from what the offscreen stages left
+// in mFrame.
 
 #include "renderer/neon/neon-instance.h"
 #include "renderer/neon/neon-inputs.h"
@@ -45,9 +44,8 @@ namespace EdgeLighting
             mFrame.prepared = false;
             return;
         }
-        // The offscreen phase for this frame, if nothing ran it - a host that
-        // drives the renderer without EdgeLightingEffect, which runs every
-        // layer's RenderOffscreen before any layer's Render.
+        // The offscreen phase for this frame, if nothing ran it: a host that drives
+        // the renderer without EdgeLightingEffect.
         if (!mFrame.prepared || mFrame.viewport != glm::ivec2(viewportWidth, viewportHeight))
         {
             RenderOffscreen(ctx);
@@ -88,18 +86,14 @@ namespace EdgeLighting
 
         if (mFrame.glowReady)
         {
-            // --- Pass 2b / 2c: the blit and the edge ring. They cover
-            // disjoint areas (SetupRingGeometry), so their order between
-            // themselves does not matter for the result.
+            // --- Pass 2b / 2c: the blit and the edge ring. They cover disjoint areas
+            // (SetupRingGeometry), so their order does not matter.
             //
-            // ONE full-res transform, built here and handed to both. Their
-            // partition holds only if the edges they share land on
-            // bit-identical pixel positions, which takes the same vertex
-            // floats (SetupRingGeometry), the same vertex stage (neon.vert's
-            // invariant gl_Position) and the same uMVP. Two copies of one
-            // expression gave the same bits too, until someone edited one
-            // of them; a single matrix cannot drift. tools/neon-scale-check
-            // `partition` tests the result.
+            // ONE full-res transform, handed to both: their partition holds only if
+            // the edges they share land on bit-identical positions, which takes the
+            // same vertex floats, the same vertex stage (neon.vert's invariant
+            // gl_Position) and the same uMVP. Tested by `neon-scale-check
+            // partition`.
             const glm::mat4 fullResMvp =
                 glm::ortho(0.0f, static_cast<float>(viewportWidth), 0.0f, static_cast<float>(viewportHeight),
                            -1.0f, 1.0f) *

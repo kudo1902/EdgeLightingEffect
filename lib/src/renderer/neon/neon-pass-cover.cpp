@@ -28,10 +28,8 @@ namespace EdgeLighting
     {
         void RenderGlowCoverPass(NeonRectState &inst, const FrameContext &ctx, const InstanceConfig &config)
         {
-            // Hand back the framebuffer and viewport from @p ctx, and keep a
-            // host scissor off the table's texels - both for the reasons
-            // DrawEmissionSlice gives. Each group below applies its own colour
-            // mask, so the host's is neither read nor put back.
+            // Opaque keeps a host scissor off the table's texels; each group below
+            // applies its own colour mask.
             inst.mGL->Apply(PipelineState::Opaque());
 
             // Every length as a fraction of the full-res perimeter, which is what
@@ -68,10 +66,8 @@ namespace EdgeLighting
                 // Only the dirty pieces, each band's straight and corner as one
                 // rectangle where both are dirty. Bounded by GEOMETRY, not a
                 // scissor: the bake keys every texel off gl_FragCoord, so the NDC
-                // quad drawn through a matrix onto a texel-aligned rectangle writes
-                // exactly that rectangle's texels and no others (its edges sit on
-                // whole texels, and every centre is half a texel inside one), and
-                // nothing of the host's scissor state is touched.
+                // quad drawn onto a texel-aligned rectangle writes exactly its
+                // texels.
                 const float width = static_cast<float>(tableLayout.width);
                 const float height = static_cast<float>(GLOW_COVER_HEIGHT);
                 for (int band = 0; band < 4; ++band)
@@ -114,20 +110,15 @@ namespace EdgeLighting
             inst.mPrograms.glowCoverUniforms.glowCoverLayout.Set(layout.AsUniform());
             inst.mPrograms.glowCoverUniforms.bakeTarget.Set(0);
 
-            // Per light type: a piece only the arcs dirtied integrates the arcs and
-            // writes .r / .g alone, a piece only the segments dirtied .b / .a alone
-            // - the channels left alone already hold what a full bake would write,
-            // since each kind's depend on that kind and the geometry only. The
-            // colour mask is the host's state, so it is put back. With a segment
-            // table, the segments are not baked here at all: passes 0s and 0f
-            // below write .b / .a.
+            // Per light type: a piece only the arcs dirtied writes .r / .g alone, a
+            // piece only the segments dirtied .b / .a alone; the channels left
+            // alone already hold what a full bake would write. With a segment
+            // table, passes 0s and 0f below write .b / .a instead.
             const uint32_t arcs = inst.mGlowCover.dirtyArcPieces;
             const uint32_t segments = inst.mGlowCover.dirtySegmentPieces;
             const bool viaSegmentTable = !inst.mGlowCover.segDirect;
-            // The table changes iff some piece is dirty: the direct groups cover
-            // arcs | segments, the arcs-only group arcs, and the segment table and
-            // its fill (P0s, P0f) run for non-zero segments alone. Marked before
-            // the first draw; two zero masks draw nothing and must not move it.
+            // The table changes iff some piece is dirty. Marked before the first
+            // draw; two zero masks draw nothing and must not move it.
             if ((arcs | segments) != 0)
             {
                 inst.mGlowCover.produced.MarkDrawn();

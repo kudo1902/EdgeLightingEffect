@@ -10,16 +10,16 @@
 #include <algorithm>
 #include <vector>
 
-// The summed frame (C3-C5 of docs/design/neon-batch-plan.md) on the caller's
-// target: the batch block, the crossing tiles and the one blit and rings
-// that composite the summed rects. Split from neon-renderer.cpp by role.
+// The summed frame on the caller's target: the batch block, the crossing tiles and
+// the one blit and rings that composite the summed rects
+// (docs/design/neon-batch-plan.md).
 namespace EdgeLighting
 {
     void NeonRenderer::renderSummed(const FrameContext &ctx)
     {
-        // Every fill first, in rect order, then the glow over all of them: a
-        // fill that used to land on a rect behind it is taken off that rect's
-        // light by the mask (neon-batch.glsl) instead.
+        // Every fill first, in rect order, then the glow over all of them; the mask
+        // (neon-batch.glsl) takes a front fill off the light of the rects behind
+        // it.
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
             // A rect drawn over the sum brings its own fill with it (Render).

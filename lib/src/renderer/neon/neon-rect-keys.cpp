@@ -36,16 +36,11 @@ namespace EdgeLighting
 
     const PassKey &NeonRectState::makeEmissionKey(float huePhase, const InstanceConfig &config) const
     {
-        // Exactly what DrawEmissionSlice uploads and binds. Add an input to
-        // that pass and it belongs here, or the table goes stale whenever that
-        // input alone moves.
+        // Exactly what DrawEmissionSlice uploads and binds. Add an input to that
+        // pass and it belongs here, or the table goes stale whenever it moves.
         //
-        // The hue phase is the whole of the shader's time (`float ti = si -
-        // uHuePhase`). While the hue rate is 0 it does not move (mHuePhase), so
-        // time then never re-bakes the table. Compared bitwise: the shader is
-        // handed the identical float, so two bakes at the same bits agree bit
-        // for bit, and a moving clock essentially never lands on the same phase
-        // twice.
+        // The hue phase is the whole of the shader's time, and does not move while
+        // the hue rate is 0. Compared bitwise.
         PassKey &key = mKeyScratch.emission;
         key.Clear();
         key.Add(GetClampedNumSamples(config));
@@ -124,20 +119,12 @@ namespace EdgeLighting
 
     const PassKey &NeonRectState::makeGatherKey(const InstanceConfig &config, int viewportWidth, int viewportHeight) const
     {
-        // Exactly what RenderGatherPass uploads and binds, besides the
-        // projection - its region - and the quad: UploadShapeUniforms'
-        // shape, BindGatherInputs' samples and table, and the attachment
-        // count. Add an input to that pass and it belongs here, or the gather
-        // is skipped on a frame that input alone moved.
+        // Exactly what RenderGatherPass uploads and binds, besides its projection
+        // and its quad. Add an input to that pass and it belongs here.
         //
-        // The viewport is NOT dead although dropping it survived the gates.
-        // A height change is shadowed: the centre's y below is measured from
-        // the viewport's top. A WIDTH-only change is not: the buffer's region
-        // is clipped to the viewport plus the bilinear footprint
-        // (GetBufferRegion), so widening it under a quad that crossed the old
-        // right edge needs texels the held buffer never drew. No scripted or
-        // random case widens the viewport under a rect that straddles that
-        // edge, which is why the mutation lives; the entry stays.
+        // The viewport is NOT dead, although dropping it survived the gates: a
+        // WIDTH-only change under a quad that crosses the right edge needs texels
+        // the held buffer never drew, and no case there widens it so.
         const float scale = GetClampedResolutionScale(config);
         PassKey &key = mKeyScratch.gather;
         key.Clear();
@@ -159,10 +146,9 @@ namespace EdgeLighting
                                                       const ShadeLimits &limits, bool blitOwnsCut,
                                                       const InstanceConfig &config) const
     {
-        // Every pixel-valued uniform here is multiplied by `scale` - the
-        // reduced passes' scale, or 1.0 for the edge ring, which shades at full
-        // resolution. The shader converts neon-tuning.h's own full-res px
-        // constants with uResolutionScale to land in the same space.
+        // Every pixel-valued uniform here is multiplied by `scale` (1.0 for the
+        // edge ring); the shader converts neon-tuning.h's full-res px constants
+        // with uResolutionScale.
         NeonShadeUniforms u;
         u.mvp = mvp;
         u.rectSize = glm::vec2(config.geometry.width * scale, config.geometry.height * scale);
@@ -184,9 +170,7 @@ namespace EdgeLighting
         u.outsideCutoffSoftness = edge.outsideCutoffSoftness;
         u.winding = static_cast<int>(config.geometry.winding);
         // NeonBypass::PERIMETER_UNREAD / GLOW_COVER_UNREAD: the shader walks the
-        // pieces / reads the table as it would for any partly lit ring. The
-        // table is baked and bound for the second one (see IsGlowCoverUnread's
-        // callers, which take the same bit).
+        // pieces / reads the table as for any partly lit ring.
         u.perimeterUnread = (!bypasses(NeonBypass::PERIMETER_UNREAD) &&
                              IsPerimeterUnread(config.neon.segmentBoosts, config, mGradientLUT.IsOpaque()))
                                 ? 1
@@ -203,18 +187,13 @@ namespace EdgeLighting
 
     const PassKey &NeonRectState::makeFieldKey(float scale, const InstanceConfig &config) const
     {
-        // Pass 1f's own uniforms with everything the field is NOT a function of
-        // zeroed. The hue phase (the field is hue-invariant) and the intensity
-        // (served as a gain, I56). And what the intensity moves: the glow
-        // quad's margin and the corner skip are bounds on how far the glow
-        // reaches, which grows and shrinks with it, and so does the region the
-        // field is baked over - a field baked at I0 serves every lower
-        // intensity, whose quad lies inside its own (LazyBake::Decide bakes
-        // again when the intensity climbs past I0). Everything those bounds
-        // are computed FROM is a uniform or a light block, so a change to them
-        // moves the key through its source. The mesh stamp is not usable for
-        // the same reason (it moves with the intensity). The projection is the
-        // rect's position instead, since it places the field's texel grid.
+        // Pass 1f's uniforms with everything the field is NOT a function of zeroed:
+        // the hue phase, the intensity (served as a gain), and what the intensity
+        // moves - the glow quad's margin, the corner skip and the region. A field
+        // baked at I0 serves every lower intensity, whose quad lies inside its own.
+        // What those bounds are computed FROM is a uniform or a light block, so a
+        // change there moves the key. The mesh stamp moves with the intensity, so
+        // the rect's position stands for the field's texel grid.
         NeonShadeUniforms u = makeShadeUniforms(glm::mat4(1.0f), scale, 0.0f, ShadeLimits{}, true, config);
         u.intensity = 0.0f;
         u.glowCoverLayout = glm::vec4(0.0f);
@@ -260,9 +239,7 @@ namespace EdgeLighting
 
     const PassKey &NeonRectState::makeRingFieldKey(const RingFieldLayout &layout, const InstanceConfig &config) const
     {
-        // As makeFieldKey, at full resolution: the ring's margin and corner
-        // skip are bounds that move with the intensity, so they are left out,
-        // and what they are computed from stays in.
+        // As makeFieldKey, at full resolution.
         NeonShadeUniforms u = makeShadeUniforms(glm::mat4(1.0f), 1.0f, 0.0f, ShadeLimits{}, false, config);
         u.intensity = 0.0f;
         u.glowCoverLayout = glm::vec4(0.0f);

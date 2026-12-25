@@ -10,10 +10,9 @@
 #include <algorithm>
 #include <vector>
 
-// What the registry holds as the neon's shared buffer: the one drawing rect's
-// own buffer, the over-composited combine, the summed resolve with its
-// dirty windows (C5), and the sum with later rects over it (C6). Split
-// from neon-renderer.cpp by role.
+// What the registry holds as the neon's shared buffer: the one drawing rect's own
+// buffer, the over-composited combine, the summed resolve with its dirty windows,
+// and the sum with later rects over it.
 namespace EdgeLighting
 {
     void NeonRenderer::registerShared(const std::shared_ptr<SharedBuffer> &buffer)
@@ -86,10 +85,9 @@ namespace EdgeLighting
             return;
         }
 
-        // A rect's buffer that is only a window of the viewport grid (step 4:
-        // the instances' own buffers once several rects draw) is not the
-        // shared buffer's contract, so it goes through the combine even
-        // alone - the case where its neighbour failed to draw this frame.
+        // A rect's buffer that is only a window of the viewport grid is not the
+        // shared buffer's contract, so it goes through the combine even alone: the
+        // case where its neighbour failed to draw this frame.
         if (ready.size() >= 2 || (ready.size() == 1 && !ready.front()->GetScaledBuffer()->IsGridWide()))
         {
             registerShared(mCombined);
@@ -102,10 +100,9 @@ namespace EdgeLighting
             return;
         }
 
-        // One rect, or none: no combine. The one rect's own buffer is the
-        // shared buffer, byte for byte what it was before several rects
-        // existed; with none the placeholder (instance 0's, not ready) stays
-        // registered. The combined buffer's memory goes back.
+        // One rect, or none: no combine. The one rect's own buffer is the shared
+        // buffer; with none the placeholder (instance 0's, not ready) stays
+        // registered.
         if (mCombinedLive)
         {
             mCombined->Release();

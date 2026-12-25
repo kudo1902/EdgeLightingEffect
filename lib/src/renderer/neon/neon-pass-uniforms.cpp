@@ -41,10 +41,8 @@ namespace EdgeLighting
                                  const InstanceConfig &config)
         {
             // Every pixel-valued uniform here and in UploadNeonUniforms is
-            // multiplied by `scale` - the reduced passes' scale, or 1.0 for the
-            // edge ring, which shades at full resolution. The shader converts
-            // neon-tuning.h's own full-res px constants with uResolutionScale to
-            // land in the same space.
+            // multiplied by `scale` (1.0 for the edge ring); the shader converts
+            // neon-tuning.h's full-res px constants with uResolutionScale.
             shape.mvp.Set(mvp);
             shape.rectSize.Set(glm::vec2(config.geometry.width * scale,
                                          config.geometry.height * scale));
@@ -61,34 +59,24 @@ namespace EdgeLighting
             u.resolutionScale.Set(v.resolutionScale);
             u.blitOwnsCut.Set(v.blitOwnsCut);
             // Every other value is the rect's: one block, one upload, skipped when
-            // its bytes are the ones already there. The field bake's cut handles
-            // used to be null on a compiler that drops dead code; a block member
-            // read by nothing costs nothing, so there is nothing to guard.
+            // its bytes are the ones already there.
             const NeonRectBlockData block = PackNeonRect(v);
             rectBlock.SetData(&block, sizeof(block));
             rectBlock.BindBase(RECT_BLOCK_BINDING);
 
-            // The three LUT atlases are no longer read by the gather (the emission
-            // pre-pass consumes them instead), but the pointwise path still samples
-            // them for the colour-stop alpha - see the alpha reads in neon.frag.
+            // The gather no longer reads these (the emission pre-pass does), but
+            // the pointwise path still samples them for the colour-stop alpha.
             inst.mGradientLUT.Bind(0);
             u.gradientLUT.Set(0);
             inst.mSegmentLUT.Bind(1);
             u.segmentLUT.Set(1);
             inst.mArcLUT.Bind(2);
             u.arcLUT.Set(2);
-            // The glow coverage table from pass 0b, on its own unit - 3 and 4 are
-            // the emission table or the gather buffer, depending on the path.
-            //
-            // On a ring lit uniformly it may never have been allocated, and the
-            // shader's uniformCover branch then never reads it - IsGlowCoverUnread,
-            // which skips the allocation, is the stricter of the two tests. The
-            // unit still gets a COMPLETE texture rather than 0: Apple's driver logs
-            // a sampler bound to an unloadable texture at draw time whether or not
-            // it is read, and the direct path drew without that line before the
-            // table became lazy. The gradient ring stands in - already bound on
-            // unit 0 for this same program, so baked, and never a render target,
-            // so no feedback loop with any pass. Never sampled through this unit.
+            // The glow coverage table, on its own unit. On a ring lit uniformly it
+            // may never have been allocated, and the shader then never reads it
+            // (IsGlowCoverUnread). The unit still gets a COMPLETE texture, the
+            // gradient ring: Apple's driver logs a sampler bound to an unloadable
+            // texture whether or not it is read.
             if (inst.mGlowCover.buffer.IsValid())
             {
                 inst.mGlowCover.buffer.BindTexture(5);
@@ -128,13 +116,9 @@ namespace EdgeLighting
 
         void BindGatherBuffer(NeonRectState &inst, NeonUniforms::GatherRead &u, const UVMap &gatherUV)
         {
-            // Attachment 1 exists only with segments. Without them the shader's
-            // uSegmentCount branch never reads uGatherSeg, but the unit still gets
-            // a COMPLETE texture - attachment 0 again - rather than texture 0:
-            // Apple's driver logs a sampler bound to an unloadable texture at draw
-            // time whether or not it is read (the I33 stand-in, for unit 5, has
-            // the same reason). Attachment 0 is this same frame's input, never a
-            // target of the pass that reads it, so there is no feedback loop.
+            // Attachment 1 exists only with segments. Without them the shader never
+            // reads uGatherSeg, but the unit still gets a COMPLETE texture,
+            // attachment 0 again, for the reason unit 5 has a stand-in above.
             inst.mGather.buffer.BindTexture(3, 0);
             u.gather.Set(3);
             inst.mGather.buffer.BindTexture(4, inst.mGather.buffer.GetAttachmentCount() > 1 ? 1 : 0);

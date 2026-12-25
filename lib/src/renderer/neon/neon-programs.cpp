@@ -12,12 +12,8 @@ namespace EdgeLighting
 
     bool NeonPrograms::EnsureEmissionProgram()
     {
-        // The one program every frame uses, so built in Initialize rather than
-        // on first use: the emission pre-pass. Its fragment shader ignores vPos
-        // and keys off gl_FragCoord. Every other program is built the first
-        // time a frame needs it - see EnsureGlowPrograms,
-        // EnsureGlowCoverProgram, EnsureFieldPrograms,
-        // EnsureRingFieldCompositeProgram and EnsureFillProgram.
+        // The one program every frame uses, so it is built in Initialize. Every
+        // other one is built the first time a frame needs it.
         return ensureProgram(emission, ShaderSource::NEON_EMISSION_FRAG_SRC, "NeonRenderer.Emission",
                              PROGRAM_EMISSION, BLOCK_SEGMENT | BLOCK_ARC, "the neon layer is disabled",
                              [this](ShaderProgram &p) { emissionUniforms = NeonUniforms::Emission::Link(p); });
@@ -31,9 +27,8 @@ namespace EdgeLighting
         {
             return true;
         }
-        // Tried and failed before: the error is in the log already, and a
-        // retry would cost a full compile on every frame of a path that can
-        // never draw.
+        // Tried and failed before: a retry would cost a full compile on every frame
+        // of a path that can never draw.
         if ((mFailedPrograms & programBit) != 0)
         {
             return false;
@@ -46,12 +41,8 @@ namespace EdgeLighting
             LOG_E("NeonRenderer: %s failed to compile/link - %s.", name, consequence);
             return false;
         }
-        // Each block at its one binding, and only where the source declares
-        // it: binding a block a program does not declare logs an error. The
-        // gather and the shading read the segment block (neon-common.glsl);
-        // only the gather has the sample block, and only the shading and the
-        // coverage bake the arc block - the gather pass sees arcs only
-        // through the emission table.
+        // Each block at its one binding, and only where the source declares it:
+        // binding one a program does not declare logs an error.
         if ((blocks & BLOCK_SEGMENT) != 0)
         {
             program.SetUniformBlockBinding("SegmentBlock", SEGMENT_BLOCK_BINDING);
@@ -81,19 +72,13 @@ namespace EdgeLighting
 
     bool NeonPrograms::EnsureGlowPrograms()
     {
-        // The glow draws with four: the gather pass (neon-gather.frag), the
-        // shading that reads it back - TWICE, one program object for pass 1b
-        // at the reduced scale and the edge ring's at full resolution - and
-        // the blit.
-        //
-        // Why the shading is compiled twice from one source: each program
-        // object then draws ONE render target, in one blend state, per frame.
-        // One program drawing two differently configured targets in a frame -
-        // an offscreen buffer unblended and the caller's framebuffer blended -
-        // is the shape that measured 93-624x slower on the AMD macOS driver
-        // (docs/design/neon-resolution-scale-plan.md section 7, build AB). A second
-        // compile on the first frame is the price of never finding out
-        // which half of that difference the driver keys on.
+        // The shading is compiled TWICE, one program object for pass 1b at the
+        // reduced scale and one for the edge ring at full resolution, so that each
+        // draws ONE render target in one blend state per frame. One program drawing
+        // an offscreen buffer unblended and the caller's framebuffer blended
+        // measured 93-624x slower on the AMD macOS driver
+        // (docs/design/neon-resolution-scale-plan.md section 7, build AB). Do not
+        // merge them.
         const char *noGlow = "the glow is not drawn";
         return ensureProgram(gather, ShaderSource::NEON_GATHER_FRAG_SRC, "NeonRenderer.Gather",
                              PROGRAM_GATHER, BLOCK_SEGMENT | BLOCK_SAMPLES | BLOCK_RECT, noGlow,
@@ -111,18 +96,11 @@ namespace EdgeLighting
 
     bool NeonPrograms::EnsureGlowCoverProgram()
     {
-        // Built on first use rather than in Initialize, and for a reason with
-        // a number on it: it is the largest program the renderer compiles
-        // before a frame, ~10 ms on an AMD Radeon Pro 5300M - the compiler
-        // there builds every function in a source whether main() reaches it
-        // or not - and a host whose ring is lit uniformly never bakes the
-        // table at all (IsGlowCoverUnread), so never needs it. Initialize
-        // drops from 8.8 ms (V20's bake, built there) to ~6 ms; a host with a
-        // partly lit ring pays the compile on its first such frame, where
-        // ensureGlowPrograms already builds the glow's own programs.
+        // Built on first use: a large program (~10 ms on an AMD Radeon Pro 5300M)
+        // that a uniformly lit ring never needs.
         //
-        // The neon vertex shader over the NDC quad, the fragment shader keyed
-        // off gl_FragCoord - the emission pre-pass's arrangement.
+        // The neon vertex shader over the NDC quad, the fragment shader keyed off
+        // gl_FragCoord, as in the emission pre-pass.
         return ensureProgram(glowCover, ShaderSource::NEON_GLOW_COVER_FRAG_SRC, "NeonRenderer.GlowCover",
                              PROGRAM_GLOW_COVER, BLOCK_SEGMENT | BLOCK_ARC, "a partly lit ring will draw no glow",
                              [this](ShaderProgram &p) { glowCoverUniforms = NeonUniforms::GlowCover::Link(p); });
@@ -130,10 +108,8 @@ namespace EdgeLighting
 
     bool NeonPrograms::EnsureGlowCoverFillProgram()
     {
-        // Only asked for segments that get a table of their own. A fill that
-        // will not build is no reason to draw no glow: the rect sends its
-        // segments back into the main table's bake, for good, and that path
-        // needs nothing more.
+        // A fill that will not build is no reason to draw no glow: the rect sends
+        // its segments back into the main table's bake.
         return ensureProgram(glowCoverFill, ShaderSource::NEON_GLOW_COVER_FILL_FRAG_SRC,
                              "NeonRenderer.GlowCoverFill", PROGRAM_GLOW_COVER_FILL, 0,
                              "segments are baked into the glow coverage table directly",
@@ -142,12 +118,9 @@ namespace EdgeLighting
 
     bool NeonPrograms::EnsureFieldPrograms()
     {
-        // The bake is the shading (neonShade, neon-shade.glsl) reading the
-        // gather as it does at either scale, with fieldBake set: hue 1 in,
-        // field out (neon-field-bake.frag). It shades,
-        // so it takes the arc block; it does not gather, so not the sample
-        // block. One object for both scales: it only ever draws the field
-        // buffer, unblended, and the composite draws one target per frame.
+        // The bake is the shading (neonShade) with fieldBake set: hue 1 in, field
+        // out. It takes the arc block but, not gathering, no sample block. One
+        // object for both scales: it only ever draws a field buffer, unblended.
         const char *direct = "the glow is shaded directly";
         if (!ensureProgram(fieldBake, ShaderSource::NEON_FIELD_BAKE_FRAG_SRC, "NeonRenderer.Field",
                            PROGRAM_FIELD_BAKE, BLOCK_SEGMENT | BLOCK_ARC | BLOCK_RECT, direct,
@@ -213,9 +186,8 @@ namespace EdgeLighting
 
     bool NeonPrograms::EnsureFillProgram()
     {
-        // Built on first use rather than in Initialize: a host that never sets
-        // an OpaqueMode, or whose fill is always a clear (FillsWholeViewport),
-        // never compiles it.
+        // Built on first use: a host that never sets an OpaqueMode, or whose fill
+        // is always a clear, never compiles it.
         return ensureProgram(fill, ShaderSource::BLACK_RECT_FRAG_SRC, "NeonRenderer.Fill",
                              PROGRAM_FILL, 0, "opaque mode will draw no fill",
                              [this](ShaderProgram &p) { fillUniforms = NeonUniforms::Fill::Link(p); });
@@ -223,14 +195,9 @@ namespace EdgeLighting
 
     void NeonPrograms::SetupFullscreenQuad()
     {
-        // Static NDC quad, shared by the offscreen passes that place it with
-        // the viewport or a transform of their own: the emission bake, the
-        // coverage table's bakes and the shared buffer's combine and resolve.
-        //
-        // Unlike SetupGeometry's quad this one never changes - it is in NDC,
-        // so it is independent of the geometry, the viewport and the
-        // resolution scale alike. Hence uploaded once from Initialize and
-        // never revisited.
+        // Static NDC quad, shared by the offscreen passes that place it with the
+        // viewport or a transform of their own: the emission bake, the coverage
+        // table's bakes and the shared buffer's combine and resolve.
         // clang-format off
         float ndc[] = {
             -1.0f,  1.0f,  -1.0f, -1.0f,   1.0f, -1.0f,

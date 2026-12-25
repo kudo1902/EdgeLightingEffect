@@ -1,6 +1,5 @@
-// NeonInstance's lazy builders: the programs and buffers a frame builds on
-// first use (the coverage fill, the two fields' programs, the coverage
-// tables), called from the stages in neon-instance-prepare.cpp.
+// NeonInstance's lazy builders: the programs and buffers a frame builds on first
+// use.
 
 #include "renderer/neon/neon-instance.h"
 #include "renderer/neon/neon-inputs.h"
@@ -35,9 +34,8 @@ namespace EdgeLighting
 
     bool NeonInstance::ensureGlowCoverFillProgram()
     {
-        // Only for segments that get a table of their own. A fill that will
-        // not build is no reason to draw no glow: the segments go back into
-        // the main table's bake, for good, and that path needs nothing more.
+        // A fill that will not build is no reason to draw no glow: the segments go
+        // back into the main table's bake, for good.
         if (mGlowCover.segWantedDirect)
         {
             return true;
@@ -46,10 +44,8 @@ namespace EdgeLighting
         {
             mGlowCover.fillUnavailable = true;
             mGlowCover.segWantedDirect = true;
-            // The table may exist from an earlier frame (the fill failed on
-            // a later one, I130): nothing reads it from here on, so give it
-            // back now rather than at the next config change. Offscreen
-            // phase only - this is not called from the caller-target run.
+            // The table may exist from an earlier frame: nothing reads it from here
+            // on, so give it back now. Offscreen phase only.
             mGlowCover.segBuffer.Release();
         }
         return true;
@@ -82,20 +78,15 @@ namespace EdgeLighting
 
     bool NeonInstance::ensureGlowCoverBuffer(bool segments)
     {
-        // A live buffer is kept while it can hold this config: this runs every
-        // frame a partly lit ring draws. It cannot when segments have appeared
-        // on a two-channel table, which has nowhere to put them. The other way
-        // round keeps what it has: a four-channel table with no segments reads
-        // its .b / .a as zeros like a two-channel one, and dropping back to two
-        // would reallocate the table every time a transient segment came and
-        // went - so a reallocation for any reason keeps four channels too.
+        // A live buffer is kept while it can hold this config. It cannot when
+        // segments have appeared on a two-channel table. A four-channel one with no
+        // segments is kept: dropping back would reallocate it every time a
+        // transient segment came and went.
         //
-        // Nor when the width the config wants (mGlowCover.wantedWidth,
-        // GetGlowCoverWidth) is MORE than it has, or at least two
-        // GLOW_COVER_WIDTH_STEPs less. Between the two the wider table stays
-        // and is used as it is - more interior columns than needed, which is
-        // correct and costs a little more bake - so a resizing rect, or a glow
-        // radius that oscillates, does not reallocate it every frame.
+        // Nor when the width the config wants (GetGlowCoverWidth) is MORE than it
+        // has, or at least two GLOW_COVER_WIDTH_STEPs less: between the two the
+        // wider table is used as it is, so a resizing rect does not reallocate it
+        // every frame.
         auto widthHolds = [](int wanted, int width)
         { return wanted <= width && wanted > width - 2 * int(GLOW_COVER_WIDTH_STEP); };
         bool fourChannel = segments;
@@ -111,12 +102,10 @@ namespace EdgeLighting
         {
             const GlowCoverLayout layout = MakeGlowCoverLayout(mGlowCover.wantedWidth);
 
-            // Over GLOW_COVER_FORMATS (or its RG twin), with a linear filter:
-            // the consumer interpolates between neighbouring positions round
-            // each piece. Resumed from mGlowCover.format, because this buffer
-            // is released with the layer and when it goes unread, and cannot
-            // record a refused format in its own attachment. One tier holds
-            // for both lists: a row's index is its precision in either.
+            // Linear filter: the consumer interpolates between positions round each
+            // piece. Resumed from mGlowCover.format, since a released buffer cannot
+            // record a refused format. One tier holds for both lists: a row's index
+            // is its precision in either.
             const TargetFormat *formats = fourChannel ? GLOW_COVER_FORMATS : GLOW_COVER_FORMATS_RG;
             if (!ResizeInBestFormat(mGlowCover.buffer, formats, std::size(GLOW_COVER_FORMATS), mGlowCover.format,
                                     layout.width, GLOW_COVER_HEIGHT, GL_LINEAR, 1, "glow coverage",
@@ -127,18 +116,15 @@ namespace EdgeLighting
             // The layout the bake and every read take from now on - set with
             // the allocation, since its width IS the texture's.
             mGlowCover.layout = layout;
-            // Undefined texels until a bake writes them - whatever the flag
-            // said about the buffer this one replaces. In the segment table's
-            // mode the segment pieces' fill has to run again too, which the
-            // segment mask does.
+            // Undefined texels until a bake writes them, whatever the flags said
+            // about the buffer this one replaces.
             mGlowCover.dirtyArcPieces = GLOW_COVER_ALL_PIECES;
             mGlowCover.dirtySegmentPieces = GLOW_COVER_ALL_PIECES;
         }
 
-        // The segments: baked into the main table directly, or into a table
-        // of their own and copied in. Either way, a change of mode re-bakes
-        // every segment piece: the main table's .b / .a hold the other mode's
-        // values until then.
+        // The segments: baked into the main table directly, or into a table of
+        // their own and copied in. A change of mode re-bakes every segment piece,
+        // since the main table's .b / .a hold the other mode's values.
         const bool direct = !segments || mGlowCover.segWantedDirect;
         if (direct != mGlowCover.segDirect)
         {
@@ -153,9 +139,8 @@ namespace EdgeLighting
         {
             return true;
         }
-        // Two channels, a precision tier of its own (I116): a refused RG16F
-        // here must not send the main table's next allocation to RGBA8. Should it fail, the
-        // segments go back into the main table, which needs nothing more.
+        // Two channels, with a precision tier of its own: a refused RG16F here must
+        // not send the main table's next allocation to RGBA8.
         const GlowCoverLayout segLayout = MakeGlowCoverSegmentLayout(mGlowCover.segWantedWidth);
         if (!ResizeInBestFormat(mGlowCover.segBuffer, GLOW_COVER_FORMATS_RG, std::size(GLOW_COVER_FORMATS_RG),
                                 mGlowCover.segFormat, segLayout.width, GLOW_COVER_HEIGHT, GL_LINEAR, 1,

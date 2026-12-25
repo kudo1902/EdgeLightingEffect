@@ -47,24 +47,18 @@ namespace EdgeLighting
             const float scale = inst.mPlan.scale;
             const int viewportWidth = inst.mPlan.viewport.x;
             const int viewportHeight = inst.mPlan.viewport.y;
-            // The offscreen buffers cover a REGION of the frame, not the
-            // viewport (GetBufferRegion): each pass draws through an ortho
-            // onto its region, in pass 1's scaled rect-local space - where
-            // every scaled quad lives - and each reader maps its own
-            // rect-local px onto the buffer's uv.
+            // The offscreen buffers cover a REGION of the frame (GetBufferRegion):
+            // each pass draws through an ortho onto its region, in pass 1's scaled
+            // rect-local space, and each reader maps its own rect-local px onto the
+            // buffer's uv.
             //
-            // --- Pass 1a: the gather, at its own coarse scale, into the
-            // gather buffer. Unblended: the buffer is data. Read by pass 1b
-            // from scaled px and by the ring from full-res px.
+            // --- Pass 1a: the gather, at its own coarse scale. Read by pass 1b from
+            // scaled px and by the ring from full-res px.
             //
-            // Not when what it last drew still answers this frame: the same
-            // key (makeGatherKey - the table's stamp among them, so pass 0
-            // above has had its say) over a quad covering this frame's. Then
-            // every reader reads the buffer through the region it was drawn
-            // over (mGather.cache). A config change that moves only the glow's
-            // reach - an intensity or bloom pulse - moves the quad every frame
-            // and no texel of it: the quad settles on the widest one the
-            // animation reaches, and the gather stops running.
+            // Not when what it last drew still answers this frame: the same key
+            // (makeGatherKey) over a quad covering this frame's. Every reader then
+            // reads it through the region it was drawn over. So an animation of the
+            // glow's reach settles on the widest quad and stops gathering.
             const PassKey &gatherKey =
                 (inst.mPlan.gatherKeyBuilt && !inst.mPlan.emissionStale && !inst.mPlan.glowCoverStale)
                     ? inst.mKeyScratch.gather
@@ -76,9 +70,8 @@ namespace EdgeLighting
                 gatherCurrent ? inst.mGather.cache.region
                               : GetBufferRegion(inst.mGatherBounds.outer, inst.mPlan.centerFull, viewportWidth,
                                                 viewportHeight, GetGatherScale(config, scale));
-            // Scaled rect-local px -> gather buffer uv, for pass 1b; and the
-            // full-res map for the passes on the caller's framebuffer (the ring's
-            // onto the gather buffer). Computed either way: they read through it.
+            // Scaled rect-local px -> gather buffer uv, for pass 1b, and the
+            // full-res map for the ring.
             inst.mPlan.gatherUV = GetRegionUVMap(gatherRegion, scale);
             inst.mPlan.gatherUVFull = GetRegionUVMap(gatherRegion, 1.0f);
             if (!inst.mPlan.reuseOffscreen && !gatherCurrent)
@@ -100,27 +93,18 @@ namespace EdgeLighting
             }
             const InstanceConfig &config = inst.mCurrentConfig;
             const float scale = inst.mPlan.scale;
-            // --- Pass 1b: the shading, at the reduced scale, into the
-            // reduced buffer, from that gather. Still unblended: the buffer
-            // was just cleared and the quad covers each texel once, so
-            // premultiplied-over would only add zero, at the price of a
-            // destination read per texel. A failed allocation in either
-            // pass skips both composites below, so a failed frame degrades
-            // to the fill rather than compositing a stale buffer from an
-            // earlier frame. Read by the blit, from full-res px.
+            // --- Pass 1b: the shading, at the reduced scale, into the reduced buffer,
+            // from that gather. Unblended: the buffer was just cleared and the quad
+            // covers each texel once. A failed allocation in either pass skips both
+            // composites below, so a failed frame degrades to the fill.
             //
-            // Or, where the field holds - under a rotating hue or a moving
-            // intensity, once the config has held for a frame - pass 1c in its
-            // place, into the same buffer: the field times this frame's gathered hue, with
-            // pass 1f baking the field first on the frame that needs it.
-            // The field's region is a window of this buffer's texel grid
-            // (GetFieldRegion) holding the whole glow quad, so each composite
-            // fragment reads the field texel under it. The buffer itself is
-            // the whole viewport (GetViewportRegion): it is the neon's shared
-            // buffer, read wherever a reader's pixel falls.
+            // Or, where the field holds, pass 1c in its place: the field times this
+            // frame's gathered hue, with pass 1f baking the field first where
+            // needed. The field's region is a window of this buffer's texel grid
+            // (GetFieldRegion) holding the whole glow quad.
             //
-            // The blit reads the buffer through its own region: the grid,
-            // or the window of it the buffer holds.
+            // The blit reads the buffer through its own region: the grid, or the
+            // window of it the buffer holds.
             const ReducedLayout &layout = inst.mPlan.layout;
             inst.mPlan.scaledUV = GetRegionUVMap(
                 inst.mRegionBuffers
@@ -138,13 +122,10 @@ namespace EdgeLighting
             BindLightBlocks(inst);
             if (inst.mPlan.field.bake)
             {
-                // How pass 1f runs: bake the field over the field's own region - a
-                // window of the reduced buffer's grid - through that region's
-                // projection at this frame's scale, after the gather it reads.
-                // Unblended: the buffer is data. Records how pass 1c finds a
-                // fragment's texel: the region's origin and its texels per px,
-                // both in the composite's vPos space (scaled px). A failed bake
-                // composites nothing: the frame shades directly.
+                // How pass 1f runs: over the field's own region, after the gather
+                // it reads. It records how pass 1c finds a fragment's texel: the
+                // region's origin and its texels per px, both in the composite's
+                // vPos space (scaled px). A failed bake shades the frame directly.
                 const BufferRegion &region = inst.mPlan.fieldRegion;
                 const bool baked = RenderFieldPass(inst, GetRegionProjection(region, scale), region.texels,
                                                    inst.mPlan.gatherUV, scale, inst.mPlan.huePhase, config);
@@ -187,19 +168,15 @@ namespace EdgeLighting
 
                 if (!inst.mPlan.reuseOffscreen || inst.mPlan.field.bake || inst.mPlan.ringField.bake)
                 {
-                    // Back to the caller's target and viewport, both at once.
                     // Unconditional: the pass may have bound its target before
-                    // failing, and leaving the caller on our buffer would silently
-                    // redirect every renderer after this one.
+                    // failing, and the caller's target has to come back either way.
                     RestoreTarget(ctx);
                 }
             }
             // What the offscreen buffers hold from here on: this frame's passes 1a
             // and 1b, drawn or reused - unless a pass failed, or pass 1b's buffer
-            // holds the field's composite rather than the shading. Under a
-            // rotating hue nothing is reused anyway; otherwise the composite is
-            // there only because the intensity moved (I56) - scaled, or within a
-            // level of the shading - and the frame it settles on redraws pass 1b
+            // holds the field's composite rather than the shading, which is never
+            // reused: the frame an intensity animation settles on redraws pass 1b
             // exactly.
             if (!inst.mPlan.reuseOffscreen)
             {

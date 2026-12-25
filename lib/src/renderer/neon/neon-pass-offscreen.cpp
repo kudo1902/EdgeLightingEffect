@@ -34,13 +34,9 @@ namespace EdgeLighting
             inst.mGL->Apply(PipelineState::Opaque());
 
             // Attachment 0 holds the hue and the arc coverage, attachment 1 the
-            // segments' - only when there ARE segments, keyed on the count so an
-            // animation that moves segments never reallocates.
-            //
-            // In the best format the driver gives (GATHER_FORMATS), resumed from
-            // mGather.format: the buffer is released whenever the glow has nothing
-            // to draw (OnConfigChanged), so its own attachment cannot record how
-            // far down the list a driver forced it.
+            // segments', only when there ARE segments. The format resumes from
+            // mGather.format: a released buffer cannot record what a driver
+            // refused.
             const int attachments = inst.mCurrentConfig.neon.segmentBoosts.empty() ? 1 : 2;
             // Marked before the resize and the clear: either may replace the texels,
             // and a failed pass must not keep a stamp that names the old image.
@@ -55,15 +51,10 @@ namespace EdgeLighting
             inst.mGather.buffer.Bind();
             inst.mGather.buffer.ClearBuffer();
 
-            // The SAME transform as pass 1 - its scaled space, its samples -
-            // drawn onto a smaller buffer: the ortho maps the scaled viewport onto
-            // whatever viewport is bound, so only the texel grid changes, and vPos
-            // at a gather texel centre is the scaled rect-local position that
-            // texel stands for.
-            //
-            // The shape uniforms only, not UploadNeonUniforms: everything else is
-            // shading, which neon-gather.frag does not have: the gather's handles
-            // (NeonUniforms::Gather) hold only what its source declares.
+            // The SAME transform as pass 1 onto a smaller buffer: only the texel
+            // grid changes, and vPos at a gather texel centre is the scaled
+            // rect-local position it stands for. The shape uniforms only:
+            // everything else is shading, which neon-gather.frag does not have.
             inst.mPrograms.gather.Use();
             inst.mPrograms.gatherUniforms.mvp.Set(mvp);
             UploadGatherRect(inst.mRectBlocks.gather, scale, config);
@@ -80,11 +71,10 @@ namespace EdgeLighting
             // here - see RenderShadePass.
             inst.mGL->Apply(PipelineState::Opaque());
 
-            // Half float: Fa, and Fs beside it with segments (GetFieldFormat). No
-            // 8-bit fallback: Fa runs well past 1 and the tone map is steep near 0,
-            // so 8 bits would move whole levels - a driver that cannot render to
-            // half float shades directly instead. NEAREST: the composite reads one
-            // texel per fragment, its own.
+            // No 8-bit fallback: Fa runs well past 1 and the tone map is steep near
+            // 0, so 8 bits would move whole levels. A driver that cannot render to
+            // half float shades directly. NEAREST: the composite reads one texel,
+            // its own.
             const FieldFormat format = GetFieldFormat(inst.mCurrentConfig.neon.segmentBoosts);
             inst.mGlowField.produced.MarkDrawn(); // Before the resize and the clear; see RenderGatherPass.
             if (!inst.mGlowField.buffer.Resize(texels.x, texels.y, format.internalFormat, format.format, GL_HALF_FLOAT,
@@ -95,8 +85,8 @@ namespace EdgeLighting
                 return false;
             }
             // Cleared to 0: a texel the quad does not reach composites to nothing.
-            // The bake culls nothing (V35) - pass 1c makes every cull, from pass
-            // 1b's own vPos.
+            // The bake culls nothing; pass 1c makes every cull, from pass 1b's own
+            // vPos.
             inst.mGlowField.buffer.Bind();
             inst.mGlowField.buffer.ClearBuffer();
 
@@ -118,14 +108,9 @@ namespace EdgeLighting
         {
             const float scale = GetClampedResolutionScale(config);
 
-            // The reduced buffer is a reduced-size copy of the viewport, so a host
-            // scissor box - in the CALLER's window coordinates - lands on the
-            // wrong texels of it. The clear and the shading below would skip
-            // everything outside the box, and pass 2b would then read the region
-            // the box maps DOWN to, which is a different region again and one
-            // nothing wrote this frame: last frame's pixels, blitted back under
-            // the host's clip. Opaque has the scissor off; the blit and the ring
-            // apply the host's clip themselves, in Render.
+            // A host scissor box is in the CALLER's window coordinates and means
+            // nothing on the reduced buffer. Opaque has the scissor off; the blit
+            // and the ring apply the host's clip themselves, in Render.
             inst.mGL->Apply(PipelineState::Opaque());
             if (inst.bypasses(NeonBypass::CLEAR))
             {
@@ -136,9 +121,8 @@ namespace EdgeLighting
                 return false;
             }
 
-            // Pass 1b's own program object - the ring's is the same source, but
-            // draws the caller's framebuffer blended (see ensureGlowPrograms).
-            // The blit applies the cut and the cutoffs to what this writes.
+            // Pass 1b's own program object - see EnsureGlowPrograms. The blit
+            // applies the cut and the cutoffs to what this writes.
             inst.mPrograms.shade.Use();
             UploadNeonUniforms(inst, inst.mPrograms.shadeUniforms, inst.mRectBlocks.glow, mvp, scale, huePhase,
                                inst.mGlowLimits, true, config);
@@ -158,9 +142,7 @@ namespace EdgeLighting
                                       const glm::ivec4 &window, const UVMap &gatherUV, float gain,
                                       float scale, const InstanceConfig &config)
         {
-            // Pass 1b's target, set up as RenderShadePass sets it up - the host's
-            // scissor lifted, the reduced buffer sized, bound and cleared - for
-            // the same reasons, given there.
+            // Pass 1b's target, set up as RenderShadePass sets it up.
             inst.mGL->Apply(PipelineState::Opaque());
             if (inst.bypasses(NeonBypass::CLEAR))
             {
@@ -183,9 +165,8 @@ namespace EdgeLighting
             composite.fieldTexelScale.Set(inst.mGlowField.texelScale);
             composite.fieldSegments.Set(inst.mCurrentConfig.neon.segmentBoosts.empty() ? 0 : 1);
             composite.linearOut.Set(inst.mLinearWanted && inst.mScaled->HoldsSubLevels() ? 1 : 0);
-            // Pass 1b's discards, which the composite repeats so the shared
-            // buffer ends where pass 1b's does (I76) - the only ones, since the
-            // bake makes none (V35).
+            // Pass 1b's discards, repeated so the shared buffer ends where pass
+            // 1b's does.
             UploadShapeUniforms(composite.shape, mvp, scale, config);
             composite.resolutionScale.Set(scale);
             UploadEdgeMaskUniforms(composite.edge, scale, config);
@@ -215,14 +196,12 @@ namespace EdgeLighting
                 return false;
             }
             // Cleared to 0 for the atlas texels no strip covers, which are never
-            // read: the bake culls nothing (V35), so it writes every strip texel,
-            // and pass 2r's masks make the ring's culls.
+            // read. The bake culls nothing; pass 2r's masks make the ring's culls.
             inst.mRingField.buffer.Bind();
             inst.mRingField.buffer.ClearBuffer();
 
-            // Every uniform the ring takes (RenderRingPass), so the bake shades
-            // exactly what pass 2c would - with the hue at 1. Only the transform
-            // changes per strip.
+            // Every uniform the ring takes (RenderRingPass), with the hue at 1.
+            // Only the transform changes per strip.
             inst.mPrograms.fieldBake.Use();
             UploadNeonUniforms(inst, inst.mPrograms.fieldBakeUniforms, inst.mRectBlocks.ring, glm::mat4(1.0f),
                                1.0f, huePhase,
@@ -230,24 +209,14 @@ namespace EdgeLighting
             BindGatherBuffer(inst, inst.mPrograms.fieldBakeUniforms.gather, gatherUV);
 
             // One draw per strip: the strip's atlas rows as the viewport, and a
-            // projection taking its rect-local px onto them at one texel per px -
-            // translated to the strip's corner and, for the two side strips,
-            // transposed (x and y swapped), so each runs along the atlas.
+            // projection taking its rect-local px onto them at one texel per px,
+            // the two side strips transposed so each runs along the atlas.
             //
             // What is drawn is the whole BOX, a pixel past it each side, not the
-            // ring: the viewport clips it to the strip, so every texel of every
-            // strip is baked and no edge of the draw passes near a texel centre.
-            // Drawing the ring's own mesh left the composite reading texels the
-            // bake never wrote. A ring edge that snaps onto a pixel centre goes
-            // to one side of it by the rasteriser's fill rule, and transposing a
-            // strip turns a left edge into a bottom one, which that rule hands
-            // the other way: the composite drew the pixel, the bake skipped its
-            // texel, and the cleared 0 composited to nothing - a dark seam a pixel
-            // wide between the ring and the blit, the height of a side strip, on
-            // about 1% of configs on an AMD Radeon Pro 5300M (V24). The box costs
-            // the layout's slack - one to two pixels each side of the band - on a
-            // bake that runs only once a config settles; the frame that bakes
-            // measured no slower.
+            // ring's mesh: transposing turns a left edge into a bottom one, which
+            // the fill rule hands the other way, so a ring edge on a pixel centre
+            // would leave a texel the composite reads unbaked - a dark seam between
+            // the ring and the blit.
             const glm::vec2 boxLo = layout.origin - glm::vec2(1.0f);
             const glm::vec2 boxHi = layout.origin + glm::vec2(layout.size) + glm::vec2(1.0f);
             // clang-format off

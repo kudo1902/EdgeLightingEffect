@@ -14,16 +14,11 @@ namespace EdgeLighting
         using namespace NeonGeometry;
         using namespace NeonDetail;
 
-        /// Width of each segment's row in the segment gradient atlas. Half
-        /// the base LUT is enough - a segment's visible span is short so
-        /// higher resolution wouldn't be visible; segments also don't wrap
-        /// (CLAMP on X), so the extra texels would only pad head/tail.
+        /// Width of each segment's row in the segment gradient atlas. A segment's
+        /// visible span is short and does not wrap, so half the base LUT is enough.
         constexpr int SEGMENT_LUT_WIDTH = 128;
 
-        /// Width of each arc's row in the arc gradient atlas. Same rationale
-        /// as SEGMENT_LUT_WIDTH: an arc's LUT is sampled over the perimeter
-        /// hue coordinate (shifted by the hue phase) which cycles slowly, so 128 texels
-        /// look identical to 256.
+        /// Width of each arc's row in the arc gradient atlas, as SEGMENT_LUT_WIDTH.
         constexpr int ARC_LUT_WIDTH = 128;
     }
 
@@ -31,18 +26,13 @@ namespace EdgeLighting
     {
         void RebuildLoopSamples(NeonRectState &inst, const InstanceConfig &config)
         {
-            // Evenly spaced points (by arc length) around the rounded-rect perimeter.
-            // Drives the additive halo/spill/colour gather in the fragment shader.
-            // Uploaded directly to the std140 UBO: vec4[N] where .xy holds the
-            // position in SCALED px - raw float32 through the constant cache, no
-            // decode step in the shader. (.zw stays 0 - the shader recovers a
-            // fragment's continuous perimeter position geometrically from vPos, so
-            // the per-sample phase pairs are no longer needed.)
+            // Evenly spaced points (by arc length) round the rounded-rect
+            // perimeter, for the gather: std140 vec4[N], .xy the position in SCALED
+            // px, .zw 0.
             //
-            // Only the first `n` entries are written; the rest of the block stays
-            // (0,0,0,0) and is never read, because the shader's loop bound is the
-            // same `n`. The spacing is 1/n of the perimeter, so lowering the count
-            // spreads the samples rather than truncating the walk partway round.
+            // Only the first `n` entries are written; the shader's loop bound is
+            // the same `n`. The spacing is 1/n of the perimeter, so a lower count
+            // spreads the samples rather than truncating the walk.
             const float scale = GetClampedResolutionScale(config);
             const int n = GetClampedNumSamples(config);
 
@@ -58,17 +48,12 @@ namespace EdgeLighting
 
         void BakeLUTs(NeonRectState &inst, const InstanceConfig &config)
         {
-            // All three LUT wrappers self-guard: each re-bakes only when the inputs
-            // it actually reads have moved, so this is called unconditionally and
-            // no dirty flag lives at the call site. The live fields an animation
-            // rewrites every frame (a segment's position / length / boost, an arc's
-            // start / length / intensity) ride the UBOs and never dirty a LUT.
+            // All three LUT wrappers re-bake only when the inputs they read have
+            // moved, so no dirty flag lives here. The fields an animation rewrites
+            // every frame ride the UBOs and never dirty a LUT.
             //
-            // The ring width is a runtime knob; a change to it makes GradientRingLUT
-            // SNAP rather than fade, since two rings of different length cannot be
-            // blended element-wise. The two atlases below keep fixed widths - a
-            // segment or arc span is short and does not wrap, so extra texels would
-            // only pad head and tail.
+            // A change to the ring's width makes GradientRingLUT SNAP rather than
+            // fade: two rings of different length cannot be blended.
             ShowGradientRing(inst, config);
             inst.mSegmentLUT.Bake(config.neon.segmentBoosts, SEGMENT_LUT_WIDTH, MAX_SEGMENT_BOOSTS);
             inst.mArcLUT.Bake(config.neon.arcs, ARC_LUT_WIDTH, MAX_ARCS);
@@ -82,32 +67,19 @@ namespace EdgeLighting
 
         void PackLightBlocks(NeonRectState &inst, const InstanceConfig &config)
         {
-            // Both the emission pre-pass and the main pass read these, so they are
-            // current before either draws.
-            //
-            // Packed on EVERY frame, ungated: the contents are a pure function of
-            // the config, so a frame that changed nothing reproduces the bytes and
-            // UniformBuffer::SetData skips the upload (moving no upload count, so
-            // nothing downstream re-bakes). The cost is PackArcFlags' 8 x 8 loop
-            // and two 144-byte compares; a gate on a list of inputs missed the
-            // perimeter once (V28). The binding is unconditional too:
-            // glBindBufferBase writes global context state that a host (or a
-            // future pass) can repoint between frames, and re-asserting it costs
-            // two calls against a whole frame's worth of drawing, so it stays
-            // unconditional rather than being inferred from a flag this class
-            // owns.
+            // Packed on EVERY frame, ungated: UniformBuffer::SetData skips an
+            // upload whose bytes did not change, where a gate on a list of inputs
+            // can miss one. The binding is unconditional too: it is global context
+            // state a host can repoint between frames.
             PackLightBlockData(inst, config);
             NeonPasses::BindLightBlocks(inst);
         }
 
         void PackLightBlockData(NeonRectState &inst, const InstanceConfig &config)
         {
-            // Pack the segment vector as vec4(position, invSigma, boost, hasStops)
-            // into the std140 SegmentBlock UBO (DALi-compatible pattern - see
-            // neon.frag). Empty vector -> uSegmentCount=0 and both shaders skip the
-            // whole feature.
-            // Read from @p config as it stands: the renderer keeps no copy of the
-            // segment list, so there is nothing to refill and nothing to go stale.
+            // The segments as vec4(position, invSigma, boost, hasStops) into the
+            // std140 SegmentBlock. An empty vector gives uSegmentCount 0, and both
+            // shaders skip the feature.
             const SegmentBlockData segBlock = PackSegmentBlock(config.neon.segmentBoosts);
             inst.mLightBlocks.segment.SetData(&segBlock, sizeof(segBlock));
 
