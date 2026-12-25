@@ -8,6 +8,9 @@ project(edge-lighting C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/edge-lighting-build-type.cmake")
+endif()
 # Platform, GLSL version, log threshold and external/ paths: shared with the root
 # (the include guard makes it a no-op when the root already ran it), with a
 # default for each so this file configures on its own.
@@ -164,6 +167,18 @@ target_include_directories(edge-lighting
 )
 
 add_dependencies(edge-lighting edge-lighting-shaders)
+
+# What a host needs beside the include paths travels with the target, never as a
+# directory setting it would not see: the headers are C++17, and their LOG_x must
+# compile at the library's level (cmake/edge-lighting-platform.cmake).
+# tests/host-project holds this.
+target_compile_features(edge-lighting PUBLIC cxx_std_17)
+target_compile_definitions(edge-lighting
+    PUBLIC EDGE_LIGHTING_LOG_LEVEL=${EDGE_LIGHTING_LOG_LEVEL_VALUE}
+    PRIVATE ${PLATFORM_DEFINE})
+# So the static library can go into a host's shared object (required on Linux;
+# harmless on macOS).
+set_target_properties(edge-lighting PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # For tests/ and tools/: the header split above, and where the generated
 # shaders.h is (the pass recorder replays draws through the library's shaders).

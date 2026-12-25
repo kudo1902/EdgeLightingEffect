@@ -12,7 +12,9 @@ get_filename_component(EDGE_LIGHTING_ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABS
 # Linux  -> OpenGL ES 3.0 (native <GLES3/gl3.h>, link-time symbols)
 #
 # Each platform contributes:
-#  - one compile-def consumed by gl-header.h and main.cpp
+#  - one compile definition, for the library's and the demo's own sources. It
+#    stays PRIVATE: its name is too generic to hand to a host, and gl-header.h
+#    works the platform out from the compiler without it
 #  - the GLSL version line handed to the shader preprocessor
 if(APPLE)
     set(PLATFORM_DEFINE "PLATFORM_MACOS")
@@ -28,29 +30,30 @@ else()
 endif()
 
 message(STATUS "EdgeLightingEffect: ${PLATFORM_DEFINE} (${GLSL_VERSION})")
-add_compile_definitions(${PLATFORM_DEFINE})
 
 # ---------------------------------------------------------------------------
 # Compile-time log threshold
 # ---------------------------------------------------------------------------
 # A LOG_x below it is compiled out: no code, no format string in the binary and
-# its arguments are never evaluated. The macros live in a public header, so the
-# definition goes to every target (library, demos, tools, tests) or they
-# would disagree. AUTO is DEBUG in a Debug build and INFO otherwise; ERROR can
-# not be switched off (it feeds the last error). A runtime threshold sits on top
+# its arguments are never evaluated. The macros live in a public header and
+# inline functions use them, so a host that compiled them at another level would
+# break the one-definition rule: lib/CMakeLists.txt puts
+# EDGE_LIGHTING_LOG_LEVEL_VALUE on the edge-lighting target as a PUBLIC
+# definition. AUTO is DEBUG in a Debug build and INFO otherwise; ERROR can not be
+# switched off (it feeds the last error). A runtime threshold sits on top
 # (Util::SetLogLevel).
 set(EDGE_LIGHTING_LOG_LEVEL "AUTO" CACHE STRING "Compile-time log threshold: AUTO, DEBUG, INFO, WARN or ERROR")
 set_property(CACHE EDGE_LIGHTING_LOG_LEVEL PROPERTY STRINGS AUTO DEBUG INFO WARN ERROR)
 if(EDGE_LIGHTING_LOG_LEVEL STREQUAL "AUTO")
-    add_compile_definitions("EDGE_LIGHTING_LOG_LEVEL=$<IF:$<CONFIG:Debug>,0,1>")
+    set(EDGE_LIGHTING_LOG_LEVEL_VALUE "$<IF:$<CONFIG:Debug>,0,1>")
 elseif(EDGE_LIGHTING_LOG_LEVEL STREQUAL "DEBUG")
-    add_compile_definitions(EDGE_LIGHTING_LOG_LEVEL=0)
+    set(EDGE_LIGHTING_LOG_LEVEL_VALUE 0)
 elseif(EDGE_LIGHTING_LOG_LEVEL STREQUAL "INFO")
-    add_compile_definitions(EDGE_LIGHTING_LOG_LEVEL=1)
+    set(EDGE_LIGHTING_LOG_LEVEL_VALUE 1)
 elseif(EDGE_LIGHTING_LOG_LEVEL STREQUAL "WARN")
-    add_compile_definitions(EDGE_LIGHTING_LOG_LEVEL=2)
+    set(EDGE_LIGHTING_LOG_LEVEL_VALUE 2)
 elseif(EDGE_LIGHTING_LOG_LEVEL STREQUAL "ERROR")
-    add_compile_definitions(EDGE_LIGHTING_LOG_LEVEL=3)
+    set(EDGE_LIGHTING_LOG_LEVEL_VALUE 3)
 else()
     message(FATAL_ERROR "EDGE_LIGHTING_LOG_LEVEL must be AUTO, DEBUG, INFO, WARN or ERROR")
 endif()

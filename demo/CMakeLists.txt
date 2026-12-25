@@ -12,22 +12,23 @@ add_executable(edge-lighting-demo
     src/layer-order-panel.cpp
     src/panel-hooks.cpp
     src/spotlight-tools.cpp
-    ${CMAKE_SOURCE_DIR}/external/include/imgui/imgui.cpp
-    ${CMAKE_SOURCE_DIR}/external/include/imgui/imgui_draw.cpp
-    ${CMAKE_SOURCE_DIR}/external/include/imgui/imgui_tables.cpp
-    ${CMAKE_SOURCE_DIR}/external/include/imgui/imgui_widgets.cpp
-    ${CMAKE_SOURCE_DIR}/external/include/imgui/imgui_demo.cpp
-    ${CMAKE_SOURCE_DIR}/external/include/imgui/imgui_impl_glfw.cpp
-    ${CMAKE_SOURCE_DIR}/external/include/imgui/imgui_impl_opengl3.cpp
+    ${EXTERNAL_DIR}/include/imgui/imgui.cpp
+    ${EXTERNAL_DIR}/include/imgui/imgui_draw.cpp
+    ${EXTERNAL_DIR}/include/imgui/imgui_tables.cpp
+    ${EXTERNAL_DIR}/include/imgui/imgui_widgets.cpp
+    ${EXTERNAL_DIR}/include/imgui/imgui_demo.cpp
+    ${EXTERNAL_DIR}/include/imgui/imgui_impl_glfw.cpp
+    ${EXTERNAL_DIR}/include/imgui/imgui_impl_opengl3.cpp
 )
 
 target_compile_definitions(edge-lighting-demo PRIVATE
+    ${PLATFORM_DEFINE}
     RES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../res"
 )
 
 target_include_directories(edge-lighting-demo PRIVATE
     ${EXTERNAL_INC_DIR}
-    ${CMAKE_SOURCE_DIR}/external/include/imgui
+    ${EXTERNAL_DIR}/include/imgui
 )
 
 target_link_libraries(edge-lighting-demo PRIVATE

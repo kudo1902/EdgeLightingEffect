@@ -43,6 +43,9 @@ target_include_directories(public-headers-host-objects PRIVATE
     "${EDGE_LIGHTING_GLM_DIR}"
     "${_gen}"
     "${CMAKE_CURRENT_SOURCE_DIR}")
+# The one thing it takes from the target, since it links with it below.
+target_compile_definitions(public-headers-host-objects PRIVATE
+    $<TARGET_PROPERTY:edge-lighting,INTERFACE_COMPILE_DEFINITIONS>)
 add_executable(public-headers-host host-main.cpp $<TARGET_OBJECTS:public-headers-host-objects>)
 target_link_libraries(public-headers-host PRIVATE edge-lighting glad)
 add_test(NAME public-headers-host COMMAND public-headers-host)
