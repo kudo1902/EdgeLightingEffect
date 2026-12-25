@@ -1,4 +1,4 @@
-#include "instances.h"
+#include "modes.h"
 #include "instances-common.h"
 #include "summed-reference.h"
 
@@ -538,7 +538,7 @@ namespace NeonScaleCheck
 
         /// The shared buffer several rects give: tonemap(sum E_i) over the
         /// @p grid, the E_i being each drawing rect's own linear window.
-        /// RGBA doubles, bottom row first like a BufferTap.
+        /// RGBA doubles, bottom row first like a BufferProbe.
         std::vector<double> SumOnCpu(const std::vector<RectBuffer> &buffers, glm::ivec2 grid)
         {
             std::vector<glm::vec3> sum(size_t(grid.x) * size_t(grid.y), glm::vec3(0.0f));
@@ -570,28 +570,6 @@ namespace NeonScaleCheck
                 }
             }
             return out;
-        }
-
-        int Differences(const RGBA &a, const RGBA &b, long &differing)
-        {
-            int worst = 0;
-            differing = 0;
-            if (a.size() != b.size())
-            {
-                differing = -1;
-                return 255;
-            }
-            for (size_t i = 0; i < a.size(); i += 4)
-            {
-                int d = 0;
-                for (size_t k = 0; k < 4; ++k)
-                {
-                    d = std::max(d, std::abs(int(a[i + k]) - int(b[i + k])));
-                }
-                worst = std::max(worst, d);
-                differing += d != 0;
-            }
-            return worst;
         }
 
         // --- More than four rects --------------------------------------------
@@ -649,16 +627,16 @@ namespace NeonScaleCheck
                             EdgeLightingEffect front;
                             CreateWithBypass(front, caseBypass);
                             std::vector<std::unique_ptr<EdgeLightingEffect>> singles;
-                            const std::shared_ptr<BufferTap> multiTap = std::make_shared<BufferTap>();
-                            const std::shared_ptr<BufferTap> frontTap = std::make_shared<BufferTap>();
-                            std::vector<std::shared_ptr<BufferTap>> singleTaps;
+                            const std::shared_ptr<BufferProbe> multiTap = std::make_shared<BufferProbe>();
+                            const std::shared_ptr<BufferProbe> frontTap = std::make_shared<BufferProbe>();
+                            std::vector<std::shared_ptr<BufferProbe>> singleTaps;
                             multi.AddRenderer(multiTap);
                             front.AddRenderer(frontTap);
                             for (int i = 0; i < count; ++i)
                             {
                                 singles.emplace_back(new EdgeLightingEffect());
                                 CreateWithBypass(*singles.back(), caseBypass);
-                                singleTaps.push_back(std::make_shared<BufferTap>());
+                                singleTaps.push_back(std::make_shared<BufferProbe>());
                                 singles.back()->AddRenderer(singleTaps.back());
                             }
                             int badFrames = 0;
@@ -688,7 +666,7 @@ namespace NeonScaleCheck
                                 const RGBA a = RenderInTurn({&multi}, FRAME_WIDTH, FRAME_HEIGHT);
                                 const RGBA b = RenderInTurn(reference, FRAME_WIDTH, FRAME_HEIGHT);
                                 long differing = 0;
-                                const int diff = Differences(a, b, differing);
+                                const int diff = FrameDifference(a, b, differing);
                                 offPixels += differing;
                                 caseWorst = std::max(caseWorst, diff);
                                 worstLevel = std::max(worstLevel, diff);
@@ -697,10 +675,10 @@ namespace NeonScaleCheck
 
                                 // The shared buffer: the four's, each later
                                 // rect's premultiplied over it.
-                                std::vector<double> expected(frontTap->data.begin(), frontTap->data.end());
+                                std::vector<double> expected(frontTap->GetData().begin(), frontTap->GetData().end());
                                 for (const size_t i : over)
                                 {
-                                    const std::vector<float> &data = singleTaps[i]->data;
+                                    const std::vector<float> &data = singleTaps[i]->GetData();
                                     for (size_t p = 0; p + 3 < data.size() && p + 3 < expected.size(); p += 4)
                                     {
                                         const double alpha = double(data[p + 3]);
@@ -710,7 +688,7 @@ namespace NeonScaleCheck
                                         }
                                     }
                                 }
-                                const double error = BufferError(*multiTap, expected, frontTap->ready) * 4e-3 /
+                                const double error = BufferError(*multiTap, expected, frontTap->IsReady()) * 4e-3 /
                                                      (4e-3 + MANY_ROUNDING_PER_RECT * double(over.size()));
                                 worstBuffer = std::max(worstBuffer, error);
                                 if (diff > MANY_LEVELS || error < 0.0 || error > 1.0)
@@ -741,6 +719,26 @@ namespace NeonScaleCheck
         }
     }
 
+    /// `neon-scale-check instances [--variants V] [--frames F] [--bypass MASK]
+    /// [--time] [--dither] [--dump DIR] [--verbose]`: the several-rects neon against N separate renderers.
+    ///
+    /// For 2, 3 and 4 overlapping rects (varied sizes, colours, arcs, segments,
+    /// one-sided glows, cutoffs and fills, the opaque ALL on the back rect),
+    /// at resolution scales 1.0 and 0.5, still, with every hue rotating and
+    /// with every intensity pulsing (so each rect's field settles and bakes),
+    /// and with rects switched off and on part-way through, it draws the
+    /// frames of ONE effect holding all the rects (rects of NeonConfig::rects) and of N
+    /// effects each holding one rect, drawn in turn onto the same target in
+    /// z-order. Every frame must be byte-identical. Returns the process exit
+    /// code: non-zero on any difference. --bypass sets NeonRenderer::SetBypass
+    /// on every effect (0, the renderer as shipped, by default; 0xff is every
+    /// skip off): With --time, after the comparison, prints the frame time of N rects as one
+    /// effect against N effects drawn in turn, still / hue / intensity, and the
+    /// CPU time of the calls. --time-only skips the comparison and prints only the table of --time (the builds interleaved by a script). --memory prints, instead of the comparison, the neon's
+    /// live textures (size and format, MEMTEX lines to join to the library's
+    /// "Framebuffer[NAME] sized to" log lines by id) and their total for 1-4 rects at 1080p and 4K, scale
+    /// 0.5, still and under a rotating hue. --grid N (with --time, --time-only or --memory) swaps the
+    /// case layout for 1 to N cards in a grid, N up to MAX_NEON_RECTS. --bypass tells a difference of the skips from one of the rects.
     int InstancesCheck(int argc, char **argv)
     {
         int variants = 6;
@@ -901,12 +899,12 @@ namespace NeonScaleCheck
                         // A reader of the shared buffer on every effect: the
                         // multi-rect one must hold what the singles' buffers
                         // combine to.
-                        const std::shared_ptr<BufferTap> multiTap = std::make_shared<BufferTap>();
+                        const std::shared_ptr<BufferProbe> multiTap = std::make_shared<BufferProbe>();
                         multi.AddRenderer(multiTap);
-                        std::vector<std::shared_ptr<BufferTap>> singleTaps;
+                        std::vector<std::shared_ptr<BufferProbe>> singleTaps;
                         for (const std::unique_ptr<EdgeLightingEffect> &s : singles)
                         {
-                            singleTaps.push_back(std::make_shared<BufferTap>());
+                            singleTaps.push_back(std::make_shared<BufferProbe>());
                             s->AddRenderer(singleTaps.back());
                         }
 
@@ -939,7 +937,7 @@ namespace NeonScaleCheck
                             }
                             const bool summed = enabled >= 2;
                             long differing = 0;
-                            const int diff = summed ? 0 : Differences(a, b, differing);
+                            const int diff = summed ? 0 : FrameDifference(a, b, differing);
                             summedFrames += summed ? 1 : 0;
 
                             // Each rect's own reduced buffer, exactly.
@@ -1004,8 +1002,8 @@ namespace NeonScaleCheck
 
                             // The shared buffer: a lone rect's is the single's, several
                             // rects' is their linear windows summed and tone-mapped.
-                            std::vector<BufferTap *> tapPtrs;
-                            for (const std::shared_ptr<BufferTap> &t : singleTaps)
+                            std::vector<BufferProbe *> tapPtrs;
+                            for (const std::shared_ptr<BufferProbe> &t : singleTaps)
                             {
                                 tapPtrs.push_back(t.get());
                             }
@@ -1013,7 +1011,7 @@ namespace NeonScaleCheck
                             std::vector<double> expected = CombineOnCpu(tapPtrs, anyReady);
                             if (summed && anyReady)
                             {
-                                expected = SumOnCpu(multiBuffers, multiTap->texels);
+                                expected = SumOnCpu(multiBuffers, multiTap->GetTexels());
                             }
                             const double bufferError = BufferError(*multiTap, expected, anyReady);
                             ++buffersChecked;

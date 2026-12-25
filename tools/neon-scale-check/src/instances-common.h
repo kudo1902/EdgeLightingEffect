@@ -7,8 +7,7 @@
 // Everything is inline; include it from a .cpp that has `using namespace
 // NeonScaleCheck::InstancesCommon`.
 
-#include "probe-id.h"
-
+#include "buffer-probe.h"
 #include "config-shapes.h"
 #include "harness.h"
 #include "scenes.h"
@@ -292,17 +291,33 @@ namespace NeonScaleCheck
         return rects;
     }
 
+    /// A plain rect of a scene: no fill, the hue still, the default rainbow, one full arc.
+    inline RectSpec MakeRect(float width, float height, float x, float y, float cornerRadius, float glowRadius,
+                             float scale)
+    {
+        Config c = BaseConfig();
+        c.shapes[0].geometry.width = width;
+        c.shapes[0].geometry.height = height;
+        c.shapes[0].geometry.position = glm::vec2(x, y);
+        c.shapes[0].geometry.cornerRadius = cornerRadius;
+        NeonRectConfig &n = c.neon.rects[0];
+        n.glowRadius = glowRadius;
+        n.opaqueMode = OpaqueMode::NONE;
+        n.hueRotationRate = 0.0f;
+        RectSpec spec;
+        spec.geometry = c.shapes[0].geometry;
+        spec.glowSide = c.shapes[0].glowSide;
+        spec.glowSideSoftness = c.shapes[0].glowSideSoftness;
+        spec.neon = n;
+        spec.scale = scale;
+        return spec;
+    }
+
     /// An effect with the neon only, its skips set to @p bypass.
     inline void CreateWithBypass(EdgeLightingEffect &effect, uint32_t bypass)
     {
         CreateEffect(effect);
-        for (const std::shared_ptr<BaseRenderer> &r : effect.GetRenderers())
-        {
-            if (const std::shared_ptr<NeonRenderer> neon = std::dynamic_pointer_cast<NeonRenderer>(r))
-            {
-                neon->SetBypass(bypass);
-            }
-        }
+        SetNeonBypass(effect, bypass);
     }
 
     /// Render @p effects in turn onto one target cleared to transparent
@@ -337,74 +352,31 @@ namespace NeonScaleCheck
         return image.pixels;
     }
 
-
-
-
-    /// The neon's shared buffer as a reader's Render is handed it, read back as
-    /// floats (RGBA, bottom row first). Draws nothing; one per effect.
-    class BufferTap : public BaseRenderer
-    {
-    public:
-        bool Initialize() override { return true; }
-        void Update(const FrameContext &) override {}
-        void OnConfigChanged(const Config &) override {}
-        /// Registered so the effect accepts this probe; one id per probe.
-        const RendererId mId = ToolsCommon::NewProbeId();
-        RendererId GetRendererId() const override { return mId; }
-        void Render(const FrameContext &ctx) override
-        {
-            const auto buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
-            ready = buffer && buffer->IsReady();
-            texels = ready ? buffer->GetTexels() : glm::ivec2(0);
-            data.clear();
-            if (!ready)
-            {
-                return;
-            }
-            data.assign(size_t(texels.x) * size_t(texels.y) * 4, 0.0f);
-                            GLuint fbo = 0;
-            glGenFramebuffers(1, &fbo);
-            glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, buffer->GetTextureId(), 0);
-            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
-            {
-                glPixelStorei(GL_PACK_ALIGNMENT, 1);
-                glReadPixels(0, 0, texels.x, texels.y, GL_RGBA, GL_FLOAT, data.data());
-            }
-            glBindFramebuffer(GL_FRAMEBUFFER, ctx.targetFbo);
-            glDeleteFramebuffers(1, &fbo);
-        }
-
-        bool ready = false;
-        glm::ivec2 texels{0};
-        std::vector<float> data;
-    };
-
     /// The shared buffer the rects' own single-rect effects would give,
     /// combined on the CPU as the combine pass does: back to front,
     /// premultiplied over, in double. A rect that is not drawing adds
     /// nothing. Empty (and @p any false) when no rect drew.
-    inline std::vector<double> CombineOnCpu(const std::vector<BufferTap *> &taps, bool &any)
+    inline std::vector<double> CombineOnCpu(const std::vector<BufferProbe *> &taps, bool &any)
     {
         std::vector<double> out;
         any = false;
-        for (const BufferTap *tap : taps)
+        for (const BufferProbe *tap : taps)
         {
-            if (!tap->ready)
+            if (!tap->IsReady())
             {
                 continue;
             }
             if (!any)
             {
-                out.assign(tap->data.size(), 0.0);
+                out.assign(tap->GetData().size(), 0.0);
                 any = true;
             }
-            for (size_t i = 0; i + 3 < tap->data.size() && i + 3 < out.size(); i += 4)
+            for (size_t i = 0; i + 3 < tap->GetData().size() && i + 3 < out.size(); i += 4)
             {
-                const double a = double(tap->data[i + 3]);
+                const double a = double(tap->GetData()[i + 3]);
                 for (size_t k = 0; k < 4; ++k)
                 {
-                    out[i + k] = double(tap->data[i + k]) + out[i + k] * (1.0 - a);
+                    out[i + k] = double(tap->GetData()[i + k]) + out[i + k] * (1.0 - a);
                 }
             }
         }
@@ -415,24 +387,24 @@ namespace NeonScaleCheck
     /// the error to the tolerance (half-float rounding of a few blend
     /// operations: 4e-3 relative plus 1e-5 absolute); > 1 fails. -1 when
     /// readiness or size disagree.
-    inline double BufferError(const BufferTap &tap, const std::vector<double> &reference, bool referenceReady)
+    inline double BufferError(const BufferProbe &tap, const std::vector<double> &reference, bool referenceReady)
     {
-        if (tap.ready != referenceReady)
+        if (tap.IsReady() != referenceReady)
         {
             return -1.0;
         }
-        if (!tap.ready)
+        if (!tap.IsReady())
         {
             return 0.0;
         }
-        if (tap.data.size() != reference.size())
+        if (tap.GetData().size() != reference.size())
         {
             return -1.0;
         }
         double worst = 0.0;
         for (size_t i = 0; i < reference.size(); ++i)
         {
-            const double err = std::fabs(double(tap.data[i]) - reference[i]);
+            const double err = std::fabs(double(tap.GetData()[i]) - reference[i]);
             worst = std::max(worst, err / (4e-3 * std::fabs(reference[i]) + 1e-5));
         }
         return worst;

@@ -8,6 +8,9 @@
 // images. Change one and the page's numbers stop being comparable across runs.
 
 #include "core/edge-lighting.h"
+#include "pass-recorder.h"
+
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -86,6 +89,20 @@ namespace NeonScaleCheck
     /// A neon-only effect, initialised. One per measurement where the method
     /// asks for a freshly initialised effect (timing); otherwise reused.
     void CreateEffect(EdgeLightingEffect &effect);
+    /// The same with @p layers, bottom first.
+    void CreateEffect(EdgeLightingEffect &effect, const std::vector<RendererLayer> &layers);
+    /// Adds @p layers, bottom first; exits the process on a failure.
+    void AddLayers(EdgeLightingEffect &effect, const std::vector<RendererLayer> &layers);
+    /// NeonRenderer::SetBypass on @p effect's neon.
+    void SetNeonBypass(EdgeLightingEffect &effect, uint32_t bypass);
+
+    /// One frame of @p effect into a FRAME_WIDTH x FRAME_HEIGHT target with every
+    /// draw recorded. Needs PassRecorder::Install.
+    std::vector<NeonTools::DrawRecord> RecordDraws(EdgeLightingEffect &effect);
+
+    /// Minimum over 5 runs of the mean time of 40 frames of @p effect as it stands
+    /// (Update(1/60) + Render + glFinish each), after 10 warm-up frames, ms.
+    double TimeStillFrames(EdgeLightingEffect &effect, int width, int height);
 
     /// Set @p config, tick the clock once by 0, and render the steady frame -
     /// the second, each over a fresh clear - into an offscreen FRAME_WIDTH x
@@ -212,6 +229,17 @@ namespace NeonScaleCheck
 
     /// Largest per-channel difference between two equal-sized images.
     int MaxDifference(const RGB &a, const RGB &b);
+
+    /// Largest per-channel difference between two RGBA frames, and how many pixels
+    /// differ at all. 255 and every pixel when their sizes differ.
+    int FrameDifference(const RGBA &a, const RGBA &b, long &differing);
+
+    /// FNV-1a 64: start from FNV_OFFSET, fold bytes in. Every --digest and the
+    /// `presets` frame hash use it, so changing it breaks the recorded baselines.
+    static const uint64_t FNV_OFFSET = 1469598103934665603ULL;
+    void HashBytes(uint64_t &hash, const void *data, size_t size);
+    /// The hash of a frame's bytes.
+    uint64_t HashFrame(const RGBA &pixels);
 
     bool LoadPNG(const std::string &path, RGB &out, int &width, int &height);
     bool WritePNG(const std::string &path, const RGB &rgb, int width, int height);

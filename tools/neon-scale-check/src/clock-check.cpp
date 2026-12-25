@@ -1,4 +1,4 @@
-#include "clock-check.h"
+#include "modes.h"
 
 #include "harness.h"
 #include "scenes.h"
@@ -48,8 +48,6 @@ namespace NeonScaleCheck
             c.debug.showGradientLUT = true;
             return c;
         }
-
-        int MaxDifferenceRGBA(const RGBA &a, const RGBA &b, long &pixels);
 
         /// Seconds the ring's cross-fade takes in the `fade` case.
         const float FADE_SECONDS = 1.0f;
@@ -130,7 +128,7 @@ namespace NeonScaleCheck
             int frozen = 0;
             for (int i = FADE_BEFORE; i < FADE_BEFORE + FADE_PAUSED; ++i)
             {
-                frozen = std::max(frozen, MaxDifferenceRGBA(paused[FADE_BEFORE - 1], paused[i], pixels));
+                frozen = std::max(frozen, FrameDifference(paused[FADE_BEFORE - 1], paused[i], pixels));
             }
             // Within a level, not exact: the neon's ring field takes over from direct
             // shading once a frame has held, and the two agree to 1/255.
@@ -143,7 +141,7 @@ namespace NeonScaleCheck
             int resumed = 0;
             for (int k = 0; k < FADE_AFTER; ++k)
             {
-                resumed = std::max(resumed, MaxDifferenceRGBA(paused[FADE_BEFORE + FADE_PAUSED + k],
+                resumed = std::max(resumed, FrameDifference(paused[FADE_BEFORE + FADE_PAUSED + k],
                                                               straight[FADE_BEFORE + k], pixels));
             }
             const bool resumedOk = resumed <= 1;
@@ -152,8 +150,8 @@ namespace NeonScaleCheck
             ok = ok && resumedOk;
 
             // 3. The fade really was mid-way when it paused, so 1 is not vacuous.
-            const int fromA = MaxDifferenceRGBA(paused[FADE_BEFORE - 1], settledA, pixels);
-            const int fromB = MaxDifferenceRGBA(paused[FADE_BEFORE - 1], straight.back(), pixels);
+            const int fromA = FrameDifference(paused[FADE_BEFORE - 1], settledA, pixels);
+            const int fromB = FrameDifference(paused[FADE_BEFORE - 1], straight.back(), pixels);
             const bool midOk = fromA > 1 && fromB > 1;
             std::printf("fade: the frame it paused on is %d level(s) from ring A and %d from ring B - %s\n", fromA,
                         fromB, midOk ? "ok" : "FAIL (not in flight)");
@@ -356,8 +354,8 @@ namespace NeonScaleCheck
 
                 long seamPixels = 0;
                 long refPixels = 0;
-                const int seam = MaxDifferenceRGBA(before, after, seamPixels);
-                const int ref = MaxDifferenceRGBA(a, b, refPixels);
+                const int seam = FrameDifference(before, after, seamPixels);
+                const int ref = FrameDifference(a, b, refPixels);
                 const bool seamOk =
                     seam <= ref + SEAM_EXTRA_LEVELS &&
                     static_cast<double>(seamPixels) <= SEAM_PIXEL_RATIO * static_cast<double>(refPixels) + SEAM_PIXEL_SLACK;
@@ -376,29 +374,31 @@ namespace NeonScaleCheck
             return ok;
         }
 
-        /// Largest channel difference between two RGBA frames, and how many
-        /// pixels differ at all.
-        int MaxDifferenceRGBA(const RGBA &a, const RGBA &b, long &pixels)
-        {
-            int worst = 0;
-            pixels = 0;
-            for (size_t i = 0; i + 3 < a.size() && i + 3 < b.size(); i += 4)
-            {
-                int d = 0;
-                for (int k = 0; k < 4; ++k)
-                {
-                    d = std::max(d, std::abs(int(a[i + k]) - int(b[i + k])));
-                }
-                worst = std::max(worst, d);
-                if (d > 0)
-                {
-                    ++pixels;
-                }
-            }
-            return worst;
-        }
     }
 
+    /// `neon-scale-check clock [--frames K] [--dump DIR]`: the effect's clock
+    /// and the phases its shaders are handed, at a start time of about ten
+    /// days - the
+    /// uptime an edge device running the effect continuously reaches, and
+    /// past 2^19 s (~6.07 days), where a float clock stepped by 1/60 s stopped
+    /// moving at all. Fails if:
+    ///   - EdgeLighting::Clock, set to the start time, does not advance by the
+    ///     sum of 600 frame deltas of 1/60 s to within a microsecond;
+    ///   - GetCyclePhase, stepped by 1/60 s there, does not step by
+    ///     rate / 60 to within 1e-6 of a cycle every frame;
+    ///   - K frames of the neon (hue rotating), the droplets, the lens flare
+    ///     (rays spinning) and the debug layer's gradient strip, drawn by an
+    ///     effect whose clock starts at that time, differ by more than one
+    ///     level from the same K frames drawn by an effect starting at 0. The
+    ///     start time, CLOCK_START_SECONDS, is a whole number of cycles of
+    ///     every phase involved (the hue's, the flare's and the droplets'
+    ///     DROPLET_TIME_PERIOD), so the two runs are owed the same frames;
+    ///   - the last of those frames equals the first: the effect stood still.
+    /// Prints, for the record, how far a float accumulator would have moved
+    /// over the same 600 frames. With --dump DIR, writes the run from 0 as
+    /// DIR/clock_NNN.png (RGBA), for `diff` against another build's - how the
+    /// change moves frames at an ordinary uptime. Returns the process exit
+    /// code.
     int ClockCheck(int argc, char **argv)
     {
         int frames = 30;
@@ -440,7 +440,7 @@ namespace NeonScaleCheck
             for (int i = 0; i < frames; ++i)
             {
                 long pixels = 0;
-                const int d = MaxDifferenceRGBA(early[i], late[i], pixels);
+                const int d = FrameDifference(early[i], late[i], pixels);
                 if (d > worst || (d == worst && pixels > worstPixels))
                 {
                     worst = d;
@@ -453,7 +453,7 @@ namespace NeonScaleCheck
             ok = ok && sameOk;
 
             long movedPixels = 0;
-            const int moved = MaxDifferenceRGBA(late.front(), late.back(), movedPixels);
+            const int moved = FrameDifference(late.front(), late.back(), movedPixels);
             const bool movedOk = moved > MIN_MOVE_LEVELS;
             std::printf("render [%s]: frame 1 against frame %d from %.0f s: max %d levels, %ld px differ - %s\n",
                         layer.name, frames, CLOCK_START_SECONDS, moved, movedPixels,

@@ -1,4 +1,4 @@
-#include "mirrors.h"
+#include "modes.h"
 #include "config-shapes.h"
 
 #include "buffer-probe.h"
@@ -123,13 +123,7 @@ namespace NeonScaleCheck
         {
             rig.effect.reset(new EdgeLightingEffect());
             CreateEffect(*rig.effect);
-            for (const std::shared_ptr<BaseRenderer> &r : rig.effect->GetRenderers())
-            {
-                if (const std::shared_ptr<NeonRenderer> neon = std::dynamic_pointer_cast<NeonRenderer>(r))
-                {
-                    neon->SetBypass(bypass);
-                }
-            }
+            SetNeonBypass(*rig.effect, bypass);
             rig.probe = std::make_shared<BufferProbe>();
             rig.effect->AddRenderer(rig.probe);
         }
@@ -161,28 +155,6 @@ namespace NeonScaleCheck
             rig.effect->SetConfig(config);
             rig.effect->Update(DT);
             rig.frame = RenderOnce(*rig.effect, FRAME_WIDTH, FRAME_HEIGHT);
-        }
-
-        int FrameDifference(const RGBA &a, const RGBA &b, long &differing)
-        {
-            int worst = 0;
-            differing = 0;
-            if (a.size() != b.size())
-            {
-                differing = long(std::max(a.size(), b.size()) / 4);
-                return 255;
-            }
-            for (size_t i = 0; i < a.size(); i += 4)
-            {
-                int d = 0;
-                for (size_t k = 0; k < 4; ++k)
-                {
-                    d = std::max(d, std::abs(int(a[i + k]) - int(b[i + k])));
-                }
-                worst = std::max(worst, d);
-                differing += d != 0;
-            }
-            return worst;
         }
 
         /// The shared buffers against each other, in 8-bit levels rounded up
@@ -759,6 +731,22 @@ namespace NeonScaleCheck
         }
     }
 
+    /// `neon-scale-check mirrors [--only SHORTCUT] [--verbose]`: the CPU
+    /// mirrors of shader terms, checked against the shader. Each mirror lets
+    /// the renderer SKIP work it has proved invisible (GetGlowInnerReach: the
+    /// quad's interior hole; GetCornerSkip: a corner arc skipped whole;
+    /// IsPerimeterUnread; IsGlowCoverUnread), and each has a bit in
+    /// NeonBypass::SHORTCUTS that turns the shortcut off. For a grid of
+    /// configs chosen to stress it (at scales 1.0, 0.5 and 0.35), `mirrors`
+    /// renders the steady frame with the bit clear and with it set, compares
+    /// the frame and the neon's shared buffer, and fails when the shortcut
+    /// moved a pixel by more than its bound: 0 levels for PERIMETER_UNREAD, 1
+    /// for GLOW_HOLE and CORNER_SKIP (under half a level before rounding),
+    /// and a measured one for GLOW_COVER_UNREAD. A last row holds the glow
+    /// coverage table's dirty-piece masks (GetGlowCoverPieceSpans) to
+    /// NeonBypass::GLOW_COVER, byte for byte, over arcs and segments swept
+    /// across corners and piece boundaries. Prints a table; returns the
+    /// process exit code.
     int MirrorsCheck(int argc, char **argv)
     {
         const char *only = nullptr;

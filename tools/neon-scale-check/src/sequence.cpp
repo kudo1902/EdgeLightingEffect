@@ -1,4 +1,4 @@
-#include "sequence.h"
+#include "modes.h"
 
 #include "harness.h"
 #include "scenes.h"
@@ -29,19 +29,6 @@ namespace NeonScaleCheck
 {
     namespace
     {
-        /// FNV-1a 64, the same hash `presets` uses for a frame.
-        const uint64_t FNV_OFFSET = 1469598103934665603ULL;
-        const uint64_t FNV_PRIME = 1099511628211ULL;
-
-        void HashBytes(uint64_t &h, const void *data, size_t size)
-        {
-            const unsigned char *p = static_cast<const unsigned char *>(data);
-            for (size_t i = 0; i < size; ++i)
-            {
-                h ^= p[i];
-                h *= FNV_PRIME;
-            }
-        }
         /// `normal` against `forced`, in 8-bit levels, on any channel of the
         /// frame or of the shared buffer: the held gather region reads within
         /// 1 level (I55), and each field's composite within 1 (I46, I52) - the
@@ -980,33 +967,9 @@ namespace NeonScaleCheck
         {
             run.effect.reset(new EdgeLightingEffect());
             CreateEffect(*run.effect);
-            for (const std::shared_ptr<BaseRenderer> &r : run.effect->GetRenderers())
-            {
-                if (const std::shared_ptr<NeonRenderer> neon = std::dynamic_pointer_cast<NeonRenderer>(r))
-                {
-                    neon->SetBypass(run.bypass);
-                }
-            }
+            SetNeonBypass(*run.effect, run.bypass);
             run.probe = std::make_shared<BufferProbe>();
             run.effect->AddRenderer(run.probe);
-        }
-
-        /// Largest per-channel difference, and how many pixels differ at all.
-        int FrameDifference(const RGBA &a, const RGBA &b, long &differing)
-        {
-            int worst = 0;
-            differing = 0;
-            for (size_t i = 0; i < a.size(); i += 4)
-            {
-                int d = 0;
-                for (size_t k = 0; k < 4; ++k)
-                {
-                    d = std::max(d, std::abs(int(a[i + k]) - int(b[i + k])));
-                }
-                worst = std::max(worst, d);
-                differing += d != 0;
-            }
-            return worst;
         }
 
         /// The shared buffers against each other, in 8-bit levels rounded
@@ -1744,21 +1707,6 @@ namespace NeonScaleCheck
             return n;
         }
 
-        /// One frame of @p effect with every draw recorded.
-        std::vector<NeonTools::DrawRecord> RecordedDraws(EdgeLightingEffect &effect)
-        {
-            OffscreenCapture capture;
-            capture.Begin(FRAME_WIDTH, FRAME_HEIGHT);
-            glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
-            glClear(GL_COLOR_BUFFER_BIT);
-            NeonTools::PassRecorder::Begin();
-            effect.Render(FRAME_WIDTH, FRAME_HEIGHT);
-            NeonTools::PassRecorder::End();
-            capture.End();
-            CheckFootprint("RecordedDraws");
-            return NeonTools::PassRecorder::GetDraws();
-        }
-
         int CountKind(const std::vector<NeonTools::DrawRecord> &draws, NeonTools::PassKind kind)
         {
             return int(std::count_if(draws.begin(), draws.end(),
@@ -1839,9 +1787,9 @@ namespace NeonScaleCheck
                 both.Update(DT);
                 alone.SetConfig(mover);
                 alone.Update(DT);
-                const std::vector<NeonTools::DrawRecord> draws = RecordedDraws(both);
+                const std::vector<NeonTools::DrawRecord> draws = RecordDraws(both);
                 const int a = OffscreenDraws(draws);
-                const int b = OffscreenDraws(RecordedDraws(alone));
+                const int b = OffscreenDraws(RecordDraws(alone));
                 const glm::ivec4 window = LastSummedWindow(draws);
                 const glm::ivec4 moved(glm::min(glm::ivec2(window), glm::ivec2(previousWindow)),
                                        glm::max(glm::ivec2(window.z, window.w),
@@ -1951,7 +1899,7 @@ namespace NeonScaleCheck
                     }
                     effect.SetConfig(multi);
                     effect.Update(DT);
-                    const std::vector<NeonTools::DrawRecord> draws = RecordedDraws(effect);
+                    const std::vector<NeonTools::DrawRecord> draws = RecordDraws(effect);
                     if (f < FIRST_COMPARED)
                     {
                         continue;
@@ -1994,6 +1942,33 @@ namespace NeonScaleCheck
         }
     }
 
+    /// `neon-scale-check sequence [--sequences N] [--frames F] [--seed S]
+    /// [--only K] [--isolate] [--dump DIR]`: a differential check of the
+    /// neon's skips and reuses. Seeded random config SEQUENCES - arcs and
+    /// segments moving, intensity, bloom and glow animations, the hue on and
+    /// off, scale changes, viewport resizes, a moving and resizing rect, the
+    /// layer and opaqueOnly toggled, the one-sided cut, cutoffs, fills,
+    /// colours and shape changed, with held stretches between - are driven
+    /// through effects that differ ONLY in NeonRenderer::SetBypass:
+    ///   - `forced` (NeonBypass::ALL), the reference: every pass redone,
+    ///     every frame, every rebuild ungated, no field;
+    ///   - `exact` (only the skips documented exact active): every frame and
+    ///     every shared buffer texel byte-identical to `forced`;
+    ///   - `normal` (the renderer as shipped): within NORMAL_TOLERANCE of
+    ///     `forced`, INTENSITY_TOLERANCE on a frame whose intensity moved
+    ///     (the fields' gain, I56).
+    /// With --isolate, `normal` and `exact` each with one more skip bypassed
+    /// join them, one effect per bit, and every failing frame lists the ones
+    /// it passes: the skips whose bypass clears it. Each sequence
+    /// is seeded by S + its index, so --only K replays sequence K alone.
+    /// --scripted runs 44 hand-written cases instead of the random ones: an
+    /// input moved by a path with no config change (a colour fade, a hue that
+    /// stops, another layer moving), a rect removed and added back, the layer
+    /// switched off and on, a viewport change and back, an intensity move that
+    /// stops, a resolution scale change - the shapes a pass's reuse key has to
+    /// see, each judged like a random sequence.
+    /// --dump writes each failing frame of each run and of `forced` as PNG.
+    /// Returns the process exit code.
     int SequenceCheck(int argc, char **argv)
     {
         int sequences = 16;
@@ -2246,13 +2221,7 @@ namespace NeonScaleCheck
                 {
                     if (scripted && run.takesShortcuts)
                     {
-                        for (const std::shared_ptr<BaseRenderer> &r : run.effect->GetRenderers())
-                        {
-                            if (const std::shared_ptr<NeonRenderer> neon = std::dynamic_pointer_cast<NeonRenderer>(r))
-                            {
-                                neon->SetBypass(step.shortcutBypass | run.bypass);
-                            }
-                        }
+                        SetNeonBypass(*run.effect, step.shortcutBypass | run.bypass);
                     }
                     run.effect->SetConfig(step.config);
                     run.effect->Update(DT);

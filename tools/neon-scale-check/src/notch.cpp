@@ -1,4 +1,4 @@
-#include "notch.h"
+#include "modes.h"
 #include "instances-common.h"
 #include "summed-reference.h"
 
@@ -49,16 +49,16 @@ namespace NeonScaleCheck
         const double SANITY_MAX_LEVELS = 2.5;
 
         /// screen = 1 - prod(1 - A_i), per channel, alpha included.
-        std::vector<double> ScreenOf(const std::vector<BufferTap *> &taps)
+        std::vector<double> ScreenOf(const std::vector<BufferProbe *> &taps)
         {
-            const size_t floats = taps.empty() ? 0 : taps[0]->data.size();
+            const size_t floats = taps.empty() ? 0 : taps[0]->GetData().size();
             std::vector<double> out(floats, 0.0);
             for (size_t i = 0; i < floats; ++i)
             {
                 double rest = 1.0;
-                for (const BufferTap *tap : taps)
+                for (const BufferProbe *tap : taps)
                 {
-                    rest *= 1.0 - double(tap->data[i]);
+                    rest *= 1.0 - double(tap->GetData()[i]);
                 }
                 out[i] = 1.0 - rest;
             }
@@ -67,33 +67,12 @@ namespace NeonScaleCheck
 
         // --- The scenes ----------------------------------------------------------
 
-        /// A rect of a notch scene: no fill, the default rainbow unless set, full arc.
-        RectSpec MakeRect(float width, float height, float x, float y, float cornerRadius, float glowRadius)
-        {
-            Config c = BaseConfig();
-            c.shapes[0].geometry.width = width;
-            c.shapes[0].geometry.height = height;
-            c.shapes[0].geometry.position = glm::vec2(x, y);
-            c.shapes[0].geometry.cornerRadius = cornerRadius;
-            NeonRectConfig &n = c.neon.rects[0];
-            n.glowRadius = glowRadius;
-            n.opaqueMode = OpaqueMode::NONE;
-            n.hueRotationRate = 0.0f;
-            RectSpec spec;
-            spec.geometry = c.shapes[0].geometry;
-            spec.glowSide = c.shapes[0].glowSide;
-            spec.glowSideSoftness = c.shapes[0].glowSideSoftness;
-            spec.neon = n;
-            spec.scale = NOTCH_SCALE;
-            return spec;
-        }
-
         /// A plus: a wide short rect and a tall narrow one, their lines crossing
         /// four times and their glows overlapping over a large area.
         std::vector<RectSpec> Plus(float glowRadius)
         {
-            return {MakeRect(900.0f, 160.0f, 190.0f, 280.0f, 20.0f, glowRadius),
-                    MakeRect(160.0f, 560.0f, 560.0f, 80.0f, 20.0f, glowRadius)};
+            return {MakeRect(900.0f, 160.0f, 190.0f, 280.0f, 20.0f, glowRadius, NOTCH_SCALE),
+                    MakeRect(160.0f, 560.0f, 560.0f, 80.0f, 20.0f, glowRadius, NOTCH_SCALE)};
         }
 
         typedef struct NotchScene
@@ -169,7 +148,7 @@ namespace NeonScaleCheck
         } NotchStats;
 
         /// @p threshold: the alpha every rect's buffer must exceed for a texel to count.
-        NotchStats Compare(const std::vector<BufferTap *> &taps, const std::vector<double> &over,
+        NotchStats Compare(const std::vector<BufferProbe *> &taps, const std::vector<double> &over,
                            const std::vector<double> &screen, const std::vector<double> &ideal, int w, int h,
                            double threshold)
         {
@@ -179,9 +158,9 @@ namespace NeonScaleCheck
             for (size_t i = 0; i + 3 < ideal.size(); i += 4)
             {
                 int lit = 0;
-                for (const BufferTap *tap : taps)
+                for (const BufferProbe *tap : taps)
                 {
-                    lit += double(tap->data[i + 3]) > threshold ? 1 : 0;
+                    lit += double(tap->GetData()[i + 3]) > threshold ? 1 : 0;
                 }
                 if (lit < 2)
                 {
@@ -269,7 +248,7 @@ namespace NeonScaleCheck
         typedef struct SingleRig
         {
             EdgeLightingEffect effect;
-            std::shared_ptr<BufferTap> tap = std::make_shared<BufferTap>();
+            std::shared_ptr<BufferProbe> tap = std::make_shared<BufferProbe>();
         } SingleRig;
 
         void DrawRig(SingleRig &rig, const Config &config, float dt)
@@ -337,7 +316,7 @@ namespace NeonScaleCheck
                 DrawRig(a, one, DT);
                 DrawRig(b, one, DT);
                 DrawRig(c, twice, DT);
-                if (!a.tap->ready || !b.tap->ready || !c.tap->ready || a.tap->data.size() != c.tap->data.size())
+                if (!a.tap->IsReady() || !b.tap->IsReady() || !c.tap->IsReady() || a.tap->GetData().size() != c.tap->GetData().size())
                 {
                     std::printf("  %-12s FAIL: a shared buffer was not ready\n", SCENES[scene].id);
                     ok = false;
@@ -350,7 +329,7 @@ namespace NeonScaleCheck
                 long lit = 0;
                 for (size_t i = 0; i < ideal.size(); ++i)
                 {
-                    const double ref = double(c.tap->data[i]);
+                    const double ref = double(c.tap->GetData()[i]);
                     const double err = std::fabs(ideal[i] - ref);
                     worstRatio = std::max(worstRatio, err / (VALIDATE_REL * std::fabs(ref) + VALIDATE_ABS));
                     worstLevels = std::max(worstLevels, err * 255.0);
@@ -365,6 +344,29 @@ namespace NeonScaleCheck
         }
     }
 
+    /// `neon-scale-check notch [--dump DIR] [--frames F]`: how far the
+    /// shipped blend of overlapping glows (premultiplied over, in z-order) is
+    /// from the ideal, the emission of the rects summed BEFORE the one tone
+    /// map (phase F0 of docs/design/neon-batch-plan.md).
+    ///
+    /// Four crossing scenes of two rects (same hue, red against green, two
+    /// rotating rainbows, a one-sided glow with a cutoff), 1280 x 720 at
+    /// scale 0.5. Each rect is rendered alone and its shared buffer
+    /// (SharedBufferId::NEON: tone-mapped, premultiplied, undithered, no cut)
+    /// read back; per texel it computes in double
+    ///   over   - the rects combined as the multi-rect combine does,
+    ///   screen - 1 - prod(1 - A_i),
+    ///   ideal  - neonToneMap(sum_i inverse(A_i)).
+    /// and prints, over the texels two rects light, how far over and screen are
+    /// from ideal in 8-bit levels, and the deepest place over is darker than
+    /// ideal. --dump writes over / ideal / screen / diff (x8) PNGs per frame;
+    /// --frames sets the number of samples of the rotating scene (4).
+    ///
+    /// The mode's own gate: the reference is checked first (two coincident
+    /// rects summed through it against one rect at twice the intensity,
+    /// rendered by the library), and the multi-rect effect's own shared
+    /// buffer must equal `over`. The notch numbers themselves are printed,
+    /// never judged. Returns non-zero when a gate fails.
     int NotchCheck(int argc, char **argv)
     {
         std::string dumpDir;
@@ -401,7 +403,7 @@ namespace NeonScaleCheck
         {
             EdgeLightingEffect multi;
             CreateEffect(multi);
-            const std::shared_ptr<BufferTap> multiTap = std::make_shared<BufferTap>();
+            const std::shared_ptr<BufferProbe> multiTap = std::make_shared<BufferProbe>();
             multi.AddRenderer(multiTap);
             std::vector<std::unique_ptr<SingleRig>> rigs;
             for (size_t i = 0; i < scene.rects.size(); ++i)
@@ -421,17 +423,17 @@ namespace NeonScaleCheck
                 }
                 RenderInTurn({&multi}, FRAME_WIDTH, FRAME_HEIGHT);
                 RenderInTurn({&multi}, FRAME_WIDTH, FRAME_HEIGHT);
-                std::vector<BufferTap *> taps;
+                std::vector<BufferProbe *> taps;
                 for (const std::unique_ptr<SingleRig> &r : rigs)
                 {
                     RenderInTurn({&r->effect}, FRAME_WIDTH, FRAME_HEIGHT);
                     RenderInTurn({&r->effect}, FRAME_WIDTH, FRAME_HEIGHT);
                     taps.push_back(r->tap.get());
                 }
-                bool ready = multiTap->ready;
-                for (const BufferTap *t : taps)
+                bool ready = multiTap->IsReady();
+                for (const BufferProbe *t : taps)
                 {
-                    ready = ready && t->ready && t->data.size() == multiTap->data.size();
+                    ready = ready && t->IsReady() && t->GetData().size() == multiTap->GetData().size();
                 }
                 if (!ready)
                 {
@@ -448,7 +450,7 @@ namespace NeonScaleCheck
                 double libraryMax = 0.0;
                 for (size_t i = 0; i < ideal.size(); ++i)
                 {
-                    libraryMax = std::max(libraryMax, std::fabs(double(multiTap->data[i]) - ideal[i]) * 255.0);
+                    libraryMax = std::max(libraryMax, std::fabs(double(multiTap->GetData()[i]) - ideal[i]) * 255.0);
                 }
                 if (libraryMax > SANITY_MAX_LEVELS)
                 {
@@ -457,8 +459,8 @@ namespace NeonScaleCheck
                     sane = false;
                 }
                 const std::vector<double> screen = ScreenOf(taps);
-                const int w = multiTap->texels.x;
-                const int h = multiTap->texels.y;
+                const int w = multiTap->GetTexels().x;
+                const int h = multiTap->GetTexels().y;
                 static const char *CHANNELS = "rgba";
                 // Every texel two rects reach at all (alpha above one level), then only where both
                 // glows are strong (alpha above 0.1, 26 levels): the first is mostly dark tail.

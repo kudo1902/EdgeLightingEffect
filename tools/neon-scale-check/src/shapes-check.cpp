@@ -1,4 +1,4 @@
-#include "shapes-check.h"
+#include "modes.h"
 
 #include "config-shapes.h"
 #include "harness.h"
@@ -18,20 +18,6 @@ namespace NeonScaleCheck
         bool gVerbose = false;
         int gFailures = 0;
 
-        /// An effect with @p layers on top of the neon, initialised.
-        void MakeEffect(EdgeLightingEffect &effect, const std::vector<RendererLayer> &layers)
-        {
-            effect.Initialize();
-            for (const RendererLayer layer : layers)
-            {
-                if (!effect.AddRenderer(layer))
-                {
-                    std::fprintf(stderr, "neon-scale-check: a renderer failed to initialise\n");
-                    std::exit(2);
-                }
-            }
-        }
-
         const std::vector<RendererLayer> ALL_LAYERS = {RendererLayer::NEON, RendererLayer::DROPLETS,
                                                        RendererLayer::LENS_FLARE, RendererLayer::SPOTLIGHT,
                                                        RendererLayer::DEBUG};
@@ -40,7 +26,7 @@ namespace NeonScaleCheck
         RGB Fresh(const Config &config)
         {
             EdgeLightingEffect effect;
-            MakeEffect(effect, ALL_LAYERS);
+            CreateEffect(effect, ALL_LAYERS);
             return Render(effect, config);
         }
 
@@ -255,7 +241,7 @@ namespace NeonScaleCheck
             // One effect: the shape moves, nothing else changes. The strips are
             // rebuilt from the RESOLVED clip, so the frame matches a fresh effect's.
             EdgeLightingEffect effect;
-            MakeEffect(effect, ALL_LAYERS);
+            CreateEffect(effect, ALL_LAYERS);
             const RGB before = Render(effect, follow);
             Config moved = follow;
             moved.shapes[1].geometry.position = glm::vec2(300.0f, 250.0f);
@@ -266,6 +252,23 @@ namespace NeonScaleCheck
         }
     } // namespace
 
+    /// `neon-scale-check shapes [--verbose]`: E1's shapes, through the renderers.
+    /// A shape owns the outline and the one-sided cut; the neon rects, the
+    /// droplets, the lens flare, the debug box and (optionally) the spotlight's
+    /// clip area name the shape they follow by id. Every case renders two
+    /// configs that must draw the SAME frame, byte for byte:
+    ///   - a dangling id (neon rect, droplets, flare, clip) against the first shape;
+    ///   - a flare and droplets following a shape no rect uses against the same
+    ///     geometry on the first shape;
+    ///   - two rects sharing one shape against two rects on copies of it;
+    ///   - a disabled shape against the layers that follow it switched off, with
+    ///     a spotlight clip that follows it unaffected;
+    ///   - a spotlight clip following a shape against the same area set by hand,
+    ///     and, on one effect, the shape MOVED with nothing else changing against
+    ///     a fresh effect at the new place (the strips rebuild);
+    /// and each guards itself against passing vacuously (the two frames it
+    /// compares must differ from a frame where the thing was left out).
+    /// Returns the process exit code: non-zero on any mismatch.
     int ShapesCheck(int argc, char **argv)
     {
         for (int i = 2; i < argc; ++i)

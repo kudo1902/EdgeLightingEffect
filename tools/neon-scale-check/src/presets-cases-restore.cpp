@@ -1,4 +1,4 @@
-#include "presets-cases-common.h"
+#include "presets-cases.h"
 #include "util/light-ids.h"
 
 #include "animation/animation-group.h"

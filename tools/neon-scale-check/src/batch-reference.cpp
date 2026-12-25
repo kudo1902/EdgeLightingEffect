@@ -1,4 +1,4 @@
-#include "batch-reference.h"
+#include "modes.h"
 #include "instances-common.h"
 #include "summed-reference.h"
 
@@ -460,26 +460,6 @@ namespace NeonScaleCheck
 
         // --- The scenes -------------------------------------------------------------
 
-        RectSpec MakeRect(float width, float height, float x, float y, float glowRadius, float scale)
-        {
-            Config c = BaseConfig();
-            c.shapes[0].geometry.width = width;
-            c.shapes[0].geometry.height = height;
-            c.shapes[0].geometry.position = glm::vec2(x, y);
-            c.shapes[0].geometry.cornerRadius = 20.0f;
-            NeonRectConfig &n = c.neon.rects[0];
-            n.glowRadius = glowRadius;
-            n.opaqueMode = OpaqueMode::NONE;
-            n.hueRotationRate = 0.0f;
-            RectSpec spec;
-            spec.geometry = c.shapes[0].geometry;
-            spec.glowSide = c.shapes[0].glowSide;
-            spec.glowSideSoftness = c.shapes[0].glowSideSoftness;
-            spec.neon = n;
-            spec.scale = scale;
-            return spec;
-        }
-
         typedef struct BatchScene
         {
             const char *id;
@@ -490,8 +470,8 @@ namespace NeonScaleCheck
         {
             auto plus = [scale]()
             {
-                return std::vector<RectSpec>{MakeRect(900.0f, 160.0f, 190.0f, 280.0f, 20.0f, scale),
-                                             MakeRect(160.0f, 560.0f, 560.0f, 80.0f, 20.0f, scale)};
+                return std::vector<RectSpec>{MakeRect(900.0f, 160.0f, 190.0f, 280.0f, 20.0f, 20.0f, scale),
+                                             MakeRect(160.0f, 560.0f, 560.0f, 80.0f, 20.0f, 20.0f, scale)};
             };
             std::vector<BatchScene> scenes;
 
@@ -547,7 +527,7 @@ namespace NeonScaleCheck
         typedef struct SingleRig
         {
             EdgeLightingEffect effect;
-            std::shared_ptr<BufferTap> tap = std::make_shared<BufferTap>();
+            std::shared_ptr<BufferProbe> tap = std::make_shared<BufferProbe>();
         } SingleRig;
 
         /// One scene, one motion, one scale: the multi-rect effect beside each
@@ -556,7 +536,7 @@ namespace NeonScaleCheck
         {
             EdgeLightingEffect multi;
             CreateEffect(multi);
-            const std::shared_ptr<BufferTap> multiTap = std::make_shared<BufferTap>();
+            const std::shared_ptr<BufferProbe> multiTap = std::make_shared<BufferProbe>();
             multi.AddRenderer(multiTap);
             std::vector<std::unique_ptr<SingleRig>> rigs;
             for (size_t i = 0; i < scene.rects.size(); ++i)
@@ -582,7 +562,7 @@ namespace NeonScaleCheck
                 multi.SetConfig(MultiConfig(rects));
                 multi.Update(f == 0 ? 0.0f : 0.1f);
                 const RGBA frame = RenderInTurn({&multi}, FRAME_WIDTH, FRAME_HEIGHT);
-                std::vector<BufferTap *> taps;
+                std::vector<BufferProbe *> taps;
                 std::vector<EdgeLightingEffect *> inTurn;
                 for (size_t i = 0; i < rigs.size(); ++i)
                 {
@@ -601,7 +581,7 @@ namespace NeonScaleCheck
                 {
                     continue;
                 }
-                if (!summed || windows.size() != scene.rects.size() || !multiTap->ready)
+                if (!summed || windows.size() != scene.rects.size() || !multiTap->IsReady())
                 {
                     std::printf("  %-10s FAIL: frame %d was not a summed frame of %zu rects\n", scene.id, f,
                                 scene.rects.size());
@@ -610,29 +590,29 @@ namespace NeonScaleCheck
 
                 long clamped = 0;
                 const std::vector<double> ideal = IdealOf(taps, clamped);
-                if (ideal.size() != multiTap->data.size())
+                if (ideal.size() != multiTap->GetData().size())
                 {
                     std::printf("  %-10s FAIL: buffer sizes differ\n", scene.id);
                     return false;
                 }
                 for (size_t i = 0; i + 3 < ideal.size(); i += 4)
                 {
-                    if (ideal[i + 3] <= 0.0 && multiTap->data[i + 3] == 0.0f)
+                    if (ideal[i + 3] <= 0.0 && multiTap->GetData()[i + 3] == 0.0f)
                     {
                         continue;
                     }
                     double worst = 0.0;
                     for (size_t c = 0; c < 4; ++c)
                     {
-                        worst = std::max(worst, std::fabs(double(multiTap->data[i + c]) - ideal[i + c]) * 255.0);
+                        worst = std::max(worst, std::fabs(double(multiTap->GetData()[i + c]) - ideal[i + c]) * 255.0);
                     }
                     shared.Add(worst);
                 }
 
                 Image buffer;
-                buffer.width = multiTap->texels.x;
-                buffer.height = multiTap->texels.y;
-                buffer.texels = multiTap->data;
+                buffer.width = multiTap->GetTexels().x;
+                buffer.height = multiTap->GetTexels().y;
+                buffer.texels = multiTap->GetData();
                 std::vector<size_t> drawing;
                 for (size_t i = 0; i < rects.size(); ++i)
                 {
@@ -680,8 +660,8 @@ namespace NeonScaleCheck
         /// Rects whose glows never meet: summing them must change nothing.
         bool CheckDisjoint(float scale, const std::string &pngDir)
         {
-            std::vector<RectSpec> rects = {MakeRect(300.0f, 200.0f, 60.0f, 60.0f, 3.0f, scale),
-                                           MakeRect(300.0f, 200.0f, 900.0f, 440.0f, 3.0f, scale)};
+            std::vector<RectSpec> rects = {MakeRect(300.0f, 200.0f, 60.0f, 60.0f, 20.0f, 3.0f, scale),
+                                           MakeRect(300.0f, 200.0f, 900.0f, 440.0f, 20.0f, 3.0f, scale)};
             rects[0].neon.outsideCutoff = Cutoff{true, 40.0f, 8.0f};
             rects[1].neon.outsideCutoff = Cutoff{true, 40.0f, 8.0f};
             rects[1].neon.opaqueMode = OpaqueMode::BOTH;
@@ -743,7 +723,7 @@ namespace NeonScaleCheck
 
             auto bar = [scale](float w, float h, float x, float y, const ColorStop &colour, float lineWidth)
             {
-                RectSpec spec = MakeRect(w, h, x, y, 20.0f, scale);
+                RectSpec spec = MakeRect(w, h, x, y, 20.0f, 20.0f, scale);
                 spec.neon.colorStops = {colour};
                 spec.neon.lineWidth = lineWidth;
                 return spec;
@@ -933,8 +913,8 @@ namespace NeonScaleCheck
         /// frame in its ring is rect 1's light as rect 0's ring reads it.
         bool CheckSharpness(float scale)
         {
-            std::vector<RectSpec> rects = {MakeRect(900.0f, 160.0f, 190.0f, 280.0f, 20.0f, scale),
-                                           MakeRect(160.0f, 560.0f, 560.0f, 80.0f, 20.0f, scale)};
+            std::vector<RectSpec> rects = {MakeRect(900.0f, 160.0f, 190.0f, 280.0f, 20.0f, 20.0f, scale),
+                                           MakeRect(160.0f, 560.0f, 560.0f, 80.0f, 20.0f, 20.0f, scale)};
             rects[0].neon.intensity = 0.0f;
             rects[0].neon.lineWidth = 8.0f;
             rects[1].neon.lineWidth = 1.0f;
@@ -1002,6 +982,10 @@ namespace NeonScaleCheck
         }
     }
 
+    /// The `batch-reference` mode: several rects' glows ADD before one tone map.
+    /// Holds the shared buffer to tonemap(sum E_i) built from single-rect
+    /// effects, the frame to a CPU mirror of the masks, and disjoint rects to
+    /// single effects drawn in turn. Returns the process exit status.
     int BatchReferenceCheck(int argc, char **argv)
     {
         std::string pngDir;

@@ -1,4 +1,4 @@
-#include "spotlight-reuse.h"
+#include "modes.h"
 
 #include "harness.h"
 #include "scenes.h"
@@ -111,16 +111,6 @@ namespace NeonScaleCheck
             return steps;
         }
 
-        uint64_t Fnv1a(const RGBA &pixels)
-        {
-            uint64_t h = 1469598103934665603ull;
-            for (unsigned char b : pixels)
-            {
-                h ^= b;
-                h *= 1099511628211ull;
-            }
-            return h;
-        }
     }
 
     namespace
@@ -142,31 +132,7 @@ namespace NeonScaleCheck
             config.spotlight.lamps.resize(static_cast<size_t>(lamps));
             effect.SetConfig(config);
             effect.Update(0.0f);
-            OffscreenCapture capture;
-            capture.Begin(width, height);
-            auto frame = [&]()
-            {
-                effect.Update(DT);
-                effect.Render(width, height);
-                glFinish();
-            };
-            for (int i = 0; i < 10; ++i)
-            {
-                frame();
-            }
-            double best = 1e30;
-            for (int run = 0; run < 5; ++run)
-            {
-                const auto t0 = std::chrono::high_resolution_clock::now();
-                for (int n = 0; n < 40; ++n)
-                {
-                    frame();
-                }
-                const auto t1 = std::chrono::high_resolution_clock::now();
-                best = std::min(best, std::chrono::duration<double, std::milli>(t1 - t0).count() / 40.0);
-            }
-            capture.End();
-            return best;
+            return TimeStillFrames(effect, width, height);
         }
     }
 
@@ -254,24 +220,13 @@ namespace NeonScaleCheck
             return lit;
         }
 
-        int MaxChannelDiff(const RGBA &a, const RGBA &b)
-        {
-            int worst = 0;
-            const size_t n = std::min(a.size(), b.size());
-            for (size_t i = 0; i < n; ++i)
-            {
-                worst = std::max(worst, std::abs(int(a[i]) - int(b[i])));
-            }
-            return worst;
-        }
-
         /// What a comparison counted: it failed if it did not compare, drew nothing, or differs.
         bool Judge(const char *what, const RGBA &a, const RGBA &b, int bound)
         {
             const int litA = LitPixels(a);
             const int litB = LitPixels(b);
             const bool compared = !a.empty() && a.size() == b.size();
-            const int diff = compared ? MaxChannelDiff(a, b) : -1;
+            const int diff = compared ? MaxDifference(a, b) : -1;
             const bool ok = compared && litA > 0 && litB > 0 && diff <= bound;
             std::printf("  %-34s lit %7d / %7d  max diff %3d (bound %d)  %s\n", what, litA, litB, diff, bound,
                         ok ? "ok" : "FAIL");
@@ -310,7 +265,7 @@ namespace NeonScaleCheck
                 ok = Judge("clipped lamp, 0.5 requested vs 1.0", pinned, full, 0) && ok;
                 // The clip must matter, or the pin would hold trivially.
                 const RGBA unclipped = RenderRig(SpotBaseConfig(), 1.0f);
-                if (MaxChannelDiff(full, unclipped) == 0)
+                if (MaxDifference(full, unclipped) == 0)
                 {
                     std::printf("  clip changes nothing in this rig: the pin check is vacuous  FAIL\n");
                     ok = false;
@@ -335,6 +290,27 @@ namespace NeonScaleCheck
         }
     }
 
+    /// `neon-scale-check spotlight-reuse [--digest] [--force-8bit] [--dump DIR]`: the
+    /// spotlight at its reduced scales, drawn as one scripted sequence and
+    /// reported frame by frame.
+    ///
+    /// The sequence runs a five-lamp rig at 1.0, 0.5, 0.25 and 0.125 and moves
+    /// through everything the scaled path depends on: still frames, a lamp
+    /// moving, its intensity and tint changing, a viewport change and back, a
+    /// lamp clipped (which pins the scale to 1.0) and unclipped, the layer
+    /// off and on, a lamp added, and the scale changing between frames.
+    ///
+    /// --force-8bit refuses RGBA16F through SharedBuffer::SetFormatRefuser, so
+    /// every reduced buffer lands on RGBA8 and the blit, not the draw, dithers
+    /// (HoldsSubLevels false) - the path a half-float-less driver takes.
+    ///
+    /// With --digest each frame prints a 64-bit FNV-1a digest of its RGBA
+    /// bytes, so the output of two builds can be diffed: the gate for a change
+    /// that must not move a pixel (D3 moved the spotlight's buffer onto
+    /// ScaledTarget and compared the digests before and after). Without it the
+    /// mode prints the frame list, then runs the self-comparing checks (reduced
+    /// scales against 1.0, the clip pin, RGBA8 against half float) and returns 1
+    /// if any fails. With it, only the digests: returns 0.
     int SpotlightReuseCheck(int argc, char **argv)
     {
         bool digest = false;
@@ -387,7 +363,7 @@ namespace NeonScaleCheck
             std::printf("  frame %3zu %4dx%-4d %-14s", f, step.viewport.x, step.viewport.y, step.events.c_str());
             if (digest)
             {
-                std::printf(" %016llx", static_cast<unsigned long long>(Fnv1a(frame)));
+                std::printf(" %016llx", static_cast<unsigned long long>(HashFrame(frame)));
             }
             std::printf("\n");
             if (!dumpDir.empty())

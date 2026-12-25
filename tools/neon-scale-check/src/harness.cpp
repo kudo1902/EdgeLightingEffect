@@ -6,6 +6,7 @@
 #include <GLFW/glfw3.h>
 #include "gl/capture-util.h"
 #include "pass-recorder.h"
+#include "renderer/neon/neon-renderer.h"
 // stb_image and stb_image_write are compiled into libedge-lighting
 // (lib/src/gl/stb-image.cpp); only the declarations are needed here.
 #include "stb/stb_image.h"
@@ -20,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 
 namespace NeonScaleCheck
 {
@@ -133,6 +135,78 @@ namespace NeonScaleCheck
     {
         const GLubyte *name = glGetString(GL_RENDERER);
         return name ? std::string(reinterpret_cast<const char *>(name)) : std::string("unknown");
+    }
+
+    void AddLayers(EdgeLightingEffect &effect, const std::vector<RendererLayer> &layers)
+    {
+        for (const RendererLayer layer : layers)
+        {
+            if (!effect.AddRenderer(layer))
+            {
+                std::fprintf(stderr, "neon-scale-check: a renderer failed to initialise\n");
+                std::exit(2);
+            }
+        }
+    }
+
+    void CreateEffect(EdgeLightingEffect &effect, const std::vector<RendererLayer> &layers)
+    {
+        effect.Initialize();
+        AddLayers(effect, layers);
+    }
+
+    void SetNeonBypass(EdgeLightingEffect &effect, uint32_t bypass)
+    {
+        for (const std::shared_ptr<BaseRenderer> &r : effect.GetRenderers())
+        {
+            if (const std::shared_ptr<NeonRenderer> neon = std::dynamic_pointer_cast<NeonRenderer>(r))
+            {
+                neon->SetBypass(bypass);
+            }
+        }
+    }
+
+    std::vector<NeonTools::DrawRecord> RecordDraws(EdgeLightingEffect &effect)
+    {
+        OffscreenCapture capture;
+        capture.Begin(FRAME_WIDTH, FRAME_HEIGHT);
+        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        NeonTools::PassRecorder::Begin();
+        effect.Render(FRAME_WIDTH, FRAME_HEIGHT);
+        NeonTools::PassRecorder::End();
+        capture.End();
+        CheckFootprint("RecordDraws");
+        return NeonTools::PassRecorder::GetDraws();
+    }
+
+    double TimeStillFrames(EdgeLightingEffect &effect, int width, int height)
+    {
+        OffscreenCapture capture;
+        capture.Begin(width, height);
+        auto frame = [&]()
+        {
+            effect.Update(1.0f / 60.0f);
+            effect.Render(width, height);
+            glFinish();
+        };
+        for (int i = 0; i < 10; ++i)
+        {
+            frame();
+        }
+        double best = 1e30;
+        for (int run = 0; run < 5; ++run)
+        {
+            const auto t0 = std::chrono::high_resolution_clock::now();
+            for (int n = 0; n < 40; ++n)
+            {
+                frame();
+            }
+            const auto t1 = std::chrono::high_resolution_clock::now();
+            best = std::min(best, std::chrono::duration<double, std::milli>(t1 - t0).count() / 40.0);
+        }
+        capture.End();
+        return best;
     }
 
     void CreateEffect(EdgeLightingEffect &effect)
@@ -692,6 +766,46 @@ namespace NeonScaleCheck
             m = std::max(m, std::abs(int(a[i]) - int(b[i])));
         }
         return m;
+    }
+
+    int FrameDifference(const RGBA &a, const RGBA &b, long &differing)
+    {
+        int worst = 0;
+        differing = 0;
+        if (a.size() != b.size())
+        {
+            differing = long(std::max(a.size(), b.size()) / 4);
+            return 255;
+        }
+        for (size_t i = 0; i < a.size(); i += 4)
+        {
+            int d = 0;
+            for (size_t k = 0; k < 4; ++k)
+            {
+                d = std::max(d, std::abs(int(a[i + k]) - int(b[i + k])));
+            }
+            worst = std::max(worst, d);
+            differing += d != 0;
+        }
+        return worst;
+    }
+
+    void HashBytes(uint64_t &hash, const void *data, size_t size)
+    {
+        const uint64_t FNV_PRIME = 1099511628211ULL;
+        const unsigned char *p = static_cast<const unsigned char *>(data);
+        for (size_t i = 0; i < size; ++i)
+        {
+            hash ^= p[i];
+            hash *= FNV_PRIME;
+        }
+    }
+
+    uint64_t HashFrame(const RGBA &pixels)
+    {
+        uint64_t hash = FNV_OFFSET;
+        HashBytes(hash, pixels.data(), pixels.size());
+        return hash;
     }
 
     bool LoadPNG(const std::string &path, RGB &out, int &width, int &height)

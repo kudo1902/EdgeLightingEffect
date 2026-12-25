@@ -1,4 +1,4 @@
-#include "presets.h"
+#include "modes.h"
 #include "presets-cases.h"
 
 #include "harness.h"
@@ -227,19 +227,6 @@ namespace NeonScaleCheck
             return out;
         }
 
-        std::string HashText(const std::vector<unsigned char> &pixels)
-        {
-            uint64_t h = 1469598103934665603ULL;
-            for (unsigned char b : pixels)
-            {
-                h ^= b;
-                h *= 1099511628211ULL;
-            }
-            char buf[24];
-            std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(h));
-            return buf;
-        }
-
         /// Appends the lines that turn @p prev into @p now ("key = value", or
         /// "-key" for a key that is gone).
         void WriteDelta(std::ostream &os, const Dump &prev, const Dump &now)
@@ -296,7 +283,10 @@ namespace NeonScaleCheck
                 os << FRAME_PREFIX << frame << "\n";
                 WriteDelta(os, prev, now);
                 prev = now;
-                os << HASH_PREFIX << HashText(RenderOnce(effect, HASH_WIDTH, HASH_HEIGHT)) << "\n";
+                char hash[24];
+                std::snprintf(hash, sizeof(hash), "%016llx",
+                              static_cast<unsigned long long>(HashFrame(RenderOnce(effect, HASH_WIDTH, HASH_HEIGHT))));
+                os << HASH_PREFIX << hash << "\n";
             }
         }
 
@@ -766,6 +756,29 @@ namespace NeonScaleCheck
         }
     }
 
+    /// `neon-scale-check presets generate DIR` and `presets diff A B`: the
+    /// gate B5 of docs/design/architecture-redesign-plan.md holds the
+    /// animation rebuild to - every preset, and every way the library composes
+    /// animations, renders the same frames as before.
+    ///
+    /// `generate` runs each case of presets-cases.cpp (a start config, a set
+    /// of animations, 120 frames at a fixed or irregular dt) and writes one
+    /// text file per case, DIR/<case>.txt. Per frame it records
+    ///   - the ACTIVE config: every leaf of every element, walked from the
+    ///     field table, as exact float bits in hex (plus the decimal for a
+    ///     reader), and every collection's size - written in full for frame
+    ///     0 and as a delta from the previous frame after that;
+    ///   - an FNV-1a 64 hash of the frame read back through CaptureUtil at
+    ///     480 x 270, neon scale 0.5, with the flare and the spotlight
+    ///     layers on.
+    /// The config dump is the primary signal (exact, independent of the GPU);
+    /// the hash is the secondary one and only compares between runs on the
+    /// same GPU and driver.
+    ///
+    /// `diff` compares two such directories and returns non-zero on any
+    /// difference, naming the case, the frame and the first differing field
+    /// path, or "frame hash". `generate` needs a GL context (the hashes);
+    /// `diff` does not.
     int PresetsCheck(int argc, char **argv)
     {
         if (argc >= 3 && std::strcmp(argv[2], "generate") == 0)

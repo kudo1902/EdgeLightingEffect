@@ -1,4 +1,4 @@
-#include "flare-reuse.h"
+#include "modes.h"
 #include "config-shapes.h"
 
 #include "harness.h"
@@ -139,36 +139,6 @@ namespace NeonScaleCheck
             SetFlareBypass(effect, bypass);
         }
 
-        /// Largest per-channel difference, and how many pixels differ at all.
-        int Difference(const RGBA &a, const RGBA &b, long &differing)
-        {
-            int worst = 0;
-            differing = 0;
-            for (size_t i = 0; i < a.size(); i += 4)
-            {
-                int d = 0;
-                for (size_t k = 0; k < 4; ++k)
-                {
-                    d = std::max(d, std::abs(int(a[i + k]) - int(b[i + k])));
-                }
-                worst = std::max(worst, d);
-                differing += d != 0;
-            }
-            return worst;
-        }
-
-        /// FNV-1a over the frame's bytes, for --digest.
-        uint64_t Fnv1a(const RGBA &pixels)
-        {
-            uint64_t h = 1469598103934665603ull;
-            for (unsigned char b : pixels)
-            {
-                h ^= b;
-                h *= 1099511628211ull;
-            }
-            return h;
-        }
-
         /// Minimum over 5 runs of the mean frame time of 40 still frames -
         /// Update(1/60) + Render + glFinish each - after 10 warm-up frames, on
         /// a freshly initialised flare-only effect. ms.
@@ -180,34 +150,29 @@ namespace NeonScaleCheck
             config.neon.enable = false;
             effect.SetConfig(config);
             effect.Update(0.0f);
-            OffscreenCapture capture;
-            capture.Begin(width, height);
-            auto frame = [&]()
-            {
-                effect.Update(DT);
-                effect.Render(width, height);
-                glFinish();
-            };
-            for (int i = 0; i < 10; ++i)
-            {
-                frame();
-            }
-            double best = 1e30;
-            for (int run = 0; run < 5; ++run)
-            {
-                const auto t0 = std::chrono::high_resolution_clock::now();
-                for (int n = 0; n < 40; ++n)
-                {
-                    frame();
-                }
-                const auto t1 = std::chrono::high_resolution_clock::now();
-                best = std::min(best, std::chrono::duration<double, std::milli>(t1 - t0).count() / 40.0);
-            }
-            capture.End();
-            return best;
+            return TimeStillFrames(effect, width, height);
         }
     }
 
+    /// `neon-scale-check flare-reuse [--no-time] [--digest] [--force-8bit] [--dump DIR]`: the lens
+    /// flare's reuse of its scaled buffer (LensFlareRenderer's
+    /// reuse key, @c makeFlareKey) against a renderer that redraws it every frame
+    /// (LensFlareRenderer::SetBypass).
+    ///
+    /// Two effects - the neon and the flare, as the demo stacks them - draw
+    /// one scripted sequence: still frames, the sun moving round the
+    /// perimeter, the rays spinning and stopping, the clock paused with them
+    /// spinning, an intensity change, a ghost colour change, the rect moving,
+    /// a viewport change and back, the layer off and on, and the scale
+    /// through 0.25, 1.0 and back to 0.5. Every frame is read back with its
+    /// alpha and the two must match BYTE FOR BYTE. Then, unless --no-time,
+    /// times still frames - the flare alone at scale 0.5, Update + Render +
+    /// glFinish per frame - with and without the reuse at 1920x1080 and
+    /// 3840x2160. --force-8bit refuses RGBA16F through
+    /// SharedBuffer::SetFormatRefuser (see spotlight-reuse.h), which flips the
+    /// flare's uDither and puts the neon's buffer on the 8-bit tier. With --digest each frame line ends in an FNV-1a digest of the reused run's
+    /// bytes, so two builds can be diffed. With --dump DIR, writes both runs' frames of any mismatch.
+    /// Returns the process exit code: non-zero on any mismatch.
     int FlareReuseCheck(int argc, char **argv)
     {
         bool time = true;
@@ -262,13 +227,13 @@ namespace NeonScaleCheck
                 frames[r] = RenderOnce(*effects[r], step.viewport.x, step.viewport.y);
             }
             long differing = 0;
-            const int worst = Difference(frames[0], frames[1], differing);
+            const int worst = FrameDifference(frames[0], frames[1], differing);
             const bool bad = worst != 0 || frames[0].size() != frames[1].size();
             std::printf("  frame %3zu %4dx%-4d %-14s %s", f, step.viewport.x, step.viewport.y, step.events.c_str(),
                         bad ? "MISMATCH" : "identical");
             if (digest)
             {
-                std::printf(" %016llx", static_cast<unsigned long long>(Fnv1a(frames[1])));
+                std::printf(" %016llx", static_cast<unsigned long long>(HashFrame(frames[1])));
             }
             if (bad)
             {

@@ -100,26 +100,11 @@
 //   --verbose on any of them passes the library's INFO log through; without it
 //   only the library's WARN and ERROR lines are shown, on stderr.
 
-#include "clock-check.h"
+#include "modes.h"
+
 #include "config-shapes.h"
-#include "state-calls.h"
-#include "flare-reuse.h"
-#include "host.h"
-#include "context-loss.h"
-#include "spotlight-reuse.h"
-#include "uniforms-check.h"
 #include "cover.h"
 #include "harness.h"
-#include "partition.h"
-#include "sequence.h"
-#include "mirrors.h"
-#include "instances.h"
-#include "notch.h"
-#include "batch-reference.h"
-#include "animation-target.h"
-#include "shapes-check.h"
-#include "presets.h"
-#include "shared-buffer.h"
 #include "scenes.h"
 #include "pass-recorder.h"
 // Compiled into libedge-lighting (lib/src/gl/stb-image.cpp); declarations only.

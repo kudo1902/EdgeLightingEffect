@@ -5,7 +5,7 @@
 // tonemap(sum E_i), built from each rect's OWN single-rect effect by inverting
 // its tone map. `notch` measures over-compositing against it and
 // `batch-reference` holds the library's summed buffer to it, so both share one
-// construction. Include after instances-common.h (BufferTap).
+// construction. Include after instances-common.h (BufferProbe).
 
 #include "instances-common.h"
 
@@ -20,7 +20,6 @@ namespace NeonScaleCheck
 {
     namespace SummedReference
     {
-        using InstancesCommon::BufferTap;
 
         /// The inverse's ceiling for the peak channel before the tone map's own
         /// m = max(c)^(1/GAMMA): a half-float texel that rounded up to 1.0 has no
@@ -80,17 +79,17 @@ namespace NeonScaleCheck
 
         /// The ideal buffer of @p taps: per texel, ToneMap(sum of the inverses), alpha = its peak channel.
         /// RGBA doubles, bottom row first like the taps. @p clampedTexels counts texels that needed the clamp.
-        inline std::vector<double> IdealOf(const std::vector<BufferTap *> &taps, long &clampedTexels)
+        inline std::vector<double> IdealOf(const std::vector<BufferProbe *> &taps, long &clampedTexels)
         {
-            const size_t floats = taps.empty() ? 0 : taps[0]->data.size();
+            const size_t floats = taps.empty() ? 0 : taps[0]->GetData().size();
             std::vector<double> out(floats, 0.0);
             for (size_t i = 0; i + 3 < floats; i += 4)
             {
                 Rgb sum{0.0, 0.0, 0.0};
                 bool clamped = false;
-                for (const BufferTap *tap : taps)
+                for (const BufferProbe *tap : taps)
                 {
-                    const Rgb c{double(tap->data[i]), double(tap->data[i + 1]), double(tap->data[i + 2])};
+                    const Rgb c{double(tap->GetData()[i]), double(tap->GetData()[i + 1]), double(tap->GetData()[i + 2])};
                     const Rgb e = InverseToneMap(c, clamped);
                     for (size_t k = 0; k < 3; ++k)
                     {

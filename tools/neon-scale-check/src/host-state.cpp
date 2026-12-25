@@ -1,6 +1,5 @@
 #include "probe-id.h"
 #include "config-shapes.h"
-#include "host-state.h"
 
 #include "harness.h"
 #include "host-common.h"
