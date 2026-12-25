@@ -34,6 +34,7 @@ add_executable(edge-lighting-tests
     version-stamp-test.cpp
     gl-context-test.cpp
     scaled-target-test.cpp
+    spotlight-strips-test.cpp
     lens-flare-key-test.cpp
     uniform-test.cpp
     pipeline-state-test.cpp
