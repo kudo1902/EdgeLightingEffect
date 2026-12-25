@@ -12,37 +12,24 @@
 
 namespace EdgeLighting
 {
-    /// One layer's offscreen image, shared with the other renderers: the GL
-    /// buffer itself and the state that says what it holds. The producer draws
-    /// into it as part of its own frame; readers sample it. Nothing is drawn
-    /// for a reader and nothing is copied.
+    /// One layer's offscreen image, shared with the other renderers: the GL buffer
+    /// and the state that says what it holds. The producer draws it as part of its
+    /// own frame; nothing is drawn or copied for a reader. Held by shared pointer
+    /// between the producer and the effect's @ref SharedBufferRegistry, so a
+    /// reader's never dangles: a producer that goes away leaves it not ready.
     ///
-    /// Owned by shared pointer between the producer and the effect's
-    /// @ref SharedBufferRegistry, so a reader never holds a dangling one: a producer
-    /// that goes away releases the GL buffer and leaves the object not ready.
-    ///
-    /// @par The contract a reader relies on
-    ///   - It covers the WHOLE viewport it was drawn for (@ref GetViewport): a
-    ///     fragment of a pass drawn at that viewport finds its own pixel at
-    ///     <tt>uv = gl_FragCoord.xy / viewport</tt>.
-    ///   - Colour attachment 0, filtered GL_LINEAR, clamped to its edge.
-    ///   - @ref IsReady holds this frame's image from the end of the
-    ///     producer's offscreen phase (BaseRenderer::RenderOffscreen), which
-    ///     the effect runs for every layer before any layer composites - so a
-    ///     reader's Render sees this frame's image wherever it sits in the
-    ///     layer order.
-    ///   - @ref GetVersion moves whenever the producer redraws it, so an
-    ///     unchanged version means unchanged texels - of THIS buffer: two
-    ///     buffers' versions are unrelated, and a buffer is told from another
-    ///     by @ref GetId, never by its address.
-    /// A reader binds it and samples it, and nothing else: the write side of
-    /// this class is the producer's alone, and a reader holds it const.
+    /// @par What a reader relies on
+    ///   - It covers the whole viewport it was drawn for: a pass drawn at that
+    ///     viewport finds its pixel at <tt>uv = gl_FragCoord.xy / viewport</tt>.
+    ///   - Colour attachment 0, GL_LINEAR, clamped to its edge.
+    ///   - @ref IsReady is true from the end of the producer's RenderOffscreen,
+    ///     which the effect runs for every layer before any layer's Render, so a
+    ///     reader sees this frame's image wherever it sits in the layer order.
+    ///   - An unchanged (@ref GetId, @ref GetVersion) means unchanged texels.
     ///
     /// @par Writes
-    /// The producer allocates and clears it through @ref BeginWrite, which
-    /// keeps the format tier, the version and which texels may hold anything
-    /// but 0 - so a write clears only the window it draws into and the one the
-    /// last write drew, rather than the whole viewport-sized buffer.
+    /// The producer writes through @ref BeginWrite, which clears only the windows
+    /// this write and the last one draw into: every other texel is 0 already.
     class SharedBuffer : public SharedBufferView
     {
     public:
@@ -53,28 +40,24 @@ namespace EdgeLighting
             GLenum format;        ///< The pixel format of a transfer, e.g. GL_RGBA.
             GLenum type;          ///< Its component type, e.g. GL_HALF_FLOAT.
             const char *name;     ///< For the fallback log line.
-            /// Whether the format keeps steps finer than one 8-bit level, so a
-            /// pass may write it undithered and leave the dither to the blit
-            /// that reads it back. False for the 8-bit fallback, where the
-            /// pass has to dither into the buffer as well.
+            /// Whether the format keeps steps finer than an 8-bit level, so a pass may
+            /// write it undithered and leave the dither to the blit. False for the 8-bit
+            /// fallback, where the pass dithers into the buffer.
             bool holdsSubLevels = false;
         } Format;
 
-        /// @p name labels the buffer in log messages. @p formats in preference
-        /// order, best first: each allocation walks them from the best one the
-        /// driver has not yet refused. @p consequence says, in the log line a
-        /// fallback writes, what the next format costs. Creates no GL object.
+        /// @p name labels the buffer in log lines. @p formats, best first: each
+        /// allocation starts at the best one the driver has not refused.
+        /// @p consequence says, in the fallback's log line, what the next format
+        /// costs. Creates no GL object.
         SharedBuffer(const char *name, std::vector<Format> formats, const char *consequence);
 
         SharedBuffer(const SharedBuffer &) = delete;
         SharedBuffer &operator=(const SharedBuffer &) = delete;
 
-        /// A verification hook, in the style of ShaderProgram::SetResolveObserver:
-        /// the library never sets it. While @p refuse is set, a format it
-        /// returns true for is treated as one the driver refused, so the tier
-        /// walk falls to the next format - which is how a tool reaches the
-        /// 8-bit fallback (where the flare and the spotlight dither into the
-        /// buffer) on a driver that renders half float. nullptr clears it.
+        /// A verification hook the library never sets: while @p refuse is set, a
+        /// format it returns true for counts as refused by the driver, which is how a
+        /// tool reaches the 8-bit fallback. nullptr clears it.
         typedef bool (*FormatRefuser)(GLint internalFormat);
         static void SetFormatRefuser(FormatRefuser refuse);
         /// Whether the hook, if set, refuses @p internalFormat.
@@ -82,8 +65,7 @@ namespace EdgeLighting
 
         // --- Read: any renderer ----------------------------------------------
 
-        /// Whether the format the buffer is in (the tier a write would use,
-        /// before the first one) holds sub-level steps: the producer's pass
+        /// Whether the buffer's format holds sub-level steps: the producer's pass
         /// dithers into the buffer iff this is false.
         bool HoldsSubLevels() const
         {
@@ -96,9 +78,7 @@ namespace EdgeLighting
         /// Bind colour attachment 0 to texture unit @p unit.
         void BindTexture(GLuint unit) const { mBuffer.BindTexture(unit); }
 
-        /// The GL texture name of attachment 0; 0 while unallocated. For a
-        /// reader that has to attach it elsewhere (a read-back); bind it with
-        /// @ref BindTexture to sample it.
+        /// The GL texture name of attachment 0; 0 while unallocated.
         uint32_t GetTextureId() const override { return mBuffer.GetTextureId(); }
 
         /// The buffer's size, texels.
@@ -107,82 +87,57 @@ namespace EdgeLighting
         /// The viewport it was drawn for, px: uv (0, 0) to (1, 1) spans it.
         glm::ivec2 GetViewport() const override { return mViewport; }
 
-        /// Writes so far. Compared only for equality, and only between reads
-        /// of the same buffer (@ref GetId): every buffer counts from 0.
+        /// Writes so far. Compare for equality only, between reads of one buffer
+        /// (@ref GetId).
         uint64_t GetVersion() const override { return mVersion; }
 
-        /// Which buffer this is: unique among every SharedBuffer the process
-        /// ever made, so a key of (id, version) cannot match a buffer that
-        /// replaced a destroyed one. Its address can: a buffer freed and a new
-        /// one made at the same place, written as often, read as the old one
-        /// - which kept a removed neon rect in the combined buffer
-        /// (NeonRenderer's combine key, mCombineCache).
+        /// Which buffer this is, unique for the process's life. Key on this, never on
+        /// the address, which a new buffer may reuse.
         uint64_t GetId() const override { return mId; }
 
-        /// The window of the last write, x0, y0, x1, y1, in the texels of the GRID
-        /// (@ref GetGrid) - not the buffer's own, which differ by
-        /// @ref GetOrigin "GetOrigin": every grid texel outside it is 0. In grid
-        /// texels so that a reader, and the neon's combine pass, which draws only
-        /// this part of each buffer into one that is a whole grid, never has to
-        /// know whether a buffer is the grid or a window of it. Meaningful while
-        /// @ref IsReady.
+        /// The window of the last write (x0, y0, x1, y1) in the texels of the grid
+        /// (@ref GetGrid), not the buffer's own: every grid texel outside it is 0.
+        /// Meaningful while @ref IsReady.
         glm::ivec4 GetWriteWindow() const { return mDirty; }
 
-        /// The texel grid the buffer is a part of: the texels of the whole
-        /// viewport at the producer's scale. @ref GetTexels for a buffer that
-        /// covers it all.
+        /// The texel grid the buffer is part of: the whole viewport at the producer's
+        /// scale.
         glm::ivec2 GetGrid() const override { return mGrid; }
 
-        /// The grid texel the buffer's texel (0, 0) is: (0, 0) for a buffer
-        /// that covers the grid, the window's corner for one sized to a window
-        /// of it (the neon's instances once several rects draw).
+        /// The grid texel the buffer's texel (0, 0) is: non-zero for a buffer sized to
+        /// a window of the grid, as the neon's are once several rects draw.
         glm::ivec2 GetOrigin() const override { return mOrigin; }
 
-        /// Whether the buffer covers the whole grid, so that it holds the image
-        /// of the whole viewport and a reader's uv is its pixel over the
-        /// viewport. Only such a buffer may be handed out as the neon's
-        /// shared buffer.
+        /// Whether the buffer covers the whole grid. Only such a buffer may be handed
+        /// to readers.
         bool IsGridWide() const override { return mOrigin == glm::ivec2(0) && GetTexels() == mGrid; }
 
         // --- Write: the producer alone ---------------------------------------
 
-        /// Size the buffer to @p texels in the best format left, bind it, and
-        /// clear what may hold anything but 0: @p window - [x0, x1) x [y0, y1)
-        /// texels, as x0, y0, x1, y1, where this write draws - and the last
-        /// write's window, or the whole buffer when its texels are undefined
-        /// (fresh, reallocated or released). Moves the version.
+        /// Size the buffer to @p texels in the best format left, bind it, and clear
+        /// what may be non-zero: @p window, where this write draws, and the last
+        /// write's window, or everything when the texels are undefined. Moves the
+        /// version and applies @ref PipelineState::Opaque through @p gl, which stays
+        /// applied for the caller's draw.
         ///
-        /// Applies @ref PipelineState::Opaque through @p gl first - scissor,
-        /// blend and mask all off or open - and leaves it applied for the
-        /// caller's draw: the buffer is the caller's viewport at a reduced
-        /// scale, so a host scissor in window px would land on the wrong
-        /// texels. The clear's own scissor goes through @p gl and is put back.
-        /// @return false if no format allocates, in which case nothing is bound
-        ///         - binding then would bind the CALLER's framebuffer - and the
-        ///         caller must draw nothing.
+        /// A buffer covering only a window of a larger grid passes @p origin, the grid
+        /// texel of its (0, 0), and @p grid, the grid's texels (0 means @p texels).
+        /// @p window is always in grid texels. The viewport is left at the whole grid
+        /// shifted by minus @p origin, so a draw through the grid's projection
+        /// rasterises exactly as into a grid-sized buffer. A new origin clears
+        /// everything.
         ///
-        /// A buffer that covers only a window of a larger grid (@p grid
-        /// texels, the viewport's at the producer's scale) says where it sits:
-        /// @p origin is the grid texel of its texel (0, 0). @p window is
-        /// always in GRID texels, and so is what @ref GetWriteWindow returns.
-        /// The buffer is left bound with the viewport set to the WHOLE grid
-        /// shifted by minus @p origin, so a draw through the grid's own
-        /// projection rasterises exactly as it would into a grid-sized buffer
-        /// and only the target texel moves, by the integer @p origin. A change
-        /// of origin leaves the texels undefined (they were another window's),
-        /// so the clear is whole. @p grid 0 means @p texels, @p origin 0 the
-        /// corner: a buffer that covers its grid.
+        /// @return false if no format allocates: nothing is bound, so the caller must
+        ///         draw nothing or it draws into the caller's framebuffer.
         bool BeginWrite(GLState &gl, const glm::ivec2 &texels, const glm::ivec4 &window,
                         const glm::ivec2 &origin = glm::ivec2(0), const glm::ivec2 &grid = glm::ivec2(0));
 
-        /// Redraw parts of a buffer that covers its grid and keep the rest:
-        /// bind it and move the version, clearing nothing. The caller clears
-        /// (@ref ClearTexels) and draws each part that changed. @p window is
-        /// the box of everything that may be non-zero AFTER those draws, which
-        /// is what a later write's clear and a reader of @ref GetWriteWindow
-        /// go by.
-        /// @return false, having bound nothing, when the buffer does not hold
-        ///         a defined image of @p texels: write it whole instead.
+        /// Redraw parts of a grid-wide buffer and keep the rest: binds it and moves
+        /// the version, clearing nothing. The caller clears (@ref ClearTexels) and
+        /// draws each part that changed. @p window is the box of everything non-zero
+        /// after those draws.
+        /// @return false, having bound nothing, when the buffer holds no defined image
+        ///         of @p texels: write it whole instead.
         bool BeginUpdate(GLState &gl, const glm::ivec2 &texels, const glm::ivec4 &window);
 
         /// Clear @p box (x0, y0, x1, y1 texels) of the buffer bound by
@@ -192,32 +147,28 @@ namespace EdgeLighting
             mBuffer.ClearBufferRect(gl, box.x, box.y, box.z - box.x, box.w - box.y);
         }
 
-        /// Treat the texels as undefined: the next @ref BeginWrite clears the
-        /// whole buffer rather than two windows. Moves nothing else. For
-        /// verification (NeonBypass::CLEAR) - a producer never needs it.
+        /// Treat the texels as undefined, so the next @ref BeginWrite clears
+        /// everything. For verification (NeonBypass::CLEAR).
         void ForgetContents() { mDirtyKnown = false; }
 
-        /// This frame's image is in the buffer, drawn or kept from an earlier
-        /// frame, for a viewport of @p viewport px.
+        /// The buffer holds this frame's image, drawn or kept, for a viewport of
+        /// @p viewport px.
         void MarkReady(const glm::ivec2 &viewport);
 
-        /// The buffer holds nothing to read this frame: the layer drew no
-        /// image, or a pass failed.
+        /// The buffer holds nothing to read this frame.
         void MarkNotReady() { mReady = false; }
 
         /// Delete the GL buffer. Not ready, and the next write clears it whole.
         void Release();
 
-        /// Start the format walk from the best format again. For a new GL
-        /// context (the effect's OnContextLost): a refusal the old context
-        /// made says nothing about the new one, which may render half float.
-        /// The next write allocates in the best format the driver accepts.
+        /// Start the format walk from the best format again, for a new GL context,
+        /// which may render a format the old one refused.
         void ForgetFormatTier() { mTier = 0; }
 
     private:
         Framebuffer mBuffer;          ///< The image: one attachment.
         std::vector<Format> mFormats; ///< Candidate formats, best first.
-        size_t mTier = 0;             ///< Index of the best format the driver has not refused. Advances only past a refusal a lower tier then survives (I116).
+        size_t mTier = 0;             ///< Index of the format last allocated; see WalkFormatTiers.
         std::string mConsequence;     ///< What a fallback costs, for its log line.
         glm::ivec2 mOrigin{0};        ///< See @ref GetOrigin.
         glm::ivec2 mGrid{0};          ///< See @ref GetGrid.

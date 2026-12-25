@@ -9,59 +9,32 @@
 
 namespace EdgeLighting
 {
-    /// A per-item gradient atlas: one texture row per item, holding that
-    /// item's colour stops baked head-to-tail across its span. Rows for items
-    /// with no stops - and rows past the end of the list - stay zero; the neon
-    /// shaders read that as "inherit the base gradient" via the hasStops flag
-    /// their UBO carries (SegmentBlock / ArcBlock vec4.w), so unused rows need
-    /// no other signal.
+    /// A gradient atlas: one row per item, its colour stops baked head-to-tail
+    /// across its span. Rows of items with no stops stay zero; the shaders know
+    /// them by the hasStops flag in the item's light block and take the base
+    /// gradient.
     ///
-    /// @tparam T anything exposing @c colorStops and @c blendSpace - today
-    ///         @ref Arc and @ref SegmentBoost, whose atlases differ only in
-    ///         which list feeds them and how wide/tall they are.
-    ///
-    /// The texture is a DERIVED value: it is whatever the last @ref Bake was
-    /// handed, and nothing else may write it - see @ref BaseLUT, which owns the
-    /// handle and keeps @c Texture2D::SetData out of reach of this class as
-    /// well as of callers.
-    ///
-    /// Usage is one call per frame from the owning renderer's
-    /// @c OnConfigChanged - @ref Bake self-guards, so the caller does not
-    /// carry a dirty flag:
-    ///
-    ///     mArcLUT.Bake(config.neon.arcs, ARC_LUT_WIDTH, MAX_ARCS);
-    ///     ...
-    ///     mArcLUT.Bind(2);
+    /// @tparam T anything exposing @c colorStops and @c blendSpace: today
+    ///         @ref Arc and @ref SegmentBoost.
     template <typename T>
     class SpanAtlasLUT : public BaseLUT
     {
     public:
         SpanAtlasLUT() = default;
 
-        /// Re-bake and upload the atlas, but only if it would actually differ
-        /// from the one already on the GPU - see @ref isDirty. Safe (and
-        /// intended) to call every frame.
+        /// Re-bake and upload the atlas if it would differ from the one uploaded
+        /// (@ref isDirty), so it is safe to call on every config change.
         ///
-        /// @param items   source list; only the first @p maxRows are baked,
-        ///                the rest cannot reach the shader anyway.
-        /// @param width   texels per row - the resolution of one item's span.
-        ///                Clamped to >= 2: the row walk below divides by
-        ///                @c width - 1, so 1 would be a division by zero and a
-        ///                row of NaN, and 0 or less would hand
-        ///                @c glTexImage2D an empty image. Today's callers pass
-        ///                a constant, but @c NeonRectConfig::gradientLutSize
-        ///                shows these widths do become host-settable, and
-        ///                @ref GradientRingLUT::Show already guards its own.
-        /// @param maxRows atlas height, matching the shader's array cap.
-        ///                Clamped to >= 1 for the same reason.
+        /// @param items   source list; only the first @p maxRows are baked.
+        /// @param width   texels per row, at least 2 (the row walk divides by
+        ///                @c width - 1).
+        /// @param maxRows atlas height, at least 1: the shader's array cap.
         void Bake(const std::vector<T> &items, int width, int maxRows)
         {
             width = std::max(width, 2);
             maxRows = std::max(maxRows, 1);
 
-            // Clamped BEFORE the dirty check, so the snapshot the check
-            // compares against always describes the texture that was actually
-            // uploaded rather than the arguments that were asked for.
+            // Clamped before the check, so the snapshot describes what was uploaded.
             if (!isDirty(items, width, maxRows))
             {
                 return;
@@ -69,9 +42,8 @@ namespace EdgeLighting
 
             const int rows = static_cast<int>(std::min(items.size(), static_cast<size_t>(maxRows)));
 
-            // Held as a member so a re-bake does no heap allocation after the
-            // first. resize() alone would leave a shrunken atlas's stale tail
-            // in place, so zero the whole thing: "no stops" IS the zero row.
+            // A member, so a re-bake allocates nothing after the first. Zeroed whole: a
+            // row with no stops is the zero row.
             mAtlas.assign(static_cast<size_t>(width) * maxRows * 4, 0);
 
             for (int i = 0; i < rows; ++i)
@@ -81,18 +53,14 @@ namespace EdgeLighting
                 {
                     continue; // row stays zero; shader falls back to base gradient
                 }
-                // Sorted once per row, not per texel - SampleSpan walks the
-                // stops in order and an unsorted list bakes a silently wrong
-                // gradient.
+                // Sorted once per row: SampleSpan needs the stops in order.
                 const std::vector<ColorStop> stops = ColorUtils::SortStops(item.colorStops);
                 unsigned char *row = mAtlas.data() + (static_cast<size_t>(i) * width * 4);
                 for (int x = 0; x < width; ++x)
                 {
                     float t = static_cast<float>(x) / static_cast<float>(width - 1);
-                    // Clamped, not cyclic: this row is a head-to-tail span
-                    // sampled CLAMP_TO_EDGE, so stops that do not reach 0 and 1
-                    // must hold their end colours rather than wrapping. See
-                    // ColorUtils::SampleSpan.
+                    // Clamped, not cyclic: stops that do not reach 0 and 1 hold their end
+                    // colours.
                     glm::vec4 c = ColorUtils::SampleSpan(t, stops, item.blendSpace);
                     row[x * 4 + 0] = ColorUtils::ToByte(c.r);
                     row[x * 4 + 1] = ColorUtils::ToByte(c.g);
@@ -101,8 +69,7 @@ namespace EdgeLighting
                 }
             }
 
-            // CLAMP on U: a row runs head-to-tail, with no wrap at its own
-            // ends. (BaseLUT always clamps V - rows must not bleed together.)
+            // CLAMP on U: a row has no wrap at its ends.
             Upload(mAtlas.data(), width, maxRows, GL_CLAMP_TO_EDGE);
 
             mBaked.clear();
@@ -116,31 +83,17 @@ namespace EdgeLighting
         }
 
     private:
-        /// Exactly the inputs a row is baked from. Snapshotting these rather
-        /// than whole @c T values is the point: comparing whole structs - which
-        /// is what `arcs != mBakedArcs` used to do - re-baked and re-uploaded
-        /// the atlas on every ArcWipe / OutlineTracer / SegmentTravel frame,
-        /// because those animations write exactly the live fields (an arc's
-        /// start / length / intensity, a segment's position / length / boost)
-        /// that ride the UBOs and are re-uploaded every frame regardless. With
-        /// the snapshot narrowed to what a bake actually reads, that whole
-        /// class of false dirty cannot come back.
+        /// What a row is baked from, and nothing else of the item: an animation moving
+        /// an arc's start or a segment's position does not re-bake the atlas.
         typedef struct BakedRow
         {
             std::vector<ColorStop> colorStops;
             BlendSpace blendSpace = BlendSpace::RGB;
         } BakedRow;
 
-        /// Whether an atlas baked from @p items would differ from the one
-        /// currently uploaded.
-        ///
-        /// The comparison is POSITIONAL, not set-wise: the atlas is indexed by
-        /// item index, so swapping two entries swaps their rows even though the
-        /// collection of stops is unchanged.
-        ///
-        /// Items past @p maxRows are ignored on both sides - they cannot reach
-        /// the atlas, so appending or editing a 9th arc when 8 fit is genuinely
-        /// not a change to the texture.
+        /// Whether an atlas baked from @p items would differ from the uploaded one.
+        /// Positional: swapping two items swaps their rows. Items past @p maxRows
+        /// cannot reach the atlas and are ignored.
         bool isDirty(const std::vector<T> &items, int width, int maxRows) const
         {
             if (!HasUploaded() || width != mBakedWidth || maxRows != mBakedRows)

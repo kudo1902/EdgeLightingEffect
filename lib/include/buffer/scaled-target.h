@@ -9,18 +9,15 @@
 
 namespace EdgeLighting
 {
-    /// What a layer's offscreen phase leaves for its composite phase in the
-    /// same frame, in the part the neon, the lens flare and the spotlight all
-    /// keep: whether the phase ran for this frame and the viewport it ran for.
-    /// A host that calls Render without RenderOffscreen (EdgeLightingEffect
-    /// never does) gets the phase run first, when @ref FrameCore::NeedsPrepare.
+    /// What a layer's RenderOffscreen leaves for its Render in the same frame:
+    /// whether it ran, and for which viewport. Render runs it itself when
+    /// @ref FrameCore::NeedsPrepare.
     typedef struct FrameCore
     {
         bool prepared = false;  ///< RenderOffscreen ran for this frame and Render has not consumed it.
         glm::ivec2 viewport{0}; ///< The viewport it ran for.
 
-        /// Start a frame: nothing to composite yet, which stays true on every
-        /// early return of the phase.
+        /// Start a frame, with nothing to composite yet.
         void Begin(const glm::ivec2 &viewportSize)
         {
             prepared = true;
@@ -40,29 +37,22 @@ namespace EdgeLighting
         bool scaledReady = false; ///< The target holds this frame's image: the blit draws.
     } ScaledFrame;
 
-    /// The one reduced-resolution target the neon, the lens flare and the
-    /// spotlight draw into: a thin composition of a @ref SharedBuffer (the
-    /// engine: format tiers, windowed clear, version) and a @ref PassCache (the
-    /// reuse key). Nothing else is shared on purpose. The blit stays in each
-    /// layer, because each reads the buffer differently (the neon applies a
-    /// rect's cuts, the flare and the spotlight dither); whether a layer pins
-    /// its scale to 1.0 (a clipped lamp) is the caller's policy, upstream of
-    /// the target, which releases it.
+    /// A reduced-resolution buffer: a @ref SharedBuffer (format tiers, windowed
+    /// clear, version) and the @ref PassCache that says whether it already holds a
+    /// pass's output. The neon, the lens flare and the spotlight each draw into
+    /// one; the neon keeps its reuse keys elsewhere (NeonRectState) and leaves the
+    /// cache unused.
     ///
-    /// The neon does not use the PassCache inside: it takes only the format
-    /// list and FrameCore, because its pass keys live in @c mOffscreen.cache
-    /// and its buffer is a SharedBuffer registered with the effect.
+    /// The blit is each layer's own, since each reads the buffer differently, and
+    /// so is any rule that pins a layer's scale to 1.0.
     class ScaledTarget
     {
     public:
         typedef SharedBuffer::Format Format;
 
-        /// The format list every reduced buffer uses, best first: half float,
-        /// which holds the slow gradients of a glow, a haze or a cone to a
-        /// fraction of a level (so a pass writes it undithered and a blit
-        /// dithers once per destination pixel), then RGBA8 where half float
-        /// cannot be rendered to (so the pass dithers too). See V32 in
-        /// review-findings.md for why the order matters.
+        /// The formats every reduced buffer uses, best first: half float, which keeps
+        /// slow gradients to a fraction of a level so the blit can dither once per
+        /// destination pixel, then RGBA8, where the pass has to dither.
         static std::vector<Format> DefaultFormats();
 
         /// @p name labels the buffer in log lines; @p consequence says what the
@@ -80,21 +70,18 @@ namespace EdgeLighting
         /// viewport at @p scale.
         static glm::ivec2 SizeFor(const glm::ivec2 &viewport, float scale);
 
-        /// Size to @p texels, bind and clear it whole - under
-        /// @ref PipelineState::Opaque applied through @p gl, which stays applied
-        /// for the draw - and forget the reuse key: a buffer being rewritten describes nothing until Commit.
+        /// Size to @p texels, bind and clear it whole, and forget the reuse key until
+        /// @ref Commit. Applies @ref PipelineState::Opaque through @p gl.
         /// @return false if no format allocates; nothing is bound then.
         bool Begin(GLState &gl, const glm::ivec2 &texels);
 
-        /// SharedBuffer::BeginWrite with its window, origin and grid, for a
-        /// producer that clears and draws a part of a larger grid (the neon).
-        /// Forgets the reuse key as @ref Begin does.
+        /// SharedBuffer::BeginWrite with its window, origin and grid. Forgets the
+        /// reuse key as the other @c Begin does.
         bool Begin(GLState &gl, const glm::ivec2 &texels, const glm::ivec4 &window, const glm::ivec2 &origin,
                    const glm::ivec2 &grid);
 
-        /// Whether the buffer still holds what a pass would draw under @p key:
-        /// allocated, committed under an equal key, and @p bypass (the pass's
-        /// verification bit) not set.
+        /// Whether the buffer still holds what a pass would draw under @p key.
+        /// @p bypass is the pass's verification bit, which forces a redraw.
         bool Reusable(const PassKey &key, bool bypass) const;
 
         /// Record that the pass drew under @p key.
@@ -106,18 +93,16 @@ namespace EdgeLighting
         /// Delete the GL buffer (the tier stays) and forget what it held.
         void Release();
 
-        /// Whether the format the buffer is in keeps sub-level steps, so that a
-        /// pass writes it undithered; false for the 8-bit fallback, where the
-        /// pass must dither into it too.
+        /// See SharedBuffer::HoldsSubLevels.
         bool HoldsSubLevels() const { return mBuffer->HoldsSubLevels(); }
 
-        /// The engine, for what a layer does to it directly.
+        /// The buffer itself, for what a layer does to it directly.
         SharedBuffer &Buffer() { return *mBuffer; }
         const SharedBuffer &Buffer() const { return *mBuffer; }
         SharedBuffer *operator->() { return mBuffer.get(); }
         const SharedBuffer *operator->() const { return mBuffer.get(); }
 
-        /// The engine as a shared pointer, for a registry that holds it.
+        /// The buffer as a shared pointer, for the registry.
         std::shared_ptr<SharedBuffer> Share() const { return mBuffer; }
 
     private:

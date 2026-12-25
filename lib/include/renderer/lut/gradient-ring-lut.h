@@ -11,63 +11,34 @@
 
 namespace EdgeLighting
 {
-    /// The base colour ring baked into a 1 x N RGBA8 texture, shown through the
-    /// cross-fade that carries one stop set into the next.
+    /// The base colour ring baked into an N x 1 RGBA8 texture (REPEAT on U), shown
+    /// through the cross-fade that carries one stop set into the next. Baking the
+    /// ring makes the shaders' cost independent of the stops: a sample is one
+    /// texture lookup.
     ///
-    /// Baking the whole ring on the CPU is what makes the shaders
-    /// colour-stop-agnostic: each perimeter sample becomes one texture lookup
-    /// instead of an in-shader stops walk and HSV/HSL blend. The texture is
-    /// one row, sampled at v = 0.5, REPEAT on U so the sweep wraps.
+    /// The fade is not state of this class: it is a @ref ColorTransition the
+    /// effect stamps into the active config, and @ref Show evaluates it at the
+    /// clock time. So the ring on screen is a pure function of (stops, transition,
+    /// time), and the neon's copy and the debug strip's agree. Fading whole rings
+    /// lets the two stop sets differ in count and position.
     ///
-    /// RGBA8, not float - see @ref BaseLUT, which owns the texture and the
-    /// upload format; the ring quantises through @ref ColorUtils::ToByte on its
-    /// way there.
-    ///
-    /// A colour change does not snap, but the fade is not state of THIS class:
-    /// it is a @ref ColorTransition the effect stamps into the active config
-    /// (the effect sees the clock, so a paused clock freezes the fade), and
-    /// @ref Show evaluates it at the clock time. The ring on screen is then a
-    /// pure function of (stops, transition, time) - the same for the neon's
-    /// copy and the debug strip's, with nothing to keep in step. Fading in LUT
-    /// space (rather than per stop) is what lets a fade run between stop sets
-    /// that differ in count or position.
-    ///
-    /// Owned by NeonRenderer, and by DebugRenderer for its LUT strip. Per frame:
-    ///
-    ///     // OnConfigChanged and Update - the same call, self-guarding
-    ///     mGradientLUT.Show(rect.colorStops, rect.blendSpace, rect.gradientLutSize,
-    ///                       rect.colorTransition, clockTime);
-    ///     // Render
-    ///     mGradientLUT.Bind(0);
+    /// Show is called from OnConfigChanged and Update alike and guards itself.
     class GradientRingLUT : public BaseLUT
     {
     public:
         GradientRingLUT() = default;
 
         /// Show the ring of (@p stops, @p space, @p size) as @p transition has
-        /// carried it to clock time @p time, uploading only when the quantised
-        /// bytes differ from what the texture holds.
+        /// carried it to clock time @p time. Cheap to call every frame: re-bakes only
+        /// when the first three move, and uploads only when the quantised bytes
+        /// change. That second guard matters beyond the upload: the stamp is in the
+        /// neon's emission and field keys, so an upload of equal bytes would redraw
+        /// all of them.
         ///
-        /// That byte guard is load-bearing, not a micro-optimisation:
-        /// @ref BaseLUT::Upload counts EVERY call, and the upload count is part
-        /// of the neon's emission-table key and of both field bakes' schedules.
-        /// A still or landed ring that re-uploaded each frame would re-key all
-        /// of them every frame.
-        ///
-        /// Cheap to call every frame: the target ring is re-baked only when
-        /// (stops, space, size) move, and a landed fade evaluates to the
-        /// target itself.
-        ///
-        /// @param size  ring width in texels. The documented range is 32-256;
-        ///              the floor here is only a guard against a nonsense value
-        ///              reaching glTexImage2D.
-        /// @return true if the ring texture was re-uploaded by this call.
-        ///         Anything CACHED from the ring has to be rebuilt when it is -
-        ///         a fade moves the texture with no config change to announce
-        ///         it, so a consumer gating on OnConfigChanged alone would hold
-        ///         a stale derivative for the length of the fade. The neon
-        ///         emission table is that consumer, and catches it through
-        ///         @ref GetVersion; see @c NeonInstance::isEmissionTableStale.
+        /// @param size  ring width in texels, clamped by ColorUtils::ClampRingSize.
+        /// @return true if this call uploaded. A fade does so with no config change,
+        ///         so anything cached from the ring keys on @ref GetStamp, not on
+        ///         OnConfigChanged.
         bool Show(const std::vector<ColorStop> &stops, BlendSpace space, int size,
                   const ColorTransition &transition, double time)
         {
@@ -89,11 +60,9 @@ namespace EdgeLighting
             return upload(*ring);
         }
 
-        /// Whether every texel of the ring as last uploaded has alpha 255 -
-        /// so a read of its alpha anywhere, filtered or not, is exactly 1.0.
-        /// Tracks the UPLOAD, cross-fade frames included, not the stops. The
-        /// neon skips its pointwise alpha read on a ring like this; see
-        /// @c NeonRenderer's IsPerimeterUnread.
+        /// Whether every texel last uploaded has alpha 255, so an alpha read anywhere
+        /// is exactly 1. The neon skips its pointwise alpha read on such a ring (see
+        /// NeonGeometry's IsPerimeterUnread).
         bool IsOpaque() const { return mOpaque; }
 
     private:
@@ -101,7 +70,7 @@ namespace EdgeLighting
         /// texture's current bytes.
         bool upload(const std::vector<float> &ring)
         {
-            // Held as a member so a fade frame does no heap allocation.
+            // A member, so a fade frame allocates nothing.
             mScratch.resize(ring.size());
             bool opaque = true;
             for (size_t i = 0; i < ring.size(); ++i)
@@ -119,8 +88,7 @@ namespace EdgeLighting
             mOpaque = opaque;
             std::swap(mBytes, mScratch);
 
-            // 1-row 2D texture (sampled at v = 0.5 in the shader). REPEAT on
-            // the U axis lets the gradient sweep wrap naturally.
+            // One row, sampled at v = 0.5; REPEAT wraps the sweep.
             Upload(mBytes.data(), mSize, /*height=*/1, GL_REPEAT);
             return true;
         }

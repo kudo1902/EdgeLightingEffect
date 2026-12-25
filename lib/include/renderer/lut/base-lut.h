@@ -8,77 +8,35 @@
 namespace EdgeLighting
 {
 
-    /// Common ground for the baked colour LUTs: the texture handle, the
-    /// read-only surface their callers get, and the one place the upload
-    /// format policy lives.
+    /// Base of the baked colour LUTs: owns the texture and its upload format.
     ///
-    /// Three invariants are the reason this class exists rather than each LUT
-    /// holding its own @ref Texture2D "Texture2D":
+    ///   - **RGBA8, never float**: edge devices often cannot sample float
+    ///     textures, so LUTs bake on the CPU and quantise through
+    ///     @c ColorUtils::ToByte. @ref Upload is the one place that names a
+    ///     format.
+    ///   - **The texture is a derived value**: only @ref Upload writes it, not
+    ///     even a subclass otherwise, so it always holds the last bake.
     ///
-    ///   - **RGBA8, never float.** Edge devices often lack float-texture
-    ///     support, so every LUT here bakes on the CPU and quantises through
-    ///     @c ColorUtils::ToByte. There is nothing to assert: @ref Upload is
-    ///     the single call site and it passes the format literally, so a LUT
-    ///     cannot ask for anything else.
-    ///   - **A LUT's texture is a derived value.** @c mTexture is private, so
-    ///     not even a subclass can reach @c Texture2D::SetData directly - the
-    ///     only way to write the texture is @ref Upload, and the only thing a
-    ///     caller can do with it is @ref Bind. Whatever the last bake produced
-    ///     is what is on the GPU.
-    ///   - **"Has a texture name" is not "has an image".** A @c Texture makes
-    ///     its name on first use, but an upload only gives it contents later
-    ///     still, and a name can outlive its contents (a context loss).
-    ///     @ref IsValid answers the question callers actually mean - is there
-    ///     something here worth sampling - by tracking @ref Upload. See the
-    ///     note on that method.
-    ///
-    /// Deliberately NOT polymorphic: nothing dispatches on a LUT and nothing
-    /// stores one as a @c BaseLUT*. The destructor is protected rather than
-    /// virtual, which turns deleting through a base pointer into a compile
-    /// error instead of a lifetime bug.
-    ///
-    /// That buys less than it looks like, and the reason is worth knowing
-    /// before anyone "optimises" further: @c Texture (the member's base) has a
-    /// virtual destructor, so @c Texture2D carries a vptr and every LUT pays
-    /// for one - @c sizeof(Texture2D) is 16 for a 4-byte handle. Nothing in
-    /// the tree deletes through a @c Texture*, so that virtual is currently
-    /// unearned, but removing it is a change to a shared GL wrapper used well
-    /// outside the LUTs and is not this class's call to make.
+    /// Not polymorphic: the protected, non-virtual destructor makes deleting
+    /// through a @c BaseLUT* a compile error.
     class BaseLUT
     {
     public:
-        /// Bind for sampling. The only thing a caller may do with the texture.
-        ///
-        /// @note Binds nothing useful before the first @ref Upload - check
-        ///       @ref IsValid if the caller cannot otherwise know a bake has
-        ///       happened.
+        /// Bind for sampling. Until the first @ref Upload there is no image behind
+        /// it: see @ref IsValid.
         void Bind(int unit = 0) const { mTexture.Bind(unit); }
 
-        /// Whether this LUT holds an image worth sampling: a live texture name
-        /// AND at least one completed @ref Upload.
-        ///
-        /// The second half is the point. A freshly constructed LUT already has
-        /// a texture name (see the class note), so a plain
-        /// @c Texture2D::IsValid would report true while the texture has no
-        /// image at all - which in core profile samples as undefined data
-        /// rather than failing loudly.
+        /// Whether this LUT holds an image worth sampling: a texture name can exist,
+        /// or outlive a context loss, with nothing uploaded to it.
         bool IsValid() const { return mTexture.IsValid() && HasUploaded(); }
 
-        /// The raw texture name, for reading the baked image back through
-        /// @c CaptureUtil::ReadTexture2D - the LUT dumps that helper exists
-        /// for. Not for binding (use @ref Bind) and not for writing: the
-        /// texture is a derived value, see the class note.
+        /// The raw texture name, for reading the image back
+        /// (@c CaptureUtil::ReadTexture2D). Not for binding or writing.
         GLuint GetId() const { return mTexture.GetId(); }
 
-        /// Which LUT this is and which image it holds: bumped by EVERY
-        /// @ref Upload (callers filter the uploads that change nothing). A
-        /// consumer that caches something DERIVED from the image names the
-        /// stamp in its key, and so catches every path that moves the texture: a
-        /// re-bake from a config change and a cross-fade frame from
-        /// @c GradientRingLUT::Show alike, with no list of the inputs that cause
-        /// either. The neon's emission table is that consumer; see
-        /// @c NeonInstance::isEmissionTableStale. The id travels with the
-        /// texture on a move and is new for every LUT made.
+        /// Which LUT this is and which image it holds: every @ref Upload bumps it,
+        /// re-bakes and cross-fade frames alike. A pass that reads the texture names
+        /// this in its key. The id moves with the texture.
         const Stamp &GetStamp() const { return mStamp; }
 
         /// The stamp's version; see @ref GetStamp.
@@ -86,75 +44,37 @@ namespace EdgeLighting
 
     protected:
         BaseLUT() = default;
-        /// Protected + non-virtual: subclasses destruct normally, polymorphic
-        /// deletion does not compile.
+        /// See the class comment.
         ~BaseLUT() = default;
 
-        // Declaring the destructor above suppresses the implicit move
-        // operations, and @c Texture2D is move-only - without these the LUTs
-        // would silently become non-movable.
+        // Declaring the destructor suppresses these, and Texture2D is move-only.
         BaseLUT(BaseLUT &&) noexcept = default;
         BaseLUT &operator=(BaseLUT &&) noexcept = default;
 
-        /// Whether @ref Upload has ever run. Subclasses gate their first-bake
-        /// behaviour on this rather than each keeping a private copy: a
-        /// GradientRingLUT with nothing on screen yet must upload whatever it
-        /// is shown, and a SpanAtlasLUT with no texture yet is dirty by
-        /// definition. Both are the same event, so it lives in one place.
-        ///
-        /// False again after a context loss (@ref GLContext): the image died
-        /// with the context, so every such gate re-bakes and re-uploads by
-        /// itself - the owner keeps no "already uploaded" copy to clear. The
-        /// first @ref Upload then re-specifies the regenerated texture, as it
-        /// does for any texture without storage.
+        /// Whether the texture holds an upload made in the current context: false
+        /// before the first and again after a context loss, so a subclass that gates
+        /// its bake on this re-uploads by itself.
         bool HasUploaded() const { return mUploaded && mUploadedGeneration == GLContext::Generation(); }
 
-        /// Upload one baked RGBA8 image and set the sampling policy.
-        ///
-        /// LINEAR both ways: every LUT is sampled at arbitrary positions
-        /// between texels, and the interpolation IS the gradient. V is always
-        /// CLAMP - a ring is a single row, and an atlas's rows must not bleed
-        /// into each other.
-        ///
-        /// Leaves the texture-unit state exactly as it found it. Uploading
-        /// means binding, and @c Texture2D::Bind activates unit 0 - so without
-        /// the save/restore below a bake would silently steal unit 0's binding
-        /// and leave unit 0 active. Today's bakes all run from
-        /// @c OnConfigChanged or @c Update, never between a pass's texture
-        /// binds and its draw, so nothing would observe it; but the whole point
-        /// of hiding the upload behind this class is that a caller should not
-        /// have to know that. Two state queries on a path that only runs when a
-        /// bake is actually dirty is the same trade @c Framebuffer's clear-colour
-        /// save/restore already makes on a per-frame path.
+        /// Upload one baked RGBA8 image and set the sampling: LINEAR, V clamped.
+        /// Puts back the active texture unit and unit 0's binding, so a bake may run
+        /// between a pass's binds and its draw.
         ///
         /// @param data   @p width * @p height * 4 bytes, RGBA8.
-        /// @param wrapS  the axis that actually differs between LUTs:
-        ///               @c GL_REPEAT for a cyclic ring, @c GL_CLAMP_TO_EDGE
-        ///               for spans laid head-to-tail.
+        /// @param wrapS  @c GL_REPEAT for a cyclic ring, @c GL_CLAMP_TO_EDGE for
+        ///               spans laid head-to-tail.
         void Upload(const unsigned char *data, int width, int height, GLint wrapS)
         {
             GLint prevUnit = GL_TEXTURE0;
             glGetIntegerv(GL_ACTIVE_TEXTURE, &prevUnit);
-            // Read the binding on unit 0 specifically - that is the one
-            // Texture2D::Bind() is about to overwrite.
+            // Unit 0 is the one Texture2D::Bind is about to overwrite.
             glActiveTexture(GL_TEXTURE0);
             GLint prevTexture = 0;
             glGetIntegerv(GL_TEXTURE_BINDING_2D, &prevTexture);
 
-            // Allocate only when there is nothing to write into, or the shape
-            // changed; otherwise write over what is there.
-            //
-            // Both do the same job at the same cost in bytes, but SetData
-            // re-specifies - the driver frees and reallocates the texture's
-            // storage every call. That is invisible on a bake, which happens
-            // when the colours change, and not on a fade: GradientRingLUT::Show
-            // re-uploads a same-sized ring EVERY FRAME for the length of the
-            // cross-fade, so this was a texture reallocation per frame per
-            // ring. Sampler state is per-texture-object and survives a
-            // sub-upload, so it only has to be re-sent when the object is
-            // re-specified or the wrap mode actually moves.
-            // A texture regenerated after a context loss has no storage: respecify it
-            // (HasUploaded is false for it), never sub-upload into nothing.
+            // Respecify only when there is no image in this context or the shape
+            // changed: SetData reallocates the storage, and a cross-fade uploads a
+            // same-sized ring every frame.
             const bool respecify = !HasUploaded() || width != mTextureWidth || height != mTextureHeight;
             if (respecify)
             {
@@ -181,30 +101,18 @@ namespace EdgeLighting
 
     private:
         Texture2D mTexture;
-        /// False until the first @ref Upload puts an image in @c mTexture. The
-        /// texture NAME exists from construction, so this is the only thing
-        /// that distinguishes an empty LUT from a baked one.
+        /// Whether @ref Upload has put an image in @c mTexture.
         bool mUploaded = false;
         /// The context generation of the last @ref Upload; see @ref HasUploaded.
         uint64_t mUploadedGeneration = 0;
-        /// Completed @ref Upload calls and this LUT's identity; see
-        /// @ref GetStamp. A 64-bit version cannot wrap in practice.
+        /// See @ref GetStamp.
         Stamp mStamp;
-        /// The shape and sampler state currently in @c mTexture, so @ref Upload
-        /// can tell a same-sized rewrite from a reallocation. Only meaningful
-        /// once @c mUploaded is set.
+        /// The shape in @c mTexture, so @ref Upload can tell a rewrite from a
+        /// reallocation.
         int mTextureWidth = 0;
         int mTextureHeight = 0;
-        /// @note DEFENSIVE, and today unreachable past the first upload: every
-        ///       LUT passes a wrap that is fixed for the life of the object
-        ///       (@c GL_REPEAT from @c GradientRingLUT, @c GL_CLAMP_TO_EDGE
-        ///       from @c SpanAtlasLUT), so the mismatch this guards against
-        ///       cannot currently happen and no test can reach it. It is kept
-        ///       because the alternative failure is silent: a future LUT that
-        ///       varies its wrap would get the FIRST one it ever uploaded with,
-        ///       for every bake after, with nothing to say so. The initial 0 is
-        ///       not a valid GL wrap mode, so it can never collide with a real
-        ///       one before the first upload sets it.
+        /// The wrap last set; 0, no valid wrap, before the first upload. Every LUT
+        /// today keeps one wrap for life.
         GLint mTextureWrapS = 0;
     };
 
