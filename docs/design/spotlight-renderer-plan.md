@@ -512,7 +512,7 @@ was checked.
    scenes were wrong by tens of thousands of pixels.
 
    The closest precedent in this tree is
-   [`docs/perf/lens-flare-perf-review.md`](../perf/lens-flare-perf-review.md), which records
+   [`docs/design/lens-flare-perf-review.md`](lens-flare-perf-review.md), which records
    one change that cannot be byte-identical on any GPU for the same class of
    reason.
 2. **Additivity.** PASSES, byte-identical: scenes 8 and 9 are the same two

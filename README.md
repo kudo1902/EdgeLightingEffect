@@ -167,7 +167,6 @@ docs/                       documentation - see docs/README.md for the index
   guides/                   how it works today, every config field, upgrade notes
   pages/                    HTML pages with diagrams and renders
   design/                   built plans and the studies behind decisions (history)
-  perf/                     the lens flare's performance review
   records/                  progress log, review findings, naming audit
   images/                   every figure (written by tools/)
 

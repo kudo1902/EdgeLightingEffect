@@ -1,5 +1,7 @@
 # Phase D plan - the render kit (findings F2, F4, F10; steps D1-D6)
 
+Status: **D1 to D6 built, 2026-12-15 to 2026-12-19**, each with a note where it differs.
+
 Source: docs/design/architecture-redesign-plan.md:684-735 (Phase D), findings F2/F4/F10 at :58, :60, :66.
 Repo: feature/neon-multi-rect, 5c06fc3 (A-C built). Written 2026-12-14; the owner's decisions are in section 7.
 Paths are under `lib/` unless they start with tools/ or tests/.

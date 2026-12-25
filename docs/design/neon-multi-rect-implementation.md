@@ -5,8 +5,10 @@
 The record of [`neon-multi-rect-plan.md`](neon-multi-rect-plan.md) as it is
 built, one section per step: what was done, the structural choices and why,
 and what each step's gate measured. The plan says what is intended; this says
-what is true. Steps 0, 1, 2, 2b, 3 and 4 are built (2026-12-03, on
-`feature/neon-multi-rect`; step 3 on top of `01b0761`, step 4 on `e232b52`); steps 5 and 6 are not started.
+what is true. Steps 0 to 4 were built on 2026-12-03
+(step 3 on top of `01b0761`, step 4 on `e232b52`) and step 5 on 2026-12-05. Step 6,
+screen between rects, was never built: [`neon-batch-plan.md`](neon-batch-plan.md) adds the
+glows instead.
 
 ## Step 0 - the baseline
 

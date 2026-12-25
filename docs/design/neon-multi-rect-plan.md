@@ -2,8 +2,9 @@
 
 > Since E1 (2026-12-20) a rect no longer owns its geometry or `glowSide`, and the other layers no longer follow rect 0: both live on a `Shape` in `Config::shapes`, `GetPrimaryGeometry()` is removed, and layers name the shape they follow. This document is kept as written; see [`architecture-redesign-plan.md`](architecture-redesign-plan.md) (E1) and [upgrade notes section 21](../guides/upgrade-notes.md#21-shapes-own-geometry-e1).
 
-Status: **proposed 2026-12-03; steps 0-5 built (0, 1, 2, 2b, 3, 4, 5), on `feature/neon-multi-rect`.** What was
-built, and why, is in [`neon-multi-rect-implementation.md`](neon-multi-rect-implementation.md).
+Status: **steps 0 to 5 built, 2026-12-03 to 2026-12-05.** Step 6 was dropped for the
+summed glows of [`neon-batch-plan.md`](neon-batch-plan.md), which also raised the cap of
+four rects this plan sets. What was built, and why, is in [`neon-multi-rect-implementation.md`](neon-multi-rect-implementation.md).
 Written on top of `dce6d45` (`main`). The numbers in section 3 are computed from the tone map's
 formula, not rendered; every other figure is quoted from the documents and
 headers it names. Each step in section 6 says what it has to measure before it

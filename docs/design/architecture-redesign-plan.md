@@ -1,6 +1,8 @@
 # Architecture redesign: plan
 
-Status: **proposed 2026-12-05; nothing built.** Written on top of `132af58`
+Status: **phases A to F built, 2026-12-06 to 2026-12-23**; each step carries a
+"Built" note, and phase F has a plan of its own, [`neon-batch-plan.md`](neon-batch-plan.md),
+where only C7, the measurements on other GPUs, is left. Proposed 2026-12-05, written on top of `132af58`
 (`feature/neon-multi-rect`, multi-rect steps 0-5 built, the step 5 C ABI taken
 out again). It comes from a read-only audit of the whole library; no figure in
 it was measured for this plan - line counts are `wc -l` on that commit, and
@@ -1042,14 +1044,13 @@ build (it already removes `shaders.h.in`); `68a3b3b` does.
 
 ### Phase F - only if more rects are needed (F9)
 
-**F1. Batched neon.** Not scheduled. If `MAX_NEON_RECTS` must exceed 4, or
+**F1. Batched neon.** *Built 2026-12-21 to 2026-12-23 as steps C1 to C6 of*
+[`neon-batch-plan.md`](neon-batch-plan.md). What was proposed here: if `MAX_NEON_RECTS` must exceed 4, or
 the multi-rect plan's D1 (screen between rects) shows the notch on the
 target device: per-rect data in uniform blocks, one gather over every rect's
 perimeter, one shading pass over the union of the rects' glow quads, the
 combine and the per-rect buffers gone. A plan of its own when it is wanted;
-it depends on D2 and D3. Planned 2026-12-20 in
-[`neon-batch-plan.md`](neon-batch-plan.md): a step F0 that decides on
-evidence, the cheaper options for each trigger, and the batch in stages.
+it depends on D2 and D3.
 
 ## 6. Verification
 

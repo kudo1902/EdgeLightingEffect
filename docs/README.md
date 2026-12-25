@@ -10,13 +10,12 @@ The folders sort the documents by what they are for:
 | [`guides/`](guides/) | how the library works today, and what every field does | you use, extend or upgrade it |
 | [`pages/`](pages/) | HTML pages with diagrams and renders - open them in a browser | you want the picture before the prose |
 | [`design/`](design/) | plans that have been built, and the measured studies behind specific decisions | you are about to change the code they describe |
-| [`perf/`](perf/) | the lens flare's performance review, with its measurements | you are about to change the flare for speed |
 | [`records/`](records/) | the progress log, the review findings, the naming audit and the 2026-12-20 deep audit | you want to know where the work stands or why something is the way it is |
 | [`images/`](images/) | every figure, shared by all of the above; written by `tools/` | - |
 | [`doxygen/`](doxygen/) | the `Doxyfile` for an HTML reference of every header, and how to keep its references resolving | you want the API by type and member, or your `@ref` fails the `doxygen-refs` gate |
 
-The plans in `design/` are **historical**: each one says at its top that it has
-been built, and what it describes may have moved since. They are
+The plans in `design/` are **historical**: each one's status line says what was
+built, and what it describes may have moved since. They are
 kept for the reasoning and the measurements, not as instructions.
 
 ## Start here
@@ -64,16 +63,11 @@ Built plans:
 | [`neon-glow-cover-resolution-plan.md`](design/neon-glow-cover-resolution-plan.md) | The glow coverage table sized per light type, and what it measured. |
 | [`neon-shader-cleanup-plan.md`](design/neon-shader-cleanup-plan.md) | The neon's program slots and shader variants before the cleanup, and why each was kept or cut. |
 | [`spotlight-renderer-plan.md`](design/spotlight-renderer-plan.md) | The spotlight's design and the offscreen verification behind it. |
-
-Proposed, not built yet (the status line at the top says how far each got):
-
-| document | what it is |
-| -------- | ---------- |
-| [`neon-multi-rect-plan.md`](design/neon-multi-rect-plan.md) | 2-4 rects, each with its own neon, glows overlapping: one `NeonRenderer` with an instance per rect, composited over in z-order, and the shared buffer as every rect combined. Steps, checks, risks and open decisions. |
-| [`neon-batch-plan.md`](design/neon-batch-plan.md) | Phase F of the redesign (2026-12-20, nothing built): whether more than four rects or the notch where two glows' hues cross needs a batched neon, the cheaper options for each trigger, and the batch in stages - rect data in blocks and atlased tables (byte-identical), then one shading pass that sums the rects before one tone map, the per-rect masks after it, a new blit / ring partition and dirty-window skips |
-| [`neon-multi-rect-implementation.md`](design/neon-multi-rect-implementation.md) | What has been built of that plan and why, one section per step: steps 0-1 (the baseline, and `NeonRenderer` split into `NeonPrograms` + `NeonInstance`, byte-identical). |
-| [`architecture-redesign-plan.md`](design/architecture-redesign-plan.md) | The library's architecture audited (2026-12-05) and a phased redesign with backward compatibility not a constraint: a CPU test target, one field table behind equality / animations / the demo UI, a frame contract with one owner of time, versioned resources keying the neon's passes, one reduced-resolution target, shapes owning geometry, private GL headers. Every step gated, most byte-identical. |
-| [`render-kit-plan.md`](design/render-kit-plan.md) | Phase D of the redesign in detail (2026-12-14, nothing built): each hand-written skip key, GL-state call, string uniform and scaled buffer as found, the design of versioned resources, `PassKey`, `ScaledTarget`, `PipelineState`, uniform handles and context loss, the commit split with the gates each commit needs, the risks, and the owner's decisions. |
+| [`neon-multi-rect-plan.md`](design/neon-multi-rect-plan.md) | Several rects, each with its own neon: one `NeonRenderer` with an instance per rect, drawn in z-order, and a shared buffer that holds them all. |
+| [`neon-multi-rect-implementation.md`](design/neon-multi-rect-implementation.md) | What was built of that plan and why, one section per step, with what each gate measured. |
+| [`architecture-redesign-plan.md`](design/architecture-redesign-plan.md) | The 2026-12-05 audit of the whole library and the phased redesign it led to: a CPU test target, one field table, one owner of time, versioned resources, one scaled target, shapes that own geometry. Each step has a "Built" note. |
+| [`render-kit-plan.md`](design/render-kit-plan.md) | Phase D of the redesign in detail: `PassKey`, `ScaledTarget`, `PipelineState`, uniform handles and context loss, with the owner's decisions. |
+| [`neon-batch-plan.md`](design/neon-batch-plan.md) | Phase F: overlapping glows that add before one tone map, crossing rings at full resolution, and 16 rects. Built except C7, the measurements on other GPUs. |
 
 Studies of specific mechanisms:
 
@@ -86,12 +80,7 @@ Studies of specific mechanisms:
 | [`corner-crease-and-filament-nyquist.md`](design/corner-crease-and-filament-nyquist.md) | The analytic emission's corner and filament defects and their fixes. Read before touching the halo / bloom or filament blocks. |
 | [`glow-side-comparison.md`](design/glow-side-comparison.md) | Edges as coverage on the graded output, and the one-sided cut moved into the blit. |
 | [`glow-inner-reach.md`](design/glow-inner-reach.md) | The glow quad's interior hole with no cutoff set, and the proof it changes no pixel. |
-
-## perf/
-
-| document | what it is |
-| -------- | ---------- |
-| [`lens-flare-perf-review.md`](perf/lens-flare-perf-review.md) | Why the flare was the most expensive layer, and the five changes that halved it. Read before touching `lens-flare.frag`'s ghost loop. |
+| [`lens-flare-perf-review.md`](design/lens-flare-perf-review.md) | Why the flare was the most expensive layer, and the five changes that halved it. Read before touching `lens-flare.frag`'s ghost loop. |
 
 What the neon costs and which knobs move it is in section 3.9 of
 [`guides/effect-reference.md`](guides/effect-reference.md); how to measure it
@@ -110,9 +99,9 @@ is the `time` section of
 ## Adding a document
 
 Put it in the folder its purpose names, link it from this page, and link
-images as `../images/<topic>/...`. Run the link check the restructure used
-(every relative link and every `docs/...` path in the tree must resolve) after
-moving or renaming anything here.
+images as `../images/<topic>/...`. Run
+`python3 tools/check-doc-links.py` after moving or renaming anything here: every
+relative link and every `docs/...` path in the tree must resolve.
 
 ## Removed
 

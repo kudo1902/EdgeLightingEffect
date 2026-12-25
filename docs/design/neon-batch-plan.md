@@ -1,7 +1,9 @@
 # Phase F: more neon rects, and glows that add where they cross
 
-Proposed 2026-12-20. Step F0's desktop evidence is in (section 3.1); nothing of
-option C is built. Phase F of
+Status: **C1 to C6 built, 2026-12-21 to 2026-12-23** (section 4, a "built" note
+per step): up to four rects' glows add before one tone map, and `MAX_NEON_RECTS`
+is 16. **C7, the measurements on other GPUs, needs the hardware.** Sections 1 and
+2 describe the tree before it. Proposed 2026-12-20. Phase F of
 [`architecture-redesign-plan.md`](architecture-redesign-plan.md) (finding F9:
 "multi-rect is N copies of a single-rect pipeline"). That plan gives it one
 paragraph and two triggers. This document turns it into steps, and first asks
