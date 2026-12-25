@@ -41,6 +41,28 @@ functions. That made the grid check, until now run by hand, a CPU test: no lamp
 writes more than its share of half an 8-bit step outside its strip. Spotlight
 digests and the cover set byte-identical, ctest 652/652.
 
+### Tests and tools: same treatment
+
+`neon-scale-check` had its weight in two files. `sequence.cpp` (2455 lines) is now the
+runs and their judging (850), with the random sequences, the hand-written ones and the
+isolation checks each in a file of their own (`sequence-random.cpp`,
+`sequence-scripted.cpp`, `sequence-isolation.cpp`): both kinds of sequence are plain
+lists of steps, so one function draws either. `main.cpp` (1210 -> 122) is the log filter
+and a table of modes; `generate` and `check` are `page.cpp`, `time` is `time.cpp`, `diff`
+is `cover-diff.cpp`. Eighteen headers of one declaration each are one `modes.h`, and the
+frame comparison, the hash, the still-frame timing, the buffer probe and `MakeRect`,
+which two to five modes each had a copy of, are in `harness` or `instances-common.h`.
+
+The tool no longer builds standalone against another checkout (`-DEL_ROOT`). It took
+probes of old headers, a table of renamed ones, a second `config-shapes.h` and some
+sixty `#if`s, which every header move had to keep in step. What is lost: today's checks
+cannot run against older code. Each older commit still has its own tool, and the README
+says how to compare two. `presets diff --legacy-paths` stays: it reads recorded results
+from before E1, not old code.
+
+In `tests/`, the GL stubs and the log capture two files each had a copy of are in
+`test-helpers.h`, and the README names all files (fourteen were missing), grouped.
+
 ### Header comments
 
 Every header read and its comments cut to what a thing means, its contract,
