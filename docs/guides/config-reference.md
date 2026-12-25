@@ -527,7 +527,7 @@ bound render the same pixels, so the slider past it is dead.
 | Field | Clamp | Where it comes from | Evidence |
 |---|---|---|---|
 | `geometry.cornerRadius` | `[0, min(w,h)/2]` | every consumer | `150` = `151` = `400` on 420x300 |
-| `ClipArea.cornerRadius` | `[0, min(w,h)/2]` | `spotlight-renderer.cpp` | `200` = `201` = `900` on a 500x400 area |
+| `ClipArea.cornerRadius` | `[0, min(w,h)/2]` | `DeriveClip` in `spotlight-strips.cpp` | `200` = `201` = `900` on a 500x400 area |
 | `neon.resolutionScale` | `[0.001, 1.0]` | `MIN_RESOLUTION_SCALE` | `0.0005` = `0.001`; `1.0` = `1.5` = `4.0` |
 | `lensFlare.resolutionScale` | `[0.001, 1.0]` | `MIN_FLARE_RESOLUTION_SCALE` | same shape |
 | `spotlight.resolutionScale` | `[0.125, 1.0]` | `MIN_RESOLUTION_SCALE` | `0.001` = `0.0625` = `0.125`; `0.126` differs by 7/255 |
@@ -546,12 +546,12 @@ bound render the same pixels, so the slider past it is dead.
 | `droplets.bandWidth` | `>= 1 px` | `droplets-renderer.cpp:47` | `0` = `0.5` = `1.0` |
 | `lensFlare.rayDensity` | `[0, 1]` | `lens-flare-renderer.cpp:312` | `1.0` = `1.5` = `10.0` |
 | `lensFlare.size` | `>= 0` | disc radius | `-2` = `-0.5` = `0` |
-| `SpotLight.beamAngle` | `[0, 170]` deg | `spotlight-renderer.cpp:362` | `170` = `171` = `180` = `360` |
+| `SpotLight.beamAngle` | `[0, 170]` deg | `DeriveLamp` in `spotlight-strips.cpp` | `170` = `171` = `180` = `360` |
 | `SpotLight.throwLength` | `>= 1 px` | `SPOT_MIN_THROW` | `0` = `0.5` = `1.0` |
 | `SpotLight.apertureWidth` | `>= 1 px` | `SPOT_MIN_APERTURE` | `0` = `0.5` = `1.0` |
-| `SpotLight.bloomRadius` | `>= 1 px` | `spotlight-renderer.cpp:375` | `0` = `0.5` = `1.0` |
-| `SpotLight.softness` | `[0, 1]` | `spotlight-renderer.cpp:409` | `-1` = `0`; `1.0` = `1.5` = `3.0` |
-| `SpotLight.spreadFalloff` | `[0, 2]` | `spotlight-renderer.cpp:371` | `2.0` = `3.0` = `4.0` |
+| `SpotLight.bloomRadius` | `>= 1 px` | `DeriveLamp` in `spotlight-strips.cpp` | `0` = `0.5` = `1.0` |
+| `SpotLight.softness` | `[0, 1]` | `DeriveLamp` in `spotlight-strips.cpp` | `-1` = `0`; `1.0` = `1.5` = `3.0` |
+| `SpotLight.spreadFalloff` | `[0, 2]` | `DeriveLamp` in `spotlight-strips.cpp` | `2.0` = `3.0` = `4.0` |
 | `SpotLight.colorTemp` | `[1800, 8000]` K | `KELVIN_TABLE` ends | `500` = `1700` = `1800`; `8000` = `8100` = `10000` |
 | `arcs` / `segmentBoosts` / `lamps` | first 8 | the three `MAX_*` caps | holding the first 8 fixed, `8` = `9` = `24`, exactly |
 

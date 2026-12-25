@@ -178,6 +178,8 @@ scaled buffer (RenderOffscreen) and that buffer onto the
 framebuffer (Render).
 ```
 
+## `renderer/spotlight/spotlight-strips.cpp`
+
 ### The strip bound: a union, not a sum
 
 ```text
@@ -332,7 +334,7 @@ WHY THIS SHIFTS THE LOOK SLIGHTLY, AND WHY THAT IS AN IMPROVEMENT
   moves a hard edge by a pixel rather than sliding a gradient.
 ```
 
-## `renderer/neon/neon-inputs-geometry.cpp`
+## `renderer/neon/neon-inputs.cpp`
 
 ### Two margins: the shader's and the rasteriser's
 

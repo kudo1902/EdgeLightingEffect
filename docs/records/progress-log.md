@@ -29,6 +29,18 @@ takes `neon-rect-types.h` instead of all of `neon-instance.h`. No function body
 changed. Cover set byte-identical, ctest 646/646, `check`, `uniforms`, `mirrors` and
 `context-loss` pass.
 
+### Fewer sources, and the spotlight's strips on their own
+
+`lib/src` 46 -> 43 files. `neon-instance-ensure.cpp` and `-render.cpp` are back in
+`neon-instance.cpp`, `neon-inputs-geometry.cpp` in `neon-inputs.cpp`,
+`neon-rect-keys.cpp` in `neon-rect-state.cpp`: small pieces apart from the file they
+belong to, each result under 440 lines. The other way, `spotlight-renderer.cpp`
+(947 lines, the one source past the 800-line ceiling) gave its strip solve to
+`spotlight-strips.{h,cpp}`, GL-free, with the 224-line `buildStrips` cut into five
+functions. That made the grid check, until now run by hand, a CPU test: no lamp
+writes more than its share of half an 8-bit step outside its strip. Spotlight
+digests and the cover set byte-identical, ctest 652/652.
+
 ### Header comments
 
 Every header read and its comments cut to what a thing means, its contract,

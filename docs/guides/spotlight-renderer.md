@@ -98,7 +98,7 @@ in [`review-findings.md`](../records/review-findings.md) for the measurements, i
 what the noise costs an eight-lamp rig.
 
 If you are chasing a straight edge in this layer, read V11 before reading
-`buildStrips`: the reported symptom points at the geometry and the cause was
+`BuildStrips` (`spotlight-strips.cpp`): the reported symptom points at the geometry and the cause was
 not the geometry.
 
 ### The highlights roll off, so a hot core keeps its colour

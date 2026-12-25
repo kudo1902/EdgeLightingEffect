@@ -1133,7 +1133,7 @@ and re-run it before shipping a lower value.
 
 ### Strip rebuild
 
-`SpotlightRenderer::buildStrips` runs whenever `Config::spotlight` or the
+`SpotlightRenderer::uploadStrips` (`buildStrips` then) runs whenever `Config::spotlight` or the
 resolved clip changes, so every frame under an animation of a lamp. Over 2,000
 rebuilds, best of nine runs: about 20 us for one lamp and 32 us for eight, the
 upload of at most 37 KB included, or 0.1 - 0.2% of a 16.7 ms frame. Taken

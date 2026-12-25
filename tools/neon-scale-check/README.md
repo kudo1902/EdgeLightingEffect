@@ -549,7 +549,7 @@ shade uniform list plus the mesh stamp from `makeShadeKey` is caught, as is
 dropping the emission stamp from the gather key and the gather's viewport
 entry; most SINGLE inputs dropped from `makeShadeKey` survive, because another
 key term shadows them (the shadows are written beside the keys in
-`neon-rect-keys.cpp`). The two field keys are guarded loosely: field reuse shows
+`neon-rect-state.cpp`). The two field keys are guarded loosely: field reuse shows
 only in the `normal` run, whose bound is 2 levels, and a stale field stayed
 inside it - review finding H1 (the keys first lacked the sample count and the
 sample block) could not be shown failing by any case until the `field-rebake`
@@ -1312,11 +1312,8 @@ lit pixels apart); the blit's dither amplitude x16 fails checks 1 (0.5, 9-11
 levels over 8) and 3 (8-9 over 6). The 8-bit fallback prints the library's
 "RGBA16F unavailable" ERROR line per effect; that is expected.
 
-The strip bound (`SolveConeAcross`, the grid check in `buildStrips`'s widening
-note) is NOT checked here: it needs the shader's term stack evaluated per
-fragment against the strip geometry, and the strip VBO is private to
-`SpotlightRenderer`. It would take a library hook (a test seam that returns the
-strips, or a debug switch widening them to the viewport to diff against).
+The strip bound (`SolveConeAcross`) is NOT checked here: it is held to the
+shader's falloff on the CPU, by `tests/spotlight-strips-test.cpp`.
 `--time` times still frames of the rig alone (1 and 5 lamps, scales 1.0, 0.5 and
 0.25, 1080p and 4K; `Update` + `Render` + `glFinish`, min of 5 runs of the mean of
 40): the measurement behind D3 not giving the spotlight a reuse key - skipping
