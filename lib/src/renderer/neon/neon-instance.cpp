@@ -272,7 +272,7 @@ namespace EdgeLighting
             //
             // ONE full-res transform, handed to both: their partition holds only if
             // the edges they share land on bit-identical positions, which takes the
-            // same vertex floats, the same vertex stage (neon.vert's invariant
+            // same vertex floats, the same vertex stage (quad.vert's invariant
             // gl_Position) and the same uMVP. Tested by `neon-scale-check
             // partition`.
             const glm::mat4 fullResMvp =

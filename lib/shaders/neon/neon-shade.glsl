@@ -520,7 +520,7 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     float sideSoft = max(uGlowSideSoftness, sideAA);
 
     // How far the ramp reaches back across the line: half a pixel, as far as the
-    // fill's box filter does (black-rect.frag). The cut is ANCHORED at the line and
+    // fill's box filter does (neon-fill.frag). The cut is ANCHORED at the line and
     // feathers INTO the lit side.
     //
     // THE RING ONLY. For pass 1b the blit applies the cut, and what is left here is

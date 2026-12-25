@@ -8,7 +8,7 @@ Over lib/shaders/**/*.{vert,frag,glsl} and the four lib/include/renderer/*/*-tun
    restricted targets the library ships against. Per-index data goes in a
    `layout(std140) uniform Name { ... };` block, whose members may be arrays.
 2. ASCII only, comments included (a shader source is embedded as a raw string).
-3. neon.vert declares `invariant gl_Position`: the blit and the edge ring draw
+3. quad.vert declares `invariant gl_Position`: the blit and the edge ring draw
    through it and tile the frame only if their positions agree bit for bit.
 4. No derivative (fwidth, dFdx, dFdy) inside lens-flare.frag's circle(): its
    gates make the control flow non-uniform, where a derivative is undefined.
@@ -79,7 +79,7 @@ def rule_ascii(raw):
 
 def rule_invariant(code):
     if not re.search(r"\binvariant\s+gl_Position\s*;", code):
-        yield 1, "neon.vert must declare `invariant gl_Position;`"
+        yield 1, "quad.vert must declare `invariant gl_Position;`"
 
 
 def function_body(code, name):
@@ -119,7 +119,7 @@ def check_text(rel, raw):
     code = strip_comments(raw.decode("utf-8", errors="replace"))
     problems += rule_uniform_arrays(code)
     problems += rule_time_uniform(code)
-    if rel.endswith("neon.vert"):
+    if rel.endswith("quad.vert"):
         problems += rule_invariant(code)
     if rel.endswith("lens-flare.frag"):
         problems += rule_circle_derivative(code)
@@ -138,9 +138,9 @@ def self_test():
         ("plain uniform", "a.frag", "uniform vec4 uFoo;\n", False),
         ("non-ASCII", "a.frag", "// caf\u00e9\nint x;\n", True),
         ("ASCII", "a.frag", "// cafe\nint x;\n", False),
-        ("neon.vert without invariant", "neon.vert", "void main() {}\n", True),
-        ("neon.vert with invariant", "neon.vert", "invariant gl_Position;\nvoid main() {}\n", False),
-        ("invariant only in a comment", "neon.vert", "// invariant gl_Position;\nvoid main() {}\n", True),
+        ("quad.vert without invariant", "quad.vert", "void main() {}\n", True),
+        ("quad.vert with invariant", "quad.vert", "invariant gl_Position;\nvoid main() {}\n", False),
+        ("invariant only in a comment", "quad.vert", "// invariant gl_Position;\nvoid main() {}\n", True),
         ("fwidth in circle", "lens-flare.frag",
          "vec3 circle(vec2 p, float s)\n{\n    float w = fwidth(s);\n    return vec3(w);\n}\n", True),
         ("dFdx in circle", "lens-flare.frag",
@@ -183,7 +183,7 @@ def main():
         rel = path.relative_to(ROOT).as_posix()
         for number, message in check_text(rel, path.read_bytes()):
             problems.append(f"{rel}:{number}: {message}")
-    for required in ("neon.vert", "lens-flare.frag"):
+    for required in ("quad.vert", "lens-flare.frag"):
         if not any(p.name == required for p in files):
             problems.append(f"{required} not found: the check has lost its files")
     if len(files) < MIN_FILES:

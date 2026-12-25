@@ -459,7 +459,7 @@ namespace NeonGuideFigures
         /// background everywhere else: one pass's own output, cut out of a
         /// frame that other passes also drew into. Exact when the passes tile
         /// without overlap, as the blit and the ring do - the redraw goes
-        /// through neon.vert, so it rasterises to the same pixels.
+        /// through quad.vert, so it rasterises to the same pixels.
         Canvas OnlyWhereDrawn(const Canvas &frame, const DrawRecord &record)
         {
             OffscreenCapture mask;

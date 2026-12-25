@@ -8,7 +8,7 @@
 #
 # One folder per layer, the same names as lib/include/renderer/: a program and
 # the chunks (*.glsl) it includes sit in the folder of the layer that draws it.
-# neon.vert is at the top because every layer draws with it.
+# quad.vert is at the top because every layer draws with it.
 #
 # A new shader is one new file and one new line here. Everything else - the
 # chunks it includes, the tuning headers - is named by `#include` lines in the
@@ -16,7 +16,7 @@
 # Files that are only ever included (*.glsl) are not programs and do not belong
 # here.
 set(EDGE_LIGHTING_SHADERS
-    neon.vert
+    quad.vert
 
     neon/neon.frag
     neon/neon-field-bake.frag
@@ -34,7 +34,7 @@ set(EDGE_LIGHTING_SHADERS
     neon/neon-batch-tile-field.frag
     neon/neon-field.frag
     neon/neon-ring-field.frag
-    neon/black-rect.frag
+    neon/neon-fill.frag
 
     droplets/droplets.frag
 

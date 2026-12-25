@@ -108,7 +108,7 @@ namespace NeonScaleCheck
         } Coverage;
 
         /// Replay @p blit and @p ring - their own vertex arrays and recorded
-        /// uMVP, through neon.vert, so the same pixels as the real draws - into
+        /// uMVP, through quad.vert, so the same pixels as the real draws - into
         /// one target, additively, the blit counting in red and the ring in
         /// green, and count what lands where.
         ///

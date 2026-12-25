@@ -114,7 +114,7 @@ config is the one a seed always named. The
 command watches the frame through `PassRecorder`
 ([`tools/common/pass-recorder.h`](../common/pass-recorder.h)), replays the
 blit's and the ring's own triangles - their vertex arrays and recorded `uMVP`,
-through the library's `neon.vert` - additively into a coverage target, and
+through the library's `quad.vert` - additively into a coverage target, and
 fails on:
 
 - any pixel covered more than once;
@@ -138,7 +138,7 @@ failure, and `check` catches it.
 
 What it rests on: the two vertex arrays are emitted from the same floats
 (`NeonInputs::SetupRingGeometry`), drawn through one full-res transform `Render` builds for
-both, by programs that share `neon.vert`'s `invariant gl_Position`. Every edge
+both, by programs that share `quad.vert`'s `invariant gl_Position`. Every edge
 is axis-aligned and the transform has no rotation, so collinear edges agree
 exactly even where they meet at T-junctions. Run this after touching any of
 those, and on every GPU the scaled path ships to: the last of them is a
@@ -1108,7 +1108,7 @@ target; the renderers feed `FrameContext::viewportOrigin`):
 
 | reader | what it does with the position |
 | ------ | ------------------------------ |
-| `black-rect.frag` | the opaque fill's SDF against the rect centre |
+| `neon-fill.frag` | the opaque fill's SDF against the rect centre |
 | `neon-blit.frag` | the one-sided cut and cutoffs against the rect centre |
 | `neon-grade.glsl` `neonDither` | the output noise (the blit, the edge ring and the ring field composite) |
 | `droplets.frag` | the band position and the drop grid's uv |

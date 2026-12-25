@@ -113,7 +113,7 @@ namespace EdgeLighting
         ShaderProgram fieldBake;          ///< P1f and P1r, neon-field-bake.frag. Built on the first field-eligible frame.
         ShaderProgram fieldComposite;     ///< P1c, neon-field.frag. Built with it.
         ShaderProgram combine;            ///< neon-combine.frag, into the combined shared buffer. Built on the first frame with two or more rects drawing.
-        ShaderProgram fill;               ///< P2a, black-rect.frag. Built the first time a fill draws through it.
+        ShaderProgram fill;               ///< P2a, neon-fill.frag. Built the first time a fill draws through it.
         ShaderProgram blit;               ///< P2b, neon-blit.frag. Built on the first frame.
         ShaderProgram ring;               ///< P2c, neon.frag again, its own object (one object per target). Built on the first frame.
         ShaderProgram ringFieldComposite; ///< P2r, neon-ring-field.frag. Built on the first ring-field-eligible frame.
@@ -176,7 +176,7 @@ namespace EdgeLighting
         static constexpr unsigned int BLOCK_RECT = 1u << 3;    ///< RectBlock
         static constexpr unsigned int BLOCK_BATCH = 1u << 4;   ///< BatchBlock
 
-        /// Build @p program from @p fragSrc over neon.vert, once. Returns true if it is
+        /// Build @p program from @p fragSrc over quad.vert, once. Returns true if it is
         /// ready; a failure is recorded under @p programBit, logged once with
         /// @p consequence, and never retried. @p blocks (@c BLOCK_*) names the uniform
         /// blocks the source declares, to bind.

@@ -3,7 +3,7 @@
 precision highp float;
 
 // LensFlareRenderer's composite of its reduced buffer over the caller's
-// framebuffer, below resolutionScale 1.0. Drawn with neon.vert over an NDC quad at
+// framebuffer, below resolutionScale 1.0. Drawn with quad.vert over an NDC quad at
 // an identity uMVP, so vPos is NDC, under the premultiplied over.
 //
 // This is where the scaled path DITHERS: once per destination pixel, after the

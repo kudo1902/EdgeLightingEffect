@@ -274,13 +274,13 @@ namespace EdgeLighting
 
     bool DebugRenderer::setupShaders()
     {
-        // Both reuse the neon vertex shader (uMVP + aPos -> vPos), so the strip
+        // Both reuse the shared vertex shader (uMVP + aPos -> vPos), so the strip
         // respects the glow's transform and each marker is placed by its own model
         // matrix.
-        mLUTDebugShader = ShaderProgram(ShaderSource::NEON_VERT_SRC,
+        mLUTDebugShader = ShaderProgram(ShaderSource::QUAD_VERT_SRC,
                                         ShaderSource::NEON_LUT_DEBUG_FRAG_SRC,
                                         "DebugRenderer.LUTDebug");
-        mStopMarkerShader = ShaderProgram(ShaderSource::NEON_VERT_SRC,
+        mStopMarkerShader = ShaderProgram(ShaderSource::QUAD_VERT_SRC,
                                           ShaderSource::NEON_STOP_MARKER_FRAG_SRC,
                                           "DebugRenderer.StopMarker");
         // The box keeps its own minimal vertex shader: a line list has nothing to
@@ -288,9 +288,9 @@ namespace EdgeLighting
         mWireframeShader = ShaderProgram(ShaderSource::WIREFRAME_VERT_SRC,
                                          ShaderSource::WIREFRAME_FRAG_SRC,
                                          "DebugRenderer.Wireframe");
-        // The shared-buffer inset reuses the neon vertex shader too: its quad
+        // The shared-buffer inset reuses the shared vertex shader too: its quad
         // is placed by uMVP and the fragment reads vPos as inset-local px.
-        mSharedBufferShader = ShaderProgram(ShaderSource::NEON_VERT_SRC,
+        mSharedBufferShader = ShaderProgram(ShaderSource::QUAD_VERT_SRC,
                                             ShaderSource::SHARED_BUFFER_DEBUG_FRAG_SRC,
                                             "DebugRenderer.SharedBuffer");
         // Handles resolve once per link; a program that failed to build gives

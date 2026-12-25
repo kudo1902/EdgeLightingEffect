@@ -250,7 +250,7 @@ namespace EdgeLighting
         void SetupFillGeometry(NeonRectState &inst, const InstanceConfig &config)
         {
             // Bound the opaque fill with geometry, as @ref SetupGeometry bounds the
-            // glow: black-rect.frag discards everything outside the band, but a
+            // glow: neon-fill.frag discards everything outside the band, but a
             // discarded fragment costs nearly what a kept one does. FULL-RES and
             // unscaled, since the fill draws on the caller's framebuffer.
             //
@@ -266,7 +266,7 @@ namespace EdgeLighting
 
             // How far the fill's coverage can run past each side of the rect edge:
             // to the END of that side's feather (GetCutoffEnd), whose floor is
-            // black-rect.frag's `aa`, a nominal ONE pixel. SAFETY covers what the
+            // neon-fill.frag's `aa`, a nominal ONE pixel. SAFETY covers what the
             // CPU cannot see of `aa` (~1.4 px on a diagonal) plus rounding.
             // Covering a few px too many is free; too few would clip the feather.
             constexpr float FILL_EDGE_SAFETY = 3.0f;

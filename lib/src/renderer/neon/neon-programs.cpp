@@ -34,7 +34,7 @@ namespace EdgeLighting
             return false;
         }
 
-        program = ShaderProgram(ShaderSource::NEON_VERT_SRC, fragSrc, name);
+        program = ShaderProgram(ShaderSource::QUAD_VERT_SRC, fragSrc, name);
         if (!program.IsValid())
         {
             mFailedPrograms |= programBit;
@@ -99,7 +99,7 @@ namespace EdgeLighting
         // Built on first use: a large program (~10 ms on an AMD Radeon Pro 5300M)
         // that a uniformly lit ring never needs.
         //
-        // The neon vertex shader over the NDC quad, the fragment shader keyed off
+        // The shared vertex shader over the NDC quad, the fragment shader keyed off
         // gl_FragCoord, as in the emission pre-pass.
         return ensureProgram(glowCover, ShaderSource::NEON_GLOW_COVER_FRAG_SRC, "NeonRenderer.GlowCover",
                              PROGRAM_GLOW_COVER, BLOCK_SEGMENT | BLOCK_ARC, "a partly lit ring will draw no glow",
@@ -188,7 +188,7 @@ namespace EdgeLighting
     {
         // Built on first use: a host that never sets an OpaqueMode, or whose fill
         // is always a clear, never compiles it.
-        return ensureProgram(fill, ShaderSource::BLACK_RECT_FRAG_SRC, "NeonRenderer.Fill",
+        return ensureProgram(fill, ShaderSource::NEON_FILL_FRAG_SRC, "NeonRenderer.Fill",
                              PROGRAM_FILL, 0, "opaque mode will draw no fill",
                              [this](ShaderProgram &p) { fillUniforms = NeonUniforms::Fill::Link(p); });
     }

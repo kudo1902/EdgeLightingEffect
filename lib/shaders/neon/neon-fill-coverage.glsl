@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// The opaque fill's coverage of one fragment. Shared by the fill (black-rect.frag)
+// The opaque fill's coverage of one fragment. Shared by the fill (neon-fill.frag)
 // and the batched composites (neon-batch.glsl), which take the fill of every rect
 // IN FRONT of a rect off that rect's light.
 //
@@ -43,7 +43,7 @@ float neonFillCoverage(vec2 localPos, float d, float aa, vec2 halfSize, float ra
     // bandOuterDistance is a second sdRoundBox. `aa` comes from a derivative and
     // must stay with the caller, above any control flow the compiler cannot prove
     // uniform; the modes are arms of one chain, not early returns, for the same
-    // reason (black-rect.frag).
+    // reason (neon-fill.frag).
     //
     // Notes: docs/design/source-notes.md, "The band boundaries, inside their arms".
     float coverage = 0.0;

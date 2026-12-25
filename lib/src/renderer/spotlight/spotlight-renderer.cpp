@@ -363,7 +363,7 @@ namespace EdgeLighting
                                        "SpotlightRenderer");
         // Its own blit, not the flare's: the scaled path dithers there, after the
         // bilinear read. See spotlight-blit.frag.
-        mBlitShader = ShaderProgram(ShaderSource::NEON_VERT_SRC,
+        mBlitShader = ShaderProgram(ShaderSource::QUAD_VERT_SRC,
                                     ShaderSource::SPOTLIGHT_BLIT_FRAG_SRC,
                                     "SpotlightRenderer.Blit");
         // Handles are resolved once per link, on the program they belong to;

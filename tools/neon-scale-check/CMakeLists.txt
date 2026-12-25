@@ -41,7 +41,7 @@ add_executable(neon-scale-check
 )
 
 # The pass recorder is shared with neon-guide-figures. It replays draws through
-# the library's own neon.vert, hence the generated shaders.h.
+# the library's own quad.vert, hence the generated shaders.h.
 target_include_directories(neon-scale-check PRIVATE ../common ${EDGE_LIGHTING_GENERATED_DIR})
 
 # Where `check` finds the page's committed images by default.

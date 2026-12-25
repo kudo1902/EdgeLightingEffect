@@ -120,7 +120,7 @@ namespace EdgeLighting
             }
         } Shade;
 
-        /// black-rect.frag (the opaque fill, pass 2a).
+        /// neon-fill.frag (the opaque fill, pass 2a).
         typedef struct Fill
         {
             Uniform<glm::mat4> mvp;

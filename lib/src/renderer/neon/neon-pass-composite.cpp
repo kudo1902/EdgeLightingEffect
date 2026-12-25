@@ -102,7 +102,7 @@ namespace EdgeLighting
             fill.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
             // The FILL's own cutoff pair, never the glow's, as SetupFillGeometry
             // reads it, so the ring bounds exactly what this shades. Softness goes
-            // up as configured: black-rect.frag floors it.
+            // up as configured: neon-fill.frag floors it.
             const Cutoff &fillIn = config.neon.opaqueInsideCutoff;
             const Cutoff &fillOut = config.neon.opaqueOutsideCutoff;
             fill.opaqueMode.Set(static_cast<int>(config.neon.opaqueMode));

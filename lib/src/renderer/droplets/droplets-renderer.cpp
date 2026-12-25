@@ -130,9 +130,9 @@ namespace EdgeLighting
 
     bool DropletsRenderer::setupShaders()
     {
-        // Reuses the standard neon vertex shader (uMVP + aPos -> vPos) so the
+        // Reuses the shared vertex shader (uMVP + aPos -> vPos) so the
         // pane quad lives in the same rect-local space as the glow quad.
-        mShaderProgram = ShaderProgram(ShaderSource::NEON_VERT_SRC,
+        mShaderProgram = ShaderProgram(ShaderSource::QUAD_VERT_SRC,
                                        ShaderSource::DROPLETS_FRAG_SRC,
                                        "DropletsRenderer");
         // Resolved once per link; a program that failed to build gives null

@@ -370,7 +370,7 @@ namespace EdgeLighting
     {
         // Its own blit, not the neon's, which has a rect's cuts to apply: this
         // one composites and dithers. See lens-flare-blit.frag.
-        mBlitShader = ShaderProgram(ShaderSource::NEON_VERT_SRC,
+        mBlitShader = ShaderProgram(ShaderSource::QUAD_VERT_SRC,
                                     ShaderSource::LENS_FLARE_BLIT_FRAG_SRC,
                                     "LensFlareRenderer.Blit");
         mFlareShader = ShaderProgram(ShaderSource::LENS_FLARE_VERT_SRC,

@@ -21,7 +21,7 @@ namespace NeonTools
         GLint gCallerFramebuffer = 0;
         std::vector<DrawRecord> gDraws;
 
-        /// The flat-colour program Redraw uses. neon.vert itself, so a redrawn
+        /// The flat-colour program Redraw uses. quad.vert itself, so a redrawn
         /// triangle lands on exactly the pixels the pass's own did.
         std::unique_ptr<EdgeLighting::ShaderProgram> gFlatProgram;
         // Handles of gFlatProgram, resolved when it is built (a tool-only
@@ -472,7 +472,7 @@ void main() { fragColor = uColor; }
     {
         if (!gFlatProgram)
         {
-            gFlatProgram.reset(new EdgeLighting::ShaderProgram(EdgeLighting::ShaderSource::NEON_VERT_SRC, FLAT_FRAG_SRC, "NeonTools.Flat"));
+            gFlatProgram.reset(new EdgeLighting::ShaderProgram(EdgeLighting::ShaderSource::QUAD_VERT_SRC, FLAT_FRAG_SRC, "NeonTools.Flat"));
             gFlatMvp = gFlatProgram->Resolve<glm::mat4>("uMVP");
             gFlatColor = gFlatProgram->Resolve<glm::vec4>("uColor");
         }
