@@ -1,6 +1,6 @@
 # Perimeter emission pre-pass
 
-Design notes for `lib/shaders/neon-emission.frag` and the pass structure it
+Design notes for `lib/shaders/neon/neon-emission.frag` and the pass structure it
 introduces in `NeonRenderer`.
 
 > Written when the half-res path was a second renderer,

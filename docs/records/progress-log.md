@@ -70,6 +70,15 @@ saying so. Cause proven by building the commits on either side: `3b0c5bb8` (glow
 and `dfe1f4cf` (crossing tiles) moved them on purpose, every config identical. The new
 baseline is `gate-baselines/presets`; the pre-E1 one is kept as `presets-pre-e1`.
 
+### Shaders by layer
+
+`lib/shaders/` was 42 files side by side, 27 of them the neon's. They now sit in the
+folders `lib/include/renderer/` and `lib/src/renderer/` already use, each chunk with the
+programs that include it: `neon/`, `droplets/`, `lens-flare/`, `spotlight/`, `debug/`.
+`neon.vert` stays at the top because all five layers draw with it. No file was renamed,
+and the generated constant drops the folder, so no C++ changed; the generator refuses
+two programs of one file name. All 30 generated programs are byte-identical.
+
 ### Header comments
 
 Every header read and its comments cut to what a thing means, its contract,

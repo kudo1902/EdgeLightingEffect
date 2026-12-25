@@ -8,7 +8,7 @@ later follow-up on another machine: changes 6 and 7, which gate the hex sprite
 the first round could not.
 
 Design rationale for the individual pieces lives beside the code, in
-`lib/shaders/lens-flare.frag` and `lib/include/renderer/lens-flare/lens-flare-tuning.h`;
+`lib/shaders/lens-flare/lens-flare.frag` and `lib/include/renderer/lens-flare/lens-flare-tuning.h`;
 this document is the evidence.
 
 ## 1. What is being compared

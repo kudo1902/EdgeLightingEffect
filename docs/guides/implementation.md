@@ -263,12 +263,15 @@ runtime file I/O, no shader directory to ship.
   drift. That is why the file is `#define`-based: GLSL ES 3.00 has no
   `constexpr` and rejects the `f` literal suffix, so plain macros are the only
   form valid in both languages. A `.glsl` chunk is included the same way
-  (`#include "neon-common.glsl"`).
+  (`#include "neon/neon-common.glsl"`, always from `lib/shaders/`).
 - Editing a shader, a chunk or a tuning header re-runs only that command (under
   Ninja it writes a depfile of every file it read): no re-configure.
 
 **Adding a shader is one new file plus one line** in
-`lib/shaders/shader-list.cmake`. The build fails, naming the file and line, on
+`lib/shaders/shader-list.cmake`. The file goes in its layer's folder
+(`neon/`, `droplets/`, `lens-flare/`, `spotlight/`, `debug/`, the names
+`lib/include/renderer/` uses), with the chunks it includes; only `neon.vert`,
+which every layer draws with, is at the top. The build fails, naming the file and line, on
 an `#include` it cannot find.
 
 Bulk data reaches the shader three ways:
@@ -428,7 +431,7 @@ image decoder and GL upload, the stops' write-back).
 | Change the gather loop | `neon-gather.frag` (`gatherPerimeter`) - the loop and its encode; the decode in `neon.frag` changes with it |
 | Change what the gather bakes | `neon-emission.frag` **and** `neon-gather.frag` - keep the pre-pass invariant (§6) |
 | Add a config field | `config.h`, its row in `config-fields.cpp` (and a `FieldId`); the renderer that reads it. The demos draw it from the row |
-| Add a shader | the file under `lib/shaders/` and one line in `lib/shaders/shader-list.cmake` |
+| Add a shader | the file under `lib/shaders/<layer>/` and one line in `lib/shaders/shader-list.cmake` |
 | Add a renderer | `BaseRenderer` subclass, `Config` sub-struct and its table rows, `main.cpp` registration, a `RendererLayer` bit, a name in `layer-order-panel.cpp` |
 | Change how a field is drawn | `demo/src/field-panel.cpp` ; a compound tool in `demo/src/debug-ui.cpp` |
 

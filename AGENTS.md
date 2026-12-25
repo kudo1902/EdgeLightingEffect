@@ -97,7 +97,7 @@
   - *Correct:* `// premultiplied output - reserved for a later pass`
   - *Incorrect:* the same line with a U+2014 dash where the hyphen is.
 - Keep shader sources (`.vert`/`.frag`) ASCII-only so every GLSL compiler
-  accepts the CMake-injected text (see `lib/shaders/neon-tuning.h`).
+  accepts the CMake-injected text (see `lib/include/renderer/neon/neon-tuning.h`).
 
 ## Braces / Formatting
 - Always use braces for control flow statements, even single-line bodies

@@ -49,8 +49,8 @@ library; [`config-reference.md`](config-reference.md) and
 
 **Files.** `neon-renderer.cpp` means `lib/src/renderer/neon/neon-renderer.cpp`;
 `neon-renderer.h` is `lib/include/renderer/neon/neon-renderer.h`; `neon.frag`,
-`neon.vert`, `neon-emission.frag`, `neon-blit.frag` and `black-rect.frag` live
-in `lib/shaders/`; `neon-tuning.h` is `lib/include/renderer/neon/neon-tuning.h`;
+`neon-emission.frag`, `neon-blit.frag` and `black-rect.frag` live in
+`lib/shaders/neon/` and `neon.vert`, which every layer uses, in `lib/shaders/`; `neon-tuning.h` is `lib/include/renderer/neon/neon-tuning.h`;
 `config.h` is `lib/include/config/config.h`. Line numbers are deliberately left
 out: they move with every commit. Search for the function or constant name.
 
@@ -495,11 +495,11 @@ file is the `#include` lines, the version line is added by the script):
 ```
 #version 330 core                  <- the GLSL version: "330 core" on macOS, "300 es" elsewhere
 <contents of neon-tuning.h>        <- #include "renderer/neon/neon-tuning.h": shared constants, verbatim
-<contents of neon-common.glsl>     <- #include "neon-common.glsl": starts with "precision highp float;"
-<contents of neon-pieces.glsl>     <- #include "neon-pieces.glsl": the corner geometry and the coverage table's read
-<contents of neon-sdf.glsl>        <- #include "neon-sdf.glsl": sdRoundBox, sdRoundBoxFwidth, the band boundaries
-<contents of neon-grade.glsl>      <- #include "neon-grade.glsl": the tone map and the output dither
-<contents of neon-shade.glsl>      <- #include "neon-shade.glsl": every uniform and helper, and neonShade - the shading up to the grade
+<contents of neon-common.glsl>     <- #include "neon/neon-common.glsl": starts with "precision highp float;"
+<contents of neon-pieces.glsl>     <- #include "neon/neon-pieces.glsl": the corner geometry and the coverage table's read
+<contents of neon-sdf.glsl>        <- #include "neon/neon-sdf.glsl": sdRoundBox, sdRoundBoxFwidth, the band boundaries
+<contents of neon-grade.glsl>      <- #include "neon/neon-grade.glsl": the tone map and the output dither
+<contents of neon-shade.glsl>      <- #include "neon/neon-shade.glsl": every uniform and helper, and neonShade - the shading up to the grade
 <contents of neon.frag>            <- the rest of the file: main(): the grade, the cut, the cutoffs, the dither
 ```
 
@@ -542,7 +542,7 @@ composites (`neon-field.frag`, `neon-ring-field.frag`) the same, then
 - **Editing a shader, a chunk or a tuning header re-runs only the generator**
   on the next build (no re-configure): under Ninja it records every file it
   read in a depfile.
-- **Adding a new shader file** is the new file plus one line in
+- **Adding a new shader file** is the new file, in its layer's folder, plus one line in
   `lib/shaders/shader-list.cmake`. An `#include` it cannot resolve, and an
   `@NAME@` left in a generated source outside a comment, fail the build.
 
@@ -2606,7 +2606,7 @@ scaled path ships to.
 is visible to `neon.frag`, `neon-gather.frag`, `neon-emission.frag`,
 `neon-blit.frag` and the C++ code at once.
 
-**Add a shader file:** the file under `lib/shaders/` and one line in
+**Add a shader file:** the file under `lib/shaders/<layer>/` and one line in
 `lib/shaders/shader-list.cmake`. If it needs code another shader has, move that
 code into a `.glsl` chunk that both `#include` (as `neon-common.glsl` is)
 rather than copying it.

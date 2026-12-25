@@ -158,7 +158,7 @@ silently breaks the renderers' dirty-flag gating.
 
 ## Part 2 - Shaders
 
-- `lib/shaders/neon.frag`: add `uniform float uResolutionScale;` and
+- `lib/shaders/neon/neon.frag`: add `uniform float uResolutionScale;` and
   `uniform int uNumSamples;`, then apply the five scaled lines currently unique to
   `neon-optimized.frag` (`minHalf`, `sigma`, `lineGate`, `headF`/`tailF`, `glowGate`,
   and the `for (i < uNumSamples)` bound). Fold in the optimized file's comments where

@@ -222,7 +222,7 @@ It keeps `neon.vert` as its vertex stage, as both renderers do today: a plain
   it. Nothing in `blit.frag` can be left on by accident, so there is nothing
   left to switch off.
 
-### `lib/shaders/neon-blit.frag`
+### `lib/shaders/neon/neon-blit.frag`
 
 - Delete the "THREE RENDERERS COMPILE THIS SHADER" block.
 - Inject `@NEON_TUNING@` (in `shaders.h.in`), as `neon.frag` and
@@ -256,7 +256,7 @@ Independently useful, and part of the ring design either way: outside the ring
 the cutoff edges have to be drawn by the blit. Emulated, it takes the
 `bounded_band` scene from p99 41 to 4 at scale 0.5 and from 69 to 12 at 0.25.
 
-### `lib/shaders/neon-blit.frag`
+### `lib/shaders/neon/neon-blit.frag`
 
 - Add `uInsideCutoff`, `uInsideCutoffSoftness`, `uOutsideCutoff` and
   `uOutsideCutoffSoftness`, in FULL-RES px, uploaded exactly as pass 1 uploads
@@ -275,7 +275,7 @@ the cutoff edges have to be drawn by the blit. Emulated, it takes the
   still the plain texture read whose cost its own comment measures. Re-measure
   BOTH as well as a one-sided and a cutoff scene, as that comment asks.
 
-### `lib/shaders/neon.frag`, scaled path only (`blitOwnsCut`)
+### `lib/shaders/neon/neon.frag`, scaled path only (`blitOwnsCut`)
 
 - Skip the two post-grade cutoff masks, exactly as the one-sided cut is
   skipped today.
@@ -431,7 +431,7 @@ Each needs the same three `SetUniformBlockBinding` calls. `renderNeonPass` takes
 the program to drive as a parameter rather than growing a second copy of its
 forty uniform uploads. Measure the extra compile time at `Initialize`.
 
-### `lib/shaders/neon.frag`
+### `lib/shaders/neon/neon.frag`
 
 Under `NEON_WRITES_GATHER`, declare and write two more outputs once the gather
 values exist:
@@ -1360,7 +1360,7 @@ ring variant under a new name, now drawing pass 1b as well. Its read moved from
 buffer's region (13.3).
 
 > **Later: the gather pass got its own file.** `NEON_GATHER_ONLY` is gone. The
-> loop moved into a function, `gatherPerimeter`, in `lib/shaders/neon-common.glsl`,
+> loop moved into a function, `gatherPerimeter`, in `lib/shaders/neon/neon-common.glsl`,
 > which CMake injects into both `neon.frag` (the direct path calls it inline) and
 > a new `neon-gather.frag` (pass 1a: the call, the encode, no culls). In the
 > table above, pass 1a's program is now `neon-gather.frag` (`mNeonGatherShader`);

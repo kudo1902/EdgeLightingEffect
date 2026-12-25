@@ -213,7 +213,7 @@ constants are read by both. The deeper coupling is that the CPU solver in Part 4
 inverts the *whole falloff expression* the shader evaluates, and no header can
 enforce that. The guard for it is the image diff in Verification, not this file.
 
-### `lib/shaders/spotlight.vert`
+### `lib/shaders/spotlight/spotlight.vert`
 
 ```glsl
 uniform mat4 uMVP;
@@ -248,7 +248,7 @@ This is also what replaces a uniform block. There is no per-index array in the
 shader at all, so the project's no-bare-uniform-arrays rule is satisfied by
 construction rather than by a `layout(std140)` block and a binding point.
 
-### `lib/shaders/spotlight.frag`
+### `lib/shaders/spotlight/spotlight.frag`
 
 Evaluates the two terms from **The light model** above on `vLocal`, sums them,
 and writes

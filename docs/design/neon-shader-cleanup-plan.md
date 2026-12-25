@@ -123,14 +123,14 @@ revert: the same uncommitted set holds I48's comment and doc edits
 
 Two new chunks, injected like `neon-common.glsl`:
 
-- `lib/shaders/neon-sdf.glsl` (`@NEON_SDF@`): `sdRoundBox`,
+- `lib/shaders/neon/neon-sdf.glsl` (`@NEON_SDF@`): `sdRoundBox`,
   `bandOuterDistance`, `bandInnerDistance`, and `vec3 glowEdgeFactors(...)`
   returning the one-sided cut and the two cutoff ramps as three factors from
   `d`, the rect-local position, the half-size, the corner radius, the AA width
   and the side / softness / cutoff values - every input a PARAMETER, no uniform
   read, since `black-rect.frag` gets the chunk too and declares none of the
   glow's uniforms. Into `neon.frag`, `neon-blit.frag` and `black-rect.frag`.
-- `lib/shaders/neon-grade.glsl` (`@NEON_GRADE@`): `vec3 neonToneMap(vec3)`, the
+- `lib/shaders/neon/neon-grade.glsl` (`@NEON_GRADE@`): `vec3 neonToneMap(vec3)`, the
   tone map. Into `neon.frag` and `neon-field.frag`.
 
 `glowEdgeFactors` returns the factors rather than applying them so each caller

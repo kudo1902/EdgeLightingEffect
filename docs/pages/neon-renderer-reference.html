@@ -431,12 +431,12 @@
         <table>
           <thead><tr><th>File</th><th>Role</th></tr></thead>
           <tbody>
-            <tr><td class="mono nw">lib/shaders/neon.frag</td><td>The neon fragment program, at any resolution scale. Everything in sections 3 to 13.</td></tr>
+            <tr><td class="mono nw">lib/shaders/neon/neon.frag</td><td>The neon fragment program, at any resolution scale. Everything in sections 3 to 13.</td></tr>
             <tr><td class="mono nw">lib/shaders/neon.vert</td><td>Twelve lines. Passes the quad corner through as <code>vPos</code> and applies <code>uMVP</code>.</td></tr>
-                        <tr><td class="mono nw">lib/shaders/neon-blit.frag</td><td>The blit (pass 2b): a bilinear read of the reduced buffer, with the one-sided cut and the inside / outside cutoffs applied at destination resolution, drawn over everything except the edge ring, at every scale. Only the blit's program compiles it.</td></tr>
-            <tr><td class="mono nw">lib/shaders/black-rect.frag</td><td>The opaque fill pass (section 12).</td></tr>
-            <tr><td class="mono nw">lib/shaders/droplets.frag</td><td>Section 15.</td></tr>
-            <tr><td class="mono nw">lib/shaders/lens-flare.frag</td><td>Section 16.</td></tr>
+                        <tr><td class="mono nw">lib/shaders/neon/neon-blit.frag</td><td>The blit (pass 2b): a bilinear read of the reduced buffer, with the one-sided cut and the inside / outside cutoffs applied at destination resolution, drawn over everything except the edge ring, at every scale. Only the blit's program compiles it.</td></tr>
+            <tr><td class="mono nw">lib/shaders/neon/black-rect.frag</td><td>The opaque fill pass (section 12).</td></tr>
+            <tr><td class="mono nw">lib/shaders/droplets/droplets.frag</td><td>Section 15.</td></tr>
+            <tr><td class="mono nw">lib/shaders/lens-flare/lens-flare.frag</td><td>Section 16.</td></tr>
             <tr><td class="mono nw">lib/src/renderer/neon/neon-renderer.cpp</td><td>The CPU side: dirty checks, quad sizing, perimeter samples, all three LUT bakes.</td></tr>
             <tr><td class="mono nw">lib/include/renderer/neon/neon-tuning.h</td><td>Every constant, pasted into the shaders by their <code>#include</code> lines at build time.</td></tr>
           </tbody>

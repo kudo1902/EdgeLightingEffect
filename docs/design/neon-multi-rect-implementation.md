@@ -592,7 +592,7 @@ commit.
 
 | piece | where |
 | ----- | ----- |
-| the combine shader: one `texelFetch`, nothing else | `lib/shaders/neon-combine.frag`, listed in `lib/CMakeLists.txt` (both lists) and `shaders.h.in` |
+| the combine shader: one `texelFetch`, nothing else | `lib/shaders/neon/neon-combine.frag`, listed in `lib/CMakeLists.txt` (both lists) and `shaders.h.in` |
 | its program, built lazily | `NeonPrograms::combine`, `EnsureCombineProgram` (the twelfth program; `PROGRAM_COMBINE`) |
 | which buffer the slot holds, the combine pass, its skip | `NeonRenderer::updateSharedBuffer`, `registerShared`, `renderCombinePass`; members `mCombined`, `mRegistered`, `mCombineKey` |
 | the combined buffer's format tiers | `NeonInstance::MakeSharedBuffer`, so it and `mScaled` cannot differ (`SCALED_FORMATS` stays private to the instance .cpp) |

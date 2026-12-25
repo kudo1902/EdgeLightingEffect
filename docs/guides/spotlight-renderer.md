@@ -69,7 +69,7 @@ by `tint`. The colour is per lamp and constant across it - there is no gradient
 along or across a beam.
 
 The full expression is written out at the top of
-[`spotlight.frag`](../../lib/shaders/spotlight.frag), because the renderer inverts
+[`spotlight.frag`](../../lib/shaders/spotlight/spotlight.frag), because the renderer inverts
 exactly it to decide where to stop drawing.
 
 ### There is no hard beam edge, by design
@@ -567,7 +567,7 @@ Three things go wrong at once: the boundary moves by up to a destination pixel,
 light leaks up to 64/255 *outside* an area whose whole job is to stop it, and
 `edgeSoftness` stops meaning anything below one buffer texel - at 0.25, softness
 1 and softness 4 render identically. This is the failure
-[`neon-blit.frag`](../../lib/shaders/neon-blit.frag) records at length, and the
+[`neon-blit.frag`](../../lib/shaders/neon/neon-blit.frag) records at length, and the
 neon fixed it by moving its one-sided cut into the full-res blit. **That fix
 does not transfer here**, because `clipped` is per lamp while the blitted buffer
 holds every lamp's light summed together: a mask applied at blit time would cut

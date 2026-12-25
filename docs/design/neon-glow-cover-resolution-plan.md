@@ -417,9 +417,9 @@ harness and on both GPUs:
 
 | file | change |
 | ---- | ------ |
-| `lib/shaders/neon-pieces.glsl` | Every map takes `vec4 layout` (section 3.1); the four constants leave the maps. |
-| `lib/shaders/neon.frag` | `uniform vec4 uGlowCoverLayout;`, passed to `glowCoverStraightUV` / `glowCoverCornerUV`. |
-| `lib/shaders/neon-glow-cover.frag` | The same uniform; `main()`'s `split` (`2 * OVERHANG + inner`) and the two `*At` calls take it. |
+| `lib/shaders/neon/neon-pieces.glsl` | Every map takes `vec4 layout` (section 3.1); the four constants leave the maps. |
+| `lib/shaders/neon/neon.frag` | `uniform vec4 uGlowCoverLayout;`, passed to `glowCoverStraightUV` / `glowCoverCornerUV`. |
+| `lib/shaders/neon/neon-glow-cover.frag` | The same uniform; `main()`'s `split` (`2 * OVERHANG + inner`) and the two `*At` calls take it. |
 | `lib/include/renderer/neon/neon-tuning.h` | `GLOW_COVER_WIDTH` becomes `GLOW_COVER_MAX_WIDTH`, `GLOW_COVER_SHARED` goes, `GLOW_COVER_MIN_WIDTH` and `GLOW_COVER_WIDTH_STEP` join. |
 | `lib/include/renderer/neon/neon-renderer.h` | `GlowCoverLayout`; `GlowCoverTable::layout`. |
 | `lib/src/renderer/neon/neon-renderer.cpp` | The layout set at allocation, always `{1024, 64, 32, 16}` in this step. `GetGlowCoverSplit(config, layout)`, `renderGlowCoverPass` and `uploadNeonUniforms` read `mGlowCover.layout`. The `static_assert` on the shared columns becomes a check where the layout is built. |
@@ -472,9 +472,9 @@ Gates:
 
 | file | change |
 | ---- | ------ |
-| `lib/shaders/neon-glow-cover-fill.frag` (new) | Section 3.3's fill. The texel-to-piece decode is moved out of `neon-glow-cover.frag`'s `main()` into `neon-pieces.glsl`, so the bake and the fill cannot decode a texel differently. |
-| `lib/shaders/neon-pieces.glsl` | Guards: forward maps under `#ifndef NEON_GLOW_COVER_BAKE` (as now), inverse maps under `#if defined(NEON_GLOW_COVER_BAKE) \|\| defined(NEON_GLOW_COVER_FILL)`. The fill compiles both directions and none of the integrals, which keeps its first-frame compile small (V21's lesson about this compiler). |
-| `lib/shaders/neon-glow-cover.frag` | `uniform int uBakeTarget;` and the output packing of section 3.3. |
+| `lib/shaders/neon/neon-glow-cover-fill.frag` (new) | Section 3.3's fill. The texel-to-piece decode is moved out of `neon-glow-cover.frag`'s `main()` into `neon-pieces.glsl`, so the bake and the fill cannot decode a texel differently. |
+| `lib/shaders/neon/neon-pieces.glsl` | Guards: forward maps under `#ifndef NEON_GLOW_COVER_BAKE` (as now), inverse maps under `#if defined(NEON_GLOW_COVER_BAKE) \|\| defined(NEON_GLOW_COVER_FILL)`. The fill compiles both directions and none of the integrals, which keeps its first-frame compile small (V21's lesson about this compiler). |
+| `lib/shaders/neon/neon-glow-cover.frag` | `uniform int uBakeTarget;` and the output packing of section 3.3. |
 | `lib/CMakeLists.txt`, `lib/shaders/shaders.h.in` | The new shader, in all three places CLAUDE.md lists, with `#define NEON_GLOW_COVER_FILL` in its `shaders.h.in` entry. |
 | `neon-tuning.h` | `GLOW_COVER_SEG_COLUMNS_PER_SIGMA`, `GLOW_COVER_SEG_OVERHANG`, `GLOW_COVER_SEG_CORNER_OVERHANG`, `GLOW_COVER_SEG_MIN_WIDTH` and `GLOW_COVER_SEG_DIRECT_SHARE`. |
 | `neon-renderer.h` | `GlowCoverTable` gains `segBuffer`, `segLayout`, `segFormat` (or the shared tier), `segWantedWidth` and `segDirect`; `mGlowCoverFillShader`; `PROGRAM_GLOW_COVER_FILL` (bit 10); `ensureGlowCoverFillProgram`. |

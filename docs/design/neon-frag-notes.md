@@ -1,6 +1,6 @@
 # neon.frag: the commentary behind its lines
 
-Moved verbatim out of `lib/shaders/neon.frag` in step 6 of
+Moved verbatim out of `lib/shaders/neon/neon.frag` in step 6 of
 [`neon-shader-cleanup-plan.md`](neon-shader-cleanup-plan.md), on 2026-10-07. The shader
 keeps what a reader needs at the line - the invariant, the CPU mirror, the warning -
 and these are the measurements and the history behind it, in the order the blocks sit
