@@ -16,6 +16,18 @@ Found on the way: built standalone, `neon-scale-check` had not compiled since
 `batch-reference` silently; the probes now search every header. What a host
 changes: [upgrade notes section 26](../guides/upgrade-notes.md#26-one-header-root-2026-12-25).
 
+### Header comments
+
+Every header read and its comments cut to what a thing means, its contract,
+units, warnings and what must change with it: 7204 -> 5713 comment lines, no
+code changed. Corrected on the way: the opaque fill was said to fall back from
+its clear to a fullscreen quad (never, since D4), `NeonPrograms` to hold twelve
+programs (eighteen), and several comments cited removed documents. Finding ids
+are gone from the headers, but for three pointers into the findings document.
+Measurements that stood nowhere else moved to
+[tuning notes](../design/tuning-notes.md), "Neon geometry" and "Strip rebuild".
+Cover set byte-identical, ctest 646/646.
+
 ## 2026-12-23 - NeonInstance shrunk
 
 1d99640..92067ec, a pure refactor (the batch plan has the note): one rect's
