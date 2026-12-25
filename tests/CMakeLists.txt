@@ -155,6 +155,20 @@ add_test(NAME shader-preprocessor
         -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/shader-preprocessor
         -P ${CMAKE_CURRENT_SOURCE_DIR}/shader-preprocessor-test.cmake)
 
+# The library inside another project: a host that adds lib/ or the root, and lib/
+# configured alone. Each configures (and `lib` builds) a tree of its own.
+foreach(_mode lib root standalone)
+    add_test(NAME host-project-${_mode}
+        COMMAND ${CMAKE_COMMAND}
+            -DMODE=${_mode}
+            -DREPO_DIR=${PROJECT_SOURCE_DIR}
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/host-project
+            -DGENERATOR=${CMAKE_GENERATOR}
+            -DC_COMPILER=${CMAKE_C_COMPILER}
+            -DCXX_COMPILER=${CMAKE_CXX_COMPILER}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/host-project-test.cmake)
+endforeach()
+
 # The demo's table-driven field panel, run headless (no GL context): ImGui's core
 # sources are compiled in, the panel and the C++ backend come from the demo.
 add_executable(field-panel-test

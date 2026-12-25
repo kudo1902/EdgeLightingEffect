@@ -162,6 +162,15 @@ In the neon files a test's expected value comes from the function's own comment,
 re-implemented. The dirty-piece masks are tested exactly on hand-derived cases, not only
 as a subset of the supports: a mask that drops a piece passes every subset check.
 
+## The library inside another project
+
+`host-project-lib`, `host-project-root` and `host-project-standalone`
+(`host-project-test.cmake`, plain CMake) configure a small host that sets no C++
+standard, build type or log level (`host-project/`): it adds `lib/`, builds and runs;
+it adds the root, and must get no demo and no clash with its own `glad`; and `lib/`
+alone must default to Release. The first run of `host-project-lib` compiles the library
+in a build directory of its own, about 10 s; later runs reuse it.
+
 ## Source-rule gates (Python, no GL)
 
 Registered in `tests/CMakeLists.txt` (Python 3 is required, see above), each with a
