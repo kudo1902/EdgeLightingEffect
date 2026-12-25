@@ -37,6 +37,16 @@ a rejected alternative worth keeping whole and moved verbatim to
 [source notes](../design/source-notes.md). Cover set byte-identical, ctest
 646/646.
 
+### Shader comments
+
+The same for `lib/shaders/`: 3167 -> 1833 comment lines, no GLSL changed (every
+file equals its predecessor once comments are stripped). `neon-shade.glsl` points at
+[neon-frag notes](../design/neon-frag-notes.md), which already held its history;
+the measurements the other shaders carried moved verbatim to the source notes.
+`black-rect.frag` still described the fullscreen quad and the depth / stencil
+route the fill no longer has; it now says those modes are a clear. Cover set
+byte-identical, ctest 646/646, `check`, `uniforms` and `host` pass.
+
 ## 2026-12-23 - NeonInstance shrunk
 
 1d99640..92067ec, a pure refactor (the batch plan has the note): one rect's
