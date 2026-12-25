@@ -12,45 +12,25 @@
 
 namespace EdgeLighting
 {
-    /// Debug annotations for the neon layer.
-    ///
-    /// Four overlays, each behind its own flag in @ref DebugConfig, drawn over
-    /// whatever is already on the target:
-    ///   - the baked colour ring as a horizontal STRIP at the rect centre
+    /// Debug annotations, drawn over whatever is already on the target. Four
+    /// overlays, each behind a flag of @c DebugConfig:
+    ///   - the baked colour ring as a strip at the rect's centre
     ///     (@c showGradientLUT),
-    ///   - one filled DISC per colour stop at its perimeter position
-    ///     (@c showColorStops),
-    ///   - a 1 px sharp BOUNDING BOX around the rect (@c showWireframe), which
-    ///     was its own renderer until this absorbed it, and
-    ///   - the neon's SHARED BUFFER (@c showSharedBuffer) as an inset in the
-    ///     bottom-left corner - read from the effect's @ref SharedBufferRegistry as
-    ///     any other renderer reads it, so it shows exactly what a reader is
-    ///     handed.
+    ///   - a disc per colour stop at its perimeter position (@c showColorStops),
+    ///   - a 1 px sharp bounding box round a shape (@c showWireframe),
+    ///   - the neon's shared buffer as an inset in the bottom-left corner
+    ///     (@c showSharedBuffer), read from the @ref SharedBufferRegistry like any
+    ///     other reader's.
     ///
-    /// Together they answer "is what I configured what is actually being
-    /// drawn?" - the strip shows the ring the shader samples, the markers show
-    /// where each authored stop lands on the perimeter, and the glow underneath
-    /// shows the result. All three should agree.
+    /// The strip, the discs and the glow should agree: the ring the shader
+    /// samples, where each stop lands, and the result.
     ///
-    /// This is a separate renderer rather than a mode of @ref NeonRenderer so
-    /// that the neon pass schedule carries no debug shaders, buffers or
-    /// branches at all. The cost of the split is one extra baked ring (see
-    /// @c mGradientLUT); the benefit is that a host which never enables these
-    /// pays nothing, and the neon renderer's passes are only the effect.
+    /// Register it last: it annotates what the layers under it drew. Always
+    /// full resolution.
     ///
-    /// REGISTER IT AFTER @ref NeonRenderer. It draws no depth and does not
-    /// clear, so it annotates whatever the neon layer has already composited;
-    /// registered before it, the glow would simply cover it.
-    ///
-    /// That placement is a deliberate BEHAVIOUR CHANGE for the bounding box.
-    /// @c WireframeRenderer was registered first, so the box drew UNDER the
-    /// glow and a strong bloom washed it out. Here it draws over the top,
-    /// which is what a debug bounding box is for. The two cannot both be had:
-    /// the other overlays annotate the glow and must follow it.
-    ///
-    /// Reads @c Config::debug for what to draw and @c Config::neon for what it
-    /// is describing - the colour stops, the ring width and its cross-fade, the
-    /// hue rotation. That is deliberate: an annotation of another layer's state
+    /// The one layer besides the neon that reads @c Config::neon: it annotates
+    /// the rect @c debug.rect names, and needs that rect's stops, blend space and
+    /// hue rate. The box goes round the shape @c debug.shape names.
     /// has to read that layer's state.
     class DebugRenderer : public BaseRenderer
     {
@@ -84,18 +64,15 @@ namespace EdgeLighting
         /// markers are not here - see @ref setupStopMarkerQuad.
         void setupGeometry(const Config &config);
 
-        // STATE OWNERSHIP: `Render` applies the whole PipelineState before each
-        // overlay (the overlays want different blends), through the effect's
-        // GLState, and leaves it as the last overlay had it - the effect puts
-        // the host's back. None retargets the framebuffer, so none has anything
-        // to restore there.
+        // Render applies the whole PipelineState before each overlay, since they want
+        // different blends, and never retargets the framebuffer.
 
-        /// The baked gradient LUT as a strip at the geometry centre.
-        /// Caller guards on @c showGradientLUT.
-        /// @pre Blending disabled - the strip overwrites the glow beneath it.
         /// Advance every rect index's hue phase to @p time (see @c mHuePhases).
         void advanceHuePhases(double time, const Config &config);
 
+        /// The baked ring as a strip at the geometry's centre. Caller guards on
+        /// @c showGradientLUT.
+        /// @pre Blending disabled - the strip overwrites the glow beneath it.
         void renderGradientLUTStrip(const glm::mat4 &mvp, double time);
 
         /// One filled disc per colour stop at its perimeter position.
@@ -107,23 +84,20 @@ namespace EdgeLighting
                                     float halfWidth, float halfHeight, const Config &config);
 
         /// The 1 px bounding box. Caller guards on @c showWireframe.
-        /// @pre Blending disabled - a 1 px line wants no coverage blending, and
-        ///      this is what the old WireframeRenderer did.
+        /// @pre Blending disabled.
         void renderWireframe(const glm::mat4 &mvp, const Config &config);
 
-        /// The neon's shared buffer @p buffer as an opaque inset in the
-        /// bottom-left corner, sized by @c sharedBufferInsetSize, one block per
-        /// texel (shared-buffer-debug.frag, texelFetch: the shared texture's
-        /// filter is the neon's, not ours to change), in a 1 px frame. Drawn
-        /// through @p proj, the viewport's own ortho. Caller guards on
-        /// @c showSharedBuffer and a ready buffer.
+        /// The neon's shared buffer @p buffer as an opaque inset in the bottom-left
+        /// corner, sized by @c sharedBufferInsetSize, one block per texel, in a 1 px
+        /// frame. Read with texelFetch: the shared texture's filter is not ours to
+        /// change. Caller guards on @c showSharedBuffer and a ready buffer.
         /// @pre Blending disabled - the inset overwrites what is under it.
         void renderSharedBuffer(const SharedBufferView &buffer, const glm::mat4 &proj, int viewportWidth,
                                 int viewportHeight, const Config &config);
 
     private:
         Config mCurrentConfig;
-        /// The four programs' uniforms, resolved once after link in setupShaders.
+        /// The four programs' uniforms, resolved once after link.
         typedef struct LUTDebugUniforms
         {
             Uniform<glm::mat4> mvp;
@@ -164,35 +138,21 @@ namespace EdgeLighting
         VertexArray mSharedBufferInsetVertexArray{"DebugRenderer.SharedBufferInset"}; ///< The inset quad, inset-local px; uploaded each frame it is drawn.
         glm::vec2 mLUTStripHalfSize{0.0f};                                            ///< Half extents of the strip in local px (matches mLUTStripVertexArray).
 
-        /// This renderer's OWN copy of the baked colour ring, from the same
-        /// @c Config::neon inputs @ref NeonRenderer bakes from - so the strip
-        /// previews the ring the glow is actually sampling, cross-fade and all,
-        /// without either renderer reaching into the other. The cross-fade is the
-        /// config's overlay (@c NeonRectConfig::colorTransition), evaluated at the
-        /// clock's time, so this copy holds no fade state of its own.
-        ///
-        /// The duplicate bake is the price of the separation: one extra
-        /// gradientLutSize x 1 RGBA8 texture, baked only when the stops change
-        /// (@ref GradientRingLUT self-guards) and only while this renderer is
-        /// registered. Sharing the neon renderer's instead would mean handing
-        /// out a reference to its internals and ordering the two renderers'
-        /// bakes against each other - far more coupling than a 1 KB texture is
-        /// worth.
+        /// This renderer's own bake of the annotated rect's ring, from the inputs the
+        /// neon bakes from, cross-fade included (@c NeonRectConfig::colorTransition at
+        /// the clock's time). A second 1 KB texture, so that neither renderer reaches
+        /// into the other.
         GradientRingLUT mGradientLUT;
 
-        /// The clock time of the last @ref Update, for a show that a config
-        /// change (not a frame) triggers: it displays the ring the last frame did.
+        /// The clock time of the last @ref Update, which is what a config change between
+        /// frames shows the ring at.
         double mClockTime = 0.0;
 
-        /// One hue phase per neon rect index, each integrating THAT rect's
-        /// NeonRectConfig::hueRotationRate over the clock's time exactly as the
-        /// neon instance of that index does (PhaseAccumulator), all advanced in
-        /// @ref Update every frame, shown or not. The strip reads the one of
-        /// @c debug.rect, so switching rects shows the phase that rect's glow
-        /// has (I124); a single shared accumulator carried the previous rect's
-        /// history at the new rect's rate. An index with no instance (past the
-        /// drawn rects) is reset: the neon builds a fresh accumulator when it
-        /// creates that instance, so the two agree from then on.
+        /// One hue phase per neon rect index, each integrating that rect's
+        /// NeonRectConfig::hueRotationRate as the neon instance of that index does,
+        /// all advanced in @ref Update, shown or not - so switching @c debug.rect
+        /// shows the phase that rect's glow has. An index past the drawn rects is
+        /// reset, as the neon builds a fresh accumulator with the instance.
         std::array<PhaseAccumulator, MAX_NEON_RECTS> mHuePhases;
     };
 

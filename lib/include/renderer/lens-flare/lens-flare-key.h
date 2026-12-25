@@ -6,15 +6,12 @@
 
 namespace EdgeLighting
 {
-    /// Append every field of @p flare to @p key, one by one in declaration
-    /// order. LensFlareConfig has padding, so it cannot be added as one value;
-    /// this is the list that stands in for the config's table-derived
-    /// operator==, which the flare's scaled-buffer reuse used to compare.
+    /// Append every field of @p flare to @p key in declaration order.
+    /// LensFlareConfig has padding, so it cannot be added as one value.
     ///
-    /// GL-free so a CPU test can hold it to the field table
-    /// (tests/lens-flare-key-test.cpp: every leaf the table lists under
-    /// lensFlare must move the key). A field added to LensFlareConfig belongs
-    /// here, or a frame that moved only it reuses a stale buffer.
+    /// A new LensFlareConfig field belongs here, or a frame that moved only it
+    /// reuses a stale buffer; tests/lens-flare-key-test.cpp fails until every
+    /// leaf of the field table's lensFlare rows moves the key.
     inline void AppendLensFlareConfig(PassKey &key, const LensFlareConfig &flare)
     {
         key.Add(flare.enable);
