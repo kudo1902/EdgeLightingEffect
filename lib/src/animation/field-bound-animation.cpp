@@ -39,9 +39,8 @@ namespace EdgeLighting
             return 0;
         }
 
-        // Whether a missing element is worth a log line. The neon scalar of a
-        // rect that is not there stays silent (it always was); every other missing
-        // element logs once.
+        // Whether a missing element is worth a log line. The neon scalar of a rect
+        // that is not there stays silent; every other missing element logs once.
         bool logsMissing(const FieldDescriptor &d)
         {
             switch (d.collection)
@@ -88,9 +87,8 @@ namespace EdgeLighting
         }
 
         // The collections an animation may grow BY COUNT. The rect group is the
-        // host's, and the lights (arcs and
-        // segments) are required by id through RequireLight: a count would name
-        // whichever light happens to sit at that slot.
+        // host's, and the lights are required by id through RequireLight: a count
+        // would name whichever light happens to sit at that slot.
         bool isGrowable(FieldCollection collection)
         {
             switch (collection)
@@ -156,10 +154,9 @@ namespace EdgeLighting
             };
         }
 
-        // A function that writes a whole collection back as it was in @p cfg.
-        // The rect-based ones copy from the rect the config has or, like the
-        // subclasses these replace, from the default rect when it has none;
-        // the write-back needs the rect to exist.
+        // A function that writes a whole collection back as it was in @p cfg. The
+        // rect-based ones copy from the default rect when the config has none
+        // there; the write-back needs the rect to exist.
         std::function<void(Config &)> snapshotOf(const Config &cfg, FieldCollection collection,
                                                  const FieldIndex &parent, int target)
         {

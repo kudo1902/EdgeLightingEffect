@@ -39,11 +39,10 @@ namespace EdgeLighting
                 return false;
             }
 
-            // No GL_SAMPLES pre-check: it reports the DRAW framebuffer's
-            // samples, not the one being read, so with a multisampled window it
-            // refused every single-sample capture read after End (I85). A
-            // multisampled READ framebuffer makes glReadPixels raise
-            // GL_INVALID_OPERATION, which the check after it names.
+            // No GL_SAMPLES pre-check: it reports the DRAW framebuffer's samples,
+            // not the one being read. A multisampled READ framebuffer makes
+            // glReadPixels raise GL_INVALID_OPERATION, which the check after it
+            // names.
 
             // glGetError is sticky: without draining first, an error raised
             // anywhere earlier in the frame would be blamed on glReadPixels
@@ -122,10 +121,9 @@ namespace EdgeLighting
                 return false;
             }
 
-            // The Framebuffer wrapper always allocates its own colour
-            // attachment, so it cannot host a texture owned by someone else.
-            // This scratch FBO is created and destroyed inline instead; it is
-            // the one place in the library that needs raw framebuffer calls.
+            // The Framebuffer wrapper always allocates its own colour attachment,
+            // so it cannot host a texture owned by someone else: a scratch FBO,
+            // created and destroyed inline.
             GLint prevRead = 0;
             glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prevRead);
 
@@ -196,7 +194,7 @@ namespace EdgeLighting
         {
             std::time_t t = std::time(nullptr);
             char buf[64];
-            // localtime shares one static result between threads (I130).
+            // localtime shares one static result between threads.
             std::tm local{};
 #if defined(_WIN32)
             localtime_s(&local, &t);
@@ -216,9 +214,7 @@ namespace EdgeLighting
             End();
         }
 
-        // Saved BEFORE the resize. Resize preserves the binding across a
-        // reallocation, but reading it first keeps this correct independently
-        // of that guarantee - and the pair is what End() restores.
+        // Saved BEFORE the resize; the pair is what End() restores.
         glGetIntegerv(GL_FRAMEBUFFER_BINDING, &mPrevFramebuffer);
         glGetIntegerv(GL_VIEWPORT, mPrevViewport);
         mPrevGeneration = GLContext::Generation();
@@ -243,10 +239,9 @@ namespace EdgeLighting
         mActive = false;
         if (mPrevGeneration != GLContext::Generation())
         {
-            // The context the previous binding belongs to is gone (I130): its
-            // FBO name means nothing in the new one, and binding it could
-            // bind a live object that reused the number. Leave the binding
-            // to the host, which has a new context to set up anyway.
+            // The previous binding belongs to a context that is gone: its FBO name
+            // could now be a live object that reused the number. Leave the binding
+            // to the host.
             LOG_W("OffscreenCapture::End: the GL context was lost during the capture; the previous binding is not restored.");
             return;
         }

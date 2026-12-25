@@ -14,12 +14,11 @@ namespace EdgeLighting
     namespace
     {
         // --- Enum value counts, pinned ----------------------------------------
-        // enumCount is written by hand (the table is the one place that says how
-        // many values a field takes). Each count sits next to a static_assert on
-        // the type's LAST enumerator, so renaming or removing it stops the build
-        // here. An enumerator appended after the last one is not seen by the
-        // compiler: add it to the assert and the count together. The tests read
-        // an enum leaf as an int, hence the size and underlying-type pins.
+        // Each count sits next to a static_assert on the type's LAST enumerator, so
+        // renaming or removing it stops the build here. An enumerator appended
+        // after the last one is not seen: add it to the assert and the count
+        // together. The tests read an enum leaf as an int, hence the size and
+        // underlying-type pins.
         constexpr int WINDING_COUNT = 2;
         static_assert(static_cast<int>(Winding::COUNTER_CLOCKWISE) + 1 == WINDING_COUNT,
                       "Winding changed: update WINDING_COUNT");
@@ -43,10 +42,8 @@ namespace EdgeLighting
                       "an enum no longer stores an int: the field table's readers assume it does");
 
         // --- Enum value names, pinned ------------------------------------------
-        // Display-ready, in value order: what a generic UI puts in a combo and
-        // what a field's enumNames hand a host. The size assert beside each
-        // list holds its length to the count above (a list SHORTER than the count
-        // is otherwise padded with nullptr, which the tests would also catch).
+        // Display-ready, in value order. The size assert beside each list holds its
+        // length to the count above.
         const char *const WINDING_NAMES[] = {"Clockwise", "Counter-clockwise"};
         static_assert(sizeof(WINDING_NAMES) / sizeof(WINDING_NAMES[0]) == WINDING_COUNT, "WINDING_NAMES length");
         const char *const GLOW_SIDE_NAMES[] = {"Both", "Inside", "Outside"};
@@ -65,13 +62,11 @@ namespace EdgeLighting
         /// handful of shapes keeps them small; a typed value may go as far as the hard range.
         constexpr double SHAPE_REF_SOFT_MAX = 64.0;
 
-        // Finite maxima (I112, I119). A float that is merely finite can still reach
-        // an int cast, an allocation or a pow with a value no frame needs, so every
-        // row whose size, strength or count a renderer multiplies carries a hard max.
-        // Positions, offsets, angles, perimeter positions, stop positions, rates and
-        // durations stay unbounded on purpose: a host may accumulate them (a position
-        // that wraps, an angle that keeps turning) and clamping one would change what
-        // it draws. They only have to be finite, which SanitizeConfig already enforces.
+        // Finite maxima. A finite float can still reach an int cast, an allocation
+        // or a pow with a value no frame needs, so every row whose size, strength
+        // or count a renderer multiplies carries a hard max. Positions, offsets,
+        // angles, rates and durations stay unbounded on purpose: a host may
+        // accumulate them, and clamping one would change what it draws.
 
         /// Width of the baked colour ring in texels. GLES 3.0 guarantees only
         /// GL_MAX_TEXTURE_SIZE >= 2048, so a wider ring may not upload on a conforming
@@ -87,10 +82,9 @@ namespace EdgeLighting
         /// Every brightness / size multiplier: three orders above the largest soft max
         /// (10), so sums and products of a few stay finite in half float's float math.
         constexpr double GAIN_LIMIT = 1000.0;
-        /// filamentFalloff: the shape exponent is 2 * falloff, 64 here. Past it the
-        /// reach clamps to its 2 sigma floor and pow(reachSigmas, N) = 2 ^ 64 is the
-        /// largest value neon-shade.glsl's pedestal forms; see FILAMENT_EXP_MAX in
-        /// neon-tuning.h. 32 is far above the soft max (5).
+        /// filamentFalloff: the shape exponent is 2 * falloff, 64 here, past which
+        /// pow(reachSigmas, N) in neon-shade.glsl's pedestal grows without use; see
+        /// FILAMENT_EXP_MAX in neon-tuning.h. Far above the soft max (5).
         constexpr double FILAMENT_FALLOFF_LIMIT = 32.0;
 
         // --- Type by construction ---------------------------------------------
@@ -258,19 +252,12 @@ namespace EdgeLighting
     }
 
         // In FieldId order. A few ranges worth a word:
-        //  - geometry.width / height: min 1, not 0. A 0 x 0 rect has a zero
-        //    perimeter: the CPU floors it (neon-instance.cpp, GetPerimeter's
-        //    max with 1e-3) but neon-shade.glsl divides the arc feathers by
-        //    rectPerimeter() (lines ~918-919) with no floor, so it breaks there.
-        //    A negative size is meaningless.
-        //  - ColorStop.color is [0, 1] on every component: every colour stop is
-        //    baked into an RGBA8 LUT, which cannot hold more, so a value past
-        //    it draws the same as the bound.
-        //  - lensFlare.ghostSize is unbounded below on purpose: the renderer
-        //    handles a non-positive value deliberately (GetGhostBloomRadius in
-        //    lens-flare-renderer.cpp keeps its gate open for it).
-        //  - droplets.speed is a signed rate, unbounded both ways like
-        //    hueRotationRate.
+        //  - geometry.width / height: min 1, not 0. A 0 x 0 rect has a zero perimeter, and
+        //    neon-shade.glsl divides the arc feathers by rectPerimeter() with no floor.
+        //  - ColorStop.color is [0, 1]: every stop is baked into an RGBA8 LUT.
+        //  - lensFlare.ghostSize is unbounded below on purpose: the renderer handles a
+        //    non-positive value (GetGhostBloomRadius in lens-flare-renderer.cpp).
+        //  - droplets.speed is a signed rate, unbounded both ways like hueRotationRate.
         const FieldDescriptor FIELD_TABLE[] = {
             FIELD_BOOL(NEON_ENABLE, "neon.enable", NEON, NeonConfig, NeonOf, enable, NONE, "Switch for the whole neon layer; the glow draws while this and at least one rect are on."),
             FIELD(NEON_RESOLUTION_SCALE, "neon.resolutionScale", NEON, NeonConfig, NeonOf, resolutionScale, NONE, 0.001, 1.0, 0.125, 1.0, NONE, "Fraction of the viewport the glow is shaded at before it is blitted back, shared by every rect (1 = full size, 0.5 = default). The line stays sharp, a thin ring at the edge is re-shaded at full size; it pays mostly on frames whose config animates."),

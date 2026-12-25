@@ -51,12 +51,10 @@ namespace EdgeLighting
         } WalkScope;
         WalkScope scope(*this);
 
-        // Each animation owns its own state / elapsed / completion + hold
-        // behaviour, so advancing is just a per-animation tick - over a
-        // snapshot, because the ticks fire the animations' callbacks, and a
-        // callback may attach or detach (see the class note). An animation
-        // detached earlier in this walk is skipped; one attached during it
-        // waits for the next Update.
+        // Over a snapshot, because the ticks fire the animations' callbacks, and a
+        // callback may attach or detach (see the class note). An animation detached
+        // earlier in this walk is skipped; one attached during it waits for the
+        // next Update.
         mWalk = mAnimations;
         for (const AnimationPtr &a : mWalk)
         {
@@ -69,15 +67,10 @@ namespace EdgeLighting
 
     void AnimationManager::Apply(Config &target) const
     {
-        // Layer every animation on top of the incoming base in attach order.
-        // Stopped animations no-op (Animation::Apply skips them), so their
-        // field stays at the base value - except a hold-final-value one-shot
-        // that has completed, which keeps writing its terminal value.
-        // The ADD / MULTIPLY channel writes are collected meanwhile and resolved
-        // once, after the last animation, so attach order cannot change them.
-        // The composer is a local, so the manager holds no per-apply state and
-        // two threads may apply one manager (it was read-only before B5b). It
-        // allocates only when an ADD / MULTIPLY term arrives.
+        // Layer every animation on top of the incoming base in attach order. The
+        // ADD / MULTIPLY writes are collected meanwhile and resolved once, after
+        // the last animation, so attach order cannot change them. The composer is a
+        // local, so the manager holds no per-apply state.
         ChannelComposer composer;
         for (const AnimationPtr &a : mAnimations)
         {

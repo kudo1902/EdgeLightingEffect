@@ -18,11 +18,9 @@ namespace EdgeLighting
         }
 
         /// The id of the shape @p item names for a SHAPES channel: itself when
-        /// positive, else (0) the shape the neon rect @p rect is drawn on - the
-        /// first shape when that rect's shapeId is 0 or dangling. 0, which names
-        /// nothing and so writes nothing, when @p item is 0 and there is no rect
-        /// at @p rect (D10: a binding with no rect to follow is a no-op, as every
-        /// other neon binding is) or @p item is negative.
+        /// positive, else (0) the shape the neon rect @p rect is drawn on. 0, which
+        /// names nothing and so writes nothing, when there is no rect at @p rect or
+        /// @p item is negative.
         uint32_t canonicalShapeId(const Config &cfg, int rect, int item)
         {
             if (item > 0)
@@ -38,11 +36,9 @@ namespace EdgeLighting
         }
 
         // The FieldIndex that locates @p key. The lights (and their stops) are
-        // addressed by stable id: it is turned into the element's slot
-        // here, at apply time, so the binding survives a reindexing (an erase or a
-        // reorder) and a composer term collected before one still lands on its
-        // light when it resolves after. False when the id (or the rect) is not
-        // there.
+        // addressed by stable id, turned into the element's slot here, at apply
+        // time, so a binding or a composer term survives a reindexing. False when
+        // the id or the rect is not there.
         bool toFieldIndex(const Config &cfg, const FieldDescriptor &d, const ChannelKey &key, FieldIndex &out)
         {
             out.rect = key.rect;
@@ -176,11 +172,9 @@ namespace EdgeLighting
         }
         case FieldCollection::SHAPES:
         {
-            // Two routes to one shape (its id, or 0 through the targeted rect)
-            // must be ONE channel, or an ADD / MULTIPLY term would apply once
-            // per route: with the config at hand the key holds the real id and
-            // no rect. Without one the key keeps the route as given (0 + the
-            // target), which still locates, and still compares equal to itself.
+            // Two routes to one shape (its id, or 0 through the targeted rect) must
+            // be ONE channel, or an ADD / MULTIPLY term would apply once per route:
+            // with the config at hand the key holds the real id and no rect.
             if (cfg)
             {
                 // 0 means "nothing to name" (no rect at the target): the key then
@@ -295,11 +289,9 @@ namespace EdgeLighting
             }
             if (!std::isfinite(value))
             {
-                // Finite terms can still overflow (two 3e38 adds, a product past
-                // FLT_MAX, a 0 * inf): a non-finite channel would make every
-                // frame a config change forever (I118), so the terms are
-                // dropped like a non-finite one and the channel keeps its
-                // value (I130). Logged once, not per frame.
+                // Finite terms can still overflow. A non-finite channel would make
+                // every frame a config change, so the terms are dropped and the
+                // channel keeps its value. Logged once.
                 static bool logged = false;
                 if (!logged)
                 {

@@ -22,11 +22,9 @@ namespace EdgeLighting
         constexpr float SEGMENT_BOUNCE_DURATION = 4.0f;
         constexpr float ARC_DURATION = 2.0f;
 
-        /// @p duration when it is a positive finite number; else @p fallback, with an
-        /// error logged. Every recipe built here installs a rebuild hook that divides
-        /// by its duration (an oscillator's frequency is 1 / duration), so a fresh
-        /// recipe must never be built with 0, a negative or a non-finite one: that
-        /// is an infinite frequency and a NaN in the config (I111).
+        /// @p duration when it is a positive finite number; else @p fallback, with
+        /// an error logged. Every recipe here divides by its duration, so a bad one
+        /// would put a NaN in the config.
         float positiveDuration(float duration, float fallback, const char *recipe)
         {
             if (std::isfinite(duration) && duration > 0.0f)

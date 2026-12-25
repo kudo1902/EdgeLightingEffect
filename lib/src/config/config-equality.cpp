@@ -9,13 +9,10 @@ namespace EdgeLighting
 {
     namespace
     {
-        /// How a leaf is compared. Every type reduces to one of two exact
-        /// comparisons: a bool, int, uint32 or enum is equal exactly when its
-        /// bytes are (no padding bits, one representation per value), and a
-        /// float or a glm vector of them is an array of floats compared with the
-        /// float ==, so a NaN is unequal to itself and -0 equals +0, exactly as
-        /// the hand-written operators the table replaced. A byte compare of a
-        /// float would get both wrong.
+        /// How a leaf is compared. A bool, int, uint32 or enum is equal exactly
+        /// when its bytes are. A float, or a glm vector of them, is compared with
+        /// the float ==, so a NaN is unequal to itself and -0 equals +0; a byte
+        /// compare would get both wrong.
         typedef enum class LeafKind
         {
             BYTES,
@@ -166,13 +163,10 @@ namespace EdgeLighting
                     const FieldDescriptor &field = fields[i];
                     const char *base = static_cast<const char *>(probe.Owner(field.owner));
                     const char *leaf = static_cast<const char *>(field.locateIn(base));
-                    // A leaf is identified by WHERE it sits in its owner, never
-                    // by its member name (I130): a Cutoff sits in four places,
-                    // so its leaves have four rows each at one offset, and two
-                    // different members that merely share a last path
-                    // component (a.x and b.x of one owner) have two offsets
-                    // and are both compared. A name match used to be the whole
-                    // test, so the second would have been dropped silently.
+                    // A leaf is identified by WHERE it sits in its owner, never by
+                    // its member name: a Cutoff sits in four places, so its leaves
+                    // have four rows each at one offset, and two members that share
+                    // a last path component have two offsets.
                     const uint32_t offset = static_cast<uint32_t>(leaf - base);
                     std::vector<LeafRun> &owned = leaves[static_cast<size_t>(field.owner)];
                     const bool listed = std::any_of(owned.begin(), owned.end(),
