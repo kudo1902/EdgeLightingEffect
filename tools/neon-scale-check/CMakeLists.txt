@@ -19,6 +19,7 @@ add_executable(neon-scale-check
     src/host.cpp
     src/host-state.cpp
     src/instances.cpp
+    src/instances-recovery.cpp
     src/mirrors.cpp
     src/notch.cpp
     src/page.cpp

@@ -284,6 +284,9 @@ namespace EdgeLighting
         /// alone relies on.
         bool mOffscreenDone = false;
         glm::ivec2 mOffscreenViewport{0};
+        /// Forget what @ref RenderOffscreen left for @ref Render, the instance
+        /// pointers of @c mSummed and @c mOverRects with it.
+        void dropOffscreenResult();
 
         /// Choose the shared buffer for this frame and make it hold the
         /// frame: see the class note. Run after every instance's

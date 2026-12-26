@@ -733,7 +733,7 @@ shortcut's own rounding allows.
 ## `instances`
 
 ```bash
-./build/tools/neon-scale-check/neon-scale-check instances [--variants V] [--frames F] [--bypass MASK] [--time] [--time-only] [--one-rect] [--dither] [--memory] [--grid N] [--dump DIR]
+./build/tools/neon-scale-check/neon-scale-check instances [--variants V] [--frames F] [--recovery-only] [--many-only] [--bypass MASK] [--time] [--time-only] [--one-rect] [--dither] [--memory] [--grid N] [--dump DIR]
 ```
 
 The several-rects neon (rects 1.. of `NeonConfig::rects`) against N separate renderers.
@@ -806,6 +806,14 @@ neighbours' glows overlap, no fills. The timing table is then 1 to N rects at
 scale 0.5 only; `--memory` prints its usual `MEMCASE` lines and, after them, a
 table of the total MiB per count at 1080p and 4K, still and hue. Without
 `--grid` every output is as before.
+
+**After a change or a failure.** The mode starts with a few cases of its own
+(`--recovery-only` runs just these, in a second or two). A host may drive a
+`NeonRenderer` itself and change its config between `RenderOffscreen` and
+`Render`: the frame must be the new config's, against a renderer that never
+held the old one, within the 1 level a baked field may differ from the first
+frame's direct shading. Before I132 the summed frame kept pointers to the rects
+the change had removed, and this section crashed.
 
 **More than four rects.** After the 2-4 rect cases, `instances` runs 5, 8 and
 16 overlapping rects (scales 0.5 and 0.35, the four motions, two variants;

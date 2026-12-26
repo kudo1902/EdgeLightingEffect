@@ -105,10 +105,7 @@ namespace EdgeLighting
         mWithOver->MarkNotReady();
         mWithOver->ForgetFormatTier();
         mWithOverCache.Invalidate();
-        mOverRects.clear();
-        mFrameMode = FrameMode::OVER;
-        mSummed.clear();
-        mOffscreenDone = false;
+        dropOffscreenResult();
         mInitialized = false;
         mFailedInstanceCount = 0;
     }
@@ -263,8 +260,20 @@ namespace EdgeLighting
         }
     }
 
+    void NeonRenderer::dropOffscreenResult()
+    {
+        mOffscreenDone = false;
+        mFrameMode = FrameMode::OVER;
+        mSummed.clear();
+        mOverRects.clear();
+    }
+
     void NeonRenderer::OnConfigChanged(const Config &config)
     {
+        // A host driving the renderer itself may change the config between the
+        // offscreen phase and Render. What that phase left is of the old rects,
+        // and names instances that may be gone below: Render runs it again.
+        dropOffscreenResult();
         // The cap, applied here for want of a validation layer: rects past it
         // are ignored, and logged once per change of the configured count.
         const int configured = static_cast<int>(config.neon.rects.size());

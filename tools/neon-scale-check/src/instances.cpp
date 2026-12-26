@@ -1,5 +1,6 @@
 #include "modes.h"
 #include "instances-common.h"
+#include "instances-recovery.h"
 #include "summed-reference.h"
 #include "renderer/neon/neon-rect-types.h"
 
@@ -751,6 +752,7 @@ namespace NeonScaleCheck
         bool memory = false;
         bool timeOnly = false;
         bool manyOnly = false; // only the more-than-four section
+        bool recoveryOnly = false; // only RecoveryCases
         for (int i = 2; i < argc; ++i)
         {
             if (std::strcmp(argv[i], "--variants") == 0 && i + 1 < argc)
@@ -772,6 +774,10 @@ namespace NeonScaleCheck
             else if (std::strcmp(argv[i], "--many-only") == 0)
             {
                 manyOnly = true;
+            }
+            else if (std::strcmp(argv[i], "--recovery-only") == 0)
+            {
+                recoveryOnly = true;
             }
             else if (std::strcmp(argv[i], "--time-only") == 0)
             {
@@ -855,6 +861,13 @@ namespace NeonScaleCheck
             }
             NeonTools::PassRecorder::Release();
             return 0;
+        }
+
+        const int failedRecoveries = RecoveryCases();
+        if (recoveryOnly)
+        {
+            NeonTools::PassRecorder::Release();
+            return failedRecoveries == 0 ? 0 : 1;
         }
 
         // 0.35 because a scale whose grid is not a whole fraction of the
@@ -1077,9 +1090,16 @@ namespace NeonScaleCheck
             TimeTable(timeMax, timeScales);
         }
         NeonTools::PassRecorder::Release();
+        if (failedRecoveries)
+        {
+            std::printf("FAIL: %d recovery case(s), at the top.\n", failedRecoveries);
+        }
         if (failedCases)
         {
             std::printf("FAIL: %d case(s) differ from the rects drawn separately.\n", failedCases);
+        }
+        if (failedCases || failedRecoveries)
+        {
             return 1;
         }
         std::printf("PASS\n");
