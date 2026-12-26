@@ -3,19 +3,27 @@
 #include "gl/gl-header.h"
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 #include "pass-recorder.h"
+#include "renderer/neon/neon-renderer.h"
 // stb_image and stb_image_write are compiled into libedge-lighting
-// (lib/src/util/stb-image.cpp); only the declarations are needed here.
+// (lib/src/gl/stb-image.cpp); only the declarations are needed here.
 #include "stb/stb_image.h"
 #include "stb/stb_image_write.h"
 
+#if defined(__APPLE__)
+#include <mach/mach.h>
+#endif
+#include <sys/stat.h>
+
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 
 namespace NeonScaleCheck
 {
@@ -58,6 +66,27 @@ namespace NeonScaleCheck
         }
     }
 
+    namespace
+    {
+        /// A hidden GL 3.3 core window made current; exits on failure.
+        void createWindowAndContext()
+        {
+            glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+            glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+            glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+            glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+            glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+            // No share window: the new context owns none of the old one's objects.
+            gWindow = glfwCreateWindow(64, 64, "neon-scale-check", nullptr, nullptr);
+            if (!gWindow)
+            {
+                std::fprintf(stderr, "neon-scale-check: could not create a GL 3.3 core context\n");
+                std::exit(2);
+            }
+            glfwMakeContextCurrent(gWindow);
+        }
+    }
+
     void InitGL()
     {
         if (!glfwInit())
@@ -65,24 +94,38 @@ namespace NeonScaleCheck
             std::fprintf(stderr, "neon-scale-check: glfwInit failed\n");
             std::exit(2);
         }
-        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
-        gWindow = glfwCreateWindow(64, 64, "neon-scale-check", nullptr, nullptr);
-        if (!gWindow)
-        {
-            std::fprintf(stderr, "neon-scale-check: could not create a GL 3.3 core context\n");
-            std::exit(2);
-        }
-        glfwMakeContextCurrent(gWindow);
+        createWindowAndContext();
         if (!gladLoadGLLoader(reinterpret_cast<GLADloadproc>(glfwGetProcAddress)))
         {
             std::fprintf(stderr, "neon-scale-check: GLAD could not load GL\n");
             std::exit(2);
         }
         std::fprintf(stderr, "GL renderer: %s\n", reinterpret_cast<const char *>(glGetString(GL_RENDERER)));
+    }
+
+    void DestroyContext()
+    {
+        if (gWindow != nullptr)
+        {
+            glfwMakeContextCurrent(nullptr);
+            glfwDestroyWindow(gWindow);
+            gWindow = nullptr;
+        }
+    }
+
+    void CreateContext()
+    {
+        if (gWindow == nullptr)
+        {
+            // glad stays loaded: on macOS the entry points do not depend on the context.
+            createWindowAndContext();
+        }
+    }
+
+    void RecreateContext()
+    {
+        DestroyContext();
+        CreateContext();
     }
 
     void ShutdownGL()
@@ -94,6 +137,78 @@ namespace NeonScaleCheck
     {
         const GLubyte *name = glGetString(GL_RENDERER);
         return name ? std::string(reinterpret_cast<const char *>(name)) : std::string("unknown");
+    }
+
+    void AddLayers(EdgeLightingEffect &effect, const std::vector<RendererLayer> &layers)
+    {
+        for (const RendererLayer layer : layers)
+        {
+            if (!effect.AddRenderer(layer))
+            {
+                std::fprintf(stderr, "neon-scale-check: a renderer failed to initialise\n");
+                std::exit(2);
+            }
+        }
+    }
+
+    void CreateEffect(EdgeLightingEffect &effect, const std::vector<RendererLayer> &layers)
+    {
+        effect.Initialize();
+        AddLayers(effect, layers);
+    }
+
+    void SetNeonBypass(EdgeLightingEffect &effect, uint32_t bypass)
+    {
+        for (const std::shared_ptr<BaseRenderer> &r : effect.GetRenderers())
+        {
+            if (const std::shared_ptr<NeonRenderer> neon = std::dynamic_pointer_cast<NeonRenderer>(r))
+            {
+                neon->SetBypass(bypass);
+            }
+        }
+    }
+
+    std::vector<NeonTools::DrawRecord> RecordDraws(EdgeLightingEffect &effect)
+    {
+        OffscreenCapture capture;
+        capture.Begin(FRAME_WIDTH, FRAME_HEIGHT);
+        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        NeonTools::PassRecorder::Begin();
+        effect.Render(FRAME_WIDTH, FRAME_HEIGHT);
+        NeonTools::PassRecorder::End();
+        capture.End();
+        CheckFootprint("RecordDraws");
+        return NeonTools::PassRecorder::GetDraws();
+    }
+
+    double TimeStillFrames(EdgeLightingEffect &effect, int width, int height)
+    {
+        OffscreenCapture capture;
+        capture.Begin(width, height);
+        auto frame = [&]()
+        {
+            effect.Update(1.0f / 60.0f);
+            effect.Render(width, height);
+            glFinish();
+        };
+        for (int i = 0; i < 10; ++i)
+        {
+            frame();
+        }
+        double best = 1e30;
+        for (int run = 0; run < 5; ++run)
+        {
+            const auto t0 = std::chrono::high_resolution_clock::now();
+            for (int n = 0; n < 40; ++n)
+            {
+                frame();
+            }
+            const auto t1 = std::chrono::high_resolution_clock::now();
+            best = std::min(best, std::chrono::duration<double, std::milli>(t1 - t0).count() / 40.0);
+        }
+        capture.End();
+        return best;
     }
 
     void CreateEffect(EdgeLightingEffect &effect)
@@ -139,7 +254,7 @@ namespace NeonScaleCheck
     bool ParseTimeMode(const char *name, TimeMode &mode)
     {
         static const TimeMode MODES[] = {TimeMode::STILL, TimeMode::HUE, TimeMode::INTENSITY, TimeMode::ARC_WIPE,
-                                         TimeMode::SEGMENT_TRAVEL, TimeMode::LIGHTS, TimeMode::RESIZE};
+                                         TimeMode::SEGMENT_TRAVEL, TimeMode::LIGHTS, TimeMode::STOPS, TimeMode::RESIZE};
         for (TimeMode m : MODES)
         {
             if (std::strcmp(name, TimeModeName(m)) == 0)
@@ -179,6 +294,10 @@ namespace NeonScaleCheck
         {
             return "lights";
         }
+        case TimeMode::STOPS:
+        {
+            return "stops";
+        }
         case TimeMode::RESIZE:
         {
             return "resize";
@@ -197,40 +316,51 @@ namespace NeonScaleCheck
             Config c = config;
             if (mode == TimeMode::HUE || mode == TimeMode::LIGHTS)
             {
-                c.neon.hueRotationRate = 0.5f;
+                c.neon.rects[0].hueRotationRate = 0.5f;
             }
             if (mode == TimeMode::LIGHTS)
             {
-                c.neon.arcs.clear();
+                c.neon.rects[0].arcs.clear();
                 if (lights.arcs <= 0)
                 {
-                    c.neon.arcs.push_back(Arc{});
+                    c.neon.rects[0].arcs.push_back(Arc{});
                 }
                 for (int i = 0; i < lights.arcs; ++i)
                 {
                     Arc a;
                     a.start = float(i) / float(lights.arcs);
                     a.length = 0.6f / float(lights.arcs);
-                    c.neon.arcs.push_back(a);
+                    c.neon.rects[0].arcs.push_back(a);
                 }
-                c.neon.segmentBoosts.clear();
-                c.neon.preservedSegmentBoosts.clear();
+                c.neon.rects[0].segmentBoosts.clear();
                 for (int i = 0; i < lights.segments; ++i)
                 {
                     SegmentBoost s;
                     s.position = (float(i) + 0.5f) / float(lights.segments);
                     s.length = 0.1f;
                     s.boost = 1.0f;
-                    c.neon.segmentBoosts.push_back(s);
+                    c.neon.rects[0].segmentBoosts.push_back(s);
                 }
             }
-            if (mode == TimeMode::SEGMENT_TRAVEL && c.neon.segmentBoosts.empty())
+            if (mode == TimeMode::STOPS)
+            {
+                // Two stops, so a ring exists to fade, and a fade to chase.
+                ColorStop a;
+                a.position = 0.0f;
+                a.color = glm::vec4(0.2f, 0.9f, 1.0f, 1.0f);
+                ColorStop b;
+                b.position = 0.5f;
+                b.color = glm::vec4(1.0f, 0.3f, 0.9f, 1.0f);
+                c.neon.rects[0].colorStops = {a, b};
+                c.neon.rects[0].colorTransitionDuration = 0.3f;
+            }
+            if (mode == TimeMode::SEGMENT_TRAVEL && c.neon.rects[0].segmentBoosts.empty())
             {
                 SegmentBoost segment;
                 segment.position = 0.1f;
                 segment.length = 0.1f;
                 segment.boost = 1.0f;
-                c.neon.segmentBoosts.push_back(segment);
+                c.neon.rects[0].segmentBoosts.push_back(segment);
             }
             return c;
         }
@@ -247,32 +377,36 @@ namespace NeonScaleCheck
             {
                 for (int i = 0; i < lights.arcs; ++i)
                 {
-                    c.neon.arcs[size_t(i)].length =
+                    c.neon.rects[0].arcs[size_t(i)].length =
                         (0.3f + 0.6f * (0.5f + 0.5f * std::sin(0.05f * f + 1.3f * float(i)))) / float(lights.arcs);
                 }
                 for (int i = 0; i < lights.segments; ++i)
                 {
-                    c.neon.segmentBoosts[size_t(i)].length =
+                    c.neon.rects[0].segmentBoosts[size_t(i)].length =
                         0.05f + 0.10f * (0.5f + 0.5f * std::sin(0.05f * f + 1.3f * float(i)));
                 }
                 return c;
             }
             if (mode == TimeMode::INTENSITY)
             {
-                c.neon.intensity = start.neon.intensity * (1.0f + 0.1f * std::sin(0.1f * f));
+                c.neon.rects[0].intensity = start.neon.rects[0].intensity * (1.0f + 0.1f * std::sin(0.1f * f));
             }
-            else if (mode == TimeMode::ARC_WIPE && !c.neon.arcs.empty())
+            else if (mode == TimeMode::ARC_WIPE && !c.neon.rects[0].arcs.empty())
             {
-                c.neon.arcs[0].length = 0.3f + 0.6f * (0.5f + 0.5f * std::sin(0.05f * f));
+                c.neon.rects[0].arcs[0].length = 0.3f + 0.6f * (0.5f + 0.5f * std::sin(0.05f * f));
+            }
+            else if (mode == TimeMode::STOPS)
+            {
+                c.neon.rects[0].colorStops[0].color.r = 0.5f + 0.5f * std::sin(0.1f * f);
             }
             else if (mode == TimeMode::RESIZE)
             {
-                c.geometry.width = start.geometry.width * (1.0f + 0.15f * std::sin(0.05f * f));
-                c.geometry.height = start.geometry.height * (1.0f + 0.15f * std::cos(0.05f * f));
+                c.shapes[0].geometry.width = start.shapes[0].geometry.width * (1.0f + 0.15f * std::sin(0.05f * f));
+                c.shapes[0].geometry.height = start.shapes[0].geometry.height * (1.0f + 0.15f * std::cos(0.05f * f));
             }
             else if (mode == TimeMode::SEGMENT_TRAVEL)
             {
-                c.neon.segmentBoosts[0].position = std::fmod(start.neon.segmentBoosts[0].position + 0.003f * f, 1.0f);
+                c.neon.rects[0].segmentBoosts[0].position = std::fmod(start.neon.rects[0].segmentBoosts[0].position + 0.003f * f, 1.0f);
             }
             return c;
         }
@@ -431,6 +565,57 @@ namespace NeonScaleCheck
         return timing;
     }
 
+    namespace
+    {
+        size_t gFootprintLimitMB = 4096;
+        size_t gFootprintPeakBytes = 0;
+        bool gFootprintLimitFromEnv = false;
+    }
+
+    size_t FootprintBytes()
+    {
+#if defined(__APPLE__)
+        task_vm_info_data_t info;
+        mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+        if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS)
+        {
+            return static_cast<size_t>(info.phys_footprint);
+        }
+#endif
+        return 0;
+    }
+
+    void SetFootprintLimitMB(size_t megabytes)
+    {
+        gFootprintLimitMB = megabytes;
+        gFootprintLimitFromEnv = true;
+    }
+
+    void CheckFootprint(const char *where)
+    {
+        if (!gFootprintLimitFromEnv)
+        {
+            gFootprintLimitFromEnv = true;
+            if (const char *env = std::getenv("NEON_SCALE_CHECK_MAX_FOOTPRINT_MB"))
+            {
+                gFootprintLimitMB = static_cast<size_t>(std::strtoull(env, nullptr, 10));
+            }
+        }
+        const size_t bytes = FootprintBytes();
+        gFootprintPeakBytes = std::max(gFootprintPeakBytes, bytes);
+        if (gFootprintLimitMB != 0 && bytes > gFootprintLimitMB * 1024ull * 1024ull)
+        {
+            std::fprintf(stderr, "[FAIL] memory footprint %zu MB exceeds the %zu MB limit at %s - aborting (a leak?)\n",
+                         bytes / (1024 * 1024), gFootprintLimitMB, where);
+            std::fflush(stderr);
+            std::exit(3);
+        }
+    }
+
+    size_t PeakFootprintMB() { return gFootprintPeakBytes / (1024 * 1024); }
+
+    void ResetPeakFootprint() { gFootprintPeakBytes = 0; }
+
     RGBA RenderOnce(EdgeLightingEffect &effect, int width, int height)
     {
         OffscreenCapture capture;
@@ -441,6 +626,7 @@ namespace NeonScaleCheck
         CaptureUtil::Image image;
         capture.Read(image);
         capture.End();
+        CheckFootprint("RenderOnce");
         return image.pixels;
     }
 
@@ -584,6 +770,46 @@ namespace NeonScaleCheck
         return m;
     }
 
+    int FrameDifference(const RGBA &a, const RGBA &b, long &differing)
+    {
+        int worst = 0;
+        differing = 0;
+        if (a.size() != b.size())
+        {
+            differing = long(std::max(a.size(), b.size()) / 4);
+            return 255;
+        }
+        for (size_t i = 0; i < a.size(); i += 4)
+        {
+            int d = 0;
+            for (size_t k = 0; k < 4; ++k)
+            {
+                d = std::max(d, std::abs(int(a[i + k]) - int(b[i + k])));
+            }
+            worst = std::max(worst, d);
+            differing += d != 0;
+        }
+        return worst;
+    }
+
+    void HashBytes(uint64_t &hash, const void *data, size_t size)
+    {
+        const uint64_t FNV_PRIME = 1099511628211ULL;
+        const unsigned char *p = static_cast<const unsigned char *>(data);
+        for (size_t i = 0; i < size; ++i)
+        {
+            hash ^= p[i];
+            hash *= FNV_PRIME;
+        }
+    }
+
+    uint64_t HashFrame(const RGBA &pixels)
+    {
+        uint64_t hash = FNV_OFFSET;
+        HashBytes(hash, pixels.data(), pixels.size());
+        return hash;
+    }
+
     bool LoadPNG(const std::string &path, RGB &out, int &width, int &height)
     {
         int channels = 0;
@@ -618,5 +844,49 @@ namespace NeonScaleCheck
     bool WritePNG4(const std::string &path, const RGBA &rgba, int width, int height)
     {
         return stbi_write_png(path.c_str(), width, height, 4, rgba.data(), width * 4) != 0;
+    }
+
+    bool MakeDirs(const std::string &path)
+    {
+        for (size_t i = 1; i <= path.size(); ++i)
+        {
+            if (i == path.size() || path[i] == '/')
+            {
+                const std::string prefix = path.substr(0, i);
+                if (::mkdir(prefix.c_str(), 0755) != 0 && errno != EEXIST)
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    std::vector<std::string> SplitList(const std::string &list)
+    {
+        std::vector<std::string> out;
+        size_t begin = 0;
+        while (begin <= list.size())
+        {
+            const size_t end = std::min(list.find(',', begin), list.size());
+            if (end > begin)
+            {
+                out.push_back(list.substr(begin, end - begin));
+            }
+            begin = end + 1;
+        }
+        return out;
+    }
+
+    bool Selected(const std::vector<std::string> &only, const char *id)
+    {
+        return only.empty() || std::find(only.begin(), only.end(), std::string(id)) != only.end();
+    }
+
+    std::string ScaleTag(float scale)
+    {
+        char tag[16];
+        std::snprintf(tag, sizeof(tag), "s%d", int(std::lround(scale * 1000.0f)));
+        return tag;
     }
 }

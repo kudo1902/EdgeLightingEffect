@@ -122,7 +122,7 @@ optimized-neon C ABI kept as deprecated shims so no downstream host breaks.
 
 ## Part 1 - Config
 
-`lib/include/core/config.h`
+`lib/include/config/config.h`
 
 **`NeonConfig` gains** the three perf knobs, with defaults that reproduce today's
 full-res behaviour exactly:
@@ -158,20 +158,20 @@ silently breaks the renderers' dirty-flag gating.
 
 ## Part 2 - Shaders
 
-- `lib/shaders/neon.frag`: add `uniform float uResolutionScale;` and
+- `lib/shaders/neon/neon.frag`: add `uniform float uResolutionScale;` and
   `uniform int uNumSamples;`, then apply the five scaled lines currently unique to
   `neon-optimized.frag` (`minHalf`, `sigma`, `lineGate`, `headF`/`tailF`, `glowGate`,
   and the `for (i < uNumSamples)` bound). Fold in the optimized file's comments where
   they explain the scaling; keep the base file's longer derivation comments.
 - **Delete** `lib/shaders/neon-optimized.frag`. Keep `neon-blit.frag` (the scaled path
-  still needs it), `black-rect.frag`, `neon-emission.frag`.
+  still needs it), `neon-fill.frag`, `neon-emission.frag`.
 - `lib/CMakeLists.txt`: drop `neon-optimized.frag` from **both** the
   `CMAKE_CONFIGURE_DEPENDS` list (line ~40) and the `file(READ ...)` list (line ~56).
 - `lib/shaders/shaders.h.in`: drop the `NEON_OPTIMIZED_FRAG_SRC` block.
 
 ## Part 3 - Unified `NeonRenderer`
 
-`lib/include/renderer/neon-renderer.h`, `lib/src/renderer/neon-renderer.cpp`.
+`lib/include/renderer/neon/neon-renderer.h`, `lib/src/renderer/neon/neon-renderer.cpp`.
 **Delete** `neon-optimized-renderer.{h,cpp}`.
 
 The merged class is essentially today's `NeonOptimizedRenderer` with `scale` sourced
@@ -232,14 +232,14 @@ GL object debug labels drop the `NeonOpt.` prefix.
 
 ## Part 4 - `DebugRenderer` (new)
 
-`lib/include/renderer/debug-renderer.h`, `lib/src/renderer/debug-renderer.cpp`.
+`lib/include/renderer/debug/debug-renderer.h`, `lib/src/renderer/debug/debug-renderer.cpp`.
 Subclasses `BaseRenderer` like any other layer.
 
 Moved in wholesale from `neon-renderer.cpp`: `renderGradientLUTStrip`,
 `renderColorStopMarkers`, the strip-quad sizing block out of `setupGeometry`
 (`stripHalfW = halfW * 0.6f`, `stripHalfH = min(halfH / 6, 20)`), the unit-quad setup
 out of `Initialize`, and the two shader builds (`NEON_LUT_DEBUG_FRAG_SRC`,
-`NEON_STOP_MARKER_FRAG_SRC`, both over `NEON_VERT_SRC`).
+`NEON_STOP_MARKER_FRAG_SRC`, both over `QUAD_VERT_SRC`).
 
 It owns **its own** `GradientRingLUT`, baked in `OnConfigChanged` from
 `config.neon.colorStops / blendSpace / gradientLutSize / colorTransitionDuration` and

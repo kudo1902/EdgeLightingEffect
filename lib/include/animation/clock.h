@@ -1,32 +1,44 @@
 #ifndef _EDGE_LIGHTING_CLOCK_H_
 #define _EDGE_LIGHTING_CLOCK_H_
 
+#include "util/log-util.h"
+
 #include <cmath>
 
 namespace EdgeLighting
 {
-    /// @brief Play/pause time accumulator.
+    /// @brief A frame delta every consumer can add: @p deltaTime when it is finite
+    ///        and not negative, else 0 (logged once per process at WARN).
+    /// @details A NaN would make the clock NaN for good (`+=` never recovers), a
+    ///          negative step runs animations backwards (an arc wipe's length goes
+    ///          negative). Both come only from a host's bad arithmetic, so the frame
+    ///          simply does not advance. The effect applies it once at entry and
+    ///          every public `Update` of the animation layer applies it again, so a
+    ///          host driving them directly is covered too.
+    inline float SanitizeFrameDelta(float deltaTime)
+    {
+        if (std::isfinite(deltaTime) && deltaTime >= 0.0f)
+        {
+            return deltaTime;
+        }
+        static bool sLogged = false;
+        if (!sLogged)
+        {
+            sLogged = true;
+            LOG_W("frame delta %f is not a finite, non-negative step: treated as 0 (logged once)", static_cast<double>(deltaTime));
+        }
+        return 0.0f;
+    }
+
+    /// @brief Play/pause time accumulator, owned by
+    ///        @ref EdgeLightingEffect "EdgeLightingEffect": a
+    ///        paused clock's @ref Update returns 0, so every animation freezes in
+    ///        lockstep.
     ///
-    /// Owned by @ref EdgeLightingEffect. Each frame, @ref Update returns the
-    /// delta that gets forwarded to every attached animation - a paused clock
-    /// returns 0, so all animations freeze in lockstep without needing per-
-    /// animation state changes.
-    ///
-    /// The absolute @ref GetTime is what every renderer is handed as its
-    /// @c time. It is kept in DOUBLE: an effect may run for days, and a float
-    /// accumulator loses the frame step - at 60 fps it advanced 10 s of frames
-    /// by 9.375 s after half a day, 18.75 s after three, and by nothing at all
-    /// past 2^19 s (~6.07 days), where the step is under half an ulp and the
-    /// clock froze. A double keeps a 1/60 s step exact to well under a
-    /// microsecond for millennia.
-    ///
-    /// No shader is handed this time directly: a float uniform of an absolute
-    /// time has the same problem on the GPU. Each renderer reduces it on the
-    /// CPU, in double, to a bounded phase - the neon's hue phase, the flare's
-    /// ray rotation, the droplets' wrapped time - and uploads that. Those are
-    /// driven by rates the config holds, so each is a @ref PhaseAccumulator,
-    /// which integrates the rate over this time rather than multiplying the
-    /// two (@ref GetCyclePhase, @ref WrapPeriod are the constant-rate forms).
+    /// @ref GetTime is a double: a float accumulator lost the 60 fps step after
+    /// half a day and froze past 2^19 s (~6.07 days). No shader is handed it: each
+    /// renderer reduces it on the CPU, in double, to a bounded phase driven by a
+    /// rate in the config - a @ref PhaseAccumulator.
     class Clock
     {
     public:
@@ -50,7 +62,8 @@ namespace EdgeLighting
         void Reset() { mTime = 0.0; }
 
         /// @brief Advance the clock by @p deltaTime.
-        /// @param deltaTime Frame delta in seconds.
+        /// @param deltaTime Frame delta in seconds; a non-finite or negative one
+        ///                  advances nothing.
         /// @return How far the clock advanced this call - @p deltaTime while
         ///         playing, 0 while paused. Lets callers drive animations in
         ///         lockstep with the clock's play state.
@@ -60,8 +73,9 @@ namespace EdgeLighting
             {
                 return 0.0f;
             }
-            mTime += static_cast<double>(deltaTime);
-            return deltaTime;
+            const float step = SanitizeFrameDelta(deltaTime);
+            mTime += static_cast<double>(step);
+            return step;
         }
 
         /// @brief Jump to an explicit time value.
@@ -113,37 +127,19 @@ namespace EdgeLighting
         return (phase >= 1.0f) ? 0.0f : phase;
     }
 
-    /// @brief A phase driven by a rate that may CHANGE while it runs: the
-    /// integral of the rate over the clock's time, wrapped into a period.
+    /// @brief A phase driven by a rate that may change while it runs: the rate
+    ///        integrated over the clock's time, wrapped into a period.
     ///
-    /// `rate * time` is that integral only while the rate holds. Under a
-    /// moving rate its slope is `rate + time * d(rate)/dt`, so the phase raced
-    /// by an amount that grows with the uptime: the HueRotationEaseReverse
-    /// preset (a triangle between -0.8 and 0.8 rev/s) moved the hue a mean
-    /// 0.12 turn a frame started 10 s into the clock and 0.44 started 60 s in,
-    /// against the 0.013 its rate allows - noise - and a rate set from a slider
-    /// jumped the phase by `time * change`.
-    ///
-    /// So the phase is kept as an anchor - a phase at a time - and advanced
-    /// from it at the current rate; a new rate re-anchors at the time it is
-    /// first seen, with the phase the old rate had reached, so the phase stays
-    /// continuous and moves at the rate it is given. Until the rate first
-    /// changes the anchor is (0, 0), and the phase is `rate * time` wrapped,
-    /// bit for bit what @ref GetCyclePhase / @ref WrapPeriod return - a
-    /// constant rate, the default and every check scene, renders exactly as
-    /// before at every time.
-    ///
-    /// Asking twice at one time with one rate returns one phase, so a renderer
-    /// advances it from its Update - every frame, whatever it draws, so a rate
-    /// that moved while the layer was hidden is integrated as it moved - and
-    /// reads it again in its draw, for a host that renders without updating.
-    /// A paused clock holds the phase; a clock set back (Clock::SetTime,
-    /// Stop, Reset) runs it back at the current rate. Two accumulators fed
-    /// the same times and rates hold the same phase, which is how the debug
-    /// strip keeps the neon's hue.
-    ///
-    /// A non-finite rate counts as 0 and a non-finite time moves nothing, so
-    /// neither can leave a NaN in the anchor for good.
+    /// `rate * time` is that integral only while the rate holds; under a moving
+    /// rate it races by `time * d(rate)/dt` (the HueRotationEaseReverse preset
+    /// moved the hue 0.44 turn a frame a minute in). So the phase is advanced
+    /// from an anchor at the current rate, and a new rate re-anchors with the
+    /// phase the old one reached. Until the rate first changes the result is
+    /// `rate * time` wrapped, bit for bit @ref GetCyclePhase / @ref WrapPeriod.
+    /// A renderer advances it in its Update every frame (so a rate moved while
+    /// hidden is integrated) and reads it again in its draw. A paused clock holds
+    /// the phase; a clock set back runs it back. A non-finite rate counts as 0; a
+    /// non-finite time returns the last phase and changes nothing.
     class PhaseAccumulator
     {
     public:
@@ -154,7 +150,7 @@ namespace EdgeLighting
             rate = std::isfinite(rate) ? rate : 0.0;
             if (!std::isfinite(time))
             {
-                return mAnchorPhase;
+                return mLastPhase;
             }
             if (!mStarted)
             {
@@ -173,8 +169,10 @@ namespace EdgeLighting
                 // An overflowing product: start again from this time.
                 mAnchorPhase = 0.0;
                 mAnchorTime = time;
+                mLastPhase = 0.0;
                 return 0.0;
             }
+            mLastPhase = phase;
             return phase;
         }
 
@@ -192,6 +190,7 @@ namespace EdgeLighting
         double mRate = 0.0;        ///< The rate the phase is advancing at since mAnchorTime.
         double mAnchorTime = 0.0;  ///< The clock time of the anchor.
         double mAnchorPhase = 0.0; ///< The phase at mAnchorTime, in [0, period).
+        double mLastPhase = 0.0;   ///< The phase the last finite-time Advance returned; what a non-finite time returns.
     };
 
 } // namespace EdgeLighting

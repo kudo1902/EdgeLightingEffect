@@ -16,7 +16,7 @@
 // and transform, and - unless told not to - reads back whatever it wrote.
 //
 // That works only for a binary linked against the STATIC library with its
-// own copy of glad (the C ABI dylib carries a private one), and a readback per
+// own copy of glad (a shared build would carry a private one), and a readback per
 // draw costs time - a tool's trade, not a library's.
 
 #include "gl/gl-header.h"
@@ -38,9 +38,12 @@ namespace NeonTools
         P1B,      ///< Reduced-scale shading (neon.frag, offscreen, below scale 1.0).
         P1F,      ///< Field bake (neon-field-bake.frag, offscreen): the glow's field, then the ring's (P1r).
         P1C,      ///< Field composite (neon-field.frag, into the reduced buffer in P1B's place).
-        P2A,      ///< Opaque fill (black-rect.frag).
+        P2A,      ///< Opaque fill (neon-fill.frag).
         P2B,      ///< Blit (neon-blit.frag).
-        P2C       ///< Edge ring (neon.frag, onto the target), or its field's composite (P2r).
+        PCOMBINE, ///< The combined shared buffer's copy of one rect's reduced buffer (neon-combine.frag).
+        P2C,      ///< Edge ring (neon.frag, onto the target), or its field's composite (P2r).
+        PRESOLVE, ///< The summed glow's tone map into the combined shared buffer (neon-resolve.frag).
+        PTILE     ///< One crossing tile into the crossing atlas (neon-batch-tile*.frag); drawn when something its rect's tiles read changed.
     } PassKind;
 
     /// What one colour attachment held right after a draw: RGBA floats, GL row
@@ -67,6 +70,12 @@ namespace NeonTools
         glm::mat4 mvp{1.0f};
         glm::vec2 uvScale{0.0f};          ///< The blit's uUVScale, when kind is P2B.
         glm::vec2 uvOffset{0.0f};         ///< The blit's uUVOffset, when kind is P2B.
+        glm::ivec4 viewport{0};           ///< The viewport the draw ran under (x, y, width, height).
+        /// The pixels the draw could write: its viewport cut by the scissor,
+        /// x0, y0, x1, y1. A pass that redraws only part of a target says
+        /// which part here.
+        glm::ivec4 clip{0};
+        glm::vec2 rectSize{0.0f};         ///< The program's uRectSize, when it has one: which rect drew.
         std::vector<Attachment> written;  ///< Every colour attachment of the target, after the draw (empty with readback off).
         GLuint timerQuery = 0;            ///< The draw's GL_TIME_ELAPSED query, with timing on, until ResolveTimes.
         double gpuMs = -1.0;              ///< The draw's GPU time, ms, once ResolveTimes has run; -1 without timing.
@@ -90,6 +99,11 @@ namespace NeonTools
         /// most of what recording costs.
         static void SetReadback(bool enabled);
 
+        /// Read back only draws of these kinds (an empty list: every kind, the
+        /// default). Narrows what @ref SetReadback turns on - a tool that
+        /// checks one pass's buffer need not pay a readback of every other.
+        static void SetReadbackKinds(const std::vector<PassKind> &kinds);
+
         /// Whether a recorded draw is wrapped in a GL_TIME_ELAPSED query, for
         /// a per-pass GPU time (@ref DrawRecord::gpuMs, filled by
         /// @ref ResolveTimes). Off by default. The queries serialise the
@@ -97,6 +111,12 @@ namespace NeonTools
         /// read the passes' shares, and take the frame's own time from a
         /// query round the whole Render.
         static void SetTiming(bool enabled);
+
+        /// Whether every recorded-time draw onto the caller's framebuffer
+        /// increments the stencil buffer of each pixel it writes, so a caller
+        /// can count the draws per pixel. A discarded fragment counts
+        /// nothing. The caller provides and clears the stencil attachment.
+        static void SetStencilCount(bool enabled);
 
         /// Wait for every timed draw's query, store its time in
         /// @ref DrawRecord::gpuMs and delete the query.

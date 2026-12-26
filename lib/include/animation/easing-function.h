@@ -5,7 +5,7 @@
 
 namespace EdgeLighting
 {
-    /// Easing functions for smooth 0→1 transitions.
+    /// Easing functions for smooth 0->1 transitions.
     ///
     /// Each function maps a normalised input @p t in [0,1] to a shaped output
     /// (typically also in [0,1]) that accelerates, decelerates, or overshoots

@@ -125,7 +125,7 @@ off at `SPOT_BLOOM_WINDOW_OUTER` radii so its support is finite and the CPU can 
 it. This is the same problem `GetGhostBloomRadius` solves for the lens flare's
 ghosts, and it is solved the same way.
 
-## Part 1 - Config (`lib/include/core/config.h`)
+## Part 1 - Config (`lib/include/config/config.h`)
 
 ```cpp
 /// One spotlight. Position and direction are the caller's to set; nothing
@@ -183,7 +183,7 @@ coordinate space.
 
 ## Part 2 - Tuning header and shaders
 
-### `lib/include/renderer/spotlight-tuning.h`
+### `lib/include/renderer/spotlight/spotlight-tuning.h`
 
 Plain `#define`s so the file compiles as both GLSL ES 3.00 and C++, ASCII only,
 same reasoning as `neon-tuning.h`.
@@ -213,7 +213,7 @@ constants are read by both. The deeper coupling is that the CPU solver in Part 4
 inverts the *whole falloff expression* the shader evaluates, and no header can
 enforce that. The guard for it is the image diff in Verification, not this file.
 
-### `lib/shaders/spotlight.vert`
+### `lib/shaders/spotlight/spotlight.vert`
 
 ```glsl
 uniform mat4 uMVP;
@@ -248,7 +248,7 @@ This is also what replaces a uniform block. There is no per-index array in the
 shader at all, so the project's no-bare-uniform-arrays rule is satisfied by
 construction rather than by a `layout(std140)` block and a binding point.
 
-### `lib/shaders/spotlight.frag`
+### `lib/shaders/spotlight/spotlight.frag`
 
 Evaluates the two terms from **The light model** above on `vLocal`, sums them,
 and writes
@@ -292,7 +292,7 @@ Three places, per the rule in `CLAUDE.md`:
 3. `lib/shaders/shaders.h.in` - add `SPOTLIGHT_VERT_SRC` and
    `SPOTLIGHT_FRAG_SRC`, the latter with `@SPOTLIGHT_TUNING@` above the content.
 
-## Part 4 - The renderer (`lib/include/renderer/spotlight-renderer.h`, `lib/src/renderer/spotlight-renderer.cpp`)
+## Part 4 - The renderer (`lib/include/renderer/spotlight/spotlight-renderer.h`, `lib/src/renderer/spotlight/spotlight-renderer.cpp`)
 
 ### Geometry: a solved strip per lamp
 
@@ -379,7 +379,7 @@ No framebuffer retarget, so no `Framebuffer::GetBoundId` / `BindId` dance.
 ### Registration order
 
 After `NeonRenderer`, before `DebugRenderer`. Neon's opaque fill
-(`black-rect.frag`) is opaque and would paint over spotlights drawn before it;
+(`neon-fill.frag`) is opaque and would paint over spotlights drawn before it;
 the debug overlays annotate what the layers under them drew and must stay last.
 
 ## Part 5 - Animation
@@ -512,7 +512,7 @@ was checked.
    scenes were wrong by tens of thousands of pixels.
 
    The closest precedent in this tree is
-   [`docs/perf/lens-flare-perf-review.md`](../perf/lens-flare-perf-review.md), which records
+   [`docs/design/lens-flare-perf-review.md`](lens-flare-perf-review.md), which records
    one change that cannot be byte-identical on any GPU for the same class of
    reason.
 2. **Additivity.** PASSES, byte-identical: scenes 8 and 9 are the same two

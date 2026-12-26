@@ -12,18 +12,16 @@ headers under `lib/include/`, the headers win.
 
 ## 1. What gets built
 
-`cmake -S . -B build -G Ninja && cmake --build build` produces four artifacts:
+`cmake -S . -B build -G Ninja && cmake --build build` produces two artifacts:
 
 | Artifact | What it is |
 |---|---|
 | `build/lib/libedge-lighting.a` | The C++ static library. The real implementation. |
-| `build/lib/libedge-lighting-c.dylib` | Flat `extern "C"` wrapper for FFI / P-Invoke. |
 | `build/demo/edge-lighting-demo` | ImGui demo against the C++ library. |
-| `build/demo-capi/edge-lighting-capi-demo` | The same UI against only the C ABI. |
 
 macOS arm64 only in practice: `external/lib/` ships macOS GLFW binaries and the
 imported location is hardcoded to `libglfw.3.dylib`. The `PLATFORM_WINDOWS` /
-`PLATFORM_LINUX` branches in the root `CMakeLists.txt` are unfinished
+`PLATFORM_LINUX` branches in `cmake/edge-lighting-platform.cmake` are unfinished
 scaffolding.
 
 ## 2. The one structural idea
@@ -40,7 +38,7 @@ animations ────┘
 
 Concretely it holds:
 
-- a **base** `Config` - geometry plus one sub-config per renderer. What
+- a **base** `Config` - the shapes (`Config::shapes`, the outlines every layer follows by id, E1) plus one sub-config per renderer. What
   `SetConfig` writes and `GetConfig` reads.
 - an **active** `Config` - base with animation overlays composited on top. What
   renderers actually see, readable via `GetActiveConfig()`.
@@ -62,9 +60,11 @@ Two calls per frame, from the host:
 2. Rebuild the active config (`refreshActiveConfig()`).
 3. If the active config actually changed, call `OnConfigChanged(active)` on
    every renderer.
-4. Call `Update(dt, clockTime, active)` on every renderer.
+4. Call `Update(ctx)` on every renderer, `ctx` being a `FrameContext`
+   (`renderer/frame-context.h`: delta time, clock time, and a target that is zero
+   here, since `Update` has none).
 
-`clockTime` is a `double` (`Clock`, and `BaseRenderer`'s `time` parameter):
+`clockTime` is a `double` (`Clock`, and `FrameContext::clockTime`):
 an effect may run for days, and a float clock stops moving at 60 fps past 2^19
 s (~6.07 days). No shader is handed it. Each renderer reduces it on the CPU, in
 double, to the bounded phase its shader reads: the neon's `uHuePhase`, the
@@ -114,22 +114,22 @@ compositing order, since they blend onto one another in the order they draw:
 | 5 | `DebugRenderer` | The LUT strip, colour-stop markers and the 1px bounding box. **Last on purpose** - it annotates what the layers under it drew, so its overlays have to sit above all of them. Always full-res. |
 
 `DebugRenderer` being last is the one position in that list that is load-bearing
-rather than incidental, and the C ABI's `el_effect_init_with_renderers`
-registers it last too. The bit `DebugRenderer` holds in `el_renderer_flags_e` is
-the top one for the same reason: a content layer added later takes the next
-dense bit and never renumbers it.
+rather than incidental, and `GetDefaultLayerOrder()` registers it last too. The
+`RendererLayer` bit `DebugRenderer` holds is the top one for the same reason: a
+content layer added later takes the next dense bit and never renumbers it.
 
 That list is only the DEFAULT order, though: layers composite by blending, so a
 layer lands on whatever was drawn before it, and a host can choose differently.
-The core owns the order: every renderer names its layer
-(`BaseRenderer::GetLayer` returns a `RendererLayer`), and `EdgeLightingEffect`
-builds and reorders by layer - `AddRenderer(RendererLayer)`, `GetLayerOrder`,
-`SetLayerOrder`, `GetDefaultLayerOrder` - with `SetRendererOrder` underneath for
-a host's own `CUSTOM` renderers, which the layer calls leave in place. The C
-ABI's flag bits are the same values, so its calls only forward:
-`el_effect_init_with_renderer_order` registers the listed layers, bottom first;
-`el_effect_set_renderer_order` reorders an initialised effect with no re-init;
-`el_effect_get_renderer_count` / `el_effect_get_renderer_at` read it back. The
+The core owns the order: every renderer has a `RendererId`
+(`BaseRenderer::GetRendererId`), registered in `RendererRegistry`, and
+`EdgeLightingEffect` builds and reorders by id - `AddRenderer(RendererId)`,
+`GetLayerOrder`, `SetLayerOrder`, `GetDefaultLayerOrder` - with
+`SetRendererOrder` underneath for pointers. A built-in's id is its
+`RendererLayer` bit; a host's own renderer registers once and gets an id with
+bit 31 set, and the layer calls treat every registered renderer, customs
+included, as one permutation. The effect names no concrete renderer: the five
+are listed in `lib/src/renderer/builtin-renderers.cpp`. `SetLayerOrder`
+reorders an initialised effect with no re-init and `GetLayerOrder` reads it back. The
 motivating case is the spotlight: below the neon, the neon composites over the
 cones by its own coverage instead of the cones adding onto the neon.
 
@@ -146,8 +146,10 @@ the only place its loop lives; `neon.frag` reads what that pass stored.) See
 `docs/design/neon-unification-plan.md`, which also records how both merges were verified.
 
 To add a renderer: subclass `BaseRenderer`, add a sub-config struct to `Config`
-with `operator==`, register it in [`demo/src/main.cpp`](../../demo/src/main.cpp),
-add an ImGui section in `DebugUI`.
+with `operator==` and its `FieldDescriptor` rows (`config-fields.cpp`, a `FieldId`),
+register it in [`demo/src/main.cpp`](../../demo/src/main.cpp), and add its name to
+`demo/src/layer-order-panel.cpp`. There is no ImGui section to write: the demo
+draws every field from the table (section 12).
 
 ## 5. Change detection
 
@@ -158,7 +160,7 @@ fields. Two mechanisms depend on it:
   `OnConfigChanged` fires at all;
 - each renderer's internal dirty flags, which decide which rebuilds run.
 
-`NeonRenderer::OnConfigChanged` ([`neon-renderer.cpp:354`](../../lib/src/renderer/neon-renderer.cpp))
+`NeonRenderer::OnConfigChanged` ([`neon-renderer.cpp:354`](../../lib/src/renderer/neon/neon-renderer.cpp))
 is the pattern: snapshot dirtiness against `mCurrentConfig` before overwriting
 it, then run only the rebuilds whose inputs moved - perimeter samples, draw-quad
 geometry, gradient LUT, segment atlas, arc atlas.
@@ -244,26 +246,33 @@ by field, start with [`neon-onboarding-guide.md`](neon-onboarding-guide.md).
 
 ## 7. Shader and C++ interop
 
-**Shaders are embedded at configure time, not loaded at runtime.**
-[`lib/CMakeLists.txt`](../../lib/CMakeLists.txt) reads `lib/shaders/*.{vert,frag}`
-and substitutes them into `shaders.h.in`, producing
-`build/lib/generated/shaders.h` with each source as a `const char* const` raw
-string in `EdgeLighting::ShaderSource::*`. No runtime file I/O, no shader
-directory to ship.
+**Shaders are embedded at build time, not loaded at runtime.**
+[`lib/shaders/generate-shaders.cmake`](../../lib/shaders/generate-shaders.cmake)
+(plain CMake, run with `cmake -P` from a custom command in
+[`lib/CMakeLists.txt`](../../lib/CMakeLists.txt)) reads each program named in
+[`lib/shaders/shader-list.cmake`](../../lib/shaders/shader-list.cmake), resolves
+its `#include` lines, and writes `build/lib/generated/shaders.h` with each source
+as a `const char* const` raw string in `EdgeLighting::ShaderSource::*`. No
+runtime file I/O, no shader directory to ship.
 
-- `@GLSL_VERSION@` supplies the version line (`330 core` on desktop,
+- The GLSL version line comes from `lib/CMakeLists.txt` (`330 core` on desktop,
   `300 es` on the mobile branches).
-- `@NEON_TUNING@` injects [`renderer/neon-tuning.h`](../../lib/include/renderer/neon-tuning.h)
+- `#include "renderer/neon/neon-tuning.h"` pastes in
+  [`renderer/neon/neon-tuning.h`](../../lib/include/renderer/neon/neon-tuning.h)
   verbatim, so tuning constants are shared between shader and C++ and cannot
   drift. That is why the file is `#define`-based: GLSL ES 3.00 has no
   `constexpr` and rejects the `f` literal suffix, so plain macros are the only
-  form valid in both languages.
-- `CMAKE_CONFIGURE_DEPENDS` lists every shader plus `neon-tuning.h`, so editing
-  any of them re-configures on the next build.
+  form valid in both languages. A `.glsl` chunk is included the same way
+  (`#include "neon/neon-common.glsl"`, always from `lib/shaders/`).
+- Editing a shader, a chunk or a tuning header re-runs only that command (under
+  Ninja it writes a depfile of every file it read): no re-configure.
 
-**Adding a shader means updating three places**: the `CMAKE_CONFIGURE_DEPENDS`
-list and the `file(READ ...)` list in `lib/CMakeLists.txt`, and
-`lib/shaders/shaders.h.in`.
+**Adding a shader is one new file plus one line** in
+`lib/shaders/shader-list.cmake`. The file goes in its layer's folder
+(`neon/`, `droplets/`, `lens-flare/`, `spotlight/`, `debug/`, the names
+`lib/include/renderer/` uses), with the chunks it includes; only `quad.vert`,
+which every layer draws with, is at the top. The build fails, naming the file and line, on
+an `#include` it cannot find.
 
 Bulk data reaches the shader three ways:
 
@@ -298,83 +307,66 @@ Three layers, low to high:
 | `Animation` | [`animation/animation.h`](../../lib/include/animation/animation.h) | Modulators plus play state, `PlaybackMode` (LOOP / ONE_SHOT) and `EndAction` (HOLD_CURRENT / HOLD_END / HOLD_START / RESTORE). Two-phase: `Update(dt)` advances, `Apply(cfg)` writes. `AnimationGroup` is itself an `Animation`. |
 | `AnimationManager` | [`animation/animation-manager.h`](../../lib/include/animation/animation-manager.h) | The attach list. `Update` and `Apply` fan out in attach order. |
 
-Concrete presets live in `animation/neon-animations.h` (`IntensityPulse`,
-`ArcWipe`, `SegmentTravel`, `OutlineTracer`, ...). `FieldBoundAnimation`
-instead binds modulators to `AnimatableField` / `SegmentField` / `ArcField` /
-`ColorStopField` targets at runtime, phase-locked on one shared clock.
+Ready-made presets are recipes in `animation/animation-recipes.h`
+(`MakeIntensityPulse`, `MakeArcWipe`, `MakeSegmentTravel`, `MakeOutlineTracer`,
+...): functions that return a configured `FieldBoundAnimation`, so a preset is
+an ordinary animation. `FieldBoundAnimation`
+instead binds modulators to channels of the field table at runtime, phase-locked
+on one shared clock: `Bind(FieldId, FieldIndex, component, modulator,
+ComposeMode)`, one call for any float leaf or vector component (a segment's
+boost, an arc's start, a stop's green, a lamp's angle). Channels combine by
+mode: `OVERRIDE` writes in attach order (the last wins), `ADD` and `MULTIPLY`
+are collected by the manager and applied after every animation as
+`(v + sum(ADD)) * product(MULTIPLY)`, so their attach order cannot matter. The manager hands its collector to
+`Apply(cfg, composer)` explicitly; a nullptr composer applies them at once.
+An animation that has to create what it drives (a segment, an arc) says so with
+`RequireElements`, which grows the vector before its bindings write.
+
+Each animation writes ONE neon rect, `Animation::GetNeonTarget()` (default 0),
+reached through `Config::GetNeonRect(index)`; an animation whose rect does not
+exist writes nothing.
 
 Because the effect embeds the manager, hosts do not hand-composite: call
 `effect.Attach(anim)` then `anim->Play()`, and each `Update` rebuilds the active
-config. There is no "revert to base" end action - `Detach` gives that.
+config. `EndAction::RESTORE` is the "revert to base" end action: because that
+active config is rebuilt from the base every frame, a stopped RESTORE animation
+inside an effect writes nothing and the base (host edits included) shows through;
+`Detach` gives the same result. Applied standalone to a persistent config
+(`Animation::Apply(cfg)`) it instead writes its
+`CaptureBaseline` snapshot once per stop.
 
-## 9. C ABI
+## 9. Host surface
 
-`libedge-lighting-c` ([`lib/capi/`](../../lib/capi)) is a flat `extern "C"`
-surface. `edge-lighting-capi.h` is the single public include, aggregating
-`el-types.h`, `el-effect.h`, `el-animation.h`, `el-modulator.h`.
-
-- Three opaque handle families - effect, animation, modulator - defined in
-  `capi-internal.h`. Attaching an animation does not transfer ownership.
-- Each effect handle carries a **staging `Config`**. Every `el_effect_set_*`
-  mutates staging and *nothing else*; every `el_effect_get_*` reads staging
-  back, *not* the animation-overlaid active config. Staging reaches the
-  effect in `el_effect_update`, which is the only place that calls
-  `SetConfig` - so a host that sets config and then calls only
-  `el_effect_render` renders the previous frame's config. `el_effect_capture`
-  re-syncs staging from the effect's base.
-- No C++ exception crosses the boundary; everything maps to `el_result_e`.
-- Enum ABI parity is enforced by a wall of `static_assert`s at the top of
-  `capi-internal.h`. **Reordering or renumbering a mirrored C++ enum means
-  adjusting those asserts** - append new values at the end.
-- Symbols are hidden by default; only `EL_API`-marked `el_*` functions export.
-- **Lifecycle.** `el_effect_create` makes a handle that owns only its staging
-  `Config` - no GL state, no renderers - so a host can build it before a context
-  exists. `el_effect_init` (the whole stack in the default order),
-  `el_effect_init_with_renderers(mask)` or `el_effect_init_with_renderer_order`
-  constructs the effect and its layers, and must run on the GL thread with a
-  current context. `el_effect_destroy` tears it down.
-- **Setters short-circuit unchanged writes** (`SET_AND_LOG` in
-  `capi-internal.h`): an unchanged value returns `EL_SUCCESS` without logging,
-  so a debug UI's get - widget - set every frame does not flood the log. Getters
-  log at `LOG_D`, which `capi-internal.h` compiles out on macOS and Windows.
-- **Arrays** (colour stops, segments, arcs, and each one's own stops) are a
-  `_count` setter plus per-index accessors: grow with `set_..._count(n + 1)`
-  then set index `n`; remove `k` by shifting down and `set_..._count(n - 1)`.
-  Both demos do exactly that.
-- **Animations** come from `el_animation_create(EL_ANIM_*)` presets, the
-  parametric `el_animation_create_*` factories, or
-  `el_animation_create_field_bound()` plus `el_animation_add_*_field` over
-  modulator handles (`el_modulator_create_*`). Each carries its own play state,
-  playhead, speed, duration, mode and end action, and completion /
-  state-change callbacks with a `void *userData`. The effect's manager is
-  reached through `el_effect_attach_animation` and its siblings; the clock
-  through `el_effect_clock_play` / `_pause`.
-
-`demo-capi/`'s include path deliberately excludes `lib/include/`, so it can only
-compile against the flat ABI. That is the guard proving the ABI is sufficient
-for a real UI-shaped host. It is a hand-maintained fork of `demo/`.
+The flat C ABI that used to sit here was removed on 2026-12-20 (see
+[`upgrade-notes.md`](upgrade-notes.md), last section). The C++ library is the one
+surface: the host creates an `EdgeLightingEffect`, sets a `Config` (the field
+table in `config-fields.h` types and bounds every leaf, and gives a generic UI
+its labels, ranges and enum names), attaches animations and calls `Update` and
+`Render`.
 
 ## 10. GL resource handling
 
 [`lib/include/gl/`](../../lib/include/gl) provides move-only RAII wrappers:
-`ShaderProgram` (with uniform-location and last-value caching), `VertexArray`,
+`ShaderProgram` (which resolves each uniform once, after link, into a typed
+`Uniform<T>` handle that skips unchanged values; see
+[internals](internals.md#uniform-handles)), `VertexArray`,
 `Framebuffer`, `UniformBuffer`, `Texture` / `Texture2D`. `gl-header.h` is the
 single include for `<glad/glad.h>`. Use these; do not call `glGen*` / `glDelete*`
 directly in renderer code.
 
 Two rules that are easy to get wrong:
 
-- **A multi-pass renderer must return to the framebuffer it was handed**, not to
-  `BindDefault()`. Snapshot `Framebuffer::GetBoundId()` before the offscreen
-  pass and `Framebuffer::BindId(prev)` after. During a frame capture the
-  "backbuffer" is a real FBO, and binding the default one sends the composite to
-  the window while the capture comes back empty.
-- **To grab pixels, use [`util/capture-util.h`](../../lib/include/util/capture-util.h)**
+- **A multi-pass renderer must return to the target it was handed**, not to
+  `BindDefault()`: `RestoreTarget(ctx)` after the offscreen pass, which binds
+  `ctx.targetFbo` and sets the viewport `(ctx.viewportOrigin, ctx.viewportSize)`.
+  The effect queries the bound FBO once per frame; no renderer does. During a
+  frame capture the "backbuffer" is a real FBO, and binding the default one sends
+  the composite to the window while the capture comes back empty.
+- **To grab pixels, use [`gl/capture-util.h`](../../lib/include/gl/capture-util.h)**
   (`OffscreenCapture` plus `CaptureUtil::Read*` / `WritePNG`), never
   `glReadPixels` on the window's default framebuffer: post-swap backbuffer
   contents are undefined and its size follows the platform's HiDPI backing
-  scale. (`demo-capi/src/` is the exception - it cannot see `lib/include/`, so it
-  has its own minimal helpers in `gl-mini.h`.)
+  scale.
 
 ## 11. Coordinate spaces, and the viewport origin
 
@@ -390,18 +382,18 @@ every renderer builds its MVP the same way, so rect-local vertices land where
 the app placed the rect. (The spotlight keeps app coordinates in its VBO and
 flips in its ortho instead.)
 
-**The viewport origin is assumed to be (0, 0).** `BaseRenderer::Render` takes
-the viewport's SIZE, never its origin, and that is baked into the shaders, not
-just the C++: several read `gl_FragCoord`, which is in window coordinates, against
-uniforms the CPU computes as if the viewport started at the window's origin -
-`black-rect.frag`'s `gl_FragCoord.xy - uRectCenter` is the plainest case, and
-the blit's cut is another. Render into a viewport at `(x, y)` and every such
-comparison is off by exactly that, so the fill and the cut draw displaced from
-the glow. A sub-viewport is not supported; supporting one means threading an
-origin into those uniforms, not restoring the viewport more carefully. The
-framebuffer is the opposite case, because it genuinely varies (the default one,
-or an `OffscreenCapture` FBO): a multi-pass renderer restores exactly the one
-it was handed (section 10).
+**The viewport need not start at (0, 0).** A host can draw the effect into a
+sub-rectangle of a target: `EdgeLightingEffect::Render(fbo, origin, size)` binds the FBO and sets the viewport, and the context carries
+the origin to every renderer (`FrameContext::viewportOrigin`). The viewport
+transform places and clips every draw, so only the shaders that read
+`gl_FragCoord` - window coordinates - while drawing the CALLER'S target have to
+undo the origin: the fill (`neon-fill.frag`), the blit's cut (`neon-blit.frag`),
+the output dither (`neonDither`, shared by the blit, the edge ring and the ring
+field's composite), `droplets.frag`, and `lens-flare.frag` on its direct path. Each
+subtracts the `uViewportOrigin` uniform, set from the context; a pass that draws its
+own buffer reads `gl_FragCoord` against that buffer and takes none. The offscreen
+caches stay keyed by size, never origin. The framebuffer and the viewport are both
+restored from the context (section 10).
 
 ## 12. The demos
 
@@ -416,13 +408,21 @@ the knob follows the live value, and pin to the base while being dragged. The
 border colour picker (`border-color-picker.{h,cpp}`) samples an image's border
 into colour stops placed on the rect's own perimeter parameterisation.
 
-`demo-capi/` is the same UI against the C ABI alone: its include path omits
-`lib/include/`, so an accidental `#include "core/..."` fails to build. Its
-`gl-mini.h`, `background-quad.h` and `image-quad.h` are raw-GLAD ports of the
-C++ demo's helpers, since the RAII wrappers live under `lib/include/gl/`, and its
-debug UI reads every widget through a getter and writes through a setter. It is
-a hand-maintained fork: a change to one demo usually needs the same change in
-the other.
+**The demo draws every `Config` field from the field table** (B4b).
+The panel (`demo/src/field-panel.cpp` and its helpers) includes only ImGui and
+the standard library: `FieldPanel` walks a
+`FieldBackend` in table order (a header per top-level path component, a node per
+struct, each collection a list with Add / Remove last), takes labels from the
+path, tooltips from `help` and widgets from type, range, `enumNames` and `hint`,
+clamps every typed value to `[min, max]` before a set and writes only on an edit.
+`demo/src/config-field-backend.cpp` backs it with the C++ table. A new `Config` field needs no demo change. What
+stays hand-written is a compound tool: the rect-target selector, the layer
+order and spotlight tools, the colour picker, animations, the background and the
+hotkeys; `debug-ui.cpp` is 595 lines where it was 1876. The animation row, the
+border colour picker and the background section are separate files too
+(`animation-row`, `color-picker-panel`, `background-panel` in `demo/src`,
+each behind a small interface the demo implements: the animation handle, the
+image decoder and GL upload, the stops' write-back).
 
 ## 13. Where to change what
 
@@ -431,14 +431,15 @@ the other.
 | Tune neon appearance | `neon-tuning.h` and `neon.frag` - one copy, every scale |
 | Change the gather loop | `neon-gather.frag` (`gatherPerimeter`) - the loop and its encode; the decode in `neon.frag` changes with it |
 | Change what the gather bakes | `neon-emission.frag` **and** `neon-gather.frag` - keep the pre-pass invariant (§6) |
-| Add a config field | `config.h` (field **and** `operator==`), the renderer that reads it, `DebugUI`, and the C ABI mirror if exposed |
-| Add a shader | `lib/CMakeLists.txt` (two lists) and `shaders.h.in` |
-| Add a renderer | `BaseRenderer` subclass, `Config` sub-struct, `main.cpp` registration, `DebugUI` section, `el_renderer_flags_e` bit |
-| Reorder a mirrored enum | the `static_assert` wall in `capi-internal.h` |
-| Change the demo UI | `demo/src/debug-ui.cpp` **and** its `demo-capi/` counterpart |
+| Add a config field | `config.h`, its row in `config-fields.cpp` (and a `FieldId`); the renderer that reads it. The demos draw it from the row |
+| Add a shader | the file under `lib/shaders/<layer>/` and one line in `lib/shaders/shader-list.cmake` |
+| Add a renderer | `BaseRenderer` subclass, `Config` sub-struct and its table rows, `main.cpp` registration, a `RendererLayer` bit, a name in `layer-order-panel.cpp` |
+| Change how a field is drawn | `demo/src/field-panel.cpp` ; a compound tool in `demo/src/debug-ui.cpp` |
 
 Conventions (naming, bracing, the no-em-dash rule) are in
-[`AGENTS.md`](../../AGENTS.md) and enforced by hand. There is no formatter config
-and no test target; the nearest thing is the optional
-[`tools/neon-scale-check`](../../tools/neon-scale-check/README.md), a regression
-check for the neon's resolution scale (`-DEDGE_LIGHTING_BUILD_TOOLS=ON`).
+[`AGENTS.md`](../../AGENTS.md) and enforced by hand. There is no formatter config.
+CPU unit tests build with `-DEDGE_LIGHTING_BUILD_TESTS=ON` and run with
+`ctest --test-dir build --output-on-failure` (no GL context needed; see
+[`tests/README.md`](../../tests/README.md)). GL behaviour is still covered only by
+the optional [`tools/neon-scale-check`](../../tools/neon-scale-check/README.md), a
+regression check for the neon's resolution scale (`-DEDGE_LIGHTING_BUILD_TOOLS=ON`).

@@ -66,7 +66,7 @@ The harness:
 
 - renders through `OffscreenCapture` at an explicit 640x480, never the window
   backbuffer, so the dump is DPI- and platform-independent (see
-  [`capture-util.h`](../../lib/include/util/capture-util.h));
+  [`capture-util.h`](../../lib/include/gl/capture-util.h));
 - **freezes `hueRotationRate` at zero** and ticks the clock once with
   `Update(0.0f)`, so neither run can drift;
 - clears to a blue-grey `0.11, 0.13, 0.19` rather than black, so "glow over bare
@@ -87,7 +87,7 @@ antialiasing claim is about. Every 8-value row below is one such sweep.
 The filament core runs `FILAMENT_GAIN` times the Reinhard shoulder, so
 `peak / (peak + TONE_MAP_SHOULDER)` maps a half-covered pixel to 94% of a fully
 covered one. Sub-pixel sweep of the rect edge, `glowSide = OUTSIDE`,
-`glowSideSoftness 0`, full resolution, with `black-rect.frag`'s own `d == 0`
+`glowSideSoftness 0`, full resolution, with `neon-fill.frag`'s own `d == 0`
 edge rendered beside it as a reference:
 
 | straddle `d` | before | after | opaque fill | true 1 px box filter |
@@ -106,7 +106,7 @@ The supports already coincided - that is what `b3c6b1e` fixed - but the ramps
 did not, so the glow still stair-stepped beside a fill that did not.
 
 The residual gap to the linear reference in the shoulders is smoothstep against
-box filter, which `black-rect.frag` already prices at "~0.09 coverage on the
+box filter, which `neon-fill.frag` already prices at "~0.09 coverage on the
 single boundary pixel, which is not resolvable"; measured here at 0.082.
 
 ![One-sided cut at a rounded corner, full resolution](../images/glow-side-comparison/fullres-outside-corner.png)
@@ -329,12 +329,12 @@ binary edge, invisible on the axis-aligned straights and a staircase everywhere
 the boundary curves.
 
 The ramp also stopped doubling. `smoothstep(-w, w, x)` spans `2w`, so a softness
-of S px feathered over 2S - the identical bug `black-rect.frag` found in its own
+of S px feathered over 2S - the identical bug `neon-fill.frag` found in its own
 two ramps and fixed, still live in `neon.frag` afterwards, with the two drawn on
 top of each other at a shared boundary. `CUTOFF_SOFT_FLOOR_PX` moved 0.5 -> 1.0
 to keep the scaled path's ramp unchanged: it was a half width pretending to be a
 width, and the placement table in
-[`neon-tuning.h`](../../lib/include/renderer/neon-tuning.h) was measured against the
+[`neon-tuning.h`](../../lib/include/renderer/neon/neon-tuning.h) was measured against the
 1.0 buffer px it actually produced.
 
 **Since superseded.** Below scale 1.0 the cutoffs are no longer drawn into the
@@ -425,7 +425,7 @@ Two further things measured and found free:
   1920x1320 - one distribution, not two;
 - the blit's new SDF, which is skipped for `GlowSide::BOTH` by a branch on a
   **uniform** (legal control flow for a derivative to sit inside, unlike the
-  early returns `black-rect.frag` warns about, which sat above one). Scaled
+  early returns `neon-fill.frag` warns about, which sat above one). Scaled
   `BOTH` runs 1.255 ms branched against 1.396 ms with the SDF hoisted
   unconditionally - back to what the pass cost before it grew a cut at all.
 

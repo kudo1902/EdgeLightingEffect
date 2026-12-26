@@ -1,7 +1,11 @@
 # Several neon rects in one effect: implementation plan
 
-Status: **proposed 2026-12-03, nothing built.** Written on top of `dce6d45`
-(`main`). The numbers in section 3 are computed from the tone map's
+> Since E1 (2026-12-20) a rect no longer owns its geometry or `glowSide`, and the other layers no longer follow rect 0: both live on a `Shape` in `Config::shapes`, `GetPrimaryGeometry()` is removed, and layers name the shape they follow. This document is kept as written; see [`architecture-redesign-plan.md`](architecture-redesign-plan.md) (E1) and [upgrade notes section 21](../guides/upgrade-notes.md#21-shapes-own-geometry-e1).
+
+Status: **steps 0 to 5 built, 2026-12-03 to 2026-12-05.** Step 6 was dropped for the
+summed glows of [`neon-batch-plan.md`](neon-batch-plan.md), which also raised the cap of
+four rects this plan sets. What was built, and why, is in [`neon-multi-rect-implementation.md`](neon-multi-rect-implementation.md).
+Written on top of `dce6d45` (`main`). The numbers in section 3 are computed from the tone map's
 formula, not rendered; every other figure is quoted from the documents and
 headers it names. Each step in section 6 says what it has to measure before it
 counts as done.
@@ -16,7 +20,7 @@ combined**, so a reader never has to know how many rects there are.
 | place | what it assumes |
 | ----- | --------------- |
 | `Config::geometry` + `Config::neon` | one of each; every dirty flag, skip key and `LazyBake` in `NeonRenderer` is keyed on that pair |
-| `NeonRenderer`'s members (`lib/include/renderer/neon-renderer.h`) | the tables, buffers, meshes, skip keys, hue phase and `FrameState` all describe one rect |
+| `NeonRenderer`'s members (`lib/include/renderer/neon/neon-renderer.h`) | the tables, buffers, meshes, skip keys, hue phase and `FrameState` all describe one rect |
 | `mScaled`, the reduced buffer | covers the whole viewport because it IS the shared buffer - 4.1 MB at 1080p and 0.5 in RGBA16F, 16.6 MB at 4K |
 | the blit / edge-ring partition | proven (`neon-scale-check partition`) for one rect's blit against that rect's ring |
 | droplets, lens flare, debug | read `config.geometry`: the droplets' band, the flare's sun on the perimeter, the wireframe and the strip |
@@ -170,12 +174,19 @@ this step rather than "within a level".
 
 | 4 rects, 1080p, scale 0.5, RGBA16F | reduced buffers |
 | ---------------------------------- | --------------- |
-| every instance viewport-wide | 4 x 4.1 = 16.6 MB |
-| regions + one combined viewport buffer | 4.1 MB + the four regions |
+| every instance viewport-wide, plus the combined buffer (step 3) | 5 x 3.96 = 19.8 MB |
+| regions + one combined viewport buffer (step 4, measured) | 3.96 MB + 7.11 MB = 11.1 MB |
 
-At 4K multiply by four; the RGB10_A2 work on `reduce_buffer_size` (I109)
-halves both. The per-instance tables (emission, glow cover, gather, the two
-fields) come on top and are measured in step 4.
+(3.96 MiB is the viewport-wide buffer: 960 x 540 x 8 bytes; the plan's 4.1 MB
+is the same in decimal megabytes.) At 4K multiply the viewport-wide one by four:
+5 x 15.8 = 79.1 MB against 15.8 + 19.4 = 35.2 MB. The regions are the glow
+windows of the step-4 gate's rects, snapped to 32 texels, so they are set by how
+much of the screen the rects' glow covers; a rect whose glow fills the screen
+(the production band) gains nothing and pays the combined buffer on top. The
+RGB10_A2 work on `reduce_buffer_size` (I109) halves both. The per-instance
+tables (emission, glow cover, gather, the two fields) come on top, unchanged by
+step 4: the whole neon's texture memory for 1-4 rects is in the step 4 section
+of [`neon-multi-rect-implementation.md`](neon-multi-rect-implementation.md).
 
 ## 6. Steps
 
@@ -200,12 +211,11 @@ within noise in all four modes.
 
 ### Step 2 - the config and N instances on the frame
 
-- `Config` gains `std::vector<NeonRect> extraNeons`, where
-  `typedef struct NeonRect { RectGeometry geometry; NeonConfig neon; } NeonRect;`
-  with `operator==`, and accessors `GetNeonCount()`, `GetNeonGeometry(i)`,
-  `GetNeon(i)` (const and not). Instance 0 stays `geometry` + `neon`, so every
-  existing host, animation and C entry point keeps working unchanged.
-  `MAX_NEON_RECTS` (4) caps it; config validation clamps and logs past it.
+- **As first built** (superseded by step 2b below): `Config` gained
+  `std::vector<NeonRect> extraNeons` (`NeonRect { RectGeometry geometry;
+  NeonConfig neon; }`) with accessors `GetNeonCount()`, `GetNeonGeometry(i)`,
+  `GetNeon(i)`, instance 0 staying `geometry` + `neon`. `MAX_NEON_RECTS` (4)
+  caps the count; the renderer clamps and logs past it.
 - `NeonRenderer` keeps a vector of instances, one per entry, created and
   released as the count changes. Identity is the index (D5).
 - **Change detection per instance.** `OnConfigChanged` hands instance `i` its
@@ -229,6 +239,29 @@ Gate: everything in step 1 still byte-identical with no extras; the new
 `instances` check (section 7) byte-identical; `sequence` extended (section 7)
 passes.
 
+### Step 2b - `NeonConfig` becomes a group of per-rect configs
+
+An owner decision taken after step 2: the additive `extraNeons` shape is
+replaced by a group, so that rect 0 is not special in the type.
+
+```cpp
+typedef struct NeonRectConfig { RectGeometry geometry; bool enable = true; /* every per-rect field */ } NeonRectConfig;
+typedef struct NeonConfig { bool enable; float resolutionScale = 0.5f; std::vector<NeonRectConfig> rects{1}; } NeonConfig;
+```
+
+- `Config::geometry`, `Config::extraNeons` and `NeonRect` are removed.
+  `MAX_NEON_RECTS` (4) caps `rects.size()`. `Config::GetPrimaryRect()`,
+  `GetPrimaryRectOrDefault()`, `GetPrimaryGeometry()` (the other layers, D4),
+  `GetDrawnNeonRectCount()` and `IsAnyNeonEnabled()` replace the step-2 helpers.
+- D2 and D9 are resolved by the types: the scale is the layer's and `enable`
+  is two fields (the layer's and each rect's). D10 is new: an empty `rects` is
+  legal and draws nothing.
+- Animations and the C ABI address `rects[0]` until step 5 adds a target; the
+  layer switch is `NeonConfig::enable`.
+
+Gate: step 2's, with the default one-rect config byte-identical to the
+baseline.
+
 ### Step 3 - the combined shared buffer
 
 The combine pass, its program, its skip and `NeonBypass` bit, the re-registration
@@ -247,20 +280,32 @@ Gate: frames and combined buffer byte-identical to step 3; memory measured
 for 1-4 rects at 1080p and 4K; `time` per mode for 1-4 rects against N single
 rects.
 
+As built, the frames could not be byte-identical with two or more rects
+drawing: the blit's bilinear read of a window-sized texture rounds one level
+differently from the grid-sized one's. The owner accepted (2026-12-05) at most 1
+level on those frames, with each rect's own reduced buffer checked texel for
+texel instead (within two half-float ulps: the viewport shift in pass 1c); see
+"Where it is not byte-identical" in the implementation document.
+
 ### Step 5 - animations, the C ABI, the demos, the docs
 
 - **Animations** gain a neon target: `Animation::SetNeonTarget(i)`, default 0.
-  `AnimationManager::Apply` swaps instance `i`'s pair into `cfg.geometry` /
-  `cfg.neon` before that animation's `Apply` and back after - `std::swap` of
-  the two structs, moves only - so no `neon-animations.h` preset and no
-  `FieldBoundAnimation` binding changes.
+  Since step 2b they write `cfg.neon.rects[0]` (no-op when empty), so the
+  target is the index they write: `neon-animations.h` and
+  `FieldBoundAnimation` take it from one place (`GetPrimaryRect()`), and
+  `AnimationManager::Apply` need not swap anything.
 - **C ABI**, additive only (never a changed arity):
   `el_effect_set_neon_count` / `el_effect_get_neon_count`,
   `el_effect_set_neon_target(handle, index)` - every existing neon and
-  geometry setter, getter and `el_effect_read_*` addresses the targeted
-  instance, default 0 - and `el_animation_set_neon_target`. One addressing
+  geometry setter, getter and `el_effect_read_*` (rect 0 since step 2b; the
+  layer enable and scale are the group's and ignore the target) addresses the
+  targeted rect, default 0 - and `el_animation_set_neon_target`. One addressing
   parameter instead of a parallel `_at` family of ~38 functions, per the
   ABI's own rule; the cost is a piece of state on the handle (D3).
+  **Built, then taken out on 2026-12-05** at the owner's request, to finish
+  the C++ feature before committing to a C surface: the C ABI addresses
+  `rects[0]` again, as after step 2b, and `demo-capi` and `capi-check` went
+  with it. `git show 06ac150` is the build; D3 stands for when it returns.
 - **Demos**: the C++ demo's `DebugUI` gets an instance picker and count;
   `demo-capi` the same through the ABI.
 - **Docs**: `config-reference.md`, `upgrade-notes.md` (the per-instance
@@ -321,18 +366,19 @@ section 3's option 2, and the combine switched to match.
 | | decision | proposed |
 | - | -------- | -------- |
 | D1 | blend between overlapping glows | over in z-order now; screen into an intermediate (option 2) only if the device shows the notch |
-| D2 | resolution scale | layer-wide, from instance 0 |
-| D3 | C ABI addressing | a target index on the handle (`el_effect_set_neon_target`); the alternative, an index on every call, is a parallel family |
+| D2 | resolution scale | layer-wide. **Resolved by type in step 2b:** `NeonConfig::resolutionScale`, a field of the group, not of a rect |
+| D3 | C ABI addressing | a target index on the handle (`el_effect_set_neon_target`); the alternative, an index on every call, is a parallel family. Built in step 5 and removed again on 2026-12-05 (C++ first); the choice stands for when it returns |
 | D4 | the other layers | droplets, flare, debug strip and markers follow instance 0; the wireframe could draw every rect's box (small, optional) |
 | D5 | instance identity | the index - removing instance 1 of 3 re-keys instance 2, which costs it one rebuild frame; stable ids only if that shows up |
 | D6 | maximum | `MAX_NEON_RECTS` = 4 |
 | D7 | fills | per instance, in z-order: a front rect's fill hides the glows behind it |
 | D8 | `OpaqueMode::ALL` on a rect other than the backmost | honoured only on the backmost enabled rect; anywhere else it falls back to `NONE` and is logged once per change. Its fill is a `glClearBufferfv` over the whole viewport (`renderFillPass`), so on a front rect it would wipe every glow and fill drawn behind it. Config validation does the fallback, so the active config shows what is drawn |
-| D9 | what `NeonConfig::enable` means | per rect. The layer counts as on while any rect is, which is what releases its buffers and what `DebugRenderer`'s "glow visible" test (`debug-renderer.cpp:57,140`, today `config.neon.enable`) becomes. `el_effect_set_neon_renderer_enabled` then addresses the targeted rect like every other setter, which for a host with no extras is today's behaviour exactly; switching the whole layer off with extras means disabling each rect, or removing the layer from the renderer order |
+| D9 | what `enable` means | **Resolved by type in step 2b:** `NeonRectConfig::enable` is the rect's switch (default true) and `NeonConfig::enable` is the layer's, today's meaning. The layer counts as on while it is set and any rect is (`Config::IsAnyNeonEnabled`), which is what releases its buffers and what `DebugRenderer`'s "glow visible" test reads. `el_effect_set_neon_renderer_enabled` maps to the layer switch; a per-rect enable has no C setter until step 5's target index |
+| D10 | an empty `rects` | legal, means "no neon drawn" (instance 0 stays alive, disabled, because it owns the registered shared buffer). The default config has one rect. Every consumer is safe on it: renderers read a default rect, animations no-op, a C rect setter returns `EL_ERROR_INVALID_HANDLE` and a getter reads a default rect |
 
 ## 10. What the change does to the features that exist
 
-With no `extraNeons` every feature below is untouched - that is the
+With one rect every feature below is untouched - that is the
 byte-identity gate of steps 1 and 2. This is what happens once a host adds a
 second rect; it comes from every reader of `config.neon` / `config.geometry`
 outside `NeonRenderer` (26 files).
@@ -346,9 +392,9 @@ inner reach; the hue phase. GPU cost grows about N times.
 **Needs care:**
 
 - **Skip keys.** `OnConfigChanged` clears the reuse on any change to
-  `config.neon` or `config.geometry` today; split per rect, a change to rect 1
+  `config.neon` or `config.geometry` today (a rect's own fields since step 2b); split per rect, a change to rect 1
   must not clear rect 0's (step 2's change detection, tested by `sequence`).
-- **`resolutionScale`** becomes the layer's (D2).
+- **`resolutionScale`** is the layer's (D2, a field of the group).
 - **The fill** follows the z-order (D7), and `ALL` needs D8.
 - **`enable`** needs D9.
 - **The output dither** doubles in amplitude where two rects' blits overlap
@@ -360,7 +406,7 @@ inner reach; the hue phase. GPU cost grows about N times.
   the `shared_ptr` across frames would hold a released, not-ready buffer:
   safe, and blank.
 
-**The other layers follow rect 0** (D4): the droplets' band
+**The other layers follow rect 0** (D4, via `Config::GetPrimaryGeometry()`): the droplets' band
 (`droplets-renderer.cpp`), the flare's sun (`GetSunFragPosition`), the debug
 strip, markers and wireframe. The spotlight reads none of it; a host that
 sets its `clipArea` to the rect still has one area.

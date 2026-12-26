@@ -8,6 +8,9 @@
 // images. Change one and the page's numbers stop being comparable across runs.
 
 #include "core/edge-lighting.h"
+#include "pass-recorder.h"
+
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -51,6 +54,16 @@ namespace NeonScaleCheck
     void InitGL();
     void ShutdownGL();
 
+    /// Context loss, for `context-loss`: DestroyContext destroys the window and
+    /// its context, leaving NO context current (GL calls are then undefined,
+    /// which is the point); CreateContext makes a new hidden window and context
+    /// with no sharing, current; RecreateContext is both. glad is not reloaded:
+    /// its entry points are the same functions whatever the context, and a
+    /// reload would overwrite the tool's own hooks on them.
+    void DestroyContext();
+    void CreateContext();
+    void RecreateContext();
+
     /// InitGL for the life of a scope, ShutdownGL when it ends. Declare it
     /// BEFORE anything in that scope that owns GL objects: locals are destroyed
     /// in reverse order, so the context then outlives every destructor that
@@ -76,6 +89,20 @@ namespace NeonScaleCheck
     /// A neon-only effect, initialised. One per measurement where the method
     /// asks for a freshly initialised effect (timing); otherwise reused.
     void CreateEffect(EdgeLightingEffect &effect);
+    /// The same with @p layers, bottom first.
+    void CreateEffect(EdgeLightingEffect &effect, const std::vector<RendererLayer> &layers);
+    /// Adds @p layers, bottom first; exits the process on a failure.
+    void AddLayers(EdgeLightingEffect &effect, const std::vector<RendererLayer> &layers);
+    /// NeonRenderer::SetBypass on @p effect's neon.
+    void SetNeonBypass(EdgeLightingEffect &effect, uint32_t bypass);
+
+    /// One frame of @p effect into a FRAME_WIDTH x FRAME_HEIGHT target with every
+    /// draw recorded. Needs PassRecorder::Install.
+    std::vector<NeonTools::DrawRecord> RecordDraws(EdgeLightingEffect &effect);
+
+    /// Minimum over 5 runs of the mean time of 40 frames of @p effect as it stands
+    /// (Update(1/60) + Render + glFinish each), after 10 warm-up frames, ms.
+    double TimeStillFrames(EdgeLightingEffect &effect, int width, int height);
 
     /// Set @p config, tick the clock once by 0, and render the steady frame -
     /// the second, each over a fresh clear - into an offscreen FRAME_WIDTH x
@@ -101,6 +128,7 @@ namespace NeonScaleCheck
         ARC_WIPE,       ///< arcs[0].length sweeping 0.3-0.9 - re-bakes the glow coverage table.
         SEGMENT_TRAVEL, ///< segmentBoosts[0] (one is added if the scene has none) moving round the ring.
         LIGHTS,         ///< LightCounts' arcs and segments, every one changing length every frame, the hue rotating.
+        STOPS,          ///< The first colour stop's red swinging, with a 0.3 s cross-fade - a retarget every frame, so the chase every frame.
         RESIZE,         ///< The rect's width and height swinging +/-15% out of phase - re-bakes and resizes everything the rect sizes.
     } TimeMode;
 
@@ -121,7 +149,7 @@ namespace NeonScaleCheck
     } LightCounts;
 
     /// The mode named @p name (still, hue, intensity, arc-wipe,
-    /// segment-travel, lights, resize). False if there is none.
+    /// segment-travel, lights, stops, resize). False if there is none.
     bool ParseTimeMode(const char *name, TimeMode &mode);
     /// @p mode's name, as ParseTimeMode takes it.
     const char *TimeModeName(TimeMode mode);
@@ -172,6 +200,22 @@ namespace NeonScaleCheck
     /// its alpha. No SetConfig, no Update: the caller drives the effect.
     RGBA RenderOnce(EdgeLightingEffect &effect, int width, int height);
 
+    /// The process's own memory footprint (macOS `phys_footprint`: what Force Quit reports,
+    /// compressed pages included), bytes; 0 where it cannot be read.
+    size_t FootprintBytes();
+    /// The limit `CheckFootprint` enforces, MB. Default 4096; the environment variable
+    /// NEON_SCALE_CHECK_MAX_FOOTPRINT_MB or a mode's `--max-footprint-mb` overrides it.
+    /// 0 disables the guard.
+    void SetFootprintLimitMB(size_t megabytes);
+    /// Read the footprint, remember the peak, and above the limit print a FAIL naming @p where and
+    /// exit(3): a leak fails the gate instead of taking the machine down. Called after every
+    /// frame the harness renders.
+    void CheckFootprint(const char *where);
+    /// The highest footprint `CheckFootprint` has seen since the last reset, MB.
+    size_t PeakFootprintMB();
+    /// Forget the peak (a scene's own peak is wanted).
+    void ResetPeakFootprint();
+
     /// Errors of @p image against @p reference. Fills @p heatmap with the
     /// page's error ramp when it is non-null.
     Metrics Measure(const RGB &image, const RGB &reference, RGB *heatmap);
@@ -186,10 +230,31 @@ namespace NeonScaleCheck
     /// Largest per-channel difference between two equal-sized images.
     int MaxDifference(const RGB &a, const RGB &b);
 
+    /// Largest per-channel difference between two RGBA frames, and how many pixels
+    /// differ at all. 255 and every pixel when their sizes differ.
+    int FrameDifference(const RGBA &a, const RGBA &b, long &differing);
+
+    /// FNV-1a 64: start from FNV_OFFSET, fold bytes in. Every --digest and the
+    /// `presets` frame hash use it, so changing it breaks the recorded baselines.
+    static const uint64_t FNV_OFFSET = 1469598103934665603ULL;
+    void HashBytes(uint64_t &hash, const void *data, size_t size);
+    /// The hash of a frame's bytes.
+    uint64_t HashFrame(const RGBA &pixels);
+
     bool LoadPNG(const std::string &path, RGB &out, int &width, int &height);
     bool WritePNG(const std::string &path, const RGB &rgb, int width, int height);
     bool LoadPNG4(const std::string &path, RGBA &out, int &width, int &height);
     bool WritePNG4(const std::string &path, const RGBA &rgba, int width, int height);
+
+    /// `mkdir -p` without a shell: every component of @p path, in turn. Existing
+    /// directories are fine; anything else that fails is reported.
+    bool MakeDirs(const std::string &path);
+    /// The comparison page's tag for @p scale: s1000 for 1.0, s500 for 0.5, ...
+    std::string ScaleTag(float scale);
+    /// @p list split at commas, empty items dropped.
+    std::vector<std::string> SplitList(const std::string &list);
+    /// Whether @p id passes the --scene filter @p only (empty: every scene).
+    bool Selected(const std::vector<std::string> &only, const char *id);
 }
 
 #endif

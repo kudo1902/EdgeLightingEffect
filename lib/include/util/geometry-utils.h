@@ -1,7 +1,7 @@
 #ifndef _EDGE_LIGHTING_GEOMETRY_UTILS_H_
 #define _EDGE_LIGHTING_GEOMETRY_UTILS_H_
 
-#include "core/config.h"
+#include "config/config.h"
 #include "util/constants.h"
 #include <glm/glm.hpp>
 #include <algorithm>
@@ -12,28 +12,11 @@ namespace EdgeLighting
 {
     namespace GeometryUtils
     {
-        /// The corner radius the geometry can actually carry: @c geom.cornerRadius
-        /// clamped to [0, min(halfWidth, halfHeight)].
-        ///
-        /// A radius larger than the shorter half-extent is not a rounded box at
-        /// all - `sdRoundBox` degenerates into a lens with cusps, because
-        /// `abs(p) - b + r` goes positive on both axes at the centre. Nothing in
-        /// @ref RectGeometry rejects such a value (the demo's slider runs to
-        /// 1080 against a default 800x600 rect), and the perimeter walk below
-        /// has always clamped it silently - so the SDF and the perimeter used to
-        /// describe two different shapes: the filament drew the lens while the
-        /// gather samples sat on the correctly clamped stadium, smearing the
-        /// colour ring across fragments nowhere near them.
-        ///
-        /// Every consumer applies this same clamp so they cannot disagree
-        /// again, but by two routes. The renderers' `uCornerRadius` uploads
-        /// (which is what reaches `sdRoundBox` in all three shaders) and the
-        /// lens-flare sun's offset rect call this function. The perimeter walk
-        /// below re-derives it inline as `r = min(r, min(halfW, halfH))`,
-        /// because it has already split `halfW` / `halfH` out for its own use.
-        /// Same value, two spellings - change one and change the other.
-        /// Negative values clamp to 0, which is the documented "sharp corners"
-        /// behaviour.
+        /// The corner radius the geometry can carry: @c geom.cornerRadius clamped to
+        /// [0, min(halfWidth, halfHeight)]. A larger radius turns `sdRoundBox` into
+        /// a lens with cusps, which once made the SDF and the perimeter walk describe
+        /// two shapes. Every consumer applies this clamp; the perimeter walk below
+        /// spells it inline as `min(r, min(halfW, halfH))` - change one, change both.
         inline float GetEffectiveCornerRadius(const RectGeometry &geom)
         {
             float halfMin = std::min(geom.width, geom.height) * 0.5f;
@@ -55,7 +38,7 @@ namespace EdgeLighting
                 return len > 0.0f ? dist / len : 0.0f;
             }
 
-            /// Clockwise traversal: top → right → bottom → left
+            /// Clockwise traversal: top -> right -> bottom -> left
             inline glm::vec2 GetPointOnRectangleCW(float t, const RectGeometry &geom)
             {
                 float halfW = geom.width * 0.5f;
@@ -117,7 +100,7 @@ namespace EdgeLighting
                 }
                 dist -= ws;
 
-                // top-right arc: angle π/2 → 0
+                // top-right arc: angle pi/2 -> 0
                 if (dist <= arcLen)
                 {
                     float frac = SafeFrac(dist, arcLen);
@@ -134,7 +117,7 @@ namespace EdgeLighting
                 }
                 dist -= hs;
 
-                // bottom-right arc: angle 0 → -π/2
+                // bottom-right arc: angle 0 -> -pi/2
                 if (dist <= arcLen)
                 {
                     float frac = SafeFrac(dist, arcLen);
@@ -151,7 +134,7 @@ namespace EdgeLighting
                 }
                 dist -= ws;
 
-                // bottom-left arc: angle -π/2 → -π
+                // bottom-left arc: angle -pi/2 -> -pi
                 if (dist <= arcLen)
                 {
                     float frac = SafeFrac(dist, arcLen);
@@ -168,7 +151,7 @@ namespace EdgeLighting
                 }
                 dist -= hs;
 
-                // top-left arc: angle -π → -3π/2
+                // top-left arc: angle -pi -> -3pi/2
                 {
                     float frac = SafeFrac(dist, arcLen);
                     float angle = -PI * 0.5f * (2.0f + frac);
@@ -176,7 +159,7 @@ namespace EdgeLighting
                 }
             }
 
-            /// Counter-clockwise traversal: left → bottom → right → top
+            /// Counter-clockwise traversal: left -> bottom -> right -> top
             inline glm::vec2 GetPointOnRectangleCCW(float t, const RectGeometry &geom)
             {
                 float halfW = geom.width * 0.5f;
@@ -238,7 +221,7 @@ namespace EdgeLighting
                 }
                 dist -= hs;
 
-                // bottom-left arc: angle -π → -π/2
+                // bottom-left arc: angle -pi -> -pi/2
                 if (dist <= arcLen)
                 {
                     float frac = SafeFrac(dist, arcLen);
@@ -255,7 +238,7 @@ namespace EdgeLighting
                 }
                 dist -= ws;
 
-                // bottom-right arc: angle -π/2 → 0
+                // bottom-right arc: angle -pi/2 -> 0
                 if (dist <= arcLen)
                 {
                     float frac = SafeFrac(dist, arcLen);
@@ -272,7 +255,7 @@ namespace EdgeLighting
                 }
                 dist -= hs;
 
-                // top-right arc: angle 0 → π/2
+                // top-right arc: angle 0 -> pi/2
                 if (dist <= arcLen)
                 {
                     float frac = SafeFrac(dist, arcLen);
@@ -289,7 +272,7 @@ namespace EdgeLighting
                 }
                 dist -= ws;
 
-                // top-left arc: angle π/2 → π
+                // top-left arc: angle pi/2 -> pi
                 {
                     float frac = SafeFrac(dist, arcLen);
                     float angle = PI * 0.5f + PI * 0.5f * frac;
@@ -299,20 +282,11 @@ namespace EdgeLighting
 
         } // namespace Detail
 
-        /// Returns a point on the rectangle edge given a perimeter progress.
-        /// Progress 0 = top-left. Direction is controlled by geom.winding.
-        /// Supports rounded corners via cornerRadius.
-        /// The point is in the rectangle's local coordinate system (origin at center).
+        /// The point on the rectangle's edge at perimeter progress @p t, in the
+        /// rectangle's local coordinates (origin at its centre). 0 is the top-left;
+        /// @c geom.winding sets the direction; rounded corners are followed.
         ///
-        /// Progress is cyclic and is wrapped into [0, 1), so a caller that runs
-        /// past the end of a lap - or hands over a raw accumulator - keeps
-        /// tracking the perimeter instead of flying off it. The traversal
-        /// helpers end on an unbounded fall-through span (the top-left corner
-        /// for both windings), so an unwrapped t > 1 used to run that last span
-        /// past its endpoint: with a rounded corner the point orbited the
-        /// corner centre indefinitely, and with square corners it shot off
-        /// along the extension of the final edge. Wrapping costs one floor()
-        /// and is exact at the seam - t = 1 and t = 0 are the same point.
+        /// @p t is wrapped into [0, 1), so an accumulator may be passed as it is.
         inline glm::vec2 GetPointOnRectangle(float t, const RectGeometry &geom)
         {
             t -= std::floor(t);
@@ -372,28 +346,12 @@ namespace EdgeLighting
             float halfW = geom.width * 0.5f;
             float halfH = geom.height * 0.5f;
 
-            // Sample the *offset* rounded rect directly rather than sampling the
-            // base rect and pushing the sample along an estimated edge normal.
-            //
-            // A constant-distance offset of a rounded rect is just another
-            // rounded rect sharing the same centre: the half extents grow by the
-            // offset and the corner radius becomes r + offset, while the straight
-            // spans keep their length. The traced curve is identical, but
-            // perimeterPosition now advances by arc length along the path the sun
-            // actually travels, so the sun moves at a constant speed the whole way
-            // round. Sampling the base rect kept t proportional to the *base*
-            // perimeter, which is what made the motion look wrong once a corner
-            // radius and an offset were combined:
-            //   - the sun crawled along the straight edges then whipped through
-            //     each corner at (r + offset) / r times its edge speed (6x at
-            //     r = 40, offset = 200);
-            //   - with a small or zero radius the whole 90 degree normal swing
-            //     happened inside the fixed finite-difference epsilon, so the sun
-            //     jumped across the corner in a couple of frames;
-            //   - an offset below -r inverted the corner arcs, so the sun
-            //     backtracked through a cusp instead of turning the corner.
-            // Clamping the offset radius at 0 turns that last case into plain
-            // sharp corners on an inset rect.
+            // Sample the OFFSET rounded rect itself (half extents grown by the offset,
+            // radius r + offset, clamped at 0) rather than pushing base-rect samples
+            // along a normal: the position then advances by arc length along the path
+            // the sun travels, so it keeps a constant speed through the corners instead
+            // of whipping round them, jumping a sharp corner or backtracking through a
+            // cusp when the offset is below -r.
             RectGeometry offsetGeom = geom;
             float radius = GetEffectiveCornerRadius(geom);
             offsetGeom.width = std::max(geom.width + 2.0f * lensFlare.perimeterOffset, 0.0f);

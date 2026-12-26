@@ -4,6 +4,7 @@
 #include "shaders.h"
 
 #include <glm/gtc/type_ptr.hpp>
+#include <cstdint>
 #include <memory>
 
 namespace NeonTools
@@ -13,13 +14,20 @@ namespace NeonTools
         PFNGLDRAWARRAYSPROC gRealDrawArrays = nullptr;
         bool gRecording = false;
         bool gReadback = true;
+        /// One bit per PassKind that is read back; all set reads back every kind.
+        uint32_t gReadbackKinds = ~0u;
         bool gTiming = false;
+        bool gStencilCount = false;
         GLint gCallerFramebuffer = 0;
         std::vector<DrawRecord> gDraws;
 
-        /// The flat-colour program Redraw uses. neon.vert itself, so a redrawn
+        /// The flat-colour program Redraw uses. quad.vert itself, so a redrawn
         /// triangle lands on exactly the pixels the pass's own did.
         std::unique_ptr<EdgeLighting::ShaderProgram> gFlatProgram;
+        // Handles of gFlatProgram, resolved when it is built (a tool-only
+        // program, so no struct of its own).
+        EdgeLighting::Uniform<glm::mat4> gFlatMvp;
+        EdgeLighting::Uniform<glm::vec4> gFlatColor;
 
         const char *const FLAT_FRAG_SRC = R"(#version 330 core
 precision highp float;
@@ -40,9 +48,28 @@ void main() { fragColor = uColor; }
         /// scale they were uploaded at.
         PassKind Classify(GLuint program, bool ontoCaller)
         {
+            // Before uRingHole: the crossing tile read from the ring field has
+            // it too.
+            if (HasUniform(program, "uTileCeiling"))
+            {
+                return PassKind::PTILE;
+            }
             if (HasUniform(program, "uSource"))
             {
                 return PassKind::P2B;
+            }
+            // The summed blit's mixed pixels read windows and no ring's index.
+            if (HasUniform(program, "uWindow0") && !HasUniform(program, "uSelf"))
+            {
+                return PassKind::P2B;
+            }
+            if (HasUniform(program, "uSum"))
+            {
+                return PassKind::PRESOLVE;
+            }
+            if (HasUniform(program, "uCombineSource"))
+            {
+                return PassKind::PCOMBINE;
             }
             if (HasUniform(program, "uOpaqueMode"))
             {
@@ -69,7 +96,7 @@ void main() { fragColor = uColor; }
                 // reduced buffer, or the field bake, into its R16F / RG16F
                 // field - at either scale, so told apart by the target. By its
                 // ALPHA, not by float: the reduced buffer is half float too
-                // wherever the driver renders to it (SCALED_FORMATS, R7).
+                // wherever the driver renders to it (ScaledTarget::DefaultFormats, R7).
                 GLint alphaBits = 0;
                 glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
                                                       GL_FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE, &alphaBits);
@@ -170,7 +197,28 @@ void main() { fragColor = uColor; }
                 glGenQueries(1, &timerQuery);
                 glBeginQuery(GL_TIME_ELAPSED, timerQuery);
             }
+            // The library's state has the stencil test off and it issues no
+            // call for a field that does not change, so switching it on for
+            // this draw alone leaves its cache right.
+            bool counted = false;
+            if (gStencilCount)
+            {
+                GLint bound = 0;
+                glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &bound);
+                counted = bound == gCallerFramebuffer;
+            }
+            if (counted)
+            {
+                glEnable(GL_STENCIL_TEST);
+                glStencilFunc(GL_ALWAYS, 0, 0xFF);
+                glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
+            }
             gRealDrawArrays(mode, first, count);
+            if (counted)
+            {
+                glDisable(GL_STENCIL_TEST);
+                glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+            }
             if (gTiming)
             {
                 glEndQuery(GL_TIME_ELAPSED);
@@ -204,14 +252,62 @@ void main() { fragColor = uColor; }
             {
                 glGetUniformfv(GLuint(program), mvp, glm::value_ptr(record.mvp));
             }
+            glGetIntegerv(GL_VIEWPORT, glm::value_ptr(record.viewport));
+            record.clip = glm::ivec4(record.viewport.x, record.viewport.y, record.viewport.x + record.viewport.z,
+                                     record.viewport.y + record.viewport.w);
+            if (glIsEnabled(GL_SCISSOR_TEST))
+            {
+                glm::ivec4 box(0);
+                glGetIntegerv(GL_SCISSOR_BOX, glm::value_ptr(box));
+                record.clip = glm::ivec4(glm::max(glm::ivec2(record.clip), glm::ivec2(box)),
+                                         glm::min(glm::ivec2(record.clip.z, record.clip.w),
+                                                  glm::ivec2(box.x + box.z, box.y + box.w)));
+            }
+            const GLint rectSize = glGetUniformLocation(GLuint(program), "uRectSize");
+            if (rectSize >= 0)
+            {
+                glGetUniformfv(GLuint(program), rectSize, glm::value_ptr(record.rectSize));
+            }
+            else
+            {
+                // The neon keeps the rect's size in the RectBlock (its first
+                // member, slot 0, at byte 0 - `neon-scale-check uniforms`
+                // holds that to the driver): read it from the buffer the
+                // block is bound to, through the copy-read target so the
+                // uniform buffer bindings are not disturbed.
+                const GLuint block = glGetUniformBlockIndex(GLuint(program), "RectBlock");
+                if (block != GL_INVALID_INDEX)
+                {
+                    GLint binding = 0;
+                    glGetActiveUniformBlockiv(GLuint(program), block, GL_UNIFORM_BLOCK_BINDING, &binding);
+                    GLint buffer = 0;
+                    glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, GLuint(binding), &buffer);
+                    if (buffer != 0)
+                    {
+                        GLint previous = 0;
+                        glGetIntegerv(GL_COPY_READ_BUFFER_BINDING, &previous);
+                        glBindBuffer(GL_COPY_READ_BUFFER, GLuint(buffer));
+                        glGetBufferSubData(GL_COPY_READ_BUFFER, 0, sizeof(glm::vec2), glm::value_ptr(record.rectSize));
+                        glBindBuffer(GL_COPY_READ_BUFFER, GLuint(previous));
+                    }
+                }
+            }
             if (record.kind == PassKind::P2B)
             {
-                glGetUniformfv(GLuint(program), glGetUniformLocation(GLuint(program), "uUVScale"),
-                               glm::value_ptr(record.uvScale));
-                glGetUniformfv(GLuint(program), glGetUniformLocation(GLuint(program), "uUVOffset"),
-                               glm::value_ptr(record.uvOffset));
+                // The summed blit has neither: asking for one a program lacks is
+                // a GL error, which the library would then log as its own.
+                const auto read = [program](const char *name, glm::vec2 &value)
+                {
+                    const GLint location = glGetUniformLocation(GLuint(program), name);
+                    if (location >= 0)
+                    {
+                        glGetUniformfv(GLuint(program), location, glm::value_ptr(value));
+                    }
+                };
+                read("uUVScale", record.uvScale);
+                read("uUVOffset", record.uvOffset);
             }
-            if (gReadback)
+            if (gReadback && (gReadbackKinds & (1u << uint32_t(record.kind))) != 0)
             {
                 record.written = ReadAttachments(drawFramebuffer);
             }
@@ -259,6 +355,10 @@ void main() { fragColor = uColor; }
         {
             return "P2a";
         }
+        case PassKind::PRESOLVE:
+        {
+            return "Presolve";
+        }
         case PassKind::P2B:
         {
             return "P2b";
@@ -266,6 +366,14 @@ void main() { fragColor = uColor; }
         case PassKind::P2C:
         {
             return "P2c";
+        }
+        case PassKind::PCOMBINE:
+        {
+            return "Pcombine";
+        }
+        case PassKind::PTILE:
+        {
+            return "Ptile";
         }
         case PassKind::OTHER:
         {
@@ -287,6 +395,8 @@ void main() { fragColor = uColor; }
     void PassRecorder::Release()
     {
         gFlatProgram.reset();
+        gFlatMvp = EdgeLighting::Uniform<glm::mat4>();
+        gFlatColor = EdgeLighting::Uniform<glm::vec4>();
         ResolveTimes();
         gDraws.clear();
     }
@@ -294,6 +404,20 @@ void main() { fragColor = uColor; }
     void PassRecorder::SetReadback(bool enabled)
     {
         gReadback = enabled;
+    }
+
+    void PassRecorder::SetReadbackKinds(const std::vector<PassKind> &kinds)
+    {
+        gReadbackKinds = kinds.empty() ? ~0u : 0u;
+        for (PassKind kind : kinds)
+        {
+            gReadbackKinds |= 1u << uint32_t(kind);
+        }
+    }
+
+    void PassRecorder::SetStencilCount(bool enabled)
+    {
+        gStencilCount = enabled;
     }
 
     void PassRecorder::SetTiming(bool enabled)
@@ -356,7 +480,9 @@ void main() { fragColor = uColor; }
     {
         if (!gFlatProgram)
         {
-            gFlatProgram.reset(new EdgeLighting::ShaderProgram(EdgeLighting::ShaderSource::NEON_VERT_SRC, FLAT_FRAG_SRC, "NeonTools.Flat"));
+            gFlatProgram.reset(new EdgeLighting::ShaderProgram(EdgeLighting::ShaderSource::QUAD_VERT_SRC, FLAT_FRAG_SRC, "NeonTools.Flat"));
+            gFlatMvp = gFlatProgram->Resolve<glm::mat4>("uMVP");
+            gFlatColor = gFlatProgram->Resolve<glm::vec4>("uColor");
         }
         GLint prevProgram = 0;
         GLint prevVertexArray = 0;
@@ -364,8 +490,8 @@ void main() { fragColor = uColor; }
         glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &prevVertexArray);
 
         gFlatProgram->Use();
-        gFlatProgram->SetUniform("uMVP", mvp);
-        gFlatProgram->SetUniform("uColor", colour);
+        gFlatMvp.Set(mvp);
+        gFlatColor.Set(colour);
         glBindVertexArray(record.vertexArray);
         glPolygonMode(GL_FRONT_AND_BACK, wire ? GL_LINE : GL_FILL);
         gRealDrawArrays(record.mode, record.first, record.count);

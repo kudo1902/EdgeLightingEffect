@@ -4,7 +4,7 @@
 tree as it was BEFORE the cleanup (thirteen program slots, `NEON_UNIFORM_COVER`,
 the inline gather in `neon.frag`); none of that exists any more. The live
 program list is the `ShaderProgram` members in
-`lib/include/renderer/neon-renderer.h`. This is kept as the record of why each
+`lib/include/renderer/neon/neon-programs.h`. This is kept as the record of why each
 shortcut was kept or cut.
 
 How to take the neon layer's shaders from thirteen program slots, four
@@ -34,7 +34,7 @@ slot never built costs nothing.
 | slot | source and defines | draws | built |
 | ---- | ------------------ | ----- | ----- |
 | `mEmissionShader` | `neon-emission.frag` | pass 0, the emission table | `Initialize` |
-| `mBlackRectShader` | `black-rect.frag` | pass 2a, the opaque fill | `Initialize` |
+| `mBlackRectShader` | `neon-fill.frag` | pass 2a, the opaque fill | `Initialize` |
 | `mGlowCoverShader` | `neon-glow-cover.frag` (+ `NEON_GLOW_COVER_BAKE` in `neon-pieces.glsl`) | pass 0b, the coverage table | first partly lit frame |
 | `mNeonGatherShader` | `neon-gather.frag` | pass 1a, the gather | first frame at any scale |
 | `mNeonShader` | `neon.frag` | pass 1 with the gather inline, at 1.0 | **never with the shipped constants** (I44) |
@@ -53,9 +53,9 @@ seven, up to nine with the twins.
 
 | what | copies | state |
 | ---- | ------ | ----- |
-| `sdRoundBox` | `neon.frag`, `neon-blit.frag`, `black-rect.frag` | byte-identical |
+| `sdRoundBox` | `neon.frag`, `neon-blit.frag`, `neon-fill.frag` | byte-identical |
 | `bandOuterDistance` | the same three | byte-identical |
-| `bandInnerDistance` | `neon.frag`, `black-rect.frag` | byte-identical |
+| `bandInnerDistance` | `neon.frag`, `neon-fill.frag` | byte-identical |
 | the tone map (hue-preserving Reinhard + gamma) | `neon.frag`, `neon-field.frag` | identical expressions ("verbatim") |
 | the one-sided cut and the two cutoff ramps | `neon.frag`, `neon-blit.frag` ("one edge, written twice") | same expressions; the AA width differs only by `uResolutionScale` |
 
@@ -123,14 +123,14 @@ revert: the same uncommitted set holds I48's comment and doc edits
 
 Two new chunks, injected like `neon-common.glsl`:
 
-- `lib/shaders/neon-sdf.glsl` (`@NEON_SDF@`): `sdRoundBox`,
+- `lib/shaders/neon/neon-sdf.glsl` (`@NEON_SDF@`): `sdRoundBox`,
   `bandOuterDistance`, `bandInnerDistance`, and `vec3 glowEdgeFactors(...)`
   returning the one-sided cut and the two cutoff ramps as three factors from
   `d`, the rect-local position, the half-size, the corner radius, the AA width
   and the side / softness / cutoff values - every input a PARAMETER, no uniform
-  read, since `black-rect.frag` gets the chunk too and declares none of the
-  glow's uniforms. Into `neon.frag`, `neon-blit.frag` and `black-rect.frag`.
-- `lib/shaders/neon-grade.glsl` (`@NEON_GRADE@`): `vec3 neonToneMap(vec3)`, the
+  read, since `neon-fill.frag` gets the chunk too and declares none of the
+  glow's uniforms. Into `neon.frag`, `neon-blit.frag` and `neon-fill.frag`.
+- `lib/shaders/neon/neon-grade.glsl` (`@NEON_GRADE@`): `vec3 neonToneMap(vec3)`, the
   tone map. Into `neon.frag` and `neon-field.frag`.
 
 `glowEdgeFactors` returns the factors rather than applying them so each caller
@@ -153,7 +153,7 @@ only worth doing for free.
 mask's inputs (`sideBack`, `sideSoft`, the cutoffs' mids and halves) are
 derived early and shared with the discards and the quad fade, so a shared
 function would have held only the three `smoothstep`s, and it needs the
-tuning header's `GLOW_SIDE_*` constants, which `black-rect.frag` does not get.
+tuning header's `GLOW_SIDE_*` constants, which `neon-fill.frag` does not get.
 Not worth a chunk. Both chunks declare their own `precision highp float`: they
 land ahead of each file's own precision line, and an ES fragment shader has no
 default float precision.

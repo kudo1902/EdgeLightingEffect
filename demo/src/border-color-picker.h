@@ -1,14 +1,14 @@
 #ifndef _EDGE_LIGHTING_DEMO_BORDER_COLOR_PICKER_H_
 #define _EDGE_LIGHTING_DEMO_BORDER_COLOR_PICKER_H_
 
-#include "core/config.h"
+#include "config/config.h"
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
 /// Samples colours from the border of an image and produces ColorStops that
-/// can be dropped into NeonConfig::colorStops.
+/// can be dropped into NeonRectConfig::colorStops.
 ///
 /// The sample walk starts at the top-left corner of the image and follows the
 /// same winding direction as EdgeLighting::RectGeometry::winding, so stop i's

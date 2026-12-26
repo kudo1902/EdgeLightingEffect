@@ -47,11 +47,12 @@ library; [`config-reference.md`](config-reference.md) and
 
 ## Part 0. Conventions used in this guide
 
-**Files.** `neon-renderer.cpp` means `lib/src/renderer/neon-renderer.cpp`;
-`neon-renderer.h` is `lib/include/renderer/neon-renderer.h`; `neon.frag`,
-`neon.vert`, `neon-emission.frag`, `neon-blit.frag` and `black-rect.frag` live
-in `lib/shaders/`; `neon-tuning.h` is `lib/include/renderer/neon-tuning.h`;
-`config.h` is `lib/include/core/config.h`. Line numbers are deliberately left
+**Files.** `neon-renderer.cpp` means `lib/src/renderer/neon/neon-renderer.cpp`;
+`neon-renderer.h` is `lib/include/renderer/neon/neon-renderer.h`; `neon.frag`,
+`neon-emission.frag`, `neon-blit.frag` and `neon-fill.frag` live in
+`lib/shaders/neon/` and `quad.vert`, which every layer uses, in `lib/shaders/`;
+`neon-tuning.h` is `lib/include/renderer/neon/neon-tuning.h`;
+`config.h` is `lib/include/config/config.h`. Line numbers are deliberately left
 out: they move with every commit. Search for the function or constant name.
 
 **Units.** Three pixel units appear everywhere, and confusing them is the most
@@ -145,15 +146,17 @@ in this repo: `a` prefix for attributes, `v` for varyings, `u` for uniforms.
 
 | Kind | What it is | Changes | Example in this code |
 | ---- | ---------- | ------- | -------------------- |
-| **attribute** | per-vertex data read from a vertex buffer | per vertex | `aPos` in `neon.vert`: a 2D position |
+| **attribute** | per-vertex data read from a vertex buffer | per vertex | `aPos` in `quad.vert`: a 2D position |
 | **varying** | output of the vertex shader, interpolated across the triangle, input to the fragment shader | per fragment | `vPos`: the same position, interpolated, so every fragment knows where it is |
 | **uniform** | a single value set from the CPU before a draw | per draw | `uLineWidth`, `uGlowRadius`, `uMVP` |
 | **sampler** | a handle to a texture the shader can read | per draw | `uGradientLUT`, `uEmission` |
 | **uniform block (UBO)** | a struct of values, usually arrays, stored in a GPU buffer and bound by index | per draw | `LoopSamplesBlock`, `SegmentBlock`, `ArcBlock` |
 
 The CPU sets a uniform with `glUniform*` while the program is in use; in this
-code that is `ShaderProgram::SetUniform(name, value)`, which also caches the
-uniform's location and skips the GL call when the value has not changed.
+code that is a `Uniform<T>` handle (`gl/uniform.h`), looked up once by name
+right after the program links (`program.Resolve<float>("uGlowRadius")`); its
+`Set(value)` skips the GL call when the value has not changed, and a handle
+for a uniform the compiler removed does nothing at all.
 
 **Outputs.** A fragment shader writes one or more `out vec4` variables. One
 output goes to the framebuffer's single colour attachment; several outputs
@@ -199,7 +202,7 @@ rect-local position, is what `neon.frag` measures everything from.
 
 `gl_FragCoord` is the other position a fragment shader can read: the pixel's
 centre in **GL window coordinates** (origin bottom-left, `+0.5` at pixel
-centres). `black-rect.frag` and `neon-blit.frag` use it instead of `vPos`,
+centres). `neon-fill.frag` and `neon-blit.frag` use it instead of `vPos`,
 which is why they receive the rect centre as `uRectCenter` in that space.
 
 **Worked example.** Viewport 1280x720, rect at app position (320, 180), size
@@ -294,17 +297,19 @@ Things to know:
   viewport draws garbage. `Framebuffer::Bind()` sets both.
 - **Restore what you were handed.** A renderer that switches to its own FBO
   must switch back to whatever was bound before, which is not necessarily the
-  window (a frame capture binds a real FBO). The code captures it with
-  `RenderTargetState::Capture()` / `Framebuffer::GetBoundId()` and restores it
-  afterwards, never with `BindDefault()`.
+  window (a frame capture binds a real FBO). The effect asks GL
+  which FBO is bound once per frame and hands it, with the viewport, to every
+  renderer in the `FrameContext`; a pass restores both with `RestoreTarget(ctx)`,
+  never with `BindDefault()` and never by querying GL again. The viewport need not
+  start at (0, 0): a host can draw the effect into a sub-rectangle.
 - **Completeness.** A framebuffer is only usable if the driver accepts its
   attachments' formats (`glCheckFramebufferStatus`). RGBA8 is always accepted;
   RGBA16F needs an extension on GLES 3.0. `Framebuffer::Resize` returns false
   when the driver refuses, and the neon then tries the next format in a list.
 - **Clearing.** `Framebuffer::ClearBuffer()` uses `glClearBufferfv`, which does
   not touch the global clear-colour state. A clear respects the scissor box,
-  which is why offscreen passes disable the host's scissor
-  (`GLUtils::NoScissorScope`).
+  which is why offscreen passes apply a state with the scissor off
+  (`PipelineState::Opaque()`).
 
 **In this code.** The neon owns up to seven FBOs: the emission table
 (always), the gather buffer and the reduced colour buffer (every frame it
@@ -478,43 +483,46 @@ with and without that ring.
 
 ### 2.1 How shaders get into the binary
 
-Shaders are not loaded from disk. At **CMake configure time**,
-`lib/CMakeLists.txt` reads every file in `lib/shaders/` with `file(READ ...)`
-and substitutes it into `lib/shaders/shaders.h.in` with `configure_file`,
-producing `build/lib/generated/shaders.h`. Each shader becomes a C++ raw
-string, for example `EdgeLighting::ShaderSource::NEON_FRAG_SRC`.
+Shaders are not loaded from disk. At **build time**,
+`lib/shaders/generate-shaders.cmake` (plain CMake, run from a custom command in
+`lib/CMakeLists.txt`) reads each program listed in
+`lib/shaders/shader-list.cmake`, replaces its `#include` lines with the named
+files' text, and writes `build/lib/generated/shaders.h`. Each shader becomes a
+C++ raw string, for example `EdgeLighting::ShaderSource::NEON_FRAG_SRC`.
 
-The final source of `neon.frag` is assembled in this order:
+The final source of `neon.frag` is assembled in this order (the top of the
+file is the `#include` lines, the version line is added by the script):
 
 ```
-#version 330 core                  <- @GLSL_VERSION@: "330 core" on macOS, "300 es" elsewhere
-<contents of neon-tuning.h>        <- @NEON_TUNING@: shared constants, verbatim
-<contents of neon-common.glsl>     <- @NEON_COMMON@: starts with "precision highp float;"
-<contents of neon-pieces.glsl>     <- @NEON_PIECES@: the corner geometry and the coverage table's read
-<contents of neon-sdf.glsl>        <- @NEON_SDF@: sdRoundBox, sdRoundBoxFwidth, the band boundaries
-<contents of neon-grade.glsl>      <- @NEON_GRADE@: the tone map and the output dither
-<contents of neon-shade.glsl>      <- @NEON_SHADE@: every uniform and helper, and neonShade - the shading up to the grade
-<contents of neon.frag>            <- main(): the grade, the cut, the cutoffs, the dither
+#version 330 core                  <- the GLSL version: "330 core" on macOS, "300 es" elsewhere
+<contents of neon-tuning.h>        <- #include "renderer/neon/neon-tuning.h": shared constants, verbatim
+<contents of neon-common.glsl>     <- #include "neon/neon-common.glsl": starts with "precision highp float;"
+<contents of neon-pieces.glsl>     <- #include "neon/neon-pieces.glsl": the corner geometry and the coverage table's read
+<contents of neon-sdf.glsl>        <- #include "neon/neon-sdf.glsl": sdRoundBox, sdRoundBoxFwidth, the band boundaries
+<contents of neon-grade.glsl>      <- #include "neon/neon-grade.glsl": the tone map and the output dither
+<contents of neon-shade.glsl>      <- #include "neon/neon-shade.glsl": every uniform and helper, and neonShade - the shading up to the grade
+<contents of neon.frag>            <- the rest of the file: main(): the grade, the cut, the cutoffs, the dither
 ```
 
 `neon-gather.frag` is built the same way up to `neon-common.glsl`, with its own
 contents straight after. The coverage bake (`neon-glow-cover.frag`, P0b) takes
-the tuning header, then `#define NEON_GLOW_COVER_BAKE`, then `neon-pieces.glsl`,
-then its own source; its fill (`neon-glow-cover-fill.frag`, P0f) the same with
+the tuning header, then a `#define NEON_GLOW_COVER_BAKE` line in its own file,
+then `neon-pieces.glsl`, then its own source; its fill (`neon-glow-cover-fill.frag`, P0f) the same with
 `NEON_GLOW_COVER_FILL`. `neon-blit.frag` takes the tuning
 header, `neon-grade.glsl` and `neon-sdf.glsl`; the two field
 composites (`neon-field.frag`, `neon-ring-field.frag`) the same, then
-`neon-field-common.glsl`; `black-rect.frag` takes only
+`neon-field-common.glsl`; `neon-fill.frag` takes only
 `neon-sdf.glsl`.
 
 - **The tuning header** (`neon-tuning.h`) is plain `#define`s, so it compiles
   identically as C++ and as GLSL. That is how the CPU and the shader share
   constants like `MAX_ARCS` or `GLOW_REACH_RADIUS_FACTOR` without drifting.
   (GLSL ES 3.00 has no `constexpr` and rejects the `f` suffix, hence macros.)
-  It is injected into every neon fragment shader except `black-rect.frag`,
-  and not into `neon.vert`.
-- **Shared GLSL chunks.** GLSL has no `#include`, so code two shaders share
-  goes in a `.glsl` file injected the same way. `neon-common.glsl` holds what
+  It is included by every neon fragment shader except `neon-fill.frag`,
+  and not by `quad.vert`.
+- **Shared GLSL chunks.** GLSL has no `#include`, so the build supplies one
+  (`generate-shaders.cmake`); code two shaders share goes in a `.glsl` file
+  that each of them includes. `neon-common.glsl` holds what
   the gather pass and the shading both declare - the fragment position, the
   rect's shape, the segment block, `rectPerimeter`; it goes into `neon.frag`
   and `neon-gather.frag`. The gather loop itself (`gatherPerimeter`) is
@@ -532,12 +540,12 @@ composites (`neon-field.frag`, `neon-ring-field.frag`) the same, then
   `main()`, which calls `neonShade` with `fieldBake` set and writes what it
   returns. `#version` stays the first line, which must stay first. Part 7.4 lists what
   each program includes.
-- **Editing a shader or a tuning header re-runs configure automatically** on
-  the next build, because `CMAKE_CONFIGURE_DEPENDS` lists them all.
-- **Adding a new shader file** means updating three places: both lists in
-  `lib/CMakeLists.txt` and `shaders.h.in`. Do not write an `@NAME@`
-  placeholder in a comment in `shaders.h.in`: `configure_file` expands it
-  there too.
+- **Editing a shader, a chunk or a tuning header re-runs only the generator**
+  on the next build (no re-configure): under Ninja it records every file it
+  read in a depfile.
+- **Adding a new shader file** is the new file, in its layer's folder, plus one line in
+  `lib/shaders/shader-list.cmake`. An `#include` it cannot resolve, and an
+  `@NAME@` left in a generated source outside a comment, fail the build.
 
 ### 2.2 The orchestrator and one frame
 
@@ -567,7 +575,7 @@ Points that matter for the neon:
   the *active* config, which is what renderers see. `GetActiveConfig()` reads
   it back (the demo's sliders show it).
 - **`OnConfigChanged` is not per-frame.** It fires only when the active config
-  actually changed (every sub-struct has an `operator==` covering all fields).
+  actually changed (every sub-struct has an `operator==` derived from the field table, so it covers all fields).
   An idle effect never calls it; a running animation calls it nearly every
   frame. The renderer then rebuilds only what the changed fields feed.
 - **`Update` receives the raw host `dt`**, even while the effect's clock is
@@ -587,26 +595,24 @@ Every layer subclasses `BaseRenderer` (`lib/include/renderer/base-renderer.h`):
 | `OnConfigChanged(cfg)` | on a real change | mark what is stale and rebuild it (Part 5.3) |
 | `Update(dt, t, cfg)` | every frame | advance the colour cross-fade |
 | `Render(w, h, t, cfg)` | every frame | run the pass schedule (Part 5.5) |
-| `GetLayer()` | any time | returns `RendererLayer::NEON` |
+| `GetRendererId()` | any time | returns `ToId(RendererLayer::NEON)` |
 
 `AddRenderer` calls `OnConfigChanged` once immediately, so a renderer must
 accept it before `Initialize` (the neon stores the config and builds from it
 in `Initialize`).
 
-**What the host must provide** (the library assumes it and never sets it):
-
-- the viewport set to `(0, 0, w, h)` for the `w, h` passed to `Render`
-  (shaders compare `gl_FragCoord` against uniforms with that origin);
-- `GL_CULL_FACE` off (or a winding the geometry survives);
-- the colour write mask fully on, including alpha;
-- the blend equation `GL_FUNC_ADD`;
-- depth test and depth writes off.
-
-Any framebuffer may be bound (the window or an FBO); the neon returns to it
-after its offscreen passes. A host scissor box is honoured on the caller's
-framebuffer and suspended for the neon's own buffers. The guards
-`GLUtils::NoCullScope` and `GLUtils::CompositeStateScope` exist for a host that
-wants to force the state above around its `Render` call.
+**What the host's GL state can be.** Anything, since D4. Every draw applies
+its whole fixed-function state (blend, colour mask, cull, depth, stencil,
+scissor) as a `PipelineState` through the frame's `GLState` cache, and the
+effect captures the host's state at the start of `Render` and gives it back at
+the end (`SetRestoreHostState(false)` turns that off, and the host then sets
+its own state every frame). Any framebuffer may be bound (the window or an
+FBO): `Render(fbo, origin, size)` binds it and sets the viewport, and the neon
+returns to it after its offscreen passes. A host scissor box is honoured on
+the caller's framebuffer and ignored for the neon's own buffers. What the
+library does NOT capture and never changes, so a host must keep it sane:
+rasterizer discard off, alpha-to-coverage off, no indexed per-draw-buffer
+masks (the full list is in `gl/pipeline-state.h`).
 
 ### 2.4 The GL wrappers
 
@@ -615,36 +621,29 @@ RAII wrappers in `lib/include/gl/`:
 
 | Wrapper | Wraps | Things a newcomer trips on |
 | ------- | ----- | -------------------------- |
-| `ShaderProgram` | compile + link (`glCreateShader`, `glLinkProgram`), `glUseProgram`, `glUniform*`, `glUniformBlockBinding` | Call `Use()` before `SetUniform`. A missing uniform (optimised out or misspelt) logs one ERROR line, once. Unchanged values are not re-sent. |
+| `ShaderProgram` | compile + link (`glCreateShader`, `glLinkProgram`), `glUseProgram`, `glUniform*`, `glUniformBlockBinding` | Uniforms are set through handles resolved once after link (`Resolve<T>`); call `Use()` before `Set`. A missing uniform (optimised out or misspelt) is a null handle that ignores writes - `neon-scale-check uniforms` catches a misspelt one. Unchanged values are not re-sent. |
 | `VertexArray` | one VAO + one VBO | Creates its GL names in the **constructor**, so a context must be current. Does not unbind after use. The attribute format is set once and remembered by the VAO. |
 | `Framebuffer` | FBO + 1-3 colour textures | `Resize` is a no-op when nothing changed, so call it every frame; a format, filter or size change reallocates. `Bind()` also sets the viewport. `Release()` frees memory; never while the FBO is bound mid-pass. |
 | `UniformBuffer` | a std140 UBO | `SetData` skips identical bytes; the caller does the std140 packing. |
 | `Texture` / `Texture2D` | a 2D texture | Uploads switch the active unit to 0; `BaseLUT::Upload` saves and restores it. |
-| `RenderTargetState` (in `framebuffer.h`) | saved framebuffer + viewport | `Capture()` before going offscreen, `Restore()` after. |
+| `RestoreTarget(ctx)` (in `framebuffer.h`) | the caller's framebuffer + viewport, from the `FrameContext` | Called after an offscreen pass; nothing is captured from GL. |
 
-`lib/include/util/capture-util.h` (`OffscreenCapture`, `CaptureUtil::Read*`,
+`lib/include/gl/capture-util.h` (`OffscreenCapture`, `CaptureUtil::Read*`,
 `WritePNG`) is how to grab pixels for debugging (Part 9.2).
 
 ### 2.5 How animated values reach the neon
 
 `Modulator`s are pure functions of time (`Oscillator`, `Ease`, ...).
 `Animation`s own modulators and a play state, and write into a `Config` in
-`Apply`. `FieldBoundAnimation` binds modulators to named fields
-(`AnimatableField::NEON_INTENSITY`, arc and segment fields, colour stops) at
-runtime; `neon-animations.h` has ready-made ones (`IntensityPulse`,
-`GlowRadiusBreath`, `SegmentTravel`, `OutlineTracer`, `ArcWipe`, ...). All of
+`Apply`. `FieldBoundAnimation` binds modulators to channels of the field table
+(`FieldId::NEON_RECT_INTENSITY`, arc and segment fields, colour stops, one
+call, `Bind`) at runtime; `animation-recipes.h` has ready-made ones (`MakeIntensityPulse`,
+`MakeGlowRadiusBreath`, `MakeSegmentTravel`, `MakeOutlineTracer`, `MakeArcWipe`, ...,
+each returning a `FieldBoundAnimation`). All of
 them only ever produce a new active config. The neon cannot tell an animated
 value from one the host set: it sees a changed config, rebuilds what that
 field feeds, and uploads the uniform. That is why every visual knob is a
 `Config` field and nothing is hidden in renderer state.
-
-### 2.6 The C ABI
-
-`lib/capi/` wraps the library in a flat C interface for P/Invoke, ctypes or
-cgo. Each `el_effect_set_*` writes a field of a **staging** config held in the
-handle (for example `el_effect_set_line_width` writes `neon.lineWidth`), and
-`el_effect_update` is the only call that pushes staging into the effect with
-`SetConfig`. Part 4 lists the setter for each neon field.
 
 ---
 ## Part 3. What the neon draws, and the model behind it
@@ -763,15 +762,20 @@ its tail, under each winding.*
 ### 3.3 Colour: stops, the ring LUT, and the gather
 
 **Stops become a texture.** The CPU turns `colorStops` into a 256-texel strip
-(`GradientRingLUT::Bake`): sort the stops, then for each texel blend the two
+(`ColorUtils::BakeRing`): sort the stops, then for each texel blend the two
 stops around it in the chosen `blendSpace` (RGB, HSV or HSL). The strip
 repeats (texel 255 blends back into texel 0), so the gradient is a closed
 loop. The shader never sees the stops, only the strip. Changing a colour
-re-bakes the strip; if `colorTransitionDuration > 0` the renderer cross-fades
-the old strip into the new one over that many seconds, re-uploading every
-frame (`GradientRingLUT::Tick`). A change that lands while a fade is still
-running is chased instead, exponentially, at a time constant of a third of the
-duration, so a stop edited every frame stays close behind (V34).
+re-bakes the strip; if `colorTransitionDuration > 0` the strip cross-fades
+from the old colours to the new over that many seconds of CLOCK time, so the
+fade pauses with the clock. The fade is data, not renderer state: the effect
+stamps `colorTransition` (the ring it fades from, its start time, its duration)
+into the active config when the stops change, and the renderer evaluates it
+at the frame's clock time (`EvaluateRing`) and uploads the result
+(`GradientRingLUT::Show`, only when the bytes change). A change that lands
+while a fade is still running is chased instead, exponentially, at a time
+constant of a third of the duration, so a stop edited every frame stays close
+behind (V34).
 
 **Why colour is gathered, not looked up.** The obvious approach, read the
 strip at the pixel's own `t`, breaks at corners: `t` jumps across the
@@ -851,14 +855,13 @@ each end feathers outward and the seam shows no notch. The unlit stretch
 (left) is lit only by the lit part's glow reaching across it; nothing traces
 the unlit outline itself (Part 3.6).*
 
-**Segments** (`segmentBoosts`, plus `preservedSegmentBoosts`, 8 slots
-together) are Gaussian bright spots centred at `position` with width `length`
+**Segments** (`segmentBoosts`, 8 slots; each has a stable `id`) are Gaussian bright spots centred at `position` with width `length`
 and peak brightness `boost`. They are added on top of the arcs and ignore
 `NeonConfig::intensity`, so a segment can shine on a dark stretch. There it is
 glow only until `boost x bell` passes 0.5, and only then opens a filament core
 of its own (under a lit arc the arc's core is already open). A segment
 without its own stops takes the winning arc's colour where an arc covers it,
-and the base gradient elsewhere. Animations such as `SegmentTravel` move them
+and the base gradient elsewhere. Animations such as `MakeSegmentTravel` move them
 by writing `position` every frame.
 
 | `boost` 0.4 | `boost` 2.0 |
@@ -1006,8 +1009,13 @@ which still peaks on the outline because it does not see alpha.*
 
 ## Part 4. Every configuration field
 
-The neon reads `Config::geometry` (a `RectGeometry`), `Config::neon` (a
-`NeonConfig`) and one field of `Config::debug`. For each field this part
+The neon reads `Config::neon` (a `NeonConfig`: the layer's `enable` and
+`resolutionScale`, and `rects`, a vector of per-rect `NeonRectConfig`, each
+holding its own `RectGeometry`) and one field of `Config::debug`. **A field
+this guide writes as `NeonConfig::X`, `config.neon.X` or `Config::geometry` is
+a per-rect field at `config.neon.rects[0].X` (`NeonRectConfig::X`,
+`rects[0].geometry`) since step 2b of the several-rects plan; only `enable`
+and `resolutionScale` stayed on `NeonConfig`.** For each field this part
 gives: type and default, units, what it does on screen, how it travels
 through the code (which function reads it and what it becomes on the GPU),
 which passes it affects, what it marks stale in `OnConfigChanged`, and its C
@@ -1029,7 +1037,7 @@ were 1.0; the fill (P2a) and the blit (P2b) always upload full-res values.
 
 **How it travels.** Width, height and corner radius become `uRectSize` and
 `uCornerRadius` (x scale in the `neon.frag` programs; unscaled in the fill and
-blit). They also place the 128 loop samples (`rebuildLoopSamples`, via
+blit). They also place the 128 loop samples (`NeonInputs::RebuildLoopSamples`, via
 `GetPointOnRectangle`), size every quad, and set the gather resolution
 (`GetGatherScale`). `position` never reaches `neon.frag`: everything there is
 rect-local. It enters through the MVP translation and as `uRectCenter` in the
@@ -1044,17 +1052,16 @@ only on perimeter fractions.
 geometry too: harmless, and the sample upload is skipped by the buffer's byte
 cache.
 
-**C ABI.** `el_effect_set_geometry(fx, width, height, posX, posY, cornerRadius)`,
-`el_effect_set_winding`. Not animatable through `FieldBoundAnimation`.
+Not animatable through `FieldBoundAnimation`.
 
 ### 4.2 Master switch and performance knobs
 
-| Field | Type, default | Range | What it does | Travels to | Dirty | C ABI |
-| ----- | ------------- | ----- | ------------ | ---------- | ----- | ----- |
-| `enable` | bool, `false` | | Draws nothing while false. | `Render` returns at once; `UsesScaledBuffer` releases the reduced buffers | buffer release | `el_effect_set_neon_renderer_enabled` |
-| `resolutionScale` | float, 1.0 | clamped to [0.001, 1.0] (`GetClampedResolutionScale`) | 1.0 draws at full resolution; below it the glow is shaded smaller and upscaled, except a full-res ring at the edge (Part 8). | `uResolutionScale`; multiplies every px uniform and the loop samples; picks the pass set and programs | `samplesDirty` (and so `geometryDirty`); buffer release | `el_effect_set_neon_resolution_scale` |
-| `numSamples` | int, 128 | clamped to [1, 128] (`GetClampedNumSamples`) | Number of perimeter samples the gather averages. Fewer is cheaper and coarser: against 128, 96 differs by 1/255, 64 by 3/255, 32 by 12/255 (measured, `config-reference.md`). | `uNumSamples` (P0, the gather); `LoopSamplesBlock` | `samplesDirty` | `el_effect_set_neon_num_samples` |
-| `gradientLutSize` | int, 256 | floored at 4 | Width of the colour ring texture. A change snaps (no cross-fade). | `uGradientLUT` width | ring LUT re-bake | `el_effect_set_neon_gradient_lut_size` |
+| Field | Type, default | Range | What it does | Travels to | Dirty |
+| ----- | ------------- | ----- | ------------ | ---------- | ----- |
+| `enable` | bool, `false` | | Draws nothing while false. | `Render` returns at once; `UsesScaledBuffer` releases the reduced buffers | buffer release |
+| `resolutionScale` | float, 1.0 | clamped to [0.125, 1.0] (`GetClampedResolutionScale`) | 1.0 draws at full resolution; below it the glow is shaded smaller and upscaled, except a full-res ring at the edge (Part 8). | `uResolutionScale`; multiplies every px uniform and the loop samples; picks the pass set and programs | `samplesDirty` (and so `geometryDirty`); buffer release |
+| `numSamples` | int, 128 | clamped to [1, 128] (`GetClampedNumSamples`) | Number of perimeter samples the gather averages. Fewer is cheaper and coarser: against 128, 96 differs by 1/255, 64 by 3/255, 32 by 12/255 (measured, `config-reference.md`). | `uNumSamples` (P0, the gather); `LoopSamplesBlock` | `samplesDirty` |
+| `gradientLutSize` | int, 256 | floored at 4 | Width of the colour ring texture. A change snaps (no cross-fade). | `uGradientLUT` width | ring LUT re-bake |
 
 `numSamples` can never exceed `NEON_MAX_LOOP_SAMPLES` (128), because the
 sample block and the emission table are sized to that ceiling once, at
@@ -1093,10 +1100,8 @@ must be re-sized. The quad margin is
 = 48), floored at the filament's reach: 312 px at the defaults. An animation
 of any of these rebuilds the quads every frame (cheap: a few dozen vertices).
 
-C ABI: `el_effect_set_line_width`, `el_effect_set_filament_falloff`,
-`el_effect_set_intensity`, `el_effect_set_glow_radius`,
-`el_effect_set_bloom_strength`. All five are animatable
-(`AnimatableField::NEON_LINE_WIDTH`, `..._FILAMENT_FALLOFF`,
+All five are animatable
+(`FieldId::NEON_RECT_LINE_WIDTH`, `..._FILAMENT_FALLOFF`,
 `..._INTENSITY`, `..._GLOW_RADIUS`, `..._BLOOM_STRENGTH`).
 
 ### 4.4 Which side glows, and how far: `glowSide`, `glowSideSoftness`, cutoffs
@@ -1106,7 +1111,7 @@ C ABI: `el_effect_set_line_width`, `el_effect_set_filament_falloff`,
 outside. Becomes `uGlowSide`. Fragments on the dropped side are discarded,
 the quad is shrunk (`INSIDE` caps its outer margin; `OUTSIDE` cuts a hole in
 it), and the cut edge is drawn as a mask after the tone map. Sets
-`geometryDirty`. C ABI `el_effect_set_glow_side`.
+`geometryDirty`.
 
 | `BOTH` | `INSIDE` | `OUTSIDE` |
 | :-: | :-: | :-: |
@@ -1118,7 +1123,7 @@ feather reaches back across the line by exactly half a pixel, so the glow's
 cut edge registers with an opaque fill on the same side. Ignored at `BOTH`.
 Becomes `uGlowSideSoftness` (x scale in `neon.frag`, unscaled in the blit).
 No narrow dirty flag: it is only a uniform. Animatable
-(`NEON_GLOW_SIDE_SOFTNESS`). C ABI `el_effect_set_glow_side_softness`.
+(`NEON_GLOW_SIDE_SOFTNESS`).
 
 **`Cutoff`** is a small struct used four times:
 
@@ -1146,8 +1151,7 @@ quad is holed anyway, at the depth past which the glow is provably under half
 an 8-bit level (`GetGlowInnerReach`), so an inside cutoff set past the visible
 glow buys no further speed. A cutoff on a
 side `glowSide` already removes is **neutralised** (treated as disabled).
-Both set `geometryDirty`. C ABI `el_effect_set_inside_cutoff`,
-`el_effect_set_outside_cutoff`.
+Both set `geometryDirty`.
 
 | `insideCutoff` {20, 12} | `outsideCutoff` {24, 16} | both |
 | :-: | :-: | :-: |
@@ -1183,16 +1187,13 @@ drawn on top of it. Without fill cutoffs `OUTSIDE` runs to the viewport's
 edge and `INSIDE` covers the whole interior.*
 
 The fill is drawn **under** the glow, at full resolution, on the caller's
-framebuffer (P2a), with its own shader (`black-rect.frag`). When the fill
+framebuffer (P2a), with its own shader (`neon-fill.frag`). When the fill
 would cover the whole viewport (`ALL`, or `BOTH` with both fill cutoffs off)
 and no depth or stencil test is enabled, it is a scissored `glClearBufferfv`
 instead of a draw. `opaqueMode` and the fill cutoffs set `fillDirty`
 (rebuilds the fill geometry); `opaqueColor` is only a uniform.
 
-C ABI: `el_effect_set_opaque_mode`, `el_effect_set_opaque_color`,
-`el_effect_set_opaque_cutoff(fx, EL_CUTOFF_SIDE_INSIDE or _OUTSIDE, enable,
-size, softness)`. The old `el_effect_set_opaque_softness` survives as a
-deprecated shim. On `main` the fill was bounded by the glow's cutoffs; read
+On `main` the fill was bounded by the glow's cutoffs; read
 [`upgrade-notes.md`](upgrade-notes.md) before upgrading a host that used one.
 
 ### 4.6 Colour
@@ -1202,7 +1203,7 @@ deprecated shim. On `main` the fill was bounded by the glow's cutoffs; read
 | `colorStops` | `vector<ColorStop>`, red 0.0 / green 0.25 / blue 0.5 / yellow 0.75 | The base gradient around the ring. Positions are perimeter fractions from `t = 0`; the bake sorts them, so authored order does not matter (except between stops at the same position). Empty means white. | `GradientRingLUT::Bake` -> `uGradientLUT` (unit 0). RGB is read by P0 at the rotated position; alpha is read pointwise by `neon.frag`. |
 | `blendSpace` | `BlendSpace`, `RGB` | How the gradient blends between stops: `RGB` (straight mix), `HSV` or `HSL` (shortest way round the hue circle). Alpha always blends linearly. | Bake time only; never a uniform. |
 | `hueRotationRate` | float, 0.5 | Revolutions per second the base gradient scrolls around the ring; the sign is the direction; 0 is static. Arcs and segments with their own stops do not rotate. | `uHuePhase` = the rate integrated over the clock, in double on the CPU (`PhaseAccumulator`; `fract(time x rate)` while the rate holds): P0 reads the ring at `t - uHuePhase`; `neon.frag` reads alpha the same way. A non-zero rate re-runs P0 every frame. |
-| `colorTransitionDuration` | float, 0.3 s | Cross-fade time when `colorStops` or `blendSpace` change. 0 snaps. Runs on the host's raw `dt`, so it continues while the effect clock is paused. | `GradientRingLUT::Tick`, from `NeonRenderer::Update`; each fade frame re-uploads the ring and re-runs P0. |
+| `colorTransitionDuration` | float, 0.3 s | Cross-fade time when `colorStops` or `blendSpace` change. 0 snaps. Runs on the effect's clock, so a fade pauses with it; an edit made while paused snaps. | The effect stamps `colorTransition`; `EvaluateRing` + `GradientRingLUT::Show` in the neon's `Update`; each fade frame re-uploads the ring and re-runs P0. |
 
 | `RGB` | `HSV` | `HSL` |
 | :-: | :-: | :-: |
@@ -1211,8 +1212,9 @@ deprecated shim. On `main` the fill was bounded by the glow's cutoffs; read
 *Red at 0 and green at 0.5, in each blend space, with the debug layer's ring
 strip (the baked LUT, left to right from `t = 0`) and a disc at each stop.
 `RGB` passes through a dull olive; `HSV` and `HSL` go round the hue circle
-through yellow, and for these two fully saturated stops they come out
-identical. A white, grey or black stop has no hue, so in `HSV` and `HSL` it
+through yellow, and for these two fully saturated stops they bake
+the same colours (the two renders differ by at most one 8-bit level). A white,
+grey or black stop has no hue, so in `HSV` and `HSL` it
 borrows the other stop's: a blend into white only loses saturation (V33).*
 
 **`ColorStop`** is `{ position, color }`. `color.rgb` is in 0..1 (the RGBA8
@@ -1224,11 +1226,9 @@ compares stops, blend space and size; each atlas row compares its item's stops
 and blend space. Moving an arc or a segment never re-bakes an atlas: start,
 length, intensity, position and boost travel in the uniform blocks.
 
-C ABI: `el_effect_set_color_stop_count`, `el_effect_set_color_stop(index,
-pos, r, g, b, a)`, `el_effect_clear_color_stops`, `el_effect_set_blend_space`,
-`el_effect_set_hue_rotation_rate`, `el_effect_set_color_transition_duration`.
-`hueRotationRate` is animatable (`NEON_HUE_ROTATION_RATE`); the base stops
-are not (arc and segment stops are, per channel, through `ColorStopField`).
+`hueRotationRate` is animatable (`NEON_RECT_HUE_ROTATION_RATE`); so are the
+base stops' channels (`NEON_RECT_STOP_POSITION`, and `NEON_RECT_STOP_COLOR`
+component 0..3), and the arc and segment stops' the same way.
 
 ### 4.7 Arcs (`NeonConfig::arcs`, `Arc`)
 
@@ -1243,7 +1243,7 @@ are not (arc and segment stops are, per channel, through `ColorStopField`).
 Default: `arcs = { Arc{} }`, one arc covering the whole ring. Up to 8
 (`MAX_ARCS`); extras are dropped with one logged error.
 
-Travels to: `ArcBlock` (binding 2), packed by `packLightBlockData` as
+Travels to: `ArcBlock` (binding 2), packed by `NeonInputs::PackLightBlockData` as
 `vec4(start, length, intensity, flags)`, where `flags` is a bitmask (bit 0:
 has its own stops; bit 1: another arc abuts its start; bit 2: another abuts
 its end); and `uArcLUT` (unit 2), one 128-texel row per arc. Read by P0
@@ -1253,13 +1253,11 @@ frame and `UniformBuffer::SetData` skips an upload whose bytes did not change;
 the arc atlas has its own guard. P0 re-bakes when either moves (the block's or
 the atlas's upload count is part of its key).
 
-C ABI: `el_effect_set_arc_count`, `el_effect_set_arc(index, start, length,
-intensity, blendSpace)`, `el_effect_set_arc_color_stop_count` /
-`_color_stop` / `el_effect_clear_arc_color_stops`. Animatable:
-`ArcField::START`, `LENGTH`, `INTENSITY`; presets `OutlineTracer`,
-`OutlineCollapse` and `ArcWipe` drive `arcs[0]`.
+Animatable:
+`NEON_RECT_ARC_START`, `_LENGTH`, `_INTENSITY`; presets `MakeOutlineTracer`,
+`MakeOutlineCollapse` and `MakeArcWipe` drive the arc of the id they are given (default 1; a rect without it gets a new arc).
 
-### 4.8 Segments (`segmentBoosts`, `preservedSegmentBoosts`, `SegmentBoost`)
+### 4.8 Segments (`segmentBoosts`, `SegmentBoost`)
 
 | Field | Type, default | Units | What it does |
 | ----- | ------------- | ----- | ------------ |
@@ -1268,31 +1266,28 @@ intensity, blendSpace)`, `el_effect_set_arc_color_stop_count` /
 | `boost` | float, 0 | absolute brightness | Peak brightness. 0 is invisible. Not scaled by `NeonConfig::intensity`. |
 | `colorStops`, `blendSpace` | empty, `RGB` | 0..1 across the spot | Own gradient across `position - length/2 .. + length/2`. Empty takes the winning arc's colour, or the base gradient where no arc covers. |
 
-`preservedSegmentBoosts` holds `PreservedSegment { id, segment }` entries with
-stable ids (`SegmentUtils::AcquireSegment`), for spots that must survive a
-host replacing the whole `segmentBoosts` vector. The two pools share the 8
-slots (`MAX_SEGMENT_BOOSTS`); `SegmentUtils::FillEffectiveSegments` merges
-them, preserved first, into `mEffectiveSegments`, which is what the GPU sees.
+Every `SegmentBoost` (and `Arc`) has a stable `id` (`LightIds`,
+`util/light-ids.h`): a host or an animation names the spot by id, so an erase
+or reorder cannot hand its writes to another spot. Until B6 a second
+"preserved" pool existed for that, merged by `FillEffectiveSegments` into
+`mEffectiveSegments`; one pool is enough now and the renderer reads
+`segmentBoosts` directly - only the first 8 (`MAX_SEGMENT_BOOSTS`) reach the GPU.
 
 Travels to: `SegmentBlock` (binding 0) as `vec4(position, 1/(length/2), boost,
 hasStops)`; `uSegmentLUT` (unit 1). P0 writes their colour and bell sum into
 row 1 of the emission table. Having any segment selects the longer gather loop
-and adds a second gather attachment. Dirty: `segmentsDirty` (which refills
-`mEffectiveSegments`); the block itself is packed every frame, as the arcs'
+and adds a second gather attachment. Dirty: `segmentsDirty` (which gates only the glow-cover dirty-piece mask); the block itself is packed every frame, as the arcs'
 is, and the segment atlas has its own guard. P0 re-bakes when either moves
 (upload counts, as for the arcs).
 
-C ABI: `el_effect_set_segment_boost_count`, `el_effect_set_segment_boost`,
-the `..._segment_color_stop` family, and the preserved family
-(`el_effect_acquire_preserved_segment`, `..._set_preserved_segment`, ...).
-Animatable: `SegmentField::POSITION`, `LENGTH`, `BOOST`; presets
-`SegmentTravel`, `SegmentBounce`.
+Animatable: `NEON_RECT_SEGMENT_POSITION`, `_LENGTH`, `_BOOST`; presets
+`MakeSegmentTravel`, `MakeSegmentBounce`.
 
 ### 4.9 `DebugConfig::opaqueOnly`
 
 The one debug field the neon reads. When true, `Render` draws the opaque fill
 and nothing else, and builds no neon program. Useful for checking the fill's
-silhouette against the glow's. C ABI `el_effect_set_debug_opaque_only`.
+silhouette against the glow's.
 
 ### 4.10 Quick reference: what a change costs
 
@@ -1322,7 +1317,7 @@ and draws.
 
 ### 5.1 The GL objects it owns
 
-**Shader programs.** All share `neon.vert` as the vertex shader.
+**Shader programs.** All share `quad.vert` as the vertex shader.
 
 | Member | Fragment shader | Built | Used by |
 | ------ | --------------- | ----- | ------- |
@@ -1333,7 +1328,7 @@ and draws.
 | `mShadeShader` | `neon.frag` | first frame | P1b |
 | `mFieldBakeShader` | `neon-field-bake.frag` | first frame a field can serve | P1f, P1r |
 | `mFieldCompositeShader` | `neon-field.frag` | with it | P1c |
-| `mFillShader` | `black-rect.frag` | first fill drawn through it | P2a |
+| `mFillShader` | `neon-fill.frag` | first fill drawn through it | P2a |
 | `mBlitShader` | `neon-blit.frag` | first frame | P2b |
 | `mRingShader` | `neon.frag`, a second program object | first frame | P2c |
 | `mRingFieldCompositeShader` | `neon-ring-field.frag` | first frame the ring's field can serve | P2r |
@@ -1354,7 +1349,7 @@ compiles it. A program that fails to compile is logged once, recorded in
 | `mRingMesh` | rect-local, full-res px | the edge ring |
 | `mBlitMesh` | rect-local, full-res px | the blit area: what can be lit outside the ring |
 | `mGatherMesh` | rect-local, scaled px | the gather pass's quad |
-| `mFullscreenVertexArray` (a plain `VertexArray`) | NDC | a static full-screen quad: the emission and coverage-table passes, and the fill's fallback |
+| `mFullscreenVertexArray` (a plain `VertexArray`) | NDC | a static full-screen quad: the emission and coverage-table passes, and the shared buffer's combine and resolve |
 
 **Uniform buffers:** `mLightBlocks.segment` (binding 0), `mLoopSamplesBlock`
 (binding 1), `mLightBlocks.arc` (binding 2). See Part 1.5.
@@ -1370,7 +1365,7 @@ compiles it. A program that fails to compile is logged once, recorded in
 | `mGlowCover.buffer` | `GetGlowCoverWidth` x 128 - 256 to 1024 columns, from the rect and the halo width (448 for a 960 x 540 rect at the default glow, 704 for 1840 x 1000, 1024 for a thin glow on a large rect) - four bands of `GLOW_COVER_ROWS` rows, each a straight and a corner sharing its columns in proportion to their lengths (`uGlowCoverSplit`); its layout is stored with it (`mGlowCover.layout`) | RGBA16F, else RGBA8 (`GLOW_COVER_FORMATS`), linear filter | allocated on the first frame that bakes it (`ensureGlowCoverBuffer`), reallocated when the wanted width rises past it or falls two steps below; never on a ring lit uniformly |
 | `mGlowCover.segBuffer` | the segment table: `GetGlowCoverSegmentWidth` x 128 - from 128 columns, 4 per standard deviation of the narrowest bell | RG16F, else RG8, linear filter | only while the segments have a table of their own (not too short, the fill built); released with the main table and when the segments go direct |
 | `mGather.buffer` | a region around the rect, at the gather scale | RGBA16F, else RGBA8 (`GATHER_FORMATS`); 1 attachment, 2 with segments | every frame it gathers; resized then (no-op if unchanged) |
-| `mScaled` | the neon's shared buffer (`SharedBuffer`, `SharedBufferId::NEON`): the whole viewport at `resolutionScale` (`GetViewportRegion`), what the blit and any other renderer read | RGBA16F, else RGBA8 (`SCALED_FORMATS`), 1 attachment | every frame that draws P1b or P1c, through `BeginWrite` - resized then, and cleared only over the glow quad's window and the last write's |
+| `mScaled` | the neon's shared buffer (`SharedBuffer`, `SharedBufferId::NEON`): the whole viewport at `resolutionScale` (`GetViewportRegion`) while ONE rect draws, what the blit and any other renderer read - with several rects each rect has its own, only a window of that grid (the glow quad's, `GetRegionLayout`: snapped to 32 texels), and the registered shared buffer is the combine pass's viewport-wide buffer (`neon-combine.frag`) | RGBA16F, else RGBA8 (`SCALED_FORMATS`), 1 attachment | every frame that draws P1b or P1c, through `BeginWrite` - resized then, and cleared only over the glow quad's window and the last write's |
 | `mGlowField.buffer` | the glow quad's box as a window of whole texels of the reduced buffer's grid (`GetFieldRegion`) | R16F, RG16F with segments (`GetFieldFormat`); no 8-bit fallback | only on configs the field serves (Part 5.5) |
 | `mRingField.buffer` | the edge ring's four strips, packed (`RingFieldLayout`) | R16F, RG16F with segments | only on configs the ring field serves |
 
@@ -1393,9 +1388,9 @@ names in their constructors, so a GL context must be current when a
    renderer holds, and the default ring never reads it.
 3. Declare the vertex format (attribute 0, two floats) on the five rebuildable
    meshes, once.
-4. `rebuildLoopSamples`, `setupGeometry`, `setupFillGeometry`,
-   `setupRingGeometry` (in that order: the ring reads values the glow quad
-   computes), `FillEffectiveSegments`, `bakeLUTs`, `setupFullscreenQuad`, all
+4. `NeonInputs::RebuildLoopSamples`, `NeonInputs::SetupGeometry`, `NeonInputs::SetupFillGeometry`,
+   `NeonInputs::SetupRingGeometry` (in that order: the ring reads values the glow quad
+   computes), `NeonInputs::BakeLUTs`, `setupFullscreenQuad`, all
    from the config stored by the `OnConfigChanged` that `AddRenderer` already
    delivered.
 5. `mInitialized = true`.
@@ -1410,19 +1405,19 @@ field, before overwriting it, and computes:
 
 | Flag | Set when these change | Rebuilds |
 | ---- | --------------------- | -------- |
-| `samplesDirty` | geometry, `resolutionScale`, `numSamples` | `rebuildLoopSamples` |
-| `geometryDirty` | `samplesDirty`, or `glowRadius`, `bloomStrength`, `intensity`, `lineWidth`, `filamentFalloff`, `glowSide`, `insideCutoff`, `outsideCutoff` | `setupGeometry`, then `setupRingGeometry` |
-| `fillDirty` | geometry, `opaqueMode`, `opaqueInsideCutoff`, `opaqueOutsideCutoff` | `setupFillGeometry` |
-| `segmentsDirty` | `segmentBoosts`, `preservedSegmentBoosts` | `FillEffectiveSegments` |
-| (none for the light blocks) | - | `packLightBlockData` runs every frame; an unchanged block uploads nothing (V28: a gate on a list of inputs once missed the perimeter) |
-| (none for P0) | - | P0 is keyed on what it binds, not on config fields: see `isEmissionTableStale` below |
-| `mOffscreen.reusable` | cleared on **any** change | P1a and P1b on the next `Render` - see below |
+| `samplesDirty` | geometry, `resolutionScale`, `numSamples` | `NeonInputs::RebuildLoopSamples` |
+| `geometryDirty` | `samplesDirty`, or `glowRadius`, `bloomStrength`, `intensity`, `lineWidth`, `filamentFalloff`, `glowSide`, `insideCutoff`, `outsideCutoff` | `NeonInputs::SetupGeometry`, then `NeonInputs::SetupRingGeometry` |
+| `fillDirty` | geometry, `opaqueMode`, `opaqueInsideCutoff`, `opaqueOutsideCutoff` | `NeonInputs::SetupFillGeometry` |
+| `segmentsDirty` | `segmentBoosts` | the glow-cover dirty-piece mask only (the list is read directly since B6) |
+| (none for the light blocks) | - | `NeonInputs::PackLightBlockData` runs every frame; an unchanged block uploads nothing (V28: a gate on a list of inputs once missed the perimeter) |
+| (none for P0) | - | P0 is keyed on what it binds, not on config fields: see `makeEmissionKey` below |
+| (none for P1a / P1b) | - | since D2 nothing is cleared here: P1b skips on `makeShadeKey` (every uniform it uploads plus the stamps it reads), P1a on `makeGatherKey` - see below |
 | `mGlowCover.dirtyArcPieces` / `dirtySegmentPieces` (masks, one bit per piece, one per light type) | every piece in both: geometry `width` / `height` / `cornerRadius` / `winding`, `glowRadius`; only the pieces a changed arc reaches (arc mask) or a changed segment reaches (segment mask) (accumulated, never cleared here) | P0b on the next `Render` - skipped, flag left set, while the ring is lit uniformly |
 
 Then, in order: overflow warnings for more than 8 arcs or segments, the
 segment merge, the flags above, `mCurrentConfig = config`, release of the
 scaled buffers if they are not needed, and, only if `mInitialized`, the
-rebuilds. `bakeLUTs` is called every time; each LUT checks its own inputs and
+rebuilds. `NeonInputs::BakeLUTs` is called every time; each LUT checks its own inputs and
 does nothing if they did not move.
 
 Two subtleties worth knowing before you touch this function:
@@ -1430,7 +1425,7 @@ Two subtleties worth knowing before you touch this function:
 - The light blocks have no dirty flag (V28). They were gated on one, set here
   from the arcs and the segments, and the gate missed an input: the segments'
   packed values depend on the perimeter, so a rect resize left them stale.
-  `packLightBlocks` now packs on every frame and leans on
+  `NeonInputs::PackLightBlocks` now packs on every frame and leans on
   `UniformBuffer::SetData`, which compares bytes and uploads - and moves the
   upload count P0 keys on - only when they changed. The first frame's pack is
   also what gives the blocks their data store, so binding them can never meet
@@ -1441,7 +1436,11 @@ Two subtleties worth knowing before you touch this function:
 
 ### 5.4 `Update(dt, time, config)`
 
-One line: `mGradientLUT.Tick(dt);`. A running colour cross-fade re-uploads the
+It shows the colour ring at the frame's clock time: `EvaluateRing` of the
+rect's `colorTransition` (C3; it used to be `mGradientLUT.Tick(dt)` on the raw
+step, which ran on while the clock was paused), uploaded by
+`GradientRingLUT::Show` only when the bytes change, and counts the coverage
+table's idle time in `wallDeltaTime`. A running colour cross-fade re-uploads the
 ring texture without any config change, and P0 bakes from that texture; the
 upload moves the ring's upload count, which is part of P0's key, so the next
 `Render` re-bakes the table with nothing set here.
@@ -1462,13 +1461,14 @@ RenderOffscreen
  |- glowReady = ensureGlowPrograms()             // compile on first use
  |      && (IsGlowCoverUnread()
  |          || (ensureGlowCoverProgram() && ensureGlowCoverFillProgram() && ensureGlowCoverBuffer()))
- |- if glowReady: packLightBlocks()              // re-pack if dirty; bind the blocks
+ |- if glowReady: NeonInputs::PackLightBlocks()              // re-pack if dirty; bind the blocks
  |- emissionStale  = isEmissionTableStale()
  |- glowCoverStale = (dirtyArcPieces | dirtySegmentPieces) && !IsGlowCoverUnread()
- |- reuseOffscreen = mOffscreen.reusable && !emissionStale && !glowCoverStale && same viewport
+ |- reuseOffscreen = !emissionStale && !glowCoverStale && the gather's key holds and its region covers the quad
+ |                   && mOffscreen.cache.Hit(makeShadeKey(...))
  |- field     = mGlowField.schedule.Decide()     // if IsFieldEligible, it fills its region, !reuseOffscreen
  |- ringField = mRingField.schedule.Decide()     // if IsRingFieldEligible and the ring is not empty
- |- if !reuseOffscreen || field.bake || ringField.bake: prevTarget = RenderTargetState::Capture()
+ |- if !reuseOffscreen || field.bake || ringField.bake: (restore from ctx after the passes below)
  |
  |- if glowReady:
  |    if emissionStale:  [blend off] P0 emission table
@@ -1484,7 +1484,7 @@ RenderOffscreen
  |       field.use ? P1c field composite : P1b shade   -> mScaled (SharedBuffer::BeginWrite)
  |    if ringField.bake: [blend off] P1r ring field bake -> mRingField.buffer
  |    if captured: prevTarget.Restore()          // back to the caller's FBO + viewport
- |- mOffscreen.reusable = glowReady && !field.use
+ |- mOffscreen.cache.Commit(makeShadeKey(...), exact = !field.use)   // a field composite is never reused
  |- glowReady ? mScaled->MarkReady(viewport) : mScaled->MarkNotReady()   // the shared buffer
  |- mFrame = { glowReady, scaledUV, gatherUVFull, ringField }
  '- leave GL_BLEND on with GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA
@@ -1511,8 +1511,8 @@ another and comes back once, through `prevTarget`.
 
 `isEmissionTableStale` is true before the first bake, when any input P0 binds
 has moved since the last one - `hueRotationRate` and the clamped `numSamples`
-by value, the three LUTs and the two light blocks by upload count
-(`EmissionInputs`) - or when `hueRotationRate != 0` and the time changed. A
+by value, the three LUTs and the two light blocks by version
+(`makeEmissionKey`, a `PassKey` compared byte for byte) - or when `hueRotationRate != 0` and the time changed. A
 still ring never re-runs P0, and neither does a config change that moves none
 of those: an intensity, bloom, glow or geometry animation. (Until
 `neon-perf-plan.md` item 6 it was any config change.)
@@ -1539,13 +1539,18 @@ compiling anyway. The edge ring has a field of its own on its own schedule:
 place - on still frames too, since the ring is redrawn on every frame (I52,
 I53).
 
-P1a and P1b are skipped as a pair when `mOffscreen.reusable` holds (no change
-to `config.neon` or `config.geometry` since they last drew), P0 is not stale,
-P0b need not bake and the viewport is the one they drew for: their buffers
+P1a and P1b are skipped as a pair when P1b's `PassKey` (`makeShadeKey`: every
+shade uniform, the gather's uv map, the layout, window and viewport, and the
+versions of the LUTs, blocks, tables and mesh it reads) matches the one it drew
+under, P0 is not stale and P0b need not bake (those two draw first, so what
+they would do is predicted). Before D2 a flag cleared by any change to
+`config.neon` or `config.geometry` did this; now a change the pass does not
+read (the opaque fill, the blit's cutoff feathers, another layer) leaves it
+held: their buffers
 already hold what they would draw, and the frame never leaves the caller's
-framebuffer (no `RenderTargetState` capture either, unless a field bakes). P1a
+framebuffer (no `RestoreTarget(ctx)` either, unless a field bakes). P1a
 alone is also skipped while what it last drew still answers - the same
-`GatherInputs` over a quad covering this frame's (`mGather.cache`, I55) - which
+`makeGatherKey` over a quad covering this frame's (`mGather.cache`, I55) - which
 is where an intensity or bloom animation settles.
 
 ### 5.6 Geometry builders and the math behind them
@@ -1570,7 +1575,7 @@ is where an intensity or bloom animation settles.
   hole as at most four non-overlapping strips (24 vertices). Two calls that
   share a box share its edges bit for bit.
 
-**`setupGeometry`: the glow quad.** The quad is the rect grown by the glow
+**`NeonInputs::SetupGeometry`: the glow quad.** The quad is the rect grown by the glow
 margin, in scaled px, with a hole where nothing can be lit: inside an inside
 cutoff, or inside the line for `glowSide = OUTSIDE`. It stores `mGlowLimits.quadMargin`
 (the shader fades light to 0 over the last part of this margin, so the quad's
@@ -1579,11 +1584,11 @@ guard band, for the ring), and `mGlowBounds` (an `Annulus`: outer box and
 hole, full-res half extents, for the ring builder). With no hole it is 6 vertices; with one, 24.
 Pass 1b draws it into the reduced buffer; nothing outside it is shaded at all.
 
-**`setupFillGeometry`: the fill band.** A rectangle with a hole, sized by the
+**`NeonInputs::SetupFillGeometry`: the fill band.** A rectangle with a hole, sized by the
 fill's own cutoffs plus 3 px of safety, full-res. None when the fill covers
 the whole viewport (the clear path draws it instead).
 
-**`setupRingGeometry`: the three areas on the caller's framebuffer, and the
+**`NeonInputs::SetupRingGeometry`: the three areas on the caller's framebuffer, and the
 gather's quad.** In full-res rect-local px, at every scale:
 
 1. **The ring**: an annulus `GetRingWidth` either side of the outline,
@@ -1597,7 +1602,7 @@ gather's quad.** In full-res rect-local px, at every scale:
    on such an edge to exactly one of them. Both blend premultiplied-over, so
    a pixel drawn twice would composite twice. This also depends on both
    passes drawing through one full-res transform, which `Render` builds once
-   and hands to both, and on `invariant gl_Position` in `neon.vert` (Part
+   and hands to both, and on `invariant gl_Position` in `quad.vert` (Part
    7.1). `neon-scale-check partition` (Part 9.3) tests the result.
 4. **The gather quad** (scaled px): the union of the glow quad and the ring,
    padded by the gather's bilinear footprint. Stored as `mGatherBounds`.
@@ -1611,12 +1616,12 @@ gather's quad.** In full-res rect-local px, at every scale:
 blue), as drawn. The blit is two annuli, one each side of the ring, and the
 three share their edges exactly, so no pixel is drawn twice.*
 
-**`rebuildLoopSamples`: the 128 perimeter points.** For `i < n`:
+**`NeonInputs::RebuildLoopSamples`: the 128 perimeter points.** For `i < n`:
 `sample[i] = GetPointOnRectangle(i / n, geometry) * scale`, packed as
 `vec4(x, y, 0, 0)` into `LoopSamplesBlock`. Points are evenly spaced by arc
 length, in rect-local scaled px.
 
-**`packLightBlockData`: segments and arcs.** `SegmentBlock` gets
+**`NeonInputs::PackLightBlockData`: segments and arcs.** `SegmentBlock` gets
 `(position, 1/max(length/2, 0.001), boost, hasStops)` per effective segment;
 `ArcBlock` gets `(start, length, intensity, PackArcFlags(...))` per arc. Runs
 every frame, ungated; `SetData` skips an upload whose bytes match, and the
@@ -1693,14 +1698,14 @@ segment blocks and a few uniforms, and nothing in the chain reads what it
 writes until a pass shades. It does not run at all on a ring lit uniformly.
 Part 7.3 walks through it.
 
-### P0: the emission table (`renderEmissionPass`, `neon-emission.frag`)
+### P0: the emission table (`NeonPasses::DrawEmissionSlice`, `neon-emission.frag`)
 
 | | |
 | - | - |
 | **Purpose** | Pre-compute, once per sample, everything the gather needs that does not depend on the pixel. |
-| **Runs** | Only when `isEmissionTableStale`: an input it binds moved (a uniform, a LUT re-bake or cross-fade frame, a light-block repack), or the hue is rotating. |
-| **Target** | `mEmission.buffer`, 128 x 2 texels, RGBA16F (RGBA8 fallback), `GL_NEAREST`. Its own `RenderTargetState` is captured and restored. |
-| **State** | Blend off. Scissor off (`NoScissorScope`: the host's scissor box is in window coordinates). No clear: the quad covers every texel. |
+| **Runs** | Only when `makeEmissionKey` missed (`isEmissionTableStale`): an input it binds moved (a uniform, a LUT re-bake or cross-fade frame, a light-block repack), or the hue is rotating. |
+| **Target** | `mEmission.buffer`, 128 x 2 texels, RGBA16F (RGBA8 fallback), `GL_NEAREST`. It restores the caller's target from the context (`RestoreTarget(ctx)`). |
+| **State** | Blend off. Scissor off (`PipelineState::Opaque()`: the host's scissor box is in window coordinates). No clear: the quad covers every texel. |
 | **Geometry** | `mFullscreenVertexArray`, identity MVP: one fragment per texel. |
 | **Uniforms** | `uMVP` (identity), `uHuePhase`, `uNumSamples`. |
 | **Textures** | unit 0 `uGradientLUT`, unit 1 `uSegmentLUT`, unit 2 `uArcLUT`. |
@@ -1721,13 +1726,13 @@ Top to bottom: row 0's colour (arc colour x weight), row 0's alpha (the arc
 weight: 1, then 0.6 for the dimmer arc, 0 in the gaps), row 1's colour
 (segment colour x bell) and row 1's alpha (the bell, scaled to its peak).*
 
-### P0b: the glow coverage table (`renderGlowCoverPass`, `neon-glow-cover.frag`)
+### P0b: the glow coverage table (`NeonPasses::RenderGlowCoverPass`, `neon-glow-cover.frag`)
 
 | | |
 | - | - |
 | **Purpose** | Pre-compute, for each of the eight pieces of the emitter, how lit that piece is as the halo and the bloom see it from any fragment position round it, so each piece can scale its glow by its own coverage (Part 3.6). |
 | **Runs** | Only when a dirty mask is set (a change to the arcs, the segments, the rect's width, height, corner radius or winding, or `glowRadius`), and then only over the PIECES that change reaches - a light's old and new support, or all eight for a shape change (I42) - and only for the light TYPE that changed: a piece only the arcs dirtied integrates and writes its arc channels alone, under `glColorMask`. Never on time, nor under an intensity, colour or other-layer animation - but every frame under an animation of one of those inputs (0.14-0.27 ms a frame in all on an AMD Radeon Pro 5300M, one arc to three arcs and two segments - about half what V20's table cost). Skipped on a ring lit uniformly - one full arc, no segments - which never reads it (`IsGlowCoverUnread`); its program and its buffer are built on the first frame that bakes (`ensureGlowCoverProgram`, `ensureGlowCoverBuffer`), not in `Initialize`, and the buffer is released when the layer is disabled. |
-| **Target** | `mGlowCover.buffer`, `mGlowCover.layout.width` x 128 texels (256-1024, `GetGlowCoverWidth`): RGBA16F, 1.0 MB at 1024 (RGBA8 fallback) - or RG16F, half that (RG8 fallback) while the config has no segments - `GL_LINEAR`. Released by `Update` after 5 s unread. Its own `RenderTargetState` is captured and restored. When the segments have a table of their own (I60), this pass bakes the arcs' channels only, and two more follow it: **P0s** bakes the dirty segment pieces into `mGlowCover.segBuffer` - the same program, `uBakeTarget` 1, the segment table's own `uGlowCoverLayout` and `uGlowCoverSplit` - and **P0f** (`neon-glow-cover-fill.frag`) copies them into this table's .b / .a under `glColorMask(false, false, true, true)`, decoding each texel through this table's layout and fetching it from the segment table through its own. |
+| **Target** | `mGlowCover.buffer`, `mGlowCover.layout.width` x 128 texels (256-1024, `GetGlowCoverWidth`): RGBA16F, 1.0 MB at 1024 (RGBA8 fallback) - or RG16F, half that (RG8 fallback) while the config has no segments - `GL_LINEAR`. Released by `Update` after 5 s unread. It restores the caller's target from the context (`RestoreTarget(ctx)`). When the segments have a table of their own (I60), this pass bakes the arcs' channels only, and two more follow it: **P0s** bakes the dirty segment pieces into `mGlowCover.segBuffer` - the same program, `uBakeTarget` 1, the segment table's own `uGlowCoverLayout` and `uGlowCoverSplit` - and **P0f** (`neon-glow-cover-fill.frag`) copies them into this table's .b / .a under `glColorMask(false, false, true, true)`, decoding each texel through this table's layout and fetching it from the segment table through its own. |
 | **State** | Blend off. Scissor off. No clear: the quad covers every texel. |
 | **Geometry** | `mFullscreenVertexArray`: identity MVP when every piece is dirty, one fragment per texel; otherwise one draw per dirty band through an MVP onto that band's straight, corner or both - texel-aligned rectangles, so it writes exactly their texels and no scissor state is touched. |
 | **Uniforms** | `uMVP` (identity), `uHeadFeather`, `uTailFeather`, `uHaloWidth`, `uBloomWidth`, `uStraightSize`, `uRadius` - all lengths as fractions of the full-res perimeter, which is what lets both resolution paths share the table - `uWinding`, which places each piece on the perimeter, and `uGlowCoverSplit`, each band's split between its straight and its corner. |
@@ -1774,7 +1779,7 @@ pixels within 1).
 halo (left) and the bloom (right) see them, the same four bands as P0b's - 128
 columns here, against the main table's 320.*
 
-### P1a: the gather (`renderGatherPass`, `neon-gather.frag`)
+### P1a: the gather (`NeonPasses::RenderGatherPass`, `neon-gather.frag`)
 
 | | |
 | - | - |
@@ -1783,7 +1788,7 @@ columns here, against the main table's 320.*
 | **Target** | `mGather.buffer`: a region around the rect clipped to the viewport (`GetBufferRegion`, uncapped), at `GetGatherScale` (about 2 texels per colour kernel `kc`, never finer than `resolutionScale`). RGBA16F (RGBA8 fallback), linear filtering; 1 attachment, 2 when there are segments. Cleared to 0. |
 | **State** | Blend off (the attachments are data). Scissor off. Viewport = the buffer. |
 | **Geometry** | `mGatherMesh` through `GetRegionProjection(gatherRegion)`. |
-| **Uniforms** | only `uploadShapeUniforms`: `uMVP`, `uRectSize`, `uCornerRadius`; plus `uNumSamples`. The program has no other uniform, and setting one logs an error. |
+| **Uniforms** | only `NeonPasses::UploadShapeUniforms`: `uMVP`, `uRectSize`, `uCornerRadius`; plus `uNumSamples`. The program has no other uniform, and setting one logs an error. |
 | **Textures** | unit 3 `uEmission`. |
 | **Blocks** | `LoopSamplesBlock` (1); `SegmentBlock` (0), whose count selects the loop body. |
 | **Output** | location 0 `oGather = (colour, E/(1+E))`; location 1 `oGatherSeg = (segment colour, S/(1+S))`, where `E` and `S` are the gathered arc and segment coverages. `c/(1+c)` squeezes an unbounded coverage into [0, 1) so the RGBA8 fallback can store it; it is exact at 0 and decodes as `e/(1-e)`. |
@@ -1798,16 +1803,16 @@ is 1, darker where the outline near the texel is dim or dark) are smooth
 enough that this grid carries them; the right panel is the segment's colour
 scaled by its coverage.*
 
-### P1b: shade at the reduced scale (`renderShadePass`, `neon.frag`)
+### P1b: shade at the reduced scale (`NeonPasses::RenderShadePass`, `neon.frag`)
 
 | | |
 | - | - |
 | **Purpose** | Shade the glow at `resolutionScale`, reading the gather's results instead of looping. |
 | **Runs** | At every scale, unless the offscreen buffers are reused or the field's composite (P1c) stands in for it (Part 5.5). |
-| **Target** | `mScaled`, the neon's shared buffer: RGBA16F (RGBA8 fallback, `SCALED_FORMATS`) so the blit's dither has unrounded gradients to work on, one attachment, covering the whole viewport at the scale (`GetViewportRegion`), since it is the neon's shared buffer. Cleared to 0 where it can hold anything else: the glow quad's window and the last write's (`SharedBuffer::BeginWrite`). |
+| **Target** | `mScaled`, the neon's shared buffer: RGBA16F (RGBA8 fallback, `ScaledTarget::DefaultFormats`, the one list the flare and the spotlight use too) so the blit's dither has unrounded gradients to work on, one attachment, covering the whole viewport at the scale (`GetViewportRegion`), since it is the neon's shared buffer. Cleared to 0 where it can hold anything else: the glow quad's window and the last write's (`SharedBuffer::BeginWrite`). |
 | **State** | Blend off: the buffer is fresh and the quad covers each texel once, so blending would only add a destination read. Scissor off. |
 | **Geometry** | `mGlowMesh` through `GetRegionProjection(scaledRegion)`. |
-| **Uniforms** | all of `uploadNeonUniforms` at the real scale with `uBlitOwnsCut` 1, plus `uQuadMargin = mGlowLimits.quadMargin`, `uGatherUVScale` / `uGatherUVOffset` (the map from this pass's `vPos` to the gather buffer's uv). |
+| **Uniforms** | all of `NeonPasses::UploadNeonUniforms` at the real scale with `uBlitOwnsCut` 1, plus `uQuadMargin = mGlowLimits.quadMargin`, `uGatherUVScale` / `uGatherUVOffset` (the map from this pass's `vPos` to the gather buffer's uv). |
 | **Textures** | units 0-2 the LUTs, unit 3 `uGather`, unit 4 `uGatherSeg`, unit 5 `uGlowCover`. |
 | **Output** | premultiplied graded colour. The one-sided cut and the cutoffs are **not** applied here (only coarse discards with a 2-texel guard band): the blit applies them at full resolution. |
 
@@ -1822,7 +1827,7 @@ D4 of [`neon-glow-cover-resolution-plan.md`](../design/neon-glow-cover-resolutio
 until the shared buffer, P1b skipped the filament and the figure showed no
 line; the frame is the same bits either way.*
 
-### P2a: the opaque fill (`renderFillPass`, `black-rect.frag`)
+### P2a: the opaque fill (`NeonPasses::RenderFillPass`, `neon-fill.frag`)
 
 | | |
 | - | - |
@@ -1830,12 +1835,12 @@ line; the frame is the same bits either way.*
 | **Runs** | When `opaqueMode != NONE`. Always full resolution. |
 | **Target** | The caller's framebuffer. The host's scissor applies. |
 | **State** | Blend on, premultiplied-over. |
-| **Fast path** | If the fill covers the whole viewport and no depth or stencil test is enabled: intersect the viewport with the host's scissor box, scissor to it, `glClearBufferfv(GL_COLOR, 0, {rgb, 1})`, restore the scissor. No draw. |
-| **Geometry** | `mFillMesh` (full-res, `ortho * translate(centerFull)`), or the full-screen quad when there is no band. |
+| **Fast path** | If the fill covers the whole viewport (`FillsWholeViewport`): intersect the viewport with the host's scissor box, scissor to it, `glClearBufferfv(GL_COLOR, 0, {rgb, 1})`, restore the scissor. No draw. |
+| **Geometry** | `mFillMesh` (full-res, `ortho * translate(centerFull)`). None for a fill that covers every pixel, which is a clear. |
 | **Uniforms** | `uMVP`, `uRectSize`, `uCornerRadius`, `uRectCenter` (GL window coords), `uOpaqueMode`, the fill's four cutoff values (unscaled), `uOpaqueColor`. |
 | **Output** | `vec4(opaqueColor.rgb * coverage, coverage)`. |
 
-### P2b: the blit (`renderBlitPass`, `neon-blit.frag`)
+### P2b: the blit (`NeonPasses::RenderBlitPass`, `neon-blit.frag`)
 
 | | |
 | - | - |
@@ -1853,7 +1858,7 @@ line; the frame is the same bits either way.*
 *The caller's framebuffer after P2b: the reduced buffer upsampled everywhere
 the glow can reach except the ring. The black band is where the ring will go.*
 
-### P2c: the edge ring (`renderRingPass`, `neon.frag`, second object)
+### P2c: the edge ring (`NeonPasses::RenderRingPass`, `neon.frag`, second object)
 
 | | |
 | - | - |
@@ -1862,7 +1867,7 @@ the glow can reach except the ring. The black band is where the ring will go.*
 | **Target** | The caller's framebuffer, full resolution. |
 | **State** | Blend on, premultiplied-over. |
 | **Geometry** | `mRingMesh`, full-res, the same transform as the blit; shares its edges with the blit's area exactly. |
-| **Uniforms** | `uploadNeonUniforms` **at scale 1.0** with `uBlitOwnsCut` 0 (so the shader applies the cut and the cutoffs itself, with no sampling floor), `uQuadMargin = mRingLimits.quadMargin`, and the gather map from full-res `vPos`. |
+| **Uniforms** | `NeonPasses::UploadNeonUniforms` **at scale 1.0** with `uBlitOwnsCut` 0 (so the shader applies the cut and the cutoffs itself, with no sampling floor), `uQuadMargin = mRingLimits.quadMargin`, and the gather map from full-res `vPos`. |
 | **Textures** | units 0-2 the LUTs, units 3-4 the gather buffer, unit 5 `uGlowCover`. |
 | **Output** | premultiplied graded colour, like P1b's, its colour dithered as the blit's is (`neonDither`, R7) - this is a write to the caller's framebuffer. |
 
@@ -1893,7 +1898,7 @@ Read this part next to the source. The shaders are heavily commented with the
 measurements behind each choice; this part gives you the skeleton so the
 comments make sense.
 
-### 7.1 `neon.vert` (every neon program's vertex shader)
+### 7.1 `quad.vert` (every neon program's vertex shader)
 
 ```glsl
 invariant gl_Position;
@@ -1966,7 +1971,7 @@ same place relative to the piece, so P0b bakes it once per config change and
 `neon.frag` reads it with one filtered fetch per piece. Two files do it:
 
 - **`neon-pieces.glsl`**, a shared chunk like `neon-common.glsl` (Part 2.1),
-  injected into `neon.frag` and the bake. It holds the corner arcs'
+  included by `neon.frag` and the bake. It holds the corner arcs'
   development onto a straight line (`arcTangentSegment`) and the table's
   layout: each **forward map** (where `neon.frag` reads a piece's coverage)
   next to its **inverse** (what position each texel holds, for the bake).
@@ -2129,7 +2134,7 @@ is compiled as P1b's program and as the ring's (P2c, a second object), and
 `neon-field-bake.frag` runs the same shading as the field bakes' (P1f, P1r).
 Both take `neon-common.glsl` (Part 2.1). The shading up to the grade -
 `neonShade`, and every uniform and helper - is in `neon-shade.glsl`, which
-both shading programs inject; `neon.frag` itself is only the `main()` that
+both shading programs include; `neon.frag` itself is only the `main()` that
 grades and masks it. Everything else in this section is that shading, and
 calls it `neon.frag`.
 
@@ -2288,7 +2293,7 @@ bilinear read has real data right up to the edge.
 [`glow-side-comparison.md`](../design/glow-side-comparison.md) has the before/after
 crops.
 
-### 7.6 `black-rect.frag` (P2a)
+### 7.6 `neon-fill.frag` (P2a)
 
 ```
 p        = gl_FragCoord.xy - uRectCenter
@@ -2372,7 +2377,11 @@ The two offscreen buffers are sized differently:
 
 - **`mScaled`** (a `SharedBuffer`; RGBA16F, RGBA8 fallback) covers the WHOLE viewport at
   the scale (`GetViewportRegion`), because it is the neon's shared buffer and
-  a reader finds its pixel at `gl_FragCoord.xy / viewport`. It used to cover
+  a reader finds its pixel at `gl_FragCoord.xy / viewport`. (That holds while ONE rect draws. With
+  two or more, each rect's own `mScaled` is only the window of that grid its
+  glow writes, drawn through the same projection with the viewport shifted so
+  every texel centre is where it is in the whole one, and the shared buffer is
+  a separate viewport-wide buffer the combine pass fills from them.) It used to cover
   only the blit area plus its footprint, capped at this size; a full-screen
   rect had this buffer already. A write clears only the glow quad's window and
   the last write's - everything outside both is 0 already - since clearing the
@@ -2489,8 +2498,7 @@ winding.
   target. That is how Parts 5, 6 and 8 got their figures, and how
   `neon-scale-check partition` replays the blit's and the ring's triangles;
   see `PassRecorder` in `tools/common/` and
-  [`tools/neon-guide-figures`](../../tools/neon-guide-figures/README.md). It does
-  not work through the C ABI dylib, which keeps its own copy of GLAD.
+  [`tools/neon-guide-figures`](../../tools/neon-guide-figures/README.md).
 
 ![The debug layer's overlays](../images/neon-onboarding/debug-overlays.png)
 
@@ -2509,7 +2517,7 @@ cmake --build build --target neon-scale-check
 It renders twelve fixed scenes at six resolution scales and fails if scale
 1.0 drifts from the committed images, if a reduced scale exceeds its error
 bound, or if a moving hairline wanders off its edge. Run it after touching
-`neon.frag`, `neon-blit.frag`, `neon.vert` or the scaled path. It runs on a
+`neon.frag`, `neon-blit.frag`, `quad.vert` or the scaled path. It runs on a
 machine without a GPU through Mesa's llvmpipe. See
 [`tools/neon-scale-check/README.md`](../../tools/neon-scale-check/README.md).
 
@@ -2521,17 +2529,20 @@ checks the one thing `check`'s twelve scenes cannot cover in general: that the
 blit and the edge ring tile the frame, every pixel drawn by exactly one of
 them, across a thousand random configs. A gap shows as a dark crack and an
 overlap as a bright seam (Part 8.3). Run it after touching
-`setupRingGeometry`, the blit or ring pass, or `neon.vert`, and on each GPU the
+`NeonInputs::SetupRingGeometry`, the blit or ring pass, or `quad.vert`, and on each GPU the
 scaled path ships to.
 
 ### 9.4 Pitfalls, in the order people hit them
 
-1. **Adding a `Config` field without adding it to `operator==`.** Change
-   detection silently misses it, and nothing rebuilds.
+1. **Adding a `Config` field without a descriptor.** `operator==` is derived
+   from the field table (`config-fields.cpp`; a struct or vector member needs
+   a `FieldChild` row), so a field the table lacks is missing from change
+   detection and nothing rebuilds. The `config-fields-completeness` ctest
+   fails until it is added.
 2. **Declaring a bare uniform array.** Works on desktop, fails on the target.
    Use a std140 block (Part 1.5).
 3. **Mixing units.** A new px uniform must be multiplied by the scale on
-   upload (`uploadNeonUniforms`), and a new px constant in `neon-tuning.h` must
+   upload (`NeonPasses::UploadNeonUniforms`), and a new px constant in `neon-tuning.h` must
    be converted with `uResolutionScale` where the shader uses it (Part 7.4).
 4. **A derivative after a discard or a per-pixel branch.** Undefined. Put
    `fwidth`/`dFdx` at the top of `main()`; use `textureLod` after branches.
@@ -2541,13 +2552,14 @@ scaled path ships to.
    filament reach, the cull distances) without changing the CPU side. The
    quad then clips lit pixels.
 7. **Binding the default framebuffer after an offscreen pass.** Return to
-   what you were handed (`RenderTargetState`).
+   what you were handed: `RestoreTarget(ctx)`, which also puts back a viewport
+   that does not start at (0, 0).
 8. **Forgetting the host's GL state.** The library assumes culling off, a full
    colour mask, `GL_FUNC_ADD` and no depth test (Part 2.3).
 9. **"Cleaning up" a load-bearing oddity:** `invariant gl_Position`, the two
    program objects for P1b and P2c, the ungated light-block pack (V28), the
    `mInitialized` rebuild gate, or the gather program's narrow uniform set
-   (`uploadShapeUniforms`). Each has a comment saying why; each was measured.
+   (`NeonPasses::UploadShapeUniforms`). Each has a comment saying why; each was measured.
 10. **Putting per-pixel work in the emission pre-pass**, or per-sample work in
     `neon.frag`. The rule: a pure function of `(si, uHuePhase, config)` goes in the
     pre-pass; anything that reads `vPos` stays in `neon.frag`.
@@ -2569,18 +2581,25 @@ scaled path ships to.
 **Add a new visual parameter to the neon** (say, a "flicker" amount):
 
 1. `config.h`: add the field to `NeonConfig` with a default and a doc comment,
-   **and to `NeonConfig::operator==`**.
+   **and its `FieldDescriptor` in `config-fields.cpp`** (equality derives
+   from it).
 2. If it changes how far light reaches, add it to `geometryDirty` in
    `NeonRenderer::OnConfigChanged` and to `GetGlowMargin`.
 3. `neon.frag`: declare `uniform float uFlicker;` and use it.
-4. `uploadNeonUniforms`: `shader.SetUniform("uFlicker", value)` (times
-   `scale` if it is in px). Do not add it to `uploadShapeUniforms`, unless the
+4. `neon-uniforms.h`: add `Uniform<float> flicker;` to the program's handle
+   struct (`NeonUniforms::Shade`), resolve it where that struct is filled
+   (`Resolve<float>("uFlicker")`), and set it in `NeonPasses::UploadNeonUniforms`:
+   `u.flicker.Set(value)` (times `scale` if it is in px). Run
+   `neon-scale-check uniforms`, which fails on a name the program lacks. Do not add it to `NeonPasses::UploadShapeUniforms`, unless the
    gather needs it - in which case it is declared in `neon-common.glsl`, not
    `neon.frag`, so `neon-gather.frag` sees it too.
-5. `demo/src/debug-ui.cpp` and its `demo-capi/` counterpart: a widget.
-6. C ABI: a setter in `lib/capi/el-effect.h` / `.cpp`.
-7. If it should animate: an `AnimatableField` entry and its `writeScalar` case.
-8. Run `neon-scale-check check`. A change at 1.0 fails the 1.0 column by
+5. The demo: nothing to write. It draws every field from the table
+   (`demo/src/field-panel.cpp`), so the descriptor of step 1 is the widget:
+   its range, soft range, `help` line and hint decide it.
+6. If it should animate: nothing to write. A float leaf in the field table is
+   bindable by `FieldBoundAnimation::Bind` the moment
+   it has its row; a bool, int or enum is refused there on purpose.
+7. Run `neon-scale-check check`. A change at 1.0 fails the 1.0 column by
    design: regenerate the comparison page's images if the change is intended.
 
 **Add a tuning constant:** a `#define` in `neon-tuning.h` (no `f` suffix, no
@@ -2588,11 +2607,10 @@ scaled path ships to.
 is visible to `neon.frag`, `neon-gather.frag`, `neon-emission.frag`,
 `neon-blit.frag` and the C++ code at once.
 
-**Add a shader file:** `lib/CMakeLists.txt` (both the
-`CMAKE_CONFIGURE_DEPENDS` list and the `file(READ ...)` list) and
-`lib/shaders/shaders.h.in`. If it needs code another shader has, move that
-code into a `.glsl` chunk injected into both (as `neon-common.glsl` is) rather
-than copying it.
+**Add a shader file:** the file under `lib/shaders/<layer>/` and one line in
+`lib/shaders/shader-list.cmake`. If it needs code another shader has, move that
+code into a `.glsl` chunk that both `#include` (as `neon-common.glsl` is)
+rather than copying it.
 
 ### 9.6 Exercises
 

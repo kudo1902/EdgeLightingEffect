@@ -1,37 +1,138 @@
+// EdgeLightingEffect: construction, the host-state switch, Initialize, Update and
+// Render, the clock. The rest of the class is defined beside it, in
+// edge-lighting-config.cpp, edge-lighting-renderers.cpp and
+// edge-lighting-context.cpp.
+
 #include "core/edge-lighting.h"
+#include "core/dispatch-scope.h"
 #include "animation/animation-manager.h"
-#include "renderer/neon-renderer.h"
-#include "renderer/droplets-renderer.h"
-#include "renderer/lens-flare-renderer.h"
-#include "renderer/spotlight-renderer.h"
-#include "renderer/debug-renderer.h"
+#include "animation/clock.h"
+#include "gl/framebuffer.h"
+#include "gl/gl-state.h"
+#include "gl/gl-utils.h"
 #include "util/log-util.h"
-#include "util/gl-utils.h"
-#include <utility>   // std::swap - refreshActiveConfig swaps the composite scratch
-#include <algorithm> // std::find / find_if - the renderer- and layer-order checks
 
 namespace EdgeLighting
 {
 
     EdgeLightingEffect::EdgeLightingEffect()
         : mAnimationManager(std::make_unique<AnimationManager>()),
-          mSharedBufferRegistry(std::make_shared<SharedBufferRegistry>())
+          mSharedBufferRegistry(std::make_shared<SharedBufferRegistry>()),
+          mGLState(std::make_unique<GLState>()),
+          mSeenGeneration(GLContext::Generation())
     {
     }
 
-    EdgeLightingEffect::~EdgeLightingEffect() = default;
+    EdgeLightingEffect::~EdgeLightingEffect()
+    {
+        // A renderer the host still holds outlives this effect: clear its pointer
+        // to this effect's registry, so another effect can take it (AddRenderer
+        // refuses one that still has a registry). A renderer only this effect holds
+        // dies below with its registry intact, unregistering its slots.
+        for (auto &renderer : mRenderers)
+        {
+            if (renderer.use_count() > 1)
+            {
+                renderer->setSharedBufferRegistry(nullptr);
+            }
+        }
+    }
+
+    bool EdgeLightingEffect::refuseWhileDispatching(const char *call)
+    {
+        if (mDispatchDepth == 0)
+        {
+            return false;
+        }
+        LOG_E("EdgeLightingEffect: %s refused - called from inside a renderer callback "
+              "(Update, Render, OnConfigChanged or a context call); the effect is walking its renderers.",
+              call);
+        return true;
+    }
+
+    void EdgeLightingEffect::SetRestoreHostState(bool restore)
+    {
+        if (refuseWhileDispatching("SetRestoreHostState"))
+        {
+            return;
+        }
+        mRestoreHostState = restore;
+    }
+
+    namespace
+    {
+        /// The first GL entry point the library needs that the host has not loaded,
+        /// or nullptr. The library ships no glad: the host loads it
+        /// (gladLoadGLLoader). The Linux/GLES build links GL directly, so it has
+        /// none.
+        const char *FirstMissingGLEntryPoint()
+        {
+#if !defined(PLATFORM_LINUX)
+            struct Needed
+            {
+                const char *name;
+                bool loaded;
+            };
+            const Needed needed[] = {
+                {"glGetString", glGetString != nullptr},
+                {"glGetStringi", glGetStringi != nullptr},
+                {"glGenVertexArrays", glGenVertexArrays != nullptr},
+                {"glGenBuffers", glGenBuffers != nullptr},
+                {"glGenTextures", glGenTextures != nullptr},
+                {"glGenFramebuffers", glGenFramebuffers != nullptr},
+                {"glCreateProgram", glCreateProgram != nullptr},
+            };
+            for (const Needed &n : needed)
+            {
+                if (!n.loaded)
+                {
+                    return n.name;
+                }
+            }
+#endif
+            return nullptr;
+        }
+    } // namespace
 
     bool EdgeLightingEffect::Initialize()
     {
-        GLUtils::LogExtensions();
-        GLUtils::LogCaps();
+        if (refuseWhileDispatching("Initialize"))
+        {
+            return false;
+        }
+        if (mContextLost)
+        {
+            LOG_E("EdgeLightingEffect: Initialize refused - the GL context is lost; call OnContextRestored first.");
+            return false;
+        }
+        // Tested BEFORE any GL call: through a null pointer that call is itself the
+        // crash. Every layer is reported failed and kept, so Initialize can be
+        // called again once the host has loaded glad.
+        if (const char *missing = FirstMissingGLEntryPoint())
+        {
+            LOG_E("EdgeLightingEffect: Initialize refused - glad is not loaded (%s is null); call gladLoadGLLoader with a current context first.", missing);
+            mFailedLayers.clear();
+            for (const auto &renderer : mRenderers)
+            {
+                mFailedLayers.push_back(renderer->GetRendererId());
+            }
+            return false;
+        }
+        {
+            GLUtils::LogExtensions();
+            GLUtils::LogCaps();
+        }
 
+        mFailedLayers.clear();
         bool allOk = true;
+        DispatchScope dispatch(mDispatchDepth);
         for (auto it = mRenderers.begin(); it != mRenderers.end();)
         {
             if (!(*it)->Initialize())
             {
+                mFailedLayers.push_back((*it)->GetRendererId());
                 LOG_E("EdgeLightingEffect: a renderer failed to initialize - removing it.");
+                (*it)->setSharedBufferRegistry(nullptr);
                 it = mRenderers.erase(it);
                 allOk = false;
             }
@@ -43,313 +144,144 @@ namespace EdgeLighting
         // From here on AddRenderer has to initialise what it is handed - this
         // loop is not coming round again for it.
         mInitialized = true;
+        mSeenGeneration = GLContext::Generation();
         return allOk;
+    }
+
+    const std::vector<RendererId> &EdgeLightingEffect::GetFailedLayers() const
+    {
+        return mFailedLayers;
     }
 
     void EdgeLightingEffect::Update(float deltaTime)
     {
+        if (refuseWhileDispatching("Update") || refuseWhileLost("Update"))
+        {
+            return;
+        }
+        healIfStale();
+        DispatchScope dispatch(mDispatchDepth);
+        // A host's NaN or negative step is 0 for everyone: the clock, every
+        // animation and the renderers' wall delta.
+        deltaTime = SanitizeFrameDelta(deltaTime);
         mAnimationManager->Update(mClock.Update(deltaTime));
         refreshActiveConfig();
+        mLastUpdateClock = mClock.GetTime();
 
-        const double time = mClock.GetTime();
+        // One context for every renderer. No target yet at update time, so
+        // those fields stay zero; Render's context carries the same step.
+        mLastWallDelta = deltaTime;
+        FrameContext ctx;
+        ctx.wallDeltaTime = deltaTime;
+        ctx.clockTime = mClock.GetTime();
         for (auto &renderer : mRenderers)
         {
-            renderer->Update(deltaTime, time, mActiveConfig);
+            renderer->Update(ctx);
         }
+    }
+
+    bool EdgeLightingEffect::refuseWhileLost(const char *call)
+    {
+        if (!mContextLost)
+        {
+            return false;
+        }
+        if (!mLostRefusalLogged)
+        {
+            LOG_W("EdgeLightingEffect: %s ignored - the GL context is lost; call OnContextRestored first.", call);
+            mLostRefusalLogged = true;
+        }
+        return true;
     }
 
     void EdgeLightingEffect::Render(int viewportWidth, int viewportHeight)
     {
-        const double t = mClock.GetTime();
+        // Before the one GL query below: a lost context answers none.
+        if (refuseWhileDispatching("Render") || refuseWhileLost("Render"))
+        {
+            return;
+        }
+        // The one query of the bound framebuffer per frame, for a host that draws
+        // into whatever is bound. A host that knows its target uses the overload
+        // below.
+        Render(Framebuffer::GetBoundId(), glm::ivec2(0), glm::ivec2(viewportWidth, viewportHeight));
+    }
+
+    void EdgeLightingEffect::Render(uint32_t targetFbo, const glm::ivec2 &origin, const glm::ivec2 &size)
+    {
+        if (refuseWhileDispatching("Render") || refuseWhileLost("Render"))
+        {
+            return;
+        }
+        // Every way into a frame comes through here, so this is the one place a
+        // context the host did not report is noticed at render time.
+        healIfStale();
+        DispatchScope dispatch(mDispatchDepth);
+        FrameContext ctx;
+        ctx.targetFbo = targetFbo;
+        ctx.viewportOrigin = origin;
+        ctx.viewportSize = size;
+        ctx.wallDeltaTime = mLastWallDelta;
+        ctx.clockTime = mClock.GetTime();
+        // The context says where the frame goes, so the effect binds it; every pass
+        // then restores exactly this.
+        RestoreTarget(ctx);
+
+        // The host's fixed-function state: read once, here, and given back at the
+        // end. A fresh read every Render, since the host may change it between
+        // frames. With the switch off only the host's scissor is read (the clip a
+        // composite honours), and the cache starts unknown so every field is set.
+        GLState &gl = *mGLState;
+        PipelineState hostState;
+        if (mRestoreHostState)
+        {
+            hostState = gl.Capture();
+        }
+        else
+        {
+            gl.Forget();
+            gl.CaptureHostClip();
+        }
+        ctx.glState = &gl;
+
         // Two phases: every layer's offscreen work first, then every layer's
-        // composite. A layer that reads another's shared image (SharedBufferRegistry)
-        // then sees this frame's wherever it sits in the order, and the
-        // caller's target is drawn in one unbroken run - see
-        // BaseRenderer::RenderOffscreen.
-        for (auto &renderer : mRenderers)
-        {
-            renderer->RenderOffscreen(viewportWidth, viewportHeight, t, mActiveConfig);
-        }
-        for (auto &renderer : mRenderers)
-        {
-            renderer->Render(viewportWidth, viewportHeight, t, mActiveConfig);
-        }
-    }
-
-    void EdgeLightingEffect::SetConfig(const Config &config)
-    {
-        if (config == mBaseConfig)
-        {
-            return;
-        }
-        mBaseConfig = config;
-        refreshActiveConfig();
-    }
-
-    const Config &EdgeLightingEffect::GetConfig() const { return mBaseConfig; }
-    const Config &EdgeLightingEffect::GetActiveConfig() const { return mActiveConfig; }
-
-    void EdgeLightingEffect::Attach(const AnimationPtr &a) { mAnimationManager->Attach(a); }
-    bool EdgeLightingEffect::Detach(const AnimationPtr &a) { return mAnimationManager->Detach(a); }
-    AnimationManager &EdgeLightingEffect::GetAnimationManager() { return *mAnimationManager; }
-    const AnimationManager &EdgeLightingEffect::GetAnimationManager() const { return *mAnimationManager; }
-
-    void EdgeLightingEffect::AddRenderer(std::shared_ptr<BaseRenderer> renderer)
-    {
-        if (!renderer)
-        {
-            return;
-        }
-
-        // The shared buffers first, so the renderer holds them from its
-        // Initialize on: a producer publishes into them, a reader reads them.
-        renderer->setSharedBufferRegistry(mSharedBufferRegistry);
-
-        // Registering after Initialize used to leave the renderer with no
-        // shaders: Initialize walks the list exactly once, so nothing would
-        // ever compile them, and the renderer's Render then drew with program
-        // 0 every frame. Initialise it here instead, and drop it if that fails
-        // - the same contract Initialize applies to the batch.
-        if (mInitialized && !renderer->Initialize())
-        {
-            LOG_E("EdgeLightingEffect: renderer registered after Initialize failed "
-                  "to initialize - not added.");
-            return;
-        }
-
-        mRenderers.push_back(renderer);
-        // Hand over the current composited config, not the base: a renderer
-        // joining mid-animation should see what every other renderer sees.
-        // Renderers gate their own rebuilds on shader validity, so this is also
-        // safe on the pre-Initialize path where nothing is compiled yet.
-        renderer->OnConfigChanged(mActiveConfig);
-    }
-
-    const std::vector<std::shared_ptr<BaseRenderer>> &EdgeLightingEffect::GetRenderers() const
-    {
-        return mRenderers;
-    }
-
-    bool EdgeLightingEffect::SetRendererOrder(const std::vector<std::shared_ptr<BaseRenderer>> &order)
-    {
-        // A permutation check by identity. Quadratic, but over a handful of
-        // layers, and only when a host asks for a new order - never per frame.
-        // Equal sizes plus "every entry is registered and appears once" is
-        // enough: n distinct members of an n-element set are all of it.
-        if (order.size() != mRenderers.size())
-        {
-            LOG_E("EdgeLightingEffect: SetRendererOrder given %zu renderers, %zu registered - "
-                  "order unchanged.",
-                  order.size(), mRenderers.size());
-            return false;
-        }
-        for (size_t i = 0; i < order.size(); i++)
-        {
-            const bool registered =
-                std::find(mRenderers.begin(), mRenderers.end(), order[i]) != mRenderers.end();
-            const bool repeated =
-                std::find(order.begin(), order.begin() + i, order[i]) != order.begin() + i;
-            if (!registered || repeated)
+        // composite, so a layer that reads another's shared image sees this
+        // frame's, and the caller's target is drawn in one unbroken run
+        // (BaseRenderer::RenderOffscreen).
+        //
+        // A host's own renderer sees the state its host set: the captured state is
+        // put back before its call. It may change any GL state behind the cache, so
+        // the cache is forgotten after it. With the switch off nothing was
+        // captured, and that renderer sees whatever the layer before it left.
+        const auto callHostRenderer = [&](const std::shared_ptr<BaseRenderer> &renderer, auto &&call) {
+            if (IsBuiltin(renderer->GetRendererId()))
             {
-                LOG_E("EdgeLightingEffect: SetRendererOrder entry %zu is %s - order unchanged.",
-                      i, registered ? "a duplicate" : "not a registered renderer");
-                return false;
+                call();
+                return;
             }
-        }
-        mRenderers = order;
-        return true;
-    }
-
-    std::shared_ptr<BaseRenderer> EdgeLightingEffect::CreateRenderer(RendererLayer layer)
-    {
-        switch (layer)
-        {
-        case RendererLayer::NEON:
-        {
-            return std::make_shared<NeonRenderer>();
-        }
-        case RendererLayer::DROPLETS:
-        {
-            return std::make_shared<DropletsRenderer>();
-        }
-        case RendererLayer::LENS_FLARE:
-        {
-            return std::make_shared<LensFlareRenderer>();
-        }
-        case RendererLayer::SPOTLIGHT:
-        {
-            return std::make_shared<SpotlightRenderer>();
-        }
-        case RendererLayer::DEBUG:
-        {
-            return std::make_shared<DebugRenderer>();
-        }
-        case RendererLayer::CUSTOM:
-        default:
-        {
-            return nullptr;
-        }
-        }
-    }
-
-    const std::vector<RendererLayer> &EdgeLightingEffect::GetDefaultLayerOrder()
-    {
-        // The order the demo and the C ABI's mask-based init have always
-        // registered in. Also the list of every named layer: IsValidLayerList
-        // reads "known" off it, so a new layer is added here and in
-        // CreateRenderer - nowhere else.
-        static const std::vector<RendererLayer> ORDER = {
-            RendererLayer::NEON,
-            RendererLayer::DROPLETS,
-            RendererLayer::LENS_FLARE,
-            RendererLayer::SPOTLIGHT,
-            RendererLayer::DEBUG,
+            if (mRestoreHostState)
+            {
+                gl.Restore(hostState);
+            }
+            call();
+            gl.Forget();
         };
-        return ORDER;
-    }
-
-    bool EdgeLightingEffect::IsValidLayerList(const std::vector<RendererLayer> &order)
-    {
-        const std::vector<RendererLayer> &known = GetDefaultLayerOrder();
-        for (size_t i = 0; i < order.size(); i++)
+        for (auto &renderer : mRenderers)
         {
-            if (std::find(known.begin(), known.end(), order[i]) == known.end())
-            {
-                LOG_E("EdgeLightingEffect: layer entry %zu (0x%x) names no layer.",
-                      i, static_cast<unsigned>(order[i]));
-                return false;
-            }
-            if (std::find(order.begin(), order.begin() + i, order[i]) != order.begin() + i)
-            {
-                LOG_E("EdgeLightingEffect: layer entry %zu (0x%x) is repeated.",
-                      i, static_cast<unsigned>(order[i]));
-                return false;
-            }
+            callHostRenderer(renderer, [&] { renderer->RenderOffscreen(ctx); });
         }
-        return true;
-    }
-
-    bool EdgeLightingEffect::AddRenderer(RendererLayer layer)
-    {
-        // One renderer per named layer, or the layer calls could not tell
-        // which of two to move.
-        for (const auto &renderer : mRenderers)
+        for (auto &renderer : mRenderers)
         {
-            if (renderer->GetLayer() == layer && layer != RendererLayer::CUSTOM)
-            {
-                LOG_E("EdgeLightingEffect: layer 0x%x is already registered - not added.",
-                      static_cast<unsigned>(layer));
-                return false;
-            }
-        }
-        std::shared_ptr<BaseRenderer> renderer = CreateRenderer(layer);
-        if (!renderer)
-        {
-            LOG_E("EdgeLightingEffect: 0x%x names no renderer - not added.",
-                  static_cast<unsigned>(layer));
-            return false;
-        }
-        const size_t before = mRenderers.size();
-        AddRenderer(renderer);
-        // AddRenderer(ptr) drops a late registration that fails to initialise.
-        return mRenderers.size() > before;
-    }
-
-    std::vector<RendererLayer> EdgeLightingEffect::GetLayerOrder() const
-    {
-        std::vector<RendererLayer> order;
-        order.reserve(mRenderers.size());
-        for (const auto &renderer : mRenderers)
-        {
-            if (renderer->GetLayer() != RendererLayer::CUSTOM)
-            {
-                order.push_back(renderer->GetLayer());
-            }
-        }
-        return order;
-    }
-
-    bool EdgeLightingEffect::SetLayerOrder(const std::vector<RendererLayer> &order)
-    {
-        if (!IsValidLayerList(order))
-        {
-            return false;
-        }
-        const std::vector<RendererLayer> current = GetLayerOrder();
-        if (order.size() != current.size())
-        {
-            LOG_E("EdgeLightingEffect: SetLayerOrder given %zu layers, %zu registered - "
-                  "order unchanged.",
-                  order.size(), current.size());
-            return false;
+            callHostRenderer(renderer, [&] { renderer->Render(ctx); });
         }
 
-        // Refill the named slots in the new order; custom renderers keep
-        // theirs. Both lists are duplicate-free and the same size, so finding
-        // every entry of `order` makes it a permutation of `current`.
-        std::vector<std::shared_ptr<BaseRenderer>> renderers = mRenderers;
-        size_t next = 0;
-        for (auto &slot : renderers)
+        if (mRestoreHostState)
         {
-            if (slot->GetLayer() == RendererLayer::CUSTOM)
-            {
-                continue;
-            }
-            const RendererLayer want = order[next++];
-            auto it = std::find_if(mRenderers.begin(), mRenderers.end(),
-                                   [want](const std::shared_ptr<BaseRenderer> &renderer)
-                                   {
-                                       return renderer->GetLayer() == want;
-                                   });
-            if (it == mRenderers.end())
-            {
-                LOG_E("EdgeLightingEffect: layer 0x%x is not registered - order unchanged.",
-                      static_cast<unsigned>(want));
-                return false;
-            }
-            slot = *it;
+            gl.Restore(hostState);
         }
-        return SetRendererOrder(renderers);
     }
 
     Clock &EdgeLightingEffect::GetClock() { return mClock; }
     const Clock &EdgeLightingEffect::GetClock() const { return mClock; }
-
-    void EdgeLightingEffect::refreshActiveConfig()
-    {
-        if (mAnimationManager->GetCount() == 0)
-        {
-            if (mActiveConfig == mBaseConfig)
-            {
-                return;
-            }
-            mActiveConfig = mBaseConfig;
-        }
-        else
-        {
-            // Copy-ASSIGN into the member scratch, never a local copy-construct
-            // - the assignment reuses the vector capacity already in there, so
-            // this whole path allocates nothing once it has run a frame. See
-            // mScratchConfig for the measurements behind that.
-            mScratchConfig = mBaseConfig;
-            mAnimationManager->Apply(mScratchConfig);
-            if (mScratchConfig == mActiveConfig)
-            {
-                return;
-            }
-            // SWAP, not move-assign. A move would leave the scratch holding
-            // moved-from (empty) vectors, and the next frame's assignment would
-            // then have to allocate all of them again - which is the cost this
-            // is here to remove. The swap hands the scratch the buffers the
-            // outgoing active config owned: already allocated, already the
-            // right size for the config it is about to be handed again.
-            std::swap(mActiveConfig, mScratchConfig);
-        }
-
-        for (auto &renderer : mRenderers)
-        {
-            renderer->OnConfigChanged(mActiveConfig);
-        }
-    }
 
 } // namespace EdgeLighting

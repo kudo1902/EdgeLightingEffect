@@ -7,8 +7,8 @@ each field, its default, and what pushing it up or down does to the image.
 For why the renderer is built the way it is - the solved strip bound, the
 vertex-attribute per-lamp data, the resolution paths - see
 [`spotlight-renderer-plan.md`](../design/spotlight-renderer-plan.md). When either
-disagrees with [`renderer/spotlight-renderer.h`](../../lib/include/renderer/spotlight-renderer.h)
-or [`core/config.h`](../../lib/include/core/config.h), the headers win.
+disagrees with [`renderer/spotlight/spotlight-renderer.h`](../../lib/include/renderer/spotlight/spotlight-renderer.h)
+or [`config/config.h`](../../lib/include/config/config.h), the headers win.
 
 ---
 
@@ -69,7 +69,7 @@ by `tint`. The colour is per lamp and constant across it - there is no gradient
 along or across a beam.
 
 The full expression is written out at the top of
-[`spotlight.frag`](../../lib/shaders/spotlight.frag), because the renderer inverts
+[`spotlight.frag`](../../lib/shaders/spotlight/spotlight.frag), because the renderer inverts
 exactly it to decide where to stop drawing.
 
 ### There is no hard beam edge, by design
@@ -91,14 +91,14 @@ strip sitting on whatever is behind it.
 `spotlight.frag` therefore adds half a destination step of ordered noise
 before the framebuffer rounds, which spreads each band edge across the whole
 band. `SPOT_DITHER_STEPS` in
-[`spotlight-tuning.h`](../../lib/include/renderer/spotlight-tuning.h) is the
+[`spotlight-tuning.h`](../../lib/include/renderer/spotlight/spotlight-tuning.h) is the
 knob; 0.0 turns it off and restores the exact pre-dither output. Nothing about
 the falloff, the strip bound or the per-lamp cost changes with it. See **V11**
 in [`review-findings.md`](../records/review-findings.md) for the measurements, including
 what the noise costs an eight-lamp rig.
 
 If you are chasing a straight edge in this layer, read V11 before reading
-`buildStrips`: the reported symptom points at the geometry and the cause was
+`BuildStrips` (`spotlight-strips.cpp`): the reported symptom points at the geometry and the cause was
 not the geometry.
 
 ### The highlights roll off, so a hot core keeps its colour
@@ -161,7 +161,7 @@ A default-constructed `SpotLight` is a fairly narrow, warm-white downlight:
 | `enable` | `true` |
 
 Note the position: a lamp added with no placement sits in the corner and throws
-down the left edge. Both demos' Add button therefore place new lamps above the
+down the left edge. The demo's Add button therefore place new lamps above the
 rect rather than at the origin.
 
 ---
@@ -458,7 +458,7 @@ large radius does not pay the full disc.)
 One rounded-rectangle region, in the same app coordinates as everything else in
 section 3, that cuts light off. Its type is **`ClipArea`** (with `ClipMode`
 beside it), a *shared* shape declared with `Cutoff` and `BlendSpace` at the top
-of [`config.h`](../../lib/include/core/config.h) rather than inside
+of [`config.h`](../../lib/include/config/config.h) rather than inside
 `SpotlightConfig` - nothing about a region and which side of it to keep is
 specific to this layer, so any renderer that wants an explicit bound can take
 one. The spotlight is currently the only consumer. **The area is per layer; honouring it is per
@@ -480,7 +480,7 @@ for the whole layer - see the end of this section.
 > before the rect is configured goes dark, with nothing in the log. Nothing
 > guards against that ordering now; the only protection is that `clipped`
 > defaults off, so it can only happen to a caller already reaching for the
-> clip. Both demo UIs say so when a lamp is opted in against a zero-size area.
+> clip. The demo says so when a lamp is opted in against a zero-size area.
 
 **`spotlight.clipArea.position` / `.width` / `.height`** (default `(0,0)`, 0, 0)
 The area: TOP-LEFT corner plus size, app coordinates. Zero size is a meaningful
@@ -502,8 +502,8 @@ nothing more. Larger values are a look, not a fix.
 and the only switch.
 Both were called `clip` at first, one field apart, which made `light.clip` read
 like an area and `spotlight.clip` read like a flag. The same split runs through
-the C ABI (`..._clip_<noun>` addresses the area and takes no index;
-`..._clipped` addresses a lamp and takes one) and into the shader, where the
+the field table (`clipArea.*` addresses the area and takes no lamp index;
+`lamps[i].clipped` addresses a lamp) and into the shader, where the
 per-lamp value is `aClipWeight` / `vClipWeight` - a lerp weight, named so it
 cannot be confused with the *other* clip a vertex shader already has, clip
 space.
@@ -524,10 +524,10 @@ composites - see the alpha note in section 1.
 
 **The area is deliberately NOT `Config::geometry`.** This renderer reads nothing
 but `Config::spotlight`, and that is what keeps a rect move off its rebuild
-path. Both demo UIs have a **Match Rect** button that copies the four numbers
-across once; there is no binding, so a later rect move does not follow. Over the
-C ABI that button is a one-liner, because `el_effect_set_spotlight_clip_rect`
-takes the same five parameters in the same order as `el_effect_set_geometry`.
+path. The demo has a **Match clip area to rect** button (under Spotlight tools,
+in `demo/src/spotlight-tools.cpp`) that copies the rect's position,
+width, height and corner radius across once; there is no binding, so a later rect
+move does not follow.
 
 **Cost.** Under `KEEP_INSIDE` the solve intersects each clipped lamp's strip
 with the area's box *in that lamp's frame*, so the clip buys fragments back
@@ -567,7 +567,7 @@ Three things go wrong at once: the boundary moves by up to a destination pixel,
 light leaks up to 64/255 *outside* an area whose whole job is to stop it, and
 `edgeSoftness` stops meaning anything below one buffer texel - at 0.25, softness
 1 and softness 4 render identically. This is the failure
-[`neon-blit.frag`](../../lib/shaders/neon-blit.frag) records at length, and the
+[`neon-blit.frag`](../../lib/shaders/neon/neon-blit.frag) records at length, and the
 neon fixed it by moving its one-sided cut into the full-res blit. **That fix
 does not transfer here**, because `clipped` is per lamp while the blitted buffer
 holds every lamp's light summed together: a mask applied at blit time would cut
@@ -582,7 +582,7 @@ and both transitions are logged. Verified on-device at 640x360 on a two-lamp rig
 with one lamp clipped: requesting 0.5 or 0.25 is now byte-identical to 1.0, where
 before the pin they differed by up to **65** and **101** of 255 respectively -
 against a max deviation of 11 for the same scale change with no lamp clipped,
-which is what ordinary resolution loss looks like. Both demo UIs say so beside
+which is what ordinary resolution loss looks like. The demo says so beside
 the slider, since a knob that moves and changes nothing otherwise reads as
 broken.
 
@@ -590,20 +590,21 @@ broken.
 
 ## 5. Animating a lamp
 
-Every spotlight scalar is per-lamp, so there is no spotlight block in
-`AnimatableField`. `SpotlightField`
-([`field-bound-animation.h`](../../lib/include/animation/field-bound-animation.h))
-is the whole animatable surface: `POSITION_X`, `POSITION_Y`, `ANGLE`,
-`BEAM_ANGLE`, `THROW_LENGTH`, `APERTURE_WIDTH`, `SOFTNESS`, `INTENSITY`,
-`BLOOM`, `BLOOM_RADIUS`, `COLOR_TEMP`, `TINT_R`, `TINT_G`, `TINT_B`,
-`SPREAD_FALLOFF`. Bind one with
+Every spotlight scalar is per-lamp, and every one is a float of the field
+table, so a lamp is animated like any other field: `FieldBoundAnimation::Bind`
+with the lamp's `FieldId` and `FieldIndex::item` = the lamp. The fields are
+`SPOTLIGHT_LAMP_POSITION` (component 0 is x, 1 is y), `_ANGLE`, `_BEAM_ANGLE`,
+`_THROW_LENGTH`, `_APERTURE_WIDTH`, `_SOFTNESS`, `_INTENSITY`, `_BLOOM`,
+`_BLOOM_RADIUS`, `_COLOR_TEMP`, `_TINT` (component 0..2 is r, g, b) and
+`_SPREAD_FALLOFF`. Bind one with
 
 ```cpp
-anim->AddSpotlightField(lampIndex, SpotlightField::ANGLE, modulator);
+anim->Bind(FieldId::SPOTLIGHT_LAMP_ANGLE, FieldIndex{0, lampIndex, 0}, modulator);
 ```
 
-No auto-grow: `spotlight.lamps` must already hold `lampIndex`, and an
-out-of-range index at apply time is a logged no-op.
+and pass `ComposeMode::ADD` to ride a wobble on whatever else moves the angle.
+No auto-grow: `spotlight.lamps` must already hold `lampIndex`, and a missing
+lamp at apply time is a logged no-op.
 
 **One cost note.** The strip's vertices are solved on the CPU and hold app
 coordinates, so driving *any* of these fields makes the renderer rebuild its
@@ -669,7 +670,7 @@ fragments, which the five-lamp fan sits just under and the eight-lamp rig
 clears - winning 1.36x at 0.5 and 1.83x at 0.25. At 0.75 nothing in range wins
 at all.
 
-**Lower it only for a large rig, and measure.** Both demo UIs warn inline once
+**Lower it only for a large rig, and measure.** The demo warns inline once
 the scale drops below 1.0.
 
 Two other cost facts worth having:
@@ -681,49 +682,18 @@ Two other cost facts worth having:
 
 ---
 
-## 7. C ABI
+## 7. Host surface
 
-The lamp surface is parameterised by index and grouped by concern rather than
-one function per scalar, mirroring the arc family:
-
-| Function | Covers |
-|---|---|
-| `el_effect_set_spotlight_renderer_enabled` | `spotlight.enable` |
-| `el_effect_set_spotlight_resolution_scale` | `spotlight.resolutionScale` |
-| `el_effect_set_spotlight_count` | list length (resizes from the end) |
-| `el_effect_clear_spotlights` | empties the list |
-| `el_effect_set_spotlight_placement` | `position.x`, `position.y`, `angle` |
-| `el_effect_set_spotlight_beam` | `beamAngle`, `throwLength`, `apertureWidth`, `softness` |
-| `el_effect_set_spotlight_look` | `intensity`, `bloom`, `bloomRadius`, `colorTemp` |
-| `el_effect_set_spotlight_spread_falloff` | `spreadFalloff` |
-| `el_effect_set_spotlight_tint` | `tint.r`, `tint.g`, `tint.b` |
-| `el_effect_set_spotlight_enabled` | per-lamp `enable` |
-| `el_effect_set_spotlight_clipped` | per-lamp `clipped` |
-| `el_effect_set_spotlight_clip_rect` | `clipArea.width`, `.height`, `.position.x`, `.position.y`, `.cornerRadius` |
-| `el_effect_set_spotlight_clip_softness` | `clipArea.edgeSoftness` |
-| `el_effect_set_spotlight_clip_mode` | `clipArea.mode` (`el_clip_mode_e`) |
-
-`el_effect_set_spotlight_clip_rect` takes the **same five parameters in the same
-order as `el_effect_set_geometry`** - width, height, x, y, cornerRadius - so
-lining the clip up with the rect is a straight forward of one call's output into
-the other. There is still no binding between them; a later rect move does not
-follow. `edgeSoftness` is a scalar setter of its own rather than a sixth
-parameter: it is not part of the shape, and retuning it should not re-send four
-numbers that did not change.
-
-Each has a matching `el_effect_get_*`. The tint and `spreadFalloff` are calls of
-their own rather than extra parameters on `el_effect_set_spotlight_look` and
-`el_effect_set_spotlight_beam`, both already published with four - this ABI
-parameterises rather than re-signs. None of them grows the list, so
-`el_effect_set_spotlight_count` comes first; an out-of-range index is a logged
-`EL_ERROR_INVALID_PARAMETER`. The layer is registered by
-`EL_RENDERER_SPOTLIGHT` (and by `EL_RENDERER_ALL`, which is what
-`el_effect_init` uses). Animation bindings go through
-`el_animation_add_spotlight_field` with an `el_spotlight_field_e`.
-
-Remember that every `el_effect_set_*` writes the handle's **staging** config
-and only `el_effect_update` hands it to the effect - a host that sets lamps and
-then calls only `el_effect_render` renders the previous frame's rig.
+The C ABI that used to carry the spotlight was removed on 2026-12-20 (see
+`upgrade-notes.md`, last section). A host sets `Config::spotlight` (`enable`,
+`resolutionScale`, `lamps`, `clipArea`) and calls `SetConfig`; every field and
+its limits are in the field table (`config-reference.md`). Lining the clip up
+with the rect is a copy of the rect's width, height, position and corner radius
+into the clip's fields (or `clipFollowsShape`); there is still no binding
+between them unless that is on. The layer is registered by
+`AddRenderer(RendererLayer::SPOTLIGHT)` or by `GetDefaultLayerOrder()`.
+Animations bind a lamp field through `FieldBoundAnimation::Bind`, the lamp as
+`index.item` and, for the position and the tint, the component.
 
 ---
 

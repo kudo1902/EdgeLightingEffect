@@ -10,6 +10,12 @@ names a file in history. Exits non-zero on any failure.
     python3 tools/check-doc-links.py [REPO_ROOT]
 """
 import os, re, subprocess, sys, html
+# Known broken links, each (file, target, reason). Exactly the pair listed is
+# forgiven; any other broken link fails. Remove an entry when its link is fixed.
+KNOWN_BROKEN = [
+    ('docs/records/progress-log.md', '../design/spotlight-art-plan.md',
+     'the plan was never committed; the log entry that names it is history and is not edited'),
+]
 root = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 os.chdir(root)
 tracked = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard'], capture_output=True, text=True).stdout.split('\n')
@@ -79,6 +85,10 @@ for f in tracked:
         cand = [os.path.normpath(os.path.join(os.path.dirname(f), p)), os.path.normpath(re.sub(r'^(\.\./)+', '', p))]
         if not any(os.path.exists(c) for c in cand):
             bad.append((f, p, 'path'))
+known = {(f, t) for f, t, _ in KNOWN_BROKEN}
+for f, t in sorted(known - {(b[0], b[1]) for b in bad}):
+    print('note: KNOWN_BROKEN entry no longer broken, remove it: %s -> %s' % (f, t))
+bad = [b for b in bad if (b[0], b[1]) not in known]
 from collections import Counter
 print('files checked:', len(docs), 'problems:', len(bad), dict(Counter(k for _, _, k in bad)))
 for b in bad: print('  %-8s %s -> %s' % (b[2], b[0], b[1]))

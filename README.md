@@ -4,9 +4,10 @@ An OpenGL 3.3 Core renderer that draws an animated neon-style glow along the
 perimeter of a rounded rectangle. macOS arm64, CMake + GLFW + GLAD + GLM, with
 ImGui for the debug UI.
 
-The library is embeddable - a static C++ library (`libedge-lighting.a`) plus a
-`extern "C"` shared library (`libedge-lighting-c.dylib`) for FFI. The demo app
-under `demo/` drives it with a live ImGui control panel.
+The library is embeddable - a static C++ library (`libedge-lighting.a`). The
+demo app under `demo/` drives it with a live ImGui control panel. (A C ABI
+shared library existed until 2026-12-20; see `docs/guides/upgrade-notes.md`,
+last section.)
 
 ## Build & run
 
@@ -21,13 +22,24 @@ cmake --build build
 Build outputs:
 
 - `build/lib/libedge-lighting.a` - the static library
-- `build/lib/libedge-lighting-c.dylib` - flat C ABI surface for FFI / P/Invoke
-- `build/demo/edge-lighting-demo` - demo driving the C++ library directly
-- `build/demo-capi/edge-lighting-capi-demo` - the same UI driving only the C ABI
+- `build/demo/edge-lighting-demo` - the demo, driving the C++ library
 
 The demo opens two windows sharing a GL context: the main render surface and a
 floating debug panel with all the sliders. `RES_DIR` is baked into the demo
 binary at compile time, so the demo can be launched from anywhere.
+
+## Use it in another project
+
+Add `lib/` (or the repository root) and link the target, plus your own glad:
+
+```cmake
+add_subdirectory(EdgeLightingEffect/lib edge-lighting)
+target_link_libraries(my-app PRIVATE edge-lighting glad)
+```
+
+The target brings its include paths, C++17 and its compile-time log level. It
+brings no glad, no GLFW and no demo, and leaves your build type alone, so set one:
+an empty `CMAKE_BUILD_TYPE` builds the library without optimisation.
 
 ## Renderers
 
@@ -85,8 +97,8 @@ large rig. Its reference doc has the measurements.)
 - **Border Color Picker** - pick any image from `res/`, sample colors from its
   border, and apply them as neon color stops. See below.
 - **Animations** - add / remove presets from an animation group; play / pause /
-  reset. Presets include `HueRotationReverse`, `SegmentTravel`, `SegmentBounce`,
-  `OutlineTracer`, `Breathing`, etc.
+  reset. Presets (the `Make*` recipes) include `MakeHueRotationReverse`, `MakeSegmentTravel`,
+  `MakeSegmentBounce`, `MakeOutlineTracer`, `Breathing`, etc.
 - **Background (debug)** - optional checker pattern behind the effect to
   verify blend vs. occlude compositing.
 
@@ -132,14 +144,25 @@ Same actions are also on the debug UI sliders.
 
 ```
 lib/                        core library
-  include/core/config.h     top-level Config + per-renderer sub-configs
-  include/renderer/         BaseRenderer + concrete renderers
-  include/animation/        Modulator family + Animation presets
-  include/gl/               RAII wrappers (ShaderProgram, VAO, FBO, Texture)
-  include/util/             log, colour, geometry, GL state guards, frame capture,
-                            segment pools, stb-image
-  shaders/*.{vert,frag}     GLSL sources, embedded at configure time
-  capi/                     extern "C" ABI for FFI
+  include/                  every header, by folder. GL-free, the host's API:
+    core/                   the effect, the context generation, its guard
+    config/                 Config, one header per layer, the field table,
+                            capacities
+    animation/              the Modulator family, Animation, recipes
+    renderer/               BaseRenderer, FrameContext, ids, registry
+    buffer/                 SharedBufferView, the registry
+    util/                   log, geometry, light ids, colour
+                            Includes glad's header (the host links its glad):
+    gl/                     the GL kit: RAII wrappers (ShaderProgram, VAO, FBO,
+                            Texture, UBO), GLState, BindSharedBuffer, capture,
+                            stb-image
+    renderer/<layer>/       neon/, droplets/, lens-flare/, spotlight/, debug/ -
+                            each with its renderer and tuning header - and lut/
+                            (the LUTs the neon and debug layers share)
+    buffer/                 shared-buffer.h, scaled-target.h
+  shaders/<layer>/          GLSL sources, embedded at build time, in the same layer
+                            folders; quad.vert, which every layer uses, and the
+                            shader list are at the top
 
 demo/
   src/main.cpp              entry point + hotkey handler
@@ -148,16 +171,15 @@ demo/
   src/image-quad.h          textured-quad backdrop
   src/background-quad.h     checker background
   src/ui-controls.h         terminal readout + hotkey list
-
-demo-capi/                  the same UI, compiled against only the C ABI
-                            (its include path excludes lib/include/, which is
-                            what proves the ABI is self-sufficient)
+  src/field-panel.{h,cpp}   the table-driven field panel (ImGui and the
+                            standard library only), with its labels, widgets
+                            and hooks; also the animation row, colour picker,
+                            background section, layer-order and spotlight tools
 
 docs/                       documentation - see docs/README.md for the index
   guides/                   how it works today, every config field, upgrade notes
   pages/                    HTML pages with diagrams and renders
   design/                   built plans and the studies behind decisions (history)
-  perf/                     the lens flare's performance review
   records/                  progress log, review findings, naming audit
   images/                   every figure (written by tools/)
 
@@ -199,6 +221,7 @@ upstream license.
 ## Working on this repo
 
 The documentation starts at [`docs/README.md`](docs/README.md). See
-[`CLAUDE.md`](CLAUDE.md) for architecture notes aimed at Claude Code and
-other AI assistants, and [`AGENTS.md`](AGENTS.md) for the naming conventions in
+[`docs/guides/internals.md`](docs/guides/internals.md) for the mechanisms and what has
+to change together, [`CLAUDE.md`](CLAUDE.md) for the short rules Claude Code and
+other AI assistants load, and [`AGENTS.md`](AGENTS.md) for the naming conventions in
 full detail.

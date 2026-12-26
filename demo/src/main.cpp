@@ -1,17 +1,12 @@
 #include "gl/gl-header.h"
 #include <GLFW/glfw3.h>
 #include "core/edge-lighting.h"
-#include "renderer/neon-renderer.h"
-#include "renderer/debug-renderer.h"
-#include "renderer/droplets-renderer.h"
-#include "renderer/lens-flare-renderer.h"
-#include "renderer/spotlight-renderer.h"
-#include "animation/neon-animations.h"
+#include "animation/animation-recipes.h"
 #include "debug-ui.h"
 #include "background-quad.h"
 #include "image-quad.h"
 #include "ui-controls.h"
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 #include "util/log-util.h"
 #include <memory>
 #include <string>
@@ -103,25 +98,20 @@ int main()
     // --- Effect setup ---
     gEffect = std::make_unique<EdgeLighting::EdgeLightingEffect>();
 
-    auto lensFlareRenderer = std::make_shared<EdgeLighting::LensFlareRenderer>();
-    auto spotlightRenderer = std::make_shared<EdgeLighting::SpotlightRenderer>();
-    auto neonRenderer = std::make_shared<EdgeLighting::NeonRenderer>();
-    auto debugRenderer = std::make_shared<EdgeLighting::DebugRenderer>();
-    auto dropletsRenderer = std::make_shared<EdgeLighting::DropletsRenderer>();
-
-    gEffect->AddRenderer(neonRenderer);
-    gEffect->AddRenderer(dropletsRenderer);
-    gEffect->AddRenderer(lensFlareRenderer);
-    // After the neon, whose opaque fill would paint over the cones, and
-    // before the debug overlays, which annotate every layer under them.
-    gEffect->AddRenderer(spotlightRenderer);
-    gEffect->AddRenderer(debugRenderer);
+    // The default stack: neon, droplets, lens flare, then the spotlight (after
+    // the neon, whose opaque fill would paint over the cones, and before the
+    // debug overlays, which annotate every layer under them), debug last.
+    for (EdgeLighting::RendererId id : EdgeLighting::EdgeLightingEffect::GetDefaultLayerOrder())
+    {
+        gEffect->AddRenderer(id);
+    }
 
     EdgeLighting::Config config;
-    config.geometry.width = displayW / 2;
-    config.geometry.height = displayH / 2;
-    config.geometry.position = glm::vec2(displayW / 4, displayH / 4);
-    config.geometry.cornerRadius = 0.0f;
+    EdgeLighting::RectGeometry &startGeometry = EdgeLightingDemo::ShapeOfRect(config).geometry;
+    startGeometry.width = displayW / 2;
+    startGeometry.height = displayH / 2;
+    startGeometry.position = glm::vec2(displayW / 4, displayH / 4);
+    startGeometry.cornerRadius = 0.0f;
     config.neon.enable = true;
     config.debug.showWireframe = true;
     config.debug.wireframeColor = glm::vec4(0.0f, 1.0f, 0.0f, 1.0f);
@@ -204,7 +194,8 @@ int main()
                 // composites on top so the glow appears to trace the image edge.
                 if (debugUI.IsImageBackdropEnabled())
                 {
-                    const auto &g = gEffect->GetConfig().geometry;
+                    const EdgeLighting::Config &shown = gEffect->GetConfig();
+                    const auto &g = shown.GetShapeOf(shown.neon.rects[0]).geometry;
                     imageQuad.Draw(w, h, g.position.x, g.position.y,
                                    g.width, g.height,
                                    debugUI.GetImageBackdropTextureId());
@@ -263,22 +254,23 @@ int main()
     return 0;
 }
 
-void OnResize(GLFWwindow *window, int width, int height)
+void OnResize(GLFWwindow * /*window*/, int width, int height)
 {
     glViewport(0, 0, width, height);
 
     if (gEffect)
     {
         EdgeLighting::Config config = gEffect->GetConfig();
-        config.geometry.width = static_cast<float>(width) / 2;
-        config.geometry.height = static_cast<float>(height) / 2;
+        EdgeLighting::RectGeometry &geometry = EdgeLightingDemo::ShapeOfRect(config).geometry;
+        geometry.width = static_cast<float>(width) / 2;
+        geometry.height = static_cast<float>(height) / 2;
 
         gEffect->SetConfig(config);
         EdgeLightingDemo::PrintCurrentConfig(config, gEffect->GetClock().IsPlaying());
     }
 }
 
-void OnKey(GLFWwindow *window, int key, int scancode, int action, int mods)
+void OnKey(GLFWwindow *window, int key, int /*scancode*/, int action, int mods)
 {
     if (action != GLFW_PRESS && action != GLFW_REPEAT)
     {
@@ -301,37 +293,37 @@ void OnKey(GLFWwindow *window, int key, int scancode, int action, int mods)
     {
     case GLFW_KEY_R:
     {
-        config.neon.lineWidth = std::min(20.0f, config.neon.lineWidth + 1.0f);
+        config.neon.rects[0].lineWidth = std::min(20.0f, config.neon.rects[0].lineWidth + 1.0f);
         break;
     }
     case GLFW_KEY_F:
     {
-        config.neon.lineWidth = std::max(1.0f, config.neon.lineWidth - 1.0f);
+        config.neon.rects[0].lineWidth = std::max(1.0f, config.neon.rects[0].lineWidth - 1.0f);
         break;
     }
     case GLFW_KEY_I:
     {
-        config.neon.intensity = std::min(3.0f, config.neon.intensity + 0.1f);
+        config.neon.rects[0].intensity = std::min(3.0f, config.neon.rects[0].intensity + 0.1f);
         break;
     }
     case GLFW_KEY_LEFT_BRACKET:
     {
-        config.neon.glowRadius = std::max(1.0f, config.neon.glowRadius - 1.0f);
+        config.neon.rects[0].glowRadius = std::max(1.0f, config.neon.rects[0].glowRadius - 1.0f);
         break;
     }
     case GLFW_KEY_RIGHT_BRACKET:
     {
-        config.neon.glowRadius = std::min(80.0f, config.neon.glowRadius + 1.0f);
+        config.neon.rects[0].glowRadius = std::min(80.0f, config.neon.rects[0].glowRadius + 1.0f);
         break;
     }
     case GLFW_KEY_P:
     {
-        config.neon.hueRotationRate = std::min(5.0f, config.neon.hueRotationRate + 0.1f);
+        config.neon.rects[0].hueRotationRate = std::min(5.0f, config.neon.rects[0].hueRotationRate + 0.1f);
         break;
     }
     case GLFW_KEY_L:
     {
-        config.neon.hueRotationRate = std::max(0.0f, config.neon.hueRotationRate - 0.1f);
+        config.neon.rects[0].hueRotationRate = std::max(0.0f, config.neon.rects[0].hueRotationRate - 0.1f);
         break;
     }
     case GLFW_KEY_SPACE:
@@ -372,15 +364,16 @@ void OnKey(GLFWwindow *window, int key, int scancode, int action, int mods)
         }
         else
         {
-            config.neon.intensity = std::max(0.0f, config.neon.intensity - 0.1f);
+            config.neon.rects[0].intensity = std::max(0.0f, config.neon.rects[0].intensity - 0.1f);
         }
         break;
     }
     case GLFW_KEY_W:
     {
-        int w = static_cast<int>(config.geometry.winding);
+        EdgeLighting::RectGeometry &geometry = EdgeLightingDemo::ShapeOfRect(config).geometry;
+        int w = static_cast<int>(geometry.winding);
         w = (w + 1) % 2;
-        config.geometry.winding = static_cast<EdgeLighting::Winding>(w);
+        geometry.winding = static_cast<EdgeLighting::Winding>(w);
         break;
     }
     default:

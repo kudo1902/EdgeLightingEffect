@@ -5,7 +5,7 @@
 // views of renders, the few diagrams drawn without the GPU, and SVG line
 // plots of measured pixel rows. Nothing here touches GL.
 
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 
 #include <glm/glm.hpp>
 #include <string>

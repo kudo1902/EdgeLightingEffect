@@ -27,7 +27,7 @@ After the step 5 commit, a review rebuilt a probe and re-verified step 5
 against the committed code (section 7, "Re-verified after the commit"). The
 quality and byte-identity claims hold. The cost claims hold only on the machine
 they were measured on. The review also added one follow-up, committed as
-`db2c250`: `invariant gl_Position` in `neon.vert`, which the partition between
+`db2c250`: `invariant gl_Position` in `quad.vert`, which the partition between
 the blit and the ring needs. And it found public docs - the `Cutoff` comment in
 `config.h`, its copy in the C ABI header, `config-reference.md` - still
 describing the cutoff blur step 2 fixed. Those are corrected with the rest
@@ -205,7 +205,7 @@ void main() {
 }
 ```
 
-It keeps `neon.vert` as its vertex stage, as both renderers do today: a plain
+It keeps `quad.vert` as its vertex stage, as both renderers do today: a plain
 `uMVP` pass-through, drawn with an identity matrix over their NDC quads.
 
 ### Registration, the three places `CLAUDE.md` names for a new shader
@@ -215,14 +215,14 @@ It keeps `neon.vert` as its vertex stage, as both renderers do today: a plain
 - `lib/shaders/shaders.h.in`: `BLIT_FRAG_SRC`, with `@GLSL_VERSION@` and no
   tuning header.
 
-### `lib/src/renderer/spotlight-renderer.cpp`, `lens-flare-renderer.cpp`
+### `lib/src/renderer/spotlight/spotlight-renderer.cpp`, `lens-flare-renderer.cpp`
 
 - `setupShaders`: build `mBlitShader` from `BLIT_FRAG_SRC`.
 - `Render`: delete the `uGlowSide` upload and the comment block that explains
   it. Nothing in `blit.frag` can be left on by accident, so there is nothing
   left to switch off.
 
-### `lib/shaders/neon-blit.frag`
+### `lib/shaders/neon/neon-blit.frag`
 
 - Delete the "THREE RENDERERS COMPILE THIS SHADER" block.
 - Inject `@NEON_TUNING@` (in `shaders.h.in`), as `neon.frag` and
@@ -256,7 +256,7 @@ Independently useful, and part of the ring design either way: outside the ring
 the cutoff edges have to be drawn by the blit. Emulated, it takes the
 `bounded_band` scene from p99 41 to 4 at scale 0.5 and from 69 to 12 at 0.25.
 
-### `lib/shaders/neon-blit.frag`
+### `lib/shaders/neon/neon-blit.frag`
 
 - Add `uInsideCutoff`, `uInsideCutoffSoftness`, `uOutsideCutoff` and
   `uOutsideCutoffSoftness`, in FULL-RES px, uploaded exactly as pass 1 uploads
@@ -275,7 +275,7 @@ the cutoff edges have to be drawn by the blit. Emulated, it takes the
   still the plain texture read whose cost its own comment measures. Re-measure
   BOTH as well as a one-sided and a cutoff scene, as that comment asks.
 
-### `lib/shaders/neon.frag`, scaled path only (`blitOwnsCut`)
+### `lib/shaders/neon/neon.frag`, scaled path only (`blitOwnsCut`)
 
 - Skip the two post-grade cutoff masks, exactly as the one-sided cut is
   skipped today.
@@ -289,7 +289,7 @@ the cutoff edges have to be drawn by the blit. Emulated, it takes the
 - Push the quad-edge fade's `cutEdge` out by the same guard, so guard texels
   are not faded before the blit reads them.
 
-### `lib/src/renderer/neon-renderer.cpp`
+### `lib/src/renderer/neon/neon-renderer.cpp`
 
 - `setupGeometry`: on the scaled path, add the guard (converted back to
   full-res px, divided by `scale`) to the outside-cutoff cap and to the inside
@@ -297,7 +297,7 @@ the cutoff edges have to be drawn by the blit. Emulated, it takes the
   with the 1 px destination floor.
 - `renderBlitPass`: upload the four cutoff values in full-res px.
 
-### `lib/include/renderer/neon-tuning.h`
+### `lib/include/renderer/neon/neon-tuning.h`
 
 - Add `BLIT_CUTOFF_GUARD_PX` with the documentation `BLIT_SIDE_GUARD_PX` has.
 - `CUTOFF_SOFT_FLOOR_PX` loses its job. Remove it and its placement table, or
@@ -357,7 +357,7 @@ four new scenes, captured after this step (118 in all), is the reference steps
 
 ## 5. Step 3: `Framebuffer` gains extra colour attachments
 
-### `lib/include/gl/framebuffer.h`
+### `lib/gl-kit/include/gl/framebuffer.h`
 
 - `Resize` gains a trailing `int colorAttachments = 1`, clamped to 1-3. All
   attachments share the format and filter already passed. The early-out also
@@ -431,7 +431,7 @@ Each needs the same three `SetUniformBlockBinding` calls. `renderNeonPass` takes
 the program to drive as a parameter rather than growing a second copy of its
 forty uniform uploads. Measure the extra compile time at `Initialize`.
 
-### `lib/shaders/neon.frag`
+### `lib/shaders/neon/neon.frag`
 
 Under `NEON_WRITES_GATHER`, declare and write two more outputs once the gather
 values exist:
@@ -446,7 +446,7 @@ layout(location = 2) out vec4 oGatherSeg; // segColHue.rgb, enc(segCoverGathered
 Clamp the hues to [0, 1] on write; they are convex combinations of stop colours
 and should already be in range.
 
-### `lib/src/renderer/neon-renderer.cpp`
+### `lib/src/renderer/neon/neon-renderer.cpp`
 
 - `renderNeonPass`, scaled path: `mScaledBuffer.Resize(..., colorAttachments)`
   with 3 when the effective segment count is above 0 and 2 otherwise. Only a
@@ -548,10 +548,10 @@ it out.
 
 It does rest on ONE float that two programs compute: `gl_Position`, which the
 blit program and the ring program each derive from those shared vertices
-through their own compiled copy of `neon.vert`. GLSL promises that two programs
+through their own compiled copy of `quad.vert`. GLSL promises that two programs
 agree on an output only when it is declared `invariant`, and the spec's own
 example of the failure is this one: geometry misaligned between the passes of
-a multi-pass algorithm. So `neon.vert` declares `invariant gl_Position`. (The
+a multi-pass algorithm. So `quad.vert` declares `invariant gl_Position`. (The
 first version of this plan said nothing depended on a float computed across
 programs; that was wrong, and the qualifier was added after step 5.)
 
@@ -611,7 +611,7 @@ in full-res px, with `RING_MAX_SIGMAS` and `RING_GUARD_TEXELS` new constants in
 - `uQuadMargin` goes up in full-res px (`mQuadMargin / scale`).
 - No emission table is bound; the variant does not read it.
 
-### `lib/src/renderer/neon-renderer.cpp`, `Render`
+### `lib/src/renderer/neon/neon-renderer.cpp`, `Render`
 
 ```
 2a fill  ->  0 emission  ->  1 gather into the MRT buffer (blend off)
@@ -624,7 +624,7 @@ If pass 1 fails (`glowReady` false), skip both 2b and 2c, as the blit is
 skipped today. The fill-first, `opaqueOnly` and failure behaviours do not
 change.
 
-### `lib/include/renderer/neon-renderer.h`
+### `lib/include/renderer/neon/neon-renderer.h`
 
 New members (`mNeonScaledShader`, `mNeonRingShader`, `mRingVertexArray`,
 `mBlitVertexArray`, their vertex counts, the ring width) and methods
@@ -920,8 +920,8 @@ Times are at 0.5 / 0.25. At falloff 1 and widths up to 8 no cap binds and the
 times match. From falloff 0.3, width 12, R passes the frame's half-height and
 the uncapped cost stops growing, at 2.0-2.1 / 1.53-1.55 ms.
 
-**`invariant gl_Position` added to `neon.vert`**, for the reason in the
-geometry section above. `neon.vert` is every renderer's vertex stage, so 36
+**`invariant gl_Position` added to `quad.vert`**, for the reason in the
+geometry section above. `quad.vert` is every renderer's vertex stage, so 36
 captures were checked before and after: the nine neon scenes plus a soft
 filament at 1.0, 0.5 and 0.25, droplets, the flare and two spotlight lamps at
 1.0 and 0.5, and every debug overlay. All 36 are byte-identical, and two runs
@@ -1015,8 +1015,8 @@ or step 5, which the original list missed.
   the ring width rule, the partition, `invariant gl_Position` and the cost
   caveat. *New:* the reading list now carries the proposal, this plan and the
   comparison page.
-- `lib/include/renderer/neon-renderer.h`: done in step 5.
-- `lib/include/core/config.h`: the `resolutionScale` comment says what the
+- `lib/include/renderer/neon/neon-renderer.h`: done in step 5.
+- `lib/include/config/config.h`: the `resolutionScale` comment says what the
   ring does, the quality (within 2/255 to 0.125 but for a tiny rect) and that
   it is not a guaranteed saving. *New, stale since step 2:* the `Cutoff`
   comment no longer claims a buffer-pixel floor or the 63% edge blur.
@@ -1032,7 +1032,7 @@ or step 5, which the original list missed.
   section 19's vertex shader listing gains `invariant gl_Position` with the
   reason. Fig 3's caption names `ringDirty` / `setupRingGeometry`; the file
   table's `neon-blit.frag` row no longer says "two statements".
-- `lib/include/renderer/neon-tuning.h`: done in steps 2 and 5.
+- `lib/include/renderer/neon/neon-tuning.h`: done in steps 2 and 5.
 - `docs/design/glow-side-comparison.md`: done in step 2. `docs/guides/config-reference.md`:
   step 2 updated the two places naming the removed constant; *new*, the
   `softness` / `size` rows' blur claim and the `resolutionScale` row (7 and
@@ -1079,7 +1079,7 @@ of its own.
   byte-identically, and nothing after it touches them.
 - The direct path's fragment program: scale 1.0 compiles the same `neon.frag`
   source it did before step 4. Its vertex stage did change after step 5:
-  `neon.vert`, which every renderer compiles, gained `invariant gl_Position`.
+  `quad.vert`, which every renderer compiles, gained `invariant gl_Position`.
   Every layer was checked byte-identical across that change.
 - The rule that `EdgeLightingEffect::Render` forces no host state: every new
   draw lands on the framebuffer and viewport the renderer was handed, under
@@ -1360,7 +1360,7 @@ ring variant under a new name, now drawing pass 1b as well. Its read moved from
 buffer's region (13.3).
 
 > **Later: the gather pass got its own file.** `NEON_GATHER_ONLY` is gone. The
-> loop moved into a function, `gatherPerimeter`, in `lib/shaders/neon-common.glsl`,
+> loop moved into a function, `gatherPerimeter`, in `lib/shaders/neon/neon-common.glsl`,
 > which CMake injects into both `neon.frag` (the direct path calls it inline) and
 > a new `neon-gather.frag` (pass 1a: the call, the encode, no culls). In the
 > table above, pass 1a's program is now `neon-gather.frag` (`mNeonGatherShader`);

@@ -44,6 +44,9 @@ namespace EdgeLightingDemo
             {
                 return false;
             }
+            mCheckerSize = mShader.Resolve<float>("uCheckerSize");
+            mColorA = mShader.Resolve<glm::vec3>("uColorA");
+            mColorB = mShader.Resolve<glm::vec3>("uColorB");
 
             // Fullscreen quad in NDC.
             // clang-format off
@@ -61,9 +64,9 @@ namespace EdgeLightingDemo
         {
             glDisable(GL_BLEND); // opaque fill
             mShader.Use();
-            mShader.SetUniform("uCheckerSize", checkerSize);
-            mShader.SetUniform("uColorA", colorA);
-            mShader.SetUniform("uColorB", colorB);
+            mCheckerSize.Set(checkerSize);
+            mColorA.Set(colorA);
+            mColorB.Set(colorB);
             mVao.DrawArrays(GL_TRIANGLES, 6);
             mShader.Unuse();
             glEnable(GL_BLEND);
@@ -71,6 +74,9 @@ namespace EdgeLightingDemo
 
     private:
         EdgeLighting::ShaderProgram mShader;
+        EdgeLighting::Uniform<float> mCheckerSize;
+        EdgeLighting::Uniform<glm::vec3> mColorA;
+        EdgeLighting::Uniform<glm::vec3> mColorB;
         EdgeLighting::VertexArray mVao;
     };
 

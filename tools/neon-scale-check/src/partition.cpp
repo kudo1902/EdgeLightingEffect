@@ -1,10 +1,11 @@
-#include "partition.h"
+#include "modes.h"
+#include "config-shapes.h"
 
 #include "harness.h"
 #include "pass-recorder.h"
 
 #include "gl/gl-header.h"
-#include "util/capture-util.h"
+#include "gl/capture-util.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -56,12 +57,14 @@ namespace NeonScaleCheck
             std::mt19937 mEngine;
         };
 
-        /// One random config below scale 1.0, and the frame it is drawn into.
+        /// One random config, and the frame it is drawn into.
         /// Everything that shapes the ring or the blit area varies: the rect's
         /// size, fractional position (off screen too), corner radius and
         /// winding, the line, the glow's reach, the glow side and both
-        /// cutoffs, and the scale itself.
-        Config RandomConfig(Random &generator, int &width, int &height)
+        /// cutoffs, and the scale itself - except the configs @p forcedScale pins
+        /// (> 0), which are the two scales a random draw below 0.99 never
+        /// hits: the default 0.5 and 1.0.
+        Config RandomConfig(Random &generator, int &width, int &height, float forcedScale)
         {
             const int *size = FRAME_SIZES[generator.Pick(FRAME_SIZE_COUNT)];
             width = size[0];
@@ -72,24 +75,28 @@ namespace NeonScaleCheck
             Config c;
             c.debug.showWireframe = false;
             c.neon.enable = true;
-            c.neon.hueRotationRate = 0.0f;
-            c.neon.colorTransitionDuration = 0.0f;
-            c.geometry.width = generator.Uniform(8.0f, w * 1.1f);
-            c.geometry.height = generator.Uniform(8.0f, h * 1.1f);
-            c.geometry.position = glm::vec2(generator.Uniform(-0.3f * w, 0.9f * w), generator.Uniform(-0.3f * h, 0.9f * h));
-            c.geometry.cornerRadius = generator.Uniform(0.0f, 0.6f * std::min(c.geometry.width, c.geometry.height));
-            c.geometry.winding = generator.Pick(2) ? Winding::CLOCKWISE : Winding::COUNTER_CLOCKWISE;
+            c.neon.rects[0].hueRotationRate = 0.0f;
+            c.neon.rects[0].colorTransitionDuration = 0.0f;
+            c.shapes[0].geometry.width = generator.Uniform(8.0f, w * 1.1f);
+            c.shapes[0].geometry.height = generator.Uniform(8.0f, h * 1.1f);
+            c.shapes[0].geometry.position = glm::vec2(generator.Uniform(-0.3f * w, 0.9f * w), generator.Uniform(-0.3f * h, 0.9f * h));
+            c.shapes[0].geometry.cornerRadius = generator.Uniform(0.0f, 0.6f * std::min(c.shapes[0].geometry.width, c.shapes[0].geometry.height));
+            c.shapes[0].geometry.winding = generator.Pick(2) ? Winding::CLOCKWISE : Winding::COUNTER_CLOCKWISE;
             const float falloffs[] = {0.3f, 0.5f, 1.0f, 2.0f, 4.0f};
-            c.neon.lineWidth = generator.Uniform(0.0f, 20.0f);
-            c.neon.filamentFalloff = falloffs[generator.Pick(5)];
-            c.neon.glowRadius = generator.Uniform(0.0f, 40.0f);
-            c.neon.bloomStrength = generator.Uniform(0.0f, 1.5f);
-            c.neon.intensity = generator.Uniform(0.2f, 2.0f);
-            c.neon.glowSide = static_cast<GlowSide>(generator.Pick(3));
-            c.neon.glowSideSoftness = generator.Uniform(0.0f, 12.0f);
-            c.neon.insideCutoff = Cutoff{generator.Pick(3) == 0, generator.Uniform(0.0f, 80.0f), generator.Uniform(0.0f, 30.0f)};
-            c.neon.outsideCutoff = Cutoff{generator.Pick(3) == 0, generator.Uniform(0.0f, 80.0f), generator.Uniform(0.0f, 30.0f)};
-            c.neon.resolutionScale = generator.Uniform(0.05f, 0.99f);
+            c.neon.rects[0].lineWidth = generator.Uniform(0.0f, 20.0f);
+            c.neon.rects[0].filamentFalloff = falloffs[generator.Pick(5)];
+            c.neon.rects[0].glowRadius = generator.Uniform(0.0f, 40.0f);
+            c.neon.rects[0].bloomStrength = generator.Uniform(0.0f, 1.5f);
+            c.neon.rects[0].intensity = generator.Uniform(0.2f, 2.0f);
+            c.shapes[0].glowSide = static_cast<GlowSide>(generator.Pick(3));
+            c.shapes[0].glowSideSoftness = generator.Uniform(0.0f, 12.0f);
+            c.neon.rects[0].insideCutoff = Cutoff{generator.Pick(3) == 0, generator.Uniform(0.0f, 80.0f), generator.Uniform(0.0f, 30.0f)};
+            c.neon.rects[0].outsideCutoff = Cutoff{generator.Pick(3) == 0, generator.Uniform(0.0f, 80.0f), generator.Uniform(0.0f, 30.0f)};
+            // Always drawn, so the stream (and every other field of every
+            // config) is the one a given seed always named; a forced scale
+            // then replaces it.
+            const float randomScale = generator.Uniform(MIN_RESOLUTION_SCALE, 0.99f);
+            c.neon.resolutionScale = forcedScale > 0.0f ? forcedScale : randomScale;
             return c;
         }
 
@@ -101,7 +108,7 @@ namespace NeonScaleCheck
         } Coverage;
 
         /// Replay @p blit and @p ring - their own vertex arrays and recorded
-        /// uMVP, through neon.vert, so the same pixels as the real draws - into
+        /// uMVP, through quad.vert, so the same pixels as the real draws - into
         /// one target, additively, the blit counting in red and the ring in
         /// green, and count what lands where.
         ///
@@ -180,26 +187,208 @@ namespace NeonScaleCheck
             return coverage;
         }
 
+        // --- Several rects: the summed glow's predicate partition -------------
+        // With two or more rects drawing, one blit and each rect's ring split
+        // the frame by predicates in the shaders (neon-batch.glsl), not by
+        // vertex arrays, so there is nothing to replay: the real draws count
+        // themselves in the stencil buffer. No pixel may be drawn twice, and
+        // every pixel some rect's own effect lights alone - through the
+        // single-rect meshes, so the two share no predicate - must be drawn.
+        // The converse is not required: a single ring discards past its cut,
+        // where the summed one still writes the other rects' light (0 where
+        // there is none), so those pixels are reported, not failed. A pixel a
+        // single draws as nothing is not missing either: its band's outermost
+        // column, snapped by the rasteriser and not by the shader's box test.
+
+        /// Add, per pixel, the draws one frame of @p config made onto the
+        /// caller's framebuffer to @p counts. Returns false if the frame's
+        /// stencil attachment could not be made. With @p lit, mark in it the
+        /// pixels the frame left lit (alpha above 0).
+        bool CountDraws(EdgeLightingEffect &effect, const Config &config, int width, int height,
+                        std::vector<uint8_t> &counts, std::vector<uint8_t> *lit = nullptr)
+        {
+            effect.SetConfig(config);
+            effect.Update(0.0f);
+
+            GLuint framebuffer = 0;
+            GLuint buffers[2] = {0, 0};
+            glGenFramebuffers(1, &framebuffer);
+            glGenRenderbuffers(2, buffers);
+            glBindRenderbuffer(GL_RENDERBUFFER, buffers[0]);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
+            glBindRenderbuffer(GL_RENDERBUFFER, buffers[1]);
+            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
+            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, buffers[0]);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, buffers[1]);
+            const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+            if (complete)
+            {
+                glViewport(0, 0, width, height);
+                glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+                glClearStencil(0);
+                glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+                PassRecorder::SetStencilCount(true);
+                PassRecorder::Begin();
+                effect.Render(width, height);
+                PassRecorder::End();
+                PassRecorder::SetStencilCount(false);
+                std::vector<uint8_t> drawn(size_t(width) * size_t(height), 0);
+                glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+                glPixelStorei(GL_PACK_ALIGNMENT, 1);
+                glReadPixels(0, 0, width, height, GL_STENCIL_INDEX, GL_UNSIGNED_BYTE, drawn.data());
+                for (size_t i = 0; i < drawn.size(); ++i)
+                {
+                    counts[i] = static_cast<uint8_t>(counts[i] + drawn[i]);
+                }
+                if (lit)
+                {
+                    std::vector<uint8_t> rgba(drawn.size() * 4, 0);
+                    glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+                    for (size_t i = 0; i < drawn.size(); ++i)
+                    {
+                        (*lit)[i] = static_cast<uint8_t>((*lit)[i] | (rgba[i * 4 + 3] != 0));
+                    }
+                }
+            }
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glDeleteRenderbuffers(2, buffers);
+            glDeleteFramebuffers(1, &framebuffer);
+            return complete;
+        }
+
+        /// Random configs of @p least .. @p most overlapping rects. Returns the
+        /// number that failed, or -1 if nothing could be tested.
+        ///
+        /// Past four rects the later ones draw over the summed frame by
+        /// design, each with its own rect's meshes. So the partition is of
+        /// what is left after taking each later rect's own single-rect draws
+        /// from the count: that must be the four's partition, 0 or 1 per pixel
+        /// (below 0 a later rect did not draw where it draws alone), and 1 on
+        /// every pixel one of the four lights alone.
+        int PartitionRects(int configs, uint32_t seed, int least, int most)
+        {
+            const int SUMMED_RECTS = 4;
+            EdgeLightingEffect multi;
+            CreateEffect(multi);
+            EdgeLightingEffect single;
+            CreateEffect(single);
+            Random generator(seed + 7919u);
+            long covered = 0;
+            long overlap = 0;
+            long missing = 0;
+            long extra = 0;
+            int summed = 0;
+            int failing = 0;
+            for (int i = 0; i < configs; ++i)
+            {
+                int width = 0;
+                int height = 0;
+                const float forcedScale = (i % 10 == 0) ? 0.5f : ((i % 10 == 1) ? 1.0f : 0.0f);
+                Config group = RandomConfig(generator, width, height, forcedScale);
+                const int count = least + static_cast<int>(generator.Pick(uint32_t(most - least + 1)));
+                std::vector<Config> alone{group};
+                for (int k = 1; k < count; ++k)
+                {
+                    int w = 0;
+                    int h = 0;
+                    Config other = RandomConfig(generator, w, h, forcedScale);
+                    other.neon.resolutionScale = group.neon.resolutionScale;
+                    // Sized and placed by this config's own frame, about the
+                    // first rect, so the rects cross.
+                    RectGeometry &g = other.shapes[0].geometry;
+                    const RectGeometry &first = group.shapes[0].geometry;
+                    g.width = generator.Uniform(8.0f, static_cast<float>(width) * 0.8f);
+                    g.height = generator.Uniform(8.0f, static_cast<float>(height) * 0.8f);
+                    g.cornerRadius = std::min(g.cornerRadius, 0.6f * std::min(g.width, g.height));
+                    g.position = first.position + glm::vec2(generator.Uniform(-0.7f, 0.7f) * g.width,
+                                                            generator.Uniform(-0.7f, 0.7f) * g.height);
+                    ToolShapes::AddRectOnShape(group, other.neon.rects[0], other.shapes[0]);
+                    alone.push_back(other);
+                }
+
+                std::vector<uint8_t> together(size_t(width) * size_t(height), 0);
+                std::vector<uint8_t> apart(together.size(), 0);
+                std::vector<uint8_t> lit(together.size(), 0); ///< By one of the summed rects alone.
+                std::vector<uint8_t> over(together.size(), 0); ///< The later rects' own draws.
+                if (!CountDraws(multi, group, width, height, together))
+                {
+                    return -1;
+                }
+                summed += PassRecorder::Find(PassKind::PRESOLVE) != nullptr;
+                for (size_t k = 0; k < alone.size(); ++k)
+                {
+                    const bool later = k >= size_t(SUMMED_RECTS);
+                    std::vector<uint8_t> mine(together.size(), 0);
+                    if (!CountDraws(single, alone[k], width, height, mine, later ? nullptr : &lit))
+                    {
+                        return -1;
+                    }
+                    for (size_t p = 0; p < mine.size(); ++p)
+                    {
+                        apart[p] = static_cast<uint8_t>(apart[p] + mine[p]);
+                        over[p] = static_cast<uint8_t>(over[p] + (later ? mine[p] : 0));
+                    }
+                }
+                long o = 0;
+                long m = 0;
+                long x = 0;
+                for (size_t p = 0; p < together.size(); ++p)
+                {
+                    const int summedDraws = int(together[p]) - int(over[p]);
+                    covered += together[p] > 0;
+                    o += summedDraws > 1;
+                    m += summedDraws < 0 || (summedDraws == 0 && lit[p] != 0);
+                    x += together[p] > 0 && apart[p] == 0;
+                }
+                overlap += o;
+                missing += m;
+                extra += x;
+                if (o || m)
+                {
+                    if (failing < REPORT_LIMIT)
+                    {
+                        std::printf("  rects config %d: %d x %d, %d rects, scale %.4f: %ld px drawn twice, %ld "
+                                    "lit px missing, %ld extra\n",
+                                    i, width, height, count, group.neon.resolutionScale, o, m, x);
+                    }
+                    ++failing;
+                }
+            }
+            std::printf("%d multi-rect configs of %d..%d rects (%d summed frames), seed %u: %ld px covered, %ld px "
+                        "drawn twice, %ld lit px missing, %ld px drawn that no rect draws alone\n",
+                        configs, least, most, summed, seed, covered, overlap, missing, extra);
+            // A frame that drew no resolve tested the single-rect meshes again.
+            return summed > 0 && covered > 0 ? failing : -1;
+        }
+
         void PrintConfig(int index, int width, int height, const Config &c, const Coverage &coverage)
         {
             std::printf("  config %d: %d x %d frame, overlap %ld px, seam gap %ld px\n", index, width, height,
                         coverage.overlap, coverage.seamGap);
-            std::printf("    rect %.3f x %.3f at (%.3f, %.3f), cornerRadius %.3f, %s\n", c.geometry.width,
-                        c.geometry.height, c.geometry.position.x, c.geometry.position.y, c.geometry.cornerRadius,
-                        c.geometry.winding == Winding::CLOCKWISE ? "CLOCKWISE" : "COUNTER_CLOCKWISE");
+            std::printf("    rect %.3f x %.3f at (%.3f, %.3f), cornerRadius %.3f, %s\n", c.shapes[0].geometry.width,
+                        c.shapes[0].geometry.height, c.shapes[0].geometry.position.x, c.shapes[0].geometry.position.y, c.shapes[0].geometry.cornerRadius,
+                        c.shapes[0].geometry.winding == Winding::CLOCKWISE ? "CLOCKWISE" : "COUNTER_CLOCKWISE");
             std::printf("    resolutionScale %.4f, lineWidth %.3f, filamentFalloff %.2f, glowRadius %.3f, "
                         "bloomStrength %.3f, intensity %.3f\n",
-                        c.neon.resolutionScale, c.neon.lineWidth, c.neon.filamentFalloff, c.neon.glowRadius,
-                        c.neon.bloomStrength, c.neon.intensity);
+                        c.neon.resolutionScale, c.neon.rects[0].lineWidth, c.neon.rects[0].filamentFalloff, c.neon.rects[0].glowRadius,
+                        c.neon.rects[0].bloomStrength, c.neon.rects[0].intensity);
             std::printf("    glowSide %d, glowSideSoftness %.3f, insideCutoff {%d, %.3f, %.3f}, "
                         "outsideCutoff {%d, %.3f, %.3f}\n",
-                        static_cast<int>(c.neon.glowSide), c.neon.glowSideSoftness,
-                        static_cast<int>(c.neon.insideCutoff.enable), c.neon.insideCutoff.size,
-                        c.neon.insideCutoff.softness, static_cast<int>(c.neon.outsideCutoff.enable),
-                        c.neon.outsideCutoff.size, c.neon.outsideCutoff.softness);
+                        static_cast<int>(c.shapes[0].glowSide), c.shapes[0].glowSideSoftness,
+                        static_cast<int>(c.neon.rects[0].insideCutoff.enable), c.neon.rects[0].insideCutoff.size,
+                        c.neon.rects[0].insideCutoff.softness, static_cast<int>(c.neon.rects[0].outsideCutoff.enable),
+                        c.neon.rects[0].outsideCutoff.size, c.neon.rects[0].outsideCutoff.softness);
         }
     }
 
+    /// `neon-scale-check partition [--configs N] [--seed S]`: below scale 1.0
+    /// the blit (pass 2b) and the edge ring (pass 2c) must tile the frame -
+    /// every pixel either one covers is covered by exactly one of them, since
+    /// both blend premultiplied-over and a pixel drawn twice composites twice.
+    /// This renders N random configs, replays both passes' own triangles
+    /// through PassRecorder, and fails on any pixel covered twice or left
+    /// uncovered between the two. Returns the process exit code.
     int Partition(int argc, char **argv)
     {
         int configs = 1000;
@@ -221,11 +410,14 @@ namespace NeonScaleCheck
         // Only the geometry matters here: no readback of what each draw wrote.
         PassRecorder::SetReadback(false);
 
+        int failingRects = 0;
         long ringDrawn = 0;
         long covered = 0;
         long overlap = 0;
         long seamGap = 0;
         int failing = 0;
+        int scalesAtHalf = 0;
+        int scalesAtOne = 0;
         {
             EdgeLightingEffect effect;
             CreateEffect(effect);
@@ -234,7 +426,12 @@ namespace NeonScaleCheck
             {
                 int width = 0;
                 int height = 0;
-                const Config config = RandomConfig(generator, width, height);
+                // One config in ten at exactly 0.5 (the default) and one at
+                // exactly 1.0, which a draw in [0.05, 0.99] never hits.
+                const float forcedScale = (i % 10 == 0) ? 0.5f : ((i % 10 == 1) ? 1.0f : 0.0f);
+                const Config config = RandomConfig(generator, width, height, forcedScale);
+                scalesAtHalf += (forcedScale == 0.5f);
+                scalesAtOne += (forcedScale == 1.0f);
                 effect.SetConfig(config);
                 effect.Update(0.0f);
 
@@ -275,10 +472,16 @@ namespace NeonScaleCheck
                 }
             }
         }
+        const int summedMost = std::min(4, int(MAX_NEON_RECTS));
+        failingRects = PartitionRects(configs, seed, 2, summedMost);
+        if (failingRects == 0 && MAX_NEON_RECTS > summedMost)
+        {
+            failingRects = PartitionRects(std::max(1, configs / 5), seed + 1, summedMost + 1, MAX_NEON_RECTS);
+        }
         PassRecorder::Release();
 
-        std::printf("%d configs, seed %u: ring drawn in %ld, %ld px covered, %ld px overlapping, %ld px of seam gap\n",
-                    configs, seed, ringDrawn, covered, overlap, seamGap);
+        std::printf("%d configs (%d at scale 0.5, %d at 1.0), seed %u: ring drawn in %ld, %ld px covered, %ld px overlapping, %ld px of seam gap\n",
+                    configs, scalesAtHalf, scalesAtOne, seed, ringDrawn, covered, overlap, seamGap);
         if (ringDrawn == 0)
         {
             // Nothing was tested. A library without the edge ring, or a renamed
@@ -291,6 +494,12 @@ namespace NeonScaleCheck
         {
             std::printf("FAIL: %d config(s) do not tile. Rerun with the same --seed and --configs to reproduce.\n",
                         failing);
+            return 1;
+        }
+        if (failingRects != 0)
+        {
+            std::printf(failingRects < 0 ? "FAIL: the multi-rect partition was not tested.\n"
+                                         : "FAIL: multi-rect configs do not tile.\n");
             return 1;
         }
         std::printf("PASS\n");

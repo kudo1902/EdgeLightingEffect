@@ -1,0 +1,103 @@
+#include "renderer/neon/neon-tuning.h"
+#include "neon/neon-grade.glsl"
+#include "neon/neon-sdf.glsl"
+#include "neon/neon-field-common.glsl"
+// ---------------------------------------------------------------------------
+// The edge ring's field composite (pass 2r): onto the caller's framebuffer, in pass
+// 2c's place. The factorisation and the shading itself, fieldShade, are in
+// neon-field-common.glsl.
+//
+// Its field is full resolution but holds only the ring, PACKED: the ring is a box
+// minus a hole (NeonInputs::SetupRingGeometry), so its pixels are four strips,
+// stored one above the other on the viewport's pixel grid, the bottom and the top
+// as they are, the left and the right transposed. A fragment finds its box pixel q
+// from vPos, its strip from q against the hole, and its texel from the strip's row.
+// The hole is CONSERVATIVE - only box pixels the ring can never draw - so every
+// ring fragment lands in a strip.
+// ---------------------------------------------------------------------------
+
+uniform vec2      uRingLo;      ///< vPos (full-res px) of the ring box's lower-left pixel corner.
+uniform vec4      uRingHole;    ///< Box pixels the ring never draws: [x0, x1) x [y0, y1), as x0, y0, x1, y1.
+uniform vec2      uRingRows;    ///< First atlas row of the left strip and of the right strip.
+
+void main() {
+    // Bottom strip, then the top, then the left and the right transposed: the
+    // layout NeonGeometry::ComputeRingFieldLayout builds and
+    // NeonPasses::RenderRingFieldPass bakes. Keep the three together.
+    ivec2 q    = ivec2(floor(vPos - uRingLo));
+    ivec4 hole = ivec4(uRingHole);
+    ivec2 texel;
+    if (q.y < hole.y)
+    {
+        texel = q;
+    }
+    else if (q.y >= hole.w)
+    {
+        texel = ivec2(q.x, q.y - hole.w + hole.y);
+    }
+    else if (q.x < hole.x)
+    {
+        texel = ivec2(q.y - hole.y, int(uRingRows.x) + q.x);
+    }
+    else
+    {
+        texel = ivec2(q.y - hole.y, int(uRingRows.y) + q.x - hole.z);
+    }
+    vec2 field = texelFetch(uField, texel, 0).rg;
+    vec3 result = fieldShade(field);
+
+    // The one-sided cut and the cutoffs, which the ring's own shading applies after
+    // its tone map: neon.frag's expressions, term for term - keep them in step with
+    // neon.frag's and neon-blit.frag's.
+    //
+    // The bake makes no cull, but each of the ring's lies where one of these
+    // factors is exactly 0, so the product is nothing wherever the ring would have
+    // discarded. Skipped on a uniform when neither is set, every factor then being
+    // exactly 1, so the derivative is in uniform control flow.
+    if (uGlowSide != GLOW_SIDE_BOTH || uInsideCutoff < 0.5 * CUTOFF_NEUTRALISED ||
+        uOutsideCutoff < 0.5 * CUTOFF_NEUTRALISED)
+    {
+        vec2  halfSize = uRectSize * 0.5;
+        float d        = sdRoundBox(vPos, halfSize, uCornerRadius);
+        float sideAA   = max(sdRoundBoxFwidth(vPos, halfSize, uCornerRadius), 1e-6);
+        float sideSoft = max(uGlowSideSoftness, sideAA);
+        float sideBack = 0.5 * sideAA;
+        float inHalf   = 0.5 * max(uInsideCutoffSoftness,  sideAA);
+        float outHalf  = 0.5 * max(uOutsideCutoffSoftness, sideAA);
+        float inMid    = uInsideCutoff  + 0.5 * max(uInsideCutoffSoftness,  0.0);
+        float outMid   = uOutsideCutoff + 0.5 * max(uOutsideCutoffSoftness, 0.0);
+        float dOut;
+        float dIn;
+        if (uGlowSide == GLOW_SIDE_INSIDE)
+        {
+            dOut = -CUTOFF_NEUTRALISED;
+        }
+        else
+        {
+            dOut = bandOuterDistance(vPos, d, halfSize, uCornerRadius, outMid);
+        }
+        if (uGlowSide == GLOW_SIDE_OUTSIDE)
+        {
+            dIn = CUTOFF_NEUTRALISED;
+        }
+        else
+        {
+            dIn = bandInnerDistance(d, inMid);
+        }
+        if (uGlowSide == GLOW_SIDE_INSIDE)
+        {
+            result *= 1.0 - smoothstep(sideBack - sideSoft, sideBack, d);
+        }
+        else if (uGlowSide == GLOW_SIDE_OUTSIDE)
+        {
+            result *= smoothstep(-sideBack, sideSoft - sideBack, d);
+        }
+        result *= smoothstep(-inHalf, inHalf, dIn);
+        result *= 1.0 - smoothstep(-outHalf, outHalf, dOut);
+    }
+
+    float alpha = clamp(max(result.r, max(result.g, result.b)), 0.0, 1.0);
+    // A write to the caller's framebuffer, so it is dithered, as the ring's own.
+    result = neonDither(result);
+    fragColor = vec4(result, alpha);
+}

@@ -1,16 +1,33 @@
 # Config Reference
 
-Complete field-by-field reference for `lib/include/core/config.h`.
+Complete field-by-field reference for `lib/include/config/config.h`.
 Headers are the source of truth; when this document drifts from them, the headers win.
+
+The machine-readable list of every field below (path, type, valid range, useful range) is the table in `lib/include/config/config-fields.h`; this document is the explanation.
 
 Related docs:
 
 * `effect-reference.md` - neon visual model and recipes (neon-focused).
 * `spotlight-renderer.md` - spotlight layer reference, cost measurements.
-* `implementation.md` - orchestrator, per-frame flow, C ABI staging.
+* `implementation.md` - orchestrator and per-frame flow.
 * `renderer/*-tuning.h` - shared CPU/GPU constants (caps, array sizes).
 
 ## Conventions used in this document
+
+* **Hard maxima (I112, I119).** Every size, strength and count that a
+  renderer multiplies has a finite maximum in the field table, so no product of
+  a few of them reaches a float-to-int cast or an allocation with a value no
+  frame needs: every non-negative px length (shape size and corner radius,
+  cutoff sizes and softnesses, `lineWidth`, `glowRadius`, `bandWidth`, the clip
+  area, a lamp's `throwLength` / `apertureWidth` / `bloomRadius`) is capped at
+  65536, every brightness / size multiplier (intensity, `bloomStrength`, arc
+  intensity, segment boost, the flare's size / intensity / spread /
+  ghostSpacing / colours, droplets `tint`, a lamp's intensity / bloom / tint)
+  at 1000, `filamentFalloff` at 32, `gradientLutSize` at 2048 and `lanes` at
+  64. Positions, offsets, angles, perimeter and stop positions, rates and
+  durations stay unbounded (finite only): a host may accumulate them. A range
+  column below that says `>= 0` for one of the capped fields means `0 ..` its
+  cap; `FieldDescriptor::max` is the exact value.
 
 * **Units** are stated per field. `px` means framebuffer pixels at
   `resolutionScale = 1.0`. Fractions in `[0, 1)` are perimeter positions.
@@ -20,10 +37,27 @@ Related docs:
   origin top-left, y-down.
 * **Color**: linear RGB(A) in `[0, 1]`. `ColorStop.color.a` is an emission
   scale, not a blend opacity (see below).
-* **Change detection**: `Config` and every sub-struct define `operator==`.
+* **Change detection**: `Config` and every sub-struct define `operator==`,
+  derived from the field table (`config/config-fields.h`, defined in
+  `lib/src/config/config-equality.cpp`): every leaf descriptor, then every
+  non-leaf member (a struct or a vector, one `FieldChild` row each).
   `EdgeLightingEffect::SetConfig` and `refreshActiveConfig` skip
-  `OnConfigChanged` when the composited config is equal. Adding a field
-  without adding it to `operator==` silently breaks rebuilds.
+  `OnConfigChanged` when the composited config is equal. A new field needs
+  its descriptor (or `FieldChild` row), and the `config-fields-completeness`
+  ctest fails until it has one, so equality cannot miss it.
+* **Help, hint and enum names (B4a)**: besides type and range, each field in the
+  table carries a one-sentence `help` (what it does and its unit; the tables
+  below are the long form of the same text), a widget `hint` where the type and
+  range alone pick the wrong control (`COLOR` for a [0, 1] colour, `COLOR_HDR`
+  for the lens flare colour, the ghost colour and a lamp's tint, `APP_POSITION` for a position in
+  app pixels, whose x and y a UI ranges over the viewport separately) and, for an
+  enum, the display `enumNames` ("Clockwise", "Keep inside"). A generic UI draws
+  its controls and tooltips from them (the demo's field panel does). They are
+  descriptions only: nothing here changes what a value does.
+* **Neon field paths**: the neon is a group. A field named `neon.X` or
+  `NeonConfig::X` below is a per-rect field at `neon.rects[i].X`
+  (`NeonRectConfig::X`); only `enable` and `resolutionScale` live on
+  `NeonConfig` itself. `Config::geometry` is `neon.rects[i].geometry`.
 * **Caps**: `MAX_SEGMENT_BOOSTS = 8`, `MAX_ARCS = 8` (`neon-tuning.h`),
   `SPOT_MAX_LAMPS = 8` (`spotlight-tuning.h`). Entries past the cap are
   ignored at draw time (neon logs a one-shot overflow warning).
@@ -41,9 +75,16 @@ pixels, so a slider there is dead travel. Three notations:
 | bold warning | Overrides the notation beside it. The value is neither clamped nor safe - see [Out-of-range values that are NOT clamped](#out-of-range-values-that-are-not-clamped) |
 | `no cap` | Keeps changing as far as was measured. Pick by look, not by limit |
 
-A clamp is applied at draw time - `Config` keeps whatever was written and
-`GetConfig` reads it back unchanged, so a clamped field does NOT round-trip
-to the clamped value.
+A clamp is applied at draw time - a config built by hand and drawn directly
+keeps whatever was written. Through `EdgeLightingEffect::SetConfig` (I118) the
+effect also sanitises what it is given: every numeric field outside its table
+row `[min, max]` is clamped to it, an infinity becomes the row's bound and a NaN
+becomes the field's default, so `GetConfig()` returns the sanitised base. The animated config
+is sanitised each frame for NaN and infinity only: a finite value an animation
+writes past a row passes through unclamped. `SanitizeConfig` (in `config-fields.h`)
+is the same function for a host that wants it. A field whose range here is
+tighter than its table row (a draw-time clamp) still does not round-trip to the
+clamped value.
 
 Every bound in the Range columns was verified by rendering: one offscreen
 900x640 frame per value, compared byte-for-byte. Section
@@ -89,7 +130,7 @@ differently for the two, the row says so.
 | `softness` | px, running outward from `size` | `>= 0`; width floored at 1 px | Feather width, same meaning for both layers: full strength at `size`, 50% at `size + softness/2`, gone at `size + softness`. At or above the floor it never eats into the first `size` px; below it the floored ramp is laid symmetrically about `size + softness/2` and so starts up to half a floor inside `size` - 0.5 px at softness 0 on a straight edge, ~0.7 px on a diagonal. All of it holds at every `resolutionScale`: the glow's floor is 1 destination px on both paths, and below `1.0` the edge is still drawn at destination resolution (by the blit, or by the full-res edge ring near the line), never into the reduced buffer - the pixels either side of `size` read the same at 0.5 and 0.25 as at 1.0 (20 px cutoff, either side, softness 0 / 4 / 16). A reduced scale changes the glow inside the band, not its edges; it used to blur them (56-63% just inside `size` at 0.25, softness 0) until `neon-resolution-scale-plan.md` step 2. The WIDTH is floored at 1 destination px so `0` is a pixel-tight AA edge at `size`, but the POSITION is not floored: every softness moves the edge out by `softness/2`, so small values are not interchangeable (glow, 420x300 rect, cutoff 12: `0` vs `0.1` differ by up to 8/255, `0.5` vs `1.0` by 39/255, while `1.0` vs `1.01` differ by 1/255). |
 
 Coverage applied to the graded output (not multiplied into linear emission
-ahead of the tone map). A cutoff on the side `glowSide` already culls is
+ahead of the tone map). A cutoff on the side `Shape::glowSide` already culls is
 ignored (subsumed): `OUTSIDE` subsumes `insideCutoff`, `INSIDE` subsumes
 `outsideCutoff`. The glow's pair never touches the opaque fill: the fill has
 its own pair, `NeonConfig.opaqueInsideCutoff / opaqueOutsideCutoff`, which
@@ -130,7 +171,9 @@ stop's hue, so the blend only changes saturation and value / lightness.
 ### ClipMode / ClipArea
 
 Shared rounded-rect mask shape. Today only `SpotlightConfig.clipArea` holds
-one, but nothing about the shape is spotlight-specific.
+one, but nothing about the shape is spotlight-specific. Its rectangle is its
+own unless `SpotlightConfig::clipFollowsShape` is on (E1), when position, size
+and corner radius come from a `Shape` and the feather and mode stay here.
 
 | Field | Unit | Range | Meaning |
 |---|---|---|---|
@@ -167,16 +210,7 @@ Travelling additive light. Composites additively, independent of
 | `boost` | absolute brightness | `>= 0`, no cap | Peak amplitude added on top of base arc. Default `0.0`. Negatives render as `0`; unclamped upward, so overlapping segments sum past `1` |
 | `colorStops` | head-to-tail stops | - | Across the segment span. Empty = inherit base gradient at touched samples |
 | `blendSpace` | enum | - | For `colorStops`. Ignored when empty |
-
-### PreservedSegment
-
-`{ id: uint32, segment: SegmentBoost }`. Id-addressed pool
-(`NeonConfig.preservedSegmentBoosts`) that survives transient-pool bulk
-overrides (clear/resize/rebuild of `segmentBoosts`). Ids from
-`SegmentUtils::AcquireSegment` - one past the highest live id, from 10 (1-9
-are reserved), or the lowest free id from 10 when the highest is already
-`0xFFFFFFFF` - stable for the entry lifetime, `0` = invalid, reusable after
-release. Same renderer effect as `SegmentBoost`.
+| `id` | `uint32`, `1 .. INT32_MAX` | read-only | Stable identity (B6): animations and the host name the light by it, not by slot. `0` = anonymous (never matched). A resize assigns it: one past the highest live id (past `INT32_MAX`, the lowest free), so an id freed at the top is reused. Part of equality; copying a light copies its id (uniqueness is not enforced) |
 
 ### Arc
 
@@ -190,13 +224,43 @@ Lit slice of the perimeter. Overlap resolves winner-take-all
 | `intensity` | multiplier | `>= 0`, no cap | Per-arc brightness, independent of `NeonConfig.intensity`. Negatives render as `0` (the slice goes dark) |
 | `colorStops` | head-to-tail stops | - | Across the arc span. Empty = inherit base gradient |
 | `blendSpace` | enum | - | For `colorStops`. Ignored when empty |
+| `id` | `uint32`, `1 .. INT32_MAX` | read-only | Stable identity (B6): animations and the host name the light by it, not by slot. `0` = anonymous (never matched). A resize assigns it: one past the highest live id (past `INT32_MAX`, the lowest free), so an id freed at the top is reused. Part of equality; copying a light copies its id (uniqueness is not enforced) |
 
 Examples: `{0, 1, 1}` full ring (default `arcs = {Arc{}}`), `{0, 0.5, 1}`
 first half, `{0.8, 0.4, 1}` wraps `0.8 -> 0.2`.
 
-## RectGeometry
+## Shape and RectGeometry
 
-Geometry of the target rectangle. Read by every renderer.
+Since E1 the outline is a **`Shape`**, not a part of a neon rect: `Config::shapes`
+holds them (default: ONE, of id 1; at most `MAX_SHAPES` = 8, enforced by the
+generic collection surface). A neon rect names the shape it is drawn on by
+`NeonRectConfig::shapeId`; `droplets.followShape`, `lensFlare.followShape`,
+`debug.shape` and, opt-in, `spotlight.clipShape` name theirs. Why a shape and
+not "the first rect's geometry": a layer can follow any outline, one outline can
+be drawn by two rects, and only the neon reads neon config. Field paths are
+`shapes[item].<field>`, addressed by `FieldIndex::item` (the slot) through the
+the field table and by shape id from an animation.
+
+**Resolving an id** (`Config::ResolveShape`, `GetShapeOf(rect)`): `0` means the
+first shape; an id no shape carries also gives the first shape (the layer logs it
+once per change); an empty `shapes` gives a default shape. `GetShape(id)` is the
+exact lookup and never finds 0. **Leaving the list repoints**: an erase or a
+resize that drops the tail sets every reference to a dropped id (rect `shapeId`,
+both `followShape`, `debug.shape`, `clipShape`) back to 0, so a later grow that
+reuses the id cannot retarget them. Erasing the FIRST shape therefore moves every
+0-reference onto the new first shape.
+
+| Field | Unit | Default | Range | Effect |
+|---|---|---|---|---|
+| `id` | uint | `1` for the default shape; one past the highest live id for a grown one | `1 ..` | Identity, read-only (B6 pattern: a resize assigns it, a generic set is refused). 0 is anonymous and never matched |
+| `enable` | bool | `true` | - | **Hides every follower while false**: the neon rects on it, the droplets, the flare and the debug box. A spotlight clip that follows the shape is NOT hidden (a lamp must never be suddenly unclipped). The neon's effective switch is layer AND rect AND shape |
+| `geometry` | `RectGeometry` | see below | - | Place and shape of the outline (moved here from `NeonRectConfig::geometry`) |
+| `glowSide` | enum | `BOTH` | - | Which side the glow AND the droplets' band live on (moved here from `NeonRectConfig`; two sides of one outline need two shapes) |
+| `glowSideSoftness` | px total, into lit side | `0.0` | `>= 0`, floored at 1 destination px | One-sided cut feather (moved here). Ignored when `BOTH` |
+
+**`Shape::glowSideSoftness` behaviour:** floored at 1 destination px - `0`, `0.5` and `1.0` are identical, `1.05` is the first that differs; the cut is coverage on the graded output, not a multiply ahead of the tone map.
+
+`RectGeometry` (`Shape::geometry`):
 
 | Field | Unit | Default | Range | Renderer effect |
 |---|---|---|---|---|
@@ -205,36 +269,53 @@ Geometry of the target rectangle. Read by every renderer.
 | `cornerRadius` | px | `40` | `[0, min(w,h)/2]` | Corner rounding. `0` = sharp. Clamped internally at every consumer; `Config` value itself is never rewritten. On a 420x300 rect, `150`, `151` and `400` render identically |
 | `winding` | enum | `COUNTER_CLOCKWISE` | - | Perimeter traversal direction |
 
-## NeonConfig -> NeonRenderer
+## NeonConfig and NeonRectConfig -> NeonRenderer
 
-Filament (bright line) + halo (sharp colored glow) + bloom (wide spill),
-summed in HDR and tone-mapped together. Also owns the opaque fill pass
-(`black-rect.frag`).
+The neon is a GROUP: `NeonConfig` holds the layer's two fields and a vector of
+per-rect configs, drawn back to front. Every other table row below is a field
+of `NeonRectConfig` and is reached as `config.neon.rects[i].<field>`
+(`rects[0]` is the one a single-rect host uses).
+
+```cpp
+typedef struct NeonConfig {
+    bool  enable = false;                        // the LAYER switch
+    float resolutionScale = 0.5f;                // the LAYER's scale (D2)
+    std::vector<NeonRectConfig> rects{1};        // one rect with today's defaults
+} NeonConfig;
+```
 
 | Field | Unit | Default | Range | Effect |
 |---|---|---|---|---|
-| `enable` | bool | `false` | - | Master switch. Nothing draws when false |
-| `resolutionScale` | fraction `(0, 1]` | `0.5` | `[0.001, 1.0]`, useful `0.25-1.0` | One path at every scale (the direct path at `1.0` was removed in I57; `1.0` is the same passes with a full-size buffer). The gather runs alone into a small buffer at its own coarse scale (about 2 texels per colour kernel, `GetGatherScale`), the glow is shaded from it into an offscreen buffer at that fraction, then bilinear-blitted (`neon-blit.frag`) everywhere except a thin ring around the edge, which is re-shaded at full res from the same gather result (`neon.frag`, second program object). Buys the gather loop (~95% of the cost) almost entirely, and the rest of the shading on (1 - scale^2) of the glow. Clamped at draw time; `>= 1.0` all identical, `<= 0.001` all identical (a 1 px buffer). Within 2/255 of `1.0` down to `0.125` on the comparison page's scenes, except a 160 x 96 rect (4 at `0.25`, 10 at `0.125`) - the error grows as the rect shrinks (20 x 17: 18 / 53 / 93 at `0.5` / `0.25` / `0.125`), so keep small rects at `1.0`; before the edge ring the defaults sat 7/255 away at `0.5` and 25 at `0.25`. NOT a guaranteed saving: the ring and the blit are a fixed cost, so a tight cutoff band rendered ~2x SLOWER below `1.0` on an AMD 5300M (before the ring and blit were bounded to the lit band, which took 44% off that scene at `0.25` on llvmpipe), and a soft filament (`filamentFalloff` < ~0.3) widens the ring. Memory below `1.0`: an RGBA8 buffer over what the blit reads, never more than the whole viewport at that fraction, plus an RGBA16F gather buffer (two attachments with segments) over the glow - at 1920 x 1080 and `0.5`, 2.15 MB for a full-screen rect, 1.8 MB for a 900 x 540 one, against 4.1 MB before `neon-resolution-scale-plan.md` section 13. See `neon-resolution-scale-comparison.html` |
+| `NeonConfig::enable` | bool | `false` | - | Layer master switch. Nothing draws when false. The layer is on while this is set AND some rect is enabled (`Config::IsAnyNeonEnabled()`) |
+| `NeonConfig::rects` | `vector<NeonRectConfig>` | one default rect | `0 .. MAX_NEON_RECTS` (16) drawn | Back to front: `rects[0]` first. The glows of the backmost four drawing rects add; each later rect goes over everything behind it. Entries past the cap are ignored and logged once per change of the count. **Empty is legal (D10) and draws nothing**; every consumer is safe on it (renderers read a default rect, animations do nothing) |
+| `NeonConfig::resolutionScale` | fraction `(0, 1]` | `0.5` | `[0.125, 1.0]`, useful `0.25-1.0` | One path at every scale (the direct path at `1.0` was removed in I57; `1.0` is the same passes with a full-size buffer). The gather runs alone into a small buffer at its own coarse scale (about 2 texels per colour kernel, `GetGatherScale`), the glow is shaded from it into an offscreen buffer at that fraction, then bilinear-blitted (`neon-blit.frag`) everywhere except a thin ring around the edge, which is re-shaded at full res from the same gather result (`neon.frag`, second program object). Buys the gather loop (~95% of the cost) almost entirely, and the rest of the shading on (1 - scale^2) of the glow. Clamped at draw time; `>= 1.0` all identical, `<= 0.125` all identical. Within 2/255 of `1.0` down to `0.125` on the comparison page's scenes, except a 160 x 96 rect (4 at `0.25`, 10 at `0.125`) - the error grows as the rect shrinks (20 x 17: 18 / 53 / 93 at `0.5` / `0.25` / `0.125`), so keep small rects at `1.0`; before the edge ring the defaults sat 7/255 away at `0.5` and 25 at `0.25`. NOT a guaranteed saving: the ring and the blit are a fixed cost, so a tight cutoff band rendered ~2x SLOWER below `1.0` on an AMD 5300M (before the ring and blit were bounded to the lit band, which took 44% off that scene at `0.25` on llvmpipe), and a soft filament (`filamentFalloff` < ~0.3) widens the ring. Memory below `1.0`: an RGBA8 buffer over what the blit reads, never more than the whole viewport at that fraction, plus an RGBA16F gather buffer (two attachments with segments) over the glow - at 1920 x 1080 and `0.5`, 2.15 MB for a full-screen rect, 1.8 MB for a 900 x 540 one, against 4.1 MB before `neon-resolution-scale-plan.md` section 13. See `neon-resolution-scale-comparison.html` |
+
+
+Everything below is per rect (`NeonRectConfig`). Filament (bright line) + halo
+(sharp colored glow) + bloom (wide spill), summed in HDR and tone-mapped
+together. Also owns the opaque fill pass (`neon-fill.frag`).
+
+| Field | Unit | Default | Range | Effect |
+|---|---|---|---|---|
+| `shapeId` | uint | `0` | `>= 0`, soft `0-64` | The `Shape` this rect is drawn on (since E1; geometry, `glowSide`, `glowSideSoftness` and the shape's switch live there). `0` means the first shape and a dangling id falls back to it; two rects may share a shape |
+| `enable` | bool | `true` | - | This rect's own switch: a disabled rect draws nothing and releases its buffers, the others are unaffected |
 | `numSamples` | int | `128` (`NEON_MAX_LOOP_SAMPLES`) | `[1, 128]`, converged `>= 96` | Gather samples per fragment. Lower = faster + grainier halo. `128`, `129` and `512` are identical; so are `0` and `1`. Against `128`: `96` is 1/255, `64` is 3/255, `32` is 12/255, `16` is 29/255 |
-| `gradientLutSize` | texels | `256` | `>= 4`, no cap; converged `>= 128` | Baked ring LUT width. Size change snaps, never cross-fades. Floored at 4 (`1` through `4` identical, `5` is the first that differs); there is NO upper clamp - the demo's `32-256` slider is a UI choice, and `512`/`4096` do render (3/255 and 5/255 past `256`) |
+| `gradientLutSize` | texels | `256` | `4 .. 2048`; converged `>= 128` | Baked ring LUT width. Size change snaps, never cross-fades. Floored at 4 (`1` through `4` identical, `5` is the first that differs); the maximum is 2048, the texture size GLES 3.0 guarantees (a wider ring may not upload), and the field table, `BakeRing`, `GradientRingLUT::Show` and the effect's fade bookkeeping all clamp to it; the demo's `32-256` slider is a UI choice, and `512` renders 3/255 off `256` |
 | `opaqueMode` | enum | `NONE` | - | Fill geometry (see `OpaqueMode`) |
 | `opaqueColor` | linear `vec4` | `(0,0,0,1)` | `.rgb` `[0, 1]` | Fill color. `.rgb` used today, `.a` reserved |
 | `opaqueInsideCutoff` | `Cutoff` | `{false, 0, 0}` | see `Cutoff` | The FILL's interior cap: `INSIDE/BOTH` fills are solid down to `d = -size` and gone at `d = -(size + softness)`. Independent of the glow's `insideCutoff`. `enable = false` lets an `INSIDE` fill cover the whole rect. `softness` is the fill feather on this side, width floored at 1 destination px. It feathers the fill's **coverage alpha** as well as its colour, so with `opaqueColor` equal to the backdrop it is invisible on an opaque window and still the visible edge over a transparent surface |
 | `opaqueOutsideCutoff` | `Cutoff` | `{false, 0, 0}` | see `Cutoff` | The FILL's exterior cap: `OUTSIDE/BOTH` fills are solid out to `d = +size` and gone at `d = +(size + softness)`. Independent of the glow's `outsideCutoff`. `enable = false` lets an `OUTSIDE` fill run to the viewport edge. `softness` as on `opaqueInsideCutoff`, set per side |
 | `lineWidth` | px | `4.0` | `>= 0`, no cap | Filament width. Peak always `1.0`, only width changes. `0` = no line (negatives too); past `min(w,h)` the line has swallowed the rect and only its outer edge still moves |
-| `filamentFalloff` | shape `N = 2*falloff` | `1.0` | `>= 0.001`, no cap | `0.5` Laplace / `1.0` Gaussian / `2.0` flat-top / `>3` near-rectangular. Sides only, peak fixed. Floored at `1e-3` (`0`, `0.0005`, `0.001` identical); above ~4 the profile is already rectangular and only its edge keeps sharpening |
+| `filamentFalloff` | shape `N = 2*falloff` | `1.0` | `0.001 .. 32` | `0.5` Laplace / `1.0` Gaussian / `2.0` flat-top / `>3` near-rectangular. Sides only, peak fixed. Floored at `1e-3` (`0`, `0.0005`, `0.001` identical); above ~4 the profile is already rectangular and only its edge keeps sharpening |
 | `intensity` | multiplier | `1.0` | `0` and up, no cap. **Negatives break the output** | Master arc emission multiplier (filament + halo + bloom). Segments bypass it. Never saturates - the tone map keeps moving the outer fringe at `4096`. Core white-out starts near `8` |
 | `glowRadius` | px | `5.0` | `>= 0`, no cap | Halo reach. Also seeds bloom and corner cross-fade widths. `0` = filament only (halo/bloom gated by `GLOW_GATE_FADE_PX`; negatives read as `0`). Sizes the draw quad as `glowRadius * 48 * (1 + bloomStrength * intensity)` px, so it also sets the distance past which a cutoff is a no-op |
 | `bloomStrength` | unitless | `0.30` | `0` and up, no cap. **Negatives break the output** | Wide spill on top of halo. `0` = halo only, `1+` = strong wash. Still changing at `1024` |
-| `glowSide` | enum | `BOTH` | - | Which side emits |
-| `glowSideSoftness` | px total, into lit side | `0.0` | `>= 1` | One-sided cut feather. Floored at 1 destination px: `0`, `0.5` and `1.0` are identical, `1.05` is the first that differs. Ignored when `BOTH`. Coverage on graded output |
 | `insideCutoff` | `Cutoff` | `{false, 0, 0}` | see `Cutoff` | Glow interior cap. Does not shape the fill (see `opaqueInsideCutoff`). A complete no-op under `glowSide = OUTSIDE` - byte-identical at every size |
 | `outsideCutoff` | `Cutoff` | `{false, 0, 0}` | see `Cutoff` | Glow exterior cap. Also sizes the draw quad (far-exterior rasteriser cull). Does not shape the fill (see `opaqueOutsideCutoff`). No-op under `glowSide = INSIDE` |
 | `blendSpace` | enum | `RGB` | - | Base-ring interpolation space |
-| `colorStops` | ring stops | R/G/B/Y at `0/.25/.5/.75` | `>= 1` stop, no cap | Base gradient. 1 = solid, 2 = gradient, 3+ = multi-stop circular. No cap measured - 64 stops still differ from 32, bounded in practice by `gradientLutSize` texels |
+| `colorStops` | ring stops | R/G/B/Y at `0/.25/.5/.75` | `>= 1` stop, C cap 128 | Base gradient. 1 = solid, 2 = gradient, 3+ = multi-stop circular. No cap measured - 64 stops still differ from 32, bounded in practice by `gradientLutSize` texels |
 | `hueRotationRate` | rev/sec | `0.5` | no cap; sign = direction | Gradient scroll around perimeter. `0` = static (the hue phase `uHuePhase` is then 0 at every time, so time never re-bakes the emission pre-pass). `+` with winding |
-| `segmentBoosts` | transient pool | empty | first 8 entries | Index-addressed hotspots, freely overwritten |
-| `preservedSegmentBoosts` | id pool | empty | shares the same 8 | Id-addressed hotspots, override-proof. Merged with transient via `FillEffectiveSegments`, share `MAX_SEGMENT_BOOSTS = 8` slots |
+| `segmentBoosts` | hotspots | empty | first 8 entries | Hotspots addressed by `SegmentBoost::id` (B6: the separate id pool and its `FillEffectiveSegments` merge are gone - ids on every light made one pool enough). Cap `MAX_SEGMENT_BOOSTS = 8` in list order, entries 9+ dropped |
 | `arcs` | slices | `{Arc{}}` full ring | first 8 entries | Gating. Cap `MAX_ARCS = 8` - entries 9+ are dropped byte-for-byte, with one logged warning |
 | `colorTransitionDuration` | sec | `0.3` | `>= 0` | Whole-LUT cross-fade on stop/blend change. `0` = snap. Works across count/position changes |
 
@@ -313,10 +394,12 @@ the four coverage terms:
 | `showColorStops` | bool | `false` | Disc per stop at perimeter pos (`neon-stop-marker.frag`) |
 | `showWireframe` | bool | `true` | 1 px `GL_LINE_LOOP` sharp box (`wireframe.frag`). Extent, not rounded outline, so it compares against the neon trace. Draws over glow (layer is last) |
 | `wireframeColor` | linear `vec4` | `(0,1,0,1)` | Box color |
-| `opaqueOnly` | bool | `false` | Neon debug mode (read by `NeonRenderer`, not the overlay): fill only, skip filament/halo/bloom. Suppresses strip + markers (no glow to annotate), box survives. No-op when `opaqueMode == NONE`. Not in C API. Safe to toggle per-frame (no rebuild) |
+| `shape` | uint | `0` | The `Shape` the bounding box is drawn around; `0` = the first shape. A disabled shape hides the box |
+| `rect` | int | `0` | Index of the neon rect (into `neon.rects`, `[0, MAX_NEON_RECTS - 1]`, clamped to the group) the colour strip, stop dots and hue annotate. The debug layer is the one layer that reads a neon rect, because it needs the rect's colour stops, blend space and hue rate |
+| `opaqueOnly` | bool | `false` | Neon debug mode (read by `NeonRenderer`, not the overlay): fill only, skip filament/halo/bloom. Suppresses strip + markers (no glow to annotate), box survives. No-op when `opaqueMode == NONE`. Safe to toggle per-frame (no rebuild) |
 
-Strip + markers annotate the glow: suppressed when neon off or `opaqueOnly`.
-Box annotates geometry: survives both. Always full-res.
+Strip + markers annotate the glow of `debug.rect`: they show only while THAT rect is drawn (layer on, the rect on, its shape on, not `opaqueOnly`); before E1 any rect being on was enough, which drew the strip for a rect that was off.
+Box annotates the geometry of `debug.shape`: survives `opaqueOnly` and a disabled neon, hidden by a disabled shape. Always full-res.
 
 ## DropletsConfig -> DropletsRenderer
 
@@ -330,10 +413,11 @@ single-px features a blit would erase).
 | `enable` | bool | `false` | - | Master switch |
 | `amount` | `[0, 1]` | `0.7` | `[0, 1]` | Density. Low = static condensation, high = +2 trickling layers with trails. Saturates at `1` - `1.2`, `2.0`, `4.0` identical |
 | `speed` | multiplier | `1.0` | no cap; time only. **No effect on a still frame** | Trickle pace. `0` freezes. Purely a time multiplier: at a fixed clock every value renders the same pixels, so it changes the animation rate and nothing else |
-| `lanes` | int `>= 1` | `1` | `>= 1`, no cap | Lanes across band. Cell width = `bandWidth / lanes` px. Floored at 1 (`-4`, `0`, `1` identical). No convergence upward - each count re-tiles to a different drop layout, so `128` is as different from `96` as `2` is from `1` |
-| `bandWidth` | px | `24.0` | `>= 1`, no cap | Band thickness and drop-size scale. Floored at 1 px (`0`, `0.5`, `1.0` identical). Side from `neon.glowSide` (`OUTSIDE` outward, `INSIDE` inward, `BOTH` straddled) |
+| `lanes` | int `>= 1` | `1` | `1 .. 64` | Lanes across band. Cell width = `bandWidth / lanes` px. Floored at 1 (`-4`, `0`, `1` identical). No convergence upward - each count re-tiles to a different drop layout, so `64` is as different from `48` as `2` is from `1` |
+| `bandWidth` | px | `24.0` | `>= 1`, no cap | Band thickness and drop-size scale. Floored at 1 px (`0`, `0.5`, `1.0` identical). Side from the followed shape's `glowSide` (`OUTSIDE` outward, `INSIDE` inward, `BOTH` straddled) |
 | `bandOffset` | px | `0.0` | no cap, both signs | Gap between rect edge and band inner boundary |
 | `tint` | linear `vec4` | `(0.85,0.90,1.0,1.0)` | `.rgb` `>= 0` | Body tint multiplier (`.rgb` used, `.a` reserved). Rim/spec stay white |
+| `followShape` | uint | `0` | `>= 0`, soft `0-64` | The `Shape` the band follows (place, size, corner radius, side); `0` = the first shape. A disabled shape hides the layer |
 
 `droplets-tuning.h:DROPLET_BAND_GUARD = 0.25` band widths: shader/quad must
 agree or the band clips to a straight line.
@@ -348,6 +432,7 @@ differ; shader is scale-invariant, low-frequency light).
 | Field | Unit | Default | Range | Effect |
 |---|---|---|---|---|
 | `enable` | bool | `false` | - | Master switch |
+| `followShape` | uint | `0` | `>= 0`, soft `0-64` | The `Shape` the sun rides; `0` = the first shape. A disabled shape hides the layer |
 | `perimeterPosition` | `[0, 1)` | `0.0` | wraps | Sun pos along perimeter. `0` = top-left, follows `winding`. Via `GetPointOnRectangle` |
 | `perimeterOffset` | px signed | `0.0` | `>= -min(w,h)/2`, no outward cap | Distance from edge. `+` outward, `-` inward. Rides constant-distance offset curve at constant arc-length speed. Below `-cornerRadius` clamps corners square; at `-min(w,h)/2` the inward curve has collapsed to the rect's centre and everything further in is identical (measured `-150` = `-400` on a 420x300 rect) |
 | `size` | scale | `1.0` | `>= 0`, no cap | Sun disc radius. Brightness separate (`intensity`; softening floor keeps peak finite). Ray extent (global envelope) and ghosts unaffected. Negatives render as `0` |
@@ -362,7 +447,7 @@ differ; shader is scale-invariant, low-frequency light).
 | `flareCenter` | normalized y-down | `(0.5,0.5)` | no cap | Ghost pivot/axis reference. Sun rays unaffected |
 | `rayDensity` | `[0, 1]` | `0.25` | `[0, 1]`, 81 slots | Ray angular density, quantised to `round(density * 80)` slots, floored at 1. `0` = 1 broad ray. Saturates at `1` (`1.5`, `3`, `10` identical). Per-slot random length, so slot count != visible spike count, and a `0.0125` step is one slot |
 | `rotationRate` | rev/sec | `0.0` | no cap; sign = direction | Sun/ray rotation (`+` = CCW screen). Ghosts stay on axis |
-| `resolutionScale` | fraction `(0, 1]` | `1.0` | `[0.001, 1.0]`, useful `0.25-1.0` | `1.0` = direct. Below = `scale^2` fragments + blit. Clamped; `>= 1` all identical, `<= 0.001` all identical. Costs more than neon's does: `0.5` sits 14/255 from `1.0` |
+| `resolutionScale` | fraction `(0, 1]` | `1.0` | `[0.125, 1.0]`, useful `0.25-1.0` | `1.0` = direct. Below = `scale^2` fragments + blit. Clamped; `>= 1` all identical, `<= 0.125` all identical. Costs more than neon's does: `0.5` sits 14/255 from `1.0` |
 
 Ghost distance/color baked on CPU into std140 `GhostBlock`
 (`BakeGhostTable`, gated on `ghostOffset/ghostColor/ghostTint` only).
@@ -406,7 +491,9 @@ Layer (`SpotlightConfig`):
 | `enable` | bool | `false` | - | Master switch |
 | `lamps` | list | empty | first 8 entries | Past `SPOT_MAX_LAMPS = 8` ignored - entries 9+ dropped byte-for-byte, with one logged warning |
 | `clipArea` | `ClipArea` | `0x0 KEEP_INSIDE` | see `ClipArea` | Cut region. `KEEP_INSIDE` also narrows strips (buys fragments back); `KEEP_OUTSIDE` unbounded, cannot |
-| `resolutionScale` | fraction `(0, 1]` | `1.0` | `[0.125, 1.0]` | Same two-path shape as neon/flare, no uniform differs (scale in viewport transform only). Floor is `0.125`, not neon's `0.001` - `0.001` through `0.125` are identical and `0.126` is the first that differs. Fixed blit floor (~922k frags at 720p) so only large rigs win; default `1.0`. Held at `1.0` while any enabled lamp is `clipped` (value kept, transitions logged) |
+| `clipFollowsShape` | bool | `false` | - | While on, `clipArea` takes its position, width, height and corner radius from the shape `clipShape` names; its `edgeSoftness` and `mode` stay its own. A moving shape moves the clip and rebuilds the strips. A disabled shape does NOT unclip |
+| `clipShape` | uint | `0` | `>= 0`, soft `0-64` | The `Shape` the clip follows while `clipFollowsShape` is on; `0` = the first shape |
+| `resolutionScale` | fraction `(0, 1]` | `1.0` | `[0.125, 1.0]` | Same two-path shape as neon/flare, no uniform differs (scale in viewport transform only). `0.001` through `0.125` are identical and `0.126` is the first that differs. Fixed blit floor (~922k frags at 720p) so only large rigs win; default `1.0`. Held at `1.0` while any enabled lamp is `clipped` (value kept, transitions logged) |
 
 Caller owns GL state the pass assumes and never sets: cull off (or
 front-face surviving CCW strips), full color+alpha mask, `FUNC_ADD`, no
@@ -440,31 +527,31 @@ bound render the same pixels, so the slider past it is dead.
 | Field | Clamp | Where it comes from | Evidence |
 |---|---|---|---|
 | `geometry.cornerRadius` | `[0, min(w,h)/2]` | every consumer | `150` = `151` = `400` on 420x300 |
-| `ClipArea.cornerRadius` | `[0, min(w,h)/2]` | `spotlight-renderer.cpp` | `200` = `201` = `900` on a 500x400 area |
-| `neon.resolutionScale` | `[0.001, 1.0]` | `MIN_RESOLUTION_SCALE` | `0.0005` = `0.001`; `1.0` = `1.5` = `4.0` |
-| `lensFlare.resolutionScale` | `[0.001, 1.0]` | `MIN_FLARE_RESOLUTION_SCALE` | same shape |
+| `ClipArea.cornerRadius` | `[0, min(w,h)/2]` | `DeriveClip` in `spotlight-strips.cpp` | `200` = `201` = `900` on a 500x400 area |
+| `neon.resolutionScale` | `[0.125, 1.0]` | `MIN_RESOLUTION_SCALE` | `0.001` = `0.125`; `1.0` = `1.5` = `4.0` |
+| `lensFlare.resolutionScale` | `[0.125, 1.0]` | `MIN_RESOLUTION_SCALE` | same shape |
 | `spotlight.resolutionScale` | `[0.125, 1.0]` | `MIN_RESOLUTION_SCALE` | `0.001` = `0.0625` = `0.125`; `0.126` differs by 7/255 |
 | `neon.numSamples` | `[1, 128]` | `NEON_MAX_LOOP_SAMPLES` | `0` = `1`; `128` = `129` = `512` |
-| `neon.gradientLutSize` | `>= 4`, no upper | `gradient-ring-lut.h:61` | `1` = `2` = `3` = `4`; `5` differs. `512` differs from `256` by 3/255, `4096` from `1024` by 1/255 |
+| `neon.gradientLutSize` | `4 .. 2048` | `gradient-ring-lut.h:61` | `1` = `2` = `3` = `4`; `5` differs. `512` differs from `256` by 3/255; widths past 2048 clamp to it |
 | `neon.filamentFalloff` | `>= 0.001` | `neon-renderer.cpp:887` | `0` = `0.0005` = `0.001` |
 | `neon.lineWidth` | `>= 0` | shader gate | `-8` = `-1` = `0` (no filament) |
 | `neon.glowRadius` | `>= 0` | shader gate | `-20` = `-1` = `0` |
-| `neon.glowSideSoftness` | `>= 1 px` | one destination px (the pixel-width floor, `sdRoundBoxFwidth`, in `neon.frag` or `neon-blit.frag`) | `0` through `1.0` identical; `1.05` differs |
+| `shapes[].glowSideSoftness` | `>= 1 px` | one destination px (the pixel-width floor, `sdRoundBoxFwidth`, in `neon.frag` or `neon-blit.frag`) | `0` through `1.0` identical; `1.05` differs |
 | `ColorStop.color.a` | `[0, 1]` | LUT bake | `1.0` = `1.5` = `4.0` |
 | `Arc.length` | `[0, 1]` | perimeter walk | `1.0` = `1.5` = `2.0` |
 | `Arc.intensity` | `>= 0` | mask fold | `-4` = `-1` = `0` |
 | `SegmentBoost.boost` | `>= 0` | bell amplitude | `-4` = `-1` = `0` |
 | `droplets.amount` | `[0, 1]` | layer gates | `1.0` = `1.2` = `4.0` |
-| `droplets.lanes` | `>= 1` | `droplets-renderer.cpp:140` | `-4` = `0` = `1` |
+| `droplets.lanes` | `1 .. 64` | `droplets-renderer.cpp:140` | `-4` = `0` = `1` |
 | `droplets.bandWidth` | `>= 1 px` | `droplets-renderer.cpp:47` | `0` = `0.5` = `1.0` |
 | `lensFlare.rayDensity` | `[0, 1]` | `lens-flare-renderer.cpp:312` | `1.0` = `1.5` = `10.0` |
 | `lensFlare.size` | `>= 0` | disc radius | `-2` = `-0.5` = `0` |
-| `SpotLight.beamAngle` | `[0, 170]` deg | `spotlight-renderer.cpp:362` | `170` = `171` = `180` = `360` |
+| `SpotLight.beamAngle` | `[0, 170]` deg | `DeriveLamp` in `spotlight-strips.cpp` | `170` = `171` = `180` = `360` |
 | `SpotLight.throwLength` | `>= 1 px` | `SPOT_MIN_THROW` | `0` = `0.5` = `1.0` |
 | `SpotLight.apertureWidth` | `>= 1 px` | `SPOT_MIN_APERTURE` | `0` = `0.5` = `1.0` |
-| `SpotLight.bloomRadius` | `>= 1 px` | `spotlight-renderer.cpp:375` | `0` = `0.5` = `1.0` |
-| `SpotLight.softness` | `[0, 1]` | `spotlight-renderer.cpp:409` | `-1` = `0`; `1.0` = `1.5` = `3.0` |
-| `SpotLight.spreadFalloff` | `[0, 2]` | `spotlight-renderer.cpp:371` | `2.0` = `3.0` = `4.0` |
+| `SpotLight.bloomRadius` | `>= 1 px` | `DeriveLamp` in `spotlight-strips.cpp` | `0` = `0.5` = `1.0` |
+| `SpotLight.softness` | `[0, 1]` | `DeriveLamp` in `spotlight-strips.cpp` | `-1` = `0`; `1.0` = `1.5` = `3.0` |
+| `SpotLight.spreadFalloff` | `[0, 2]` | `DeriveLamp` in `spotlight-strips.cpp` | `2.0` = `3.0` = `4.0` |
 | `SpotLight.colorTemp` | `[1800, 8000]` K | `KELVIN_TABLE` ends | `500` = `1700` = `1800`; `8000` = `8100` = `10000` |
 | `arcs` / `segmentBoosts` / `lamps` | first 8 | the three `MAX_*` caps | holding the first 8 fixed, `8` = `9` = `24`, exactly |
 
@@ -596,8 +683,8 @@ not in the ones that clamp.
 
 ```cpp
 typedef struct Config {
-    RectGeometry geometry;
-    NeonConfig neon;
+    std::vector<Shape> shapes;  // the outlines (E1): one of id 1 by default
+    NeonConfig neon;          // the group: layer enable, scale, rects (each names a shape)
     DebugConfig debug;
     DropletsConfig droplets;
     LensFlareConfig lensFlare;
@@ -605,7 +692,42 @@ typedef struct Config {
 } Config;
 ```
 
-Renderers composite by blending in registration order (demo default:
-neon, droplets, flare, spotlight, debug last so annotations sit on top).
-Core also supports `AddRenderer / GetLayerOrder / SetLayerOrder` by
-`RendererLayer`. Enable any subset.
+`Config::geometry`, `Config::extraNeons` and `NeonRect` of the first several-rects
+build are gone (step 2b); since E1 the geometry is a field of each `Shape` in `Config::shapes`, which a rect names by `shapeId`.
+Accessors: `GetNeonRect(i)` (rect `i`, or `nullptr` for an index that is negative or
+past the group - the ONE place the animations turn a target index
+into a rect), `GetNeonRectOrDefault(i)`, `GetShape(id)` (exact, never 0), `ResolveShape(id)`
+and `GetShapeOf(rect)` (what the droplets, lens flare, spotlight clip and debug
+layers read; `GetPrimaryGeometry()` is removed), `GetDrawnNeonRectCount()` (`rects.size()` clamped to
+`MAX_NEON_RECTS`) and `IsAnyNeonEnabled()`.
+
+| Constant | Type | Value | Notes |
+|---|---|---|---|
+| `MAX_NEON_RECTS` | `constexpr int` | `16` | Caps `rects.size()`; cost grows about linearly with the count |
+
+Rules for several rects:
+
+- `NeonConfig::resolutionScale` is layer-wide, one field of the group.
+- `opaqueMode == ALL` clears the whole viewport, so it is honoured only on the
+  backmost ENABLED rect; on any other it is drawn as `NONE` (logged once per
+  change). A disabled rect does not count: the rect behind it inherits the
+  right.
+- A rect's `enable` is its own, and its shape's (`Shape::enable`) hides it too: a
+  rect draws while the layer, the rect AND its shape are on, and that is what
+  counts for the drawn set, the `OpaqueMode::ALL` owner and
+  `IsAnyNeonEnabled()`. The glow layer is on while `NeonConfig::enable` is set
+  and any drawn rect is.
+- `debug.opaqueOnly` is layer-wide.
+- The droplets, lens flare, debug box (and, opt-in, the spotlight clip) follow
+  the shape they name (E1; before it, `rects[0].geometry`, D4); with `shapes`
+  empty they read a default `Shape`, and with `rects` empty they are unaffected.
+- The neon's shared buffer holds every rect that draws, back to front,
+  premultiplied over: with one rect drawing it is that rect's own reduced
+  buffer (whichever index it has - a disabled rect 0 no longer hides a drawing
+  rect 1), with two or more a combined buffer drawn from theirs
+  (`neon-combine.frag`, only on frames where one of them changed). It is not
+  ready while no rect draws: the layer off, `debug.opaqueOnly`, every rect
+  disabled or `rects` empty.
+- An animation writes the rect `Animation::GetNeonTarget()` names (default 0);
+  one whose rect does not exist writes nothing. `AnimationGroup::SetNeonTarget`
+  forwards to the children it holds.

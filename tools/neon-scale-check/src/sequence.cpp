@@ -1,13 +1,16 @@
-#include "sequence.h"
+#include "modes.h"
+
+#include "sequence-steps.h"
 
 #include "harness.h"
-#include "scenes.h"
+#include "buffer-probe.h"
 
-#include "core/shared-buffer-registry.h"
-#include "core/shared-buffer.h"
+#include "pass-recorder.h"
+
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
-#include "renderer/neon-renderer.h"
+#include "gl/capture-util.h"
+#include "renderer/neon/neon-rect-types.h"
 
 #include <algorithm>
 #include <cmath>
@@ -15,7 +18,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
-#include <random>
 #include <string>
 #include <vector>
 
@@ -36,646 +38,6 @@ namespace NeonScaleCheck
 
         /// Failures listed per run before the rest are only counted.
         const int REPORT_LIMIT = 12;
-
-        const float DT = 1.0f / 60.0f;
-
-        /// The frames the sequences draw into: the page's, two smaller ones of
-        /// other aspects, and an odd size, so a resize changes the reduced
-        /// buffer's texel count by a fraction.
-        const int VIEWPORTS[][2] = {{1280, 720}, {960, 540}, {800, 600}, {1023, 577}};
-        const int VIEWPORT_COUNT = 4;
-
-        /// Uniform floats from mt19937's raw 32 bits, as `partition` draws
-        /// them: a seed names the same sequences on every platform.
-        class Random
-        {
-        public:
-            explicit Random(uint32_t seed)
-                : mEngine(seed)
-            {
-            }
-
-            float Uniform(float lo, float hi)
-            {
-                return lo + (hi - lo) * static_cast<float>(mEngine() >> 8) * (1.0f / 16777216.0f);
-            }
-
-            uint32_t Pick(uint32_t count) { return mEngine() % count; }
-
-            bool Chance(float p) { return Uniform(0.0f, 1.0f) < p; }
-
-        private:
-            std::mt19937 mEngine;
-        };
-
-        /// One frame of a sequence: the config, the frame it is drawn into,
-        /// and what changed on it.
-        typedef struct Step
-        {
-            Config config;
-            glm::ivec2 viewport{0};
-            std::string events;
-            bool intensityMoved = false;
-        } Step;
-
-        /// A config animated by one field over a stretch of frames.
-        typedef struct Anim
-        {
-            int frames = 0; ///< Left to run; 0 when idle.
-            float rate = 0.0f;
-            int index = 0;
-            glm::vec2 velocity{0.0f};
-        } Anim;
-
-        /// The random config sequence. Every frame either holds (a stretch of
-        /// 1-6 unchanged frames, where the renderer's skips take over), or
-        /// steps the animations running and maybe starts one, plus at most a
-        /// few discrete changes.
-        class SequenceGenerator
-        {
-        public:
-            explicit SequenceGenerator(uint32_t seed)
-                : mRng(seed)
-            {
-                mConfig = BaseConfig();
-                const int sceneCount = int(sizeof(SCENES) / sizeof(SCENES[0]));
-                SCENES[mRng.Pick(uint32_t(sceneCount))].apply(mConfig);
-                pickViewport();
-                mConfig.neon.resolutionScale = SCALES[mRng.Pick(SCALE_COUNT)];
-                mConfig.neon.hueRotationRate = mRng.Chance(0.5f) ? 0.5f : 0.0f;
-                // Keep the scene's bloom inside what INTENSITY_TOLERANCE covers.
-                mConfig.neon.bloomStrength = std::min(mConfig.neon.bloomStrength, 1.5f);
-                randomRect();
-                if (mRng.Chance(0.5f))
-                {
-                    randomArcs();
-                }
-                if (mRng.Chance(0.4f))
-                {
-                    addSegment();
-                }
-            }
-
-            Step Next()
-            {
-                Step step;
-                const float intensityBefore = mConfig.neon.intensity;
-                if (mHold > 0)
-                {
-                    --mHold;
-                    step.events = "hold";
-                }
-                else
-                {
-                    advance(step.events);
-                    if (mRng.Chance(0.15f))
-                    {
-                        mHold = 1 + int(mRng.Pick(6));
-                    }
-                }
-                step.config = mConfig;
-                step.viewport = mViewport;
-                step.intensityMoved = mConfig.neon.intensity != intensityBefore;
-                return step;
-            }
-
-        private:
-            void note(std::string &events, const char *what)
-            {
-                if (!events.empty())
-                {
-                    events += ' ';
-                }
-                events += what;
-            }
-
-            static float wrap(float x) { return x - std::floor(x); }
-
-            void pickViewport()
-            {
-                const int *v = VIEWPORTS[mRng.Pick(VIEWPORT_COUNT)];
-                mViewport = glm::ivec2(v[0], v[1]);
-            }
-
-            /// A rect of 10-85% of the frame on each axis, anywhere that keeps
-            /// its centre in the frame - so its glow is often cut by the edge.
-            void randomRect()
-            {
-                RectGeometry &g = mConfig.geometry;
-                g.width = std::floor(mRng.Uniform(0.1f, 0.85f) * float(mViewport.x));
-                g.height = std::floor(mRng.Uniform(0.1f, 0.85f) * float(mViewport.y));
-                g.position.x = std::floor(mRng.Uniform(0.0f, float(mViewport.x)) - g.width * 0.5f);
-                g.position.y = std::floor(mRng.Uniform(0.0f, float(mViewport.y)) - g.height * 0.5f);
-                g.cornerRadius = mRng.Chance(0.2f) ? 0.0f : mRng.Uniform(0.0f, 0.5f) * std::min(g.width, g.height);
-            }
-
-            ColorStop randomStop(float position)
-            {
-                // Now and then a stop below full alpha: the ring is then not
-                // opaque, which shuts the fields and the uniform-ring shortcut.
-                const float alpha = mRng.Chance(0.15f) ? mRng.Uniform(0.3f, 1.0f) : 1.0f;
-                return ColorStop{position, glm::vec4(mRng.Uniform(0.0f, 1.0f), mRng.Uniform(0.0f, 1.0f),
-                                                     mRng.Uniform(0.0f, 1.0f), alpha)};
-            }
-
-            std::vector<ColorStop> randomStops()
-            {
-                std::vector<ColorStop> stops;
-                const int count = 1 + int(mRng.Pick(4));
-                for (int i = 0; i < count; ++i)
-                {
-                    stops.push_back(randomStop(float(i) / float(count)));
-                }
-                return stops;
-            }
-
-            void randomArcs()
-            {
-                mConfig.neon.arcs.clear();
-                const int count = 1 + int(mRng.Pick(4));
-                for (int i = 0; i < count; ++i)
-                {
-                    Arc arc;
-                    arc.start = mRng.Uniform(0.0f, 1.0f);
-                    arc.length = mRng.Uniform(0.05f, 0.6f);
-                    arc.intensity = mRng.Uniform(0.4f, 1.6f);
-                    if (mRng.Chance(0.3f))
-                    {
-                        arc.colorStops = randomStops();
-                    }
-                    mConfig.neon.arcs.push_back(arc);
-                }
-            }
-
-            void addSegment()
-            {
-                if (mConfig.neon.segmentBoosts.size() >= 4)
-                {
-                    return;
-                }
-                SegmentBoost s;
-                s.position = mRng.Uniform(0.0f, 1.0f);
-                s.length = mRng.Uniform(0.02f, 0.3f);
-                s.boost = mRng.Uniform(0.3f, 2.0f);
-                if (mRng.Chance(0.3f))
-                {
-                    s.colorStops = randomStops();
-                }
-                mConfig.neon.segmentBoosts.push_back(s);
-            }
-
-            void startAnims(std::string &events)
-            {
-                NeonConfig &n = mConfig.neon;
-                auto start = [&](Anim &a, float rateLo, float rateHi)
-                {
-                    a.frames = 3 + int(mRng.Pick(28));
-                    a.rate = mRng.Uniform(rateLo, rateHi) * (mRng.Chance(0.5f) ? -1.0f : 1.0f);
-                };
-                if (mArc.frames == 0 && !n.arcs.empty() && mRng.Chance(0.1f))
-                {
-                    start(mArc, 0.002f, 0.03f);
-                    mArc.index = int(mRng.Pick(uint32_t(n.arcs.size())));
-                    note(events, "arc-anim");
-                }
-                if (mSegment.frames == 0 && !n.segmentBoosts.empty() && mRng.Chance(0.1f))
-                {
-                    start(mSegment, 0.002f, 0.03f);
-                    mSegment.index = int(mRng.Pick(uint32_t(n.segmentBoosts.size())));
-                    note(events, "segment-anim");
-                }
-                if (mIntensity.frames == 0 && mRng.Chance(0.08f))
-                {
-                    start(mIntensity, 0.005f, 0.08f);
-                    note(events, "intensity-anim");
-                }
-                if (mMove.frames == 0 && mRng.Chance(0.06f))
-                {
-                    start(mMove, 0.0f, 0.0f);
-                    mMove.velocity = glm::vec2(mRng.Uniform(-12.0f, 12.0f), mRng.Uniform(-12.0f, 12.0f));
-                    // Whole and fractional px both: a fraction moves every
-                    // edge off the pixel grid.
-                    if (mRng.Chance(0.5f))
-                    {
-                        mMove.velocity = glm::floor(mMove.velocity);
-                    }
-                    note(events, "move-anim");
-                }
-                if (mSize.frames == 0 && mRng.Chance(0.06f))
-                {
-                    start(mSize, 0.5f, 10.0f);
-                    note(events, "size-anim");
-                }
-                if (mBloom.frames == 0 && mRng.Chance(0.05f))
-                {
-                    start(mBloom, 0.01f, 0.08f);
-                    note(events, "bloom-anim");
-                }
-                if (mGlow.frames == 0 && mRng.Chance(0.05f))
-                {
-                    start(mGlow, 0.1f, 2.0f);
-                    note(events, "glow-anim");
-                }
-            }
-
-            void stepAnims()
-            {
-                NeonConfig &n = mConfig.neon;
-                RectGeometry &g = mConfig.geometry;
-                if (mArc.frames > 0 && mArc.index < int(n.arcs.size()))
-                {
-                    Arc &a = n.arcs[size_t(mArc.index)];
-                    if (mArc.index % 2 == 0)
-                    {
-                        a.length = std::min(std::max(a.length + mArc.rate, 0.0f), 1.0f);
-                    }
-                    else
-                    {
-                        a.start = wrap(a.start + mArc.rate);
-                    }
-                }
-                if (mSegment.frames > 0 && mSegment.index < int(n.segmentBoosts.size()))
-                {
-                    SegmentBoost &s = n.segmentBoosts[size_t(mSegment.index)];
-                    s.position = wrap(s.position + mSegment.rate);
-                    if (mSegment.index % 2 == 1)
-                    {
-                        s.length = std::min(std::max(s.length + mSegment.rate * 0.5f, 0.01f), 0.4f);
-                    }
-                }
-                if (mIntensity.frames > 0)
-                {
-                    n.intensity = std::min(std::max(n.intensity + mIntensity.rate, 0.2f), 3.0f);
-                }
-                if (mMove.frames > 0)
-                {
-                    g.position += mMove.velocity;
-                }
-                if (mSize.frames > 0)
-                {
-                    g.width = std::min(std::max(g.width + mSize.rate, 24.0f), float(mViewport.x));
-                    g.height = std::min(std::max(g.height + mSize.rate * 0.6f, 16.0f), float(mViewport.y));
-                }
-                if (mBloom.frames > 0)
-                {
-                    n.bloomStrength = std::min(std::max(n.bloomStrength + mBloom.rate, 0.0f), 1.5f);
-                }
-                if (mGlow.frames > 0)
-                {
-                    n.glowRadius = std::min(std::max(n.glowRadius + mGlow.rate, 0.5f), 40.0f);
-                }
-                for (Anim *a : {&mArc, &mSegment, &mIntensity, &mMove, &mSize, &mBloom, &mGlow})
-                {
-                    a->frames = std::max(a->frames - 1, 0);
-                }
-            }
-
-            /// The discrete changes: each at its own small chance.
-            void discrete(std::string &events)
-            {
-                NeonConfig &n = mConfig.neon;
-                RectGeometry &g = mConfig.geometry;
-                if (mRng.Chance(0.05f))
-                {
-                    n.hueRotationRate = n.hueRotationRate != 0.0f ? 0.0f : (mRng.Chance(0.5f) ? 0.5f : -0.3f);
-                    note(events, n.hueRotationRate != 0.0f ? "hue-on" : "hue-off");
-                }
-                if (mRng.Chance(0.04f))
-                {
-                    n.resolutionScale = SCALES[mRng.Pick(SCALE_COUNT)];
-                    note(events, "scale");
-                }
-                if (mRng.Chance(0.03f))
-                {
-                    pickViewport();
-                    note(events, "viewport");
-                }
-                if (mRng.Chance(0.025f))
-                {
-                    n.enable = !n.enable;
-                    note(events, n.enable ? "enable" : "disable");
-                }
-                if (!n.enable && mRng.Chance(0.3f))
-                {
-                    n.enable = true;
-                    note(events, "enable");
-                }
-                if (mRng.Chance(0.02f) || (mConfig.debug.opaqueOnly && mRng.Chance(0.3f)))
-                {
-                    mConfig.debug.opaqueOnly = !mConfig.debug.opaqueOnly;
-                    note(events, "opaque-only");
-                }
-                if (mRng.Chance(0.03f))
-                {
-                    n.glowSide = GlowSide(mRng.Pick(3));
-                    note(events, "glow-side");
-                }
-                if (mRng.Chance(0.03f))
-                {
-                    n.insideCutoff = Cutoff{mRng.Chance(0.6f), mRng.Uniform(2.0f, 60.0f), mRng.Uniform(0.0f, 16.0f)};
-                    note(events, "inside-cutoff");
-                }
-                if (mRng.Chance(0.03f))
-                {
-                    n.outsideCutoff = Cutoff{mRng.Chance(0.6f), mRng.Uniform(2.0f, 60.0f), mRng.Uniform(0.0f, 16.0f)};
-                    note(events, "outside-cutoff");
-                }
-                if (mRng.Chance(0.02f))
-                {
-                    n.opaqueMode = OpaqueMode(mRng.Pick(5));
-                    n.opaqueInsideCutoff = Cutoff{mRng.Chance(0.5f), mRng.Uniform(0.0f, 40.0f), mRng.Uniform(0.0f, 8.0f)};
-                    n.opaqueOutsideCutoff = Cutoff{mRng.Chance(0.5f), mRng.Uniform(0.0f, 40.0f), mRng.Uniform(0.0f, 8.0f)};
-                    note(events, "opaque-mode");
-                }
-                if (mRng.Chance(0.03f))
-                {
-                    n.colorStops = randomStops();
-                    note(events, "color-stops");
-                }
-                if (mRng.Chance(0.015f))
-                {
-                    n.colorTransitionDuration = n.colorTransitionDuration > 0.0f ? 0.0f : 0.25f;
-                    note(events, "transition");
-                }
-                if (mRng.Chance(0.015f))
-                {
-                    n.blendSpace = BlendSpace(mRng.Pick(3));
-                    note(events, "blend-space");
-                }
-                if (mRng.Chance(0.03f))
-                {
-                    const uint32_t kind = mRng.Pick(4);
-                    if (kind == 0)
-                    {
-                        randomArcs();
-                    }
-                    else if (kind == 1 && !n.arcs.empty())
-                    {
-                        n.arcs.erase(n.arcs.begin() + long(mRng.Pick(uint32_t(n.arcs.size()))));
-                    }
-                    else if (kind == 2)
-                    {
-                        n.arcs = {Arc{}}; // the default: one arc, the whole ring
-                    }
-                    else if (!n.arcs.empty())
-                    {
-                        n.arcs[mRng.Pick(uint32_t(n.arcs.size()))].intensity = mRng.Uniform(0.3f, 2.0f);
-                    }
-                    note(events, "arcs");
-                }
-                if (mRng.Chance(0.035f))
-                {
-                    if (n.segmentBoosts.empty() || mRng.Chance(0.6f))
-                    {
-                        addSegment();
-                    }
-                    else
-                    {
-                        n.segmentBoosts.erase(n.segmentBoosts.begin() +
-                                              long(mRng.Pick(uint32_t(n.segmentBoosts.size()))));
-                    }
-                    note(events, "segments");
-                }
-                if (mRng.Chance(0.015f))
-                {
-                    if (n.preservedSegmentBoosts.empty() || mRng.Chance(0.5f))
-                    {
-                        PreservedSegment p;
-                        p.id = ++mNextPreservedId;
-                        p.segment.position = mRng.Uniform(0.0f, 1.0f);
-                        p.segment.length = mRng.Uniform(0.02f, 0.2f);
-                        p.segment.boost = mRng.Uniform(0.3f, 1.5f);
-                        n.preservedSegmentBoosts.push_back(p);
-                    }
-                    else
-                    {
-                        n.preservedSegmentBoosts.pop_back();
-                    }
-                    note(events, "preserved");
-                }
-                // One field per change from here on, as far as it goes: a gate
-                // that misses one field is hidden on any frame another field
-                // it does read moved with it.
-                if (mRng.Chance(0.02f))
-                {
-                    n.lineWidth = mRng.Uniform(0.75f, 10.0f);
-                    note(events, "line-width");
-                }
-                if (mRng.Chance(0.02f))
-                {
-                    n.filamentFalloff = mRng.Uniform(0.5f, 3.0f);
-                    note(events, "filament-falloff");
-                }
-                if (mRng.Chance(0.015f))
-                {
-                    n.glowSideSoftness = mRng.Chance(0.3f) ? 0.0f : mRng.Uniform(0.5f, 8.0f);
-                    note(events, "side-softness");
-                }
-                if (mRng.Chance(0.015f))
-                {
-                    Cutoff &cut = mRng.Chance(0.5f) ? n.insideCutoff : n.outsideCutoff;
-                    if (mRng.Chance(0.5f))
-                    {
-                        cut.size = mRng.Uniform(2.0f, 60.0f);
-                    }
-                    else
-                    {
-                        cut.softness = mRng.Uniform(0.0f, 16.0f);
-                    }
-                    note(events, "cutoff-field");
-                }
-                if (mRng.Chance(0.015f))
-                {
-                    Cutoff &cut = mRng.Chance(0.5f) ? n.opaqueInsideCutoff : n.opaqueOutsideCutoff;
-                    const uint32_t which = mRng.Pick(3);
-                    if (which == 0)
-                    {
-                        cut.enable = !cut.enable;
-                    }
-                    else if (which == 1)
-                    {
-                        cut.size = mRng.Uniform(0.0f, 40.0f);
-                    }
-                    else
-                    {
-                        cut.softness = mRng.Uniform(0.0f, 8.0f);
-                    }
-                    note(events, "opaque-cutoff-field");
-                }
-                if (mRng.Chance(0.02f) && !n.segmentBoosts.empty())
-                {
-                    SegmentBoost &seg = n.segmentBoosts[mRng.Pick(uint32_t(n.segmentBoosts.size()))];
-                    const uint32_t which = mRng.Pick(4);
-                    if (which == 0)
-                    {
-                        seg.boost = mRng.Uniform(0.3f, 2.0f);
-                    }
-                    else if (which == 1)
-                    {
-                        seg.length = mRng.Uniform(0.02f, 0.3f);
-                    }
-                    else if (which == 2)
-                    {
-                        seg.colorStops = mRng.Chance(0.3f) ? std::vector<ColorStop>() : randomStops();
-                    }
-                    else
-                    {
-                        seg.blendSpace = BlendSpace(mRng.Pick(3));
-                    }
-                    note(events, "segment-field");
-                }
-                if (mRng.Chance(0.02f) && !n.arcs.empty())
-                {
-                    Arc &arc = n.arcs[mRng.Pick(uint32_t(n.arcs.size()))];
-                    const uint32_t which = mRng.Pick(4);
-                    if (which == 0)
-                    {
-                        arc.start = mRng.Uniform(0.0f, 1.0f);
-                    }
-                    else if (which == 1)
-                    {
-                        arc.length = mRng.Chance(0.2f) ? 1.0f : mRng.Uniform(0.0f, 1.0f);
-                    }
-                    else if (which == 2)
-                    {
-                        arc.colorStops = mRng.Chance(0.3f) ? std::vector<ColorStop>() : randomStops();
-                    }
-                    else
-                    {
-                        arc.blendSpace = BlendSpace(mRng.Pick(3));
-                    }
-                    note(events, "arc-field");
-                }
-                if (mRng.Chance(0.015f))
-                {
-                    if (mRng.Chance(0.5f))
-                    {
-                        g.width = std::floor(mRng.Uniform(0.1f, 0.85f) * float(mViewport.x));
-                    }
-                    else
-                    {
-                        g.height = std::floor(mRng.Uniform(0.1f, 0.85f) * float(mViewport.y));
-                    }
-                    note(events, "rect-size");
-                }
-                if (mRng.Chance(0.015f))
-                {
-                    // A jump, often to a frame edge, where the viewport clips
-                    // the buffers' regions.
-                    g.position.x = mRng.Chance(0.5f) ? mRng.Uniform(-0.5f, 0.2f) * g.width
-                                                     : float(mViewport.x) - mRng.Uniform(0.2f, 1.2f) * g.width;
-                    note(events, "rect-jump");
-                }
-                if (mRng.Chance(0.01f))
-                {
-                    n.intensity = mRng.Uniform(0.2f, 3.0f);
-                    note(events, "intensity");
-                }
-                if (mRng.Chance(0.01f))
-                {
-                    n.bloomStrength = mRng.Uniform(0.0f, 1.5f);
-                    note(events, "bloom");
-                }
-                if (mRng.Chance(0.01f))
-                {
-                    n.glowRadius = mRng.Uniform(0.5f, 40.0f);
-                    note(events, "glow-radius");
-                }
-                if (mRng.Chance(0.02f))
-                {
-                    g.cornerRadius = mRng.Chance(0.2f) ? 0.0f : mRng.Uniform(0.0f, 0.5f) * std::min(g.width, g.height);
-                    note(events, "corner");
-                }
-                if (mRng.Chance(0.01f))
-                {
-                    g.winding = g.winding == Winding::CLOCKWISE ? Winding::COUNTER_CLOCKWISE : Winding::CLOCKWISE;
-                    note(events, "winding");
-                }
-                if (mRng.Chance(0.015f))
-                {
-                    static const int SAMPLES[] = {NEON_MAX_LOOP_SAMPLES, 96, 64, 32};
-                    n.numSamples = SAMPLES[mRng.Pick(4)];
-                    note(events, "samples");
-                }
-                if (mRng.Chance(0.01f))
-                {
-                    n.gradientLutSize = mRng.Chance(0.5f) ? 256 : 64;
-                    note(events, "lut-size");
-                }
-                if (mRng.Chance(0.015f))
-                {
-                    randomRect();
-                    note(events, "rect");
-                }
-            }
-
-            void advance(std::string &events)
-            {
-                startAnims(events);
-                stepAnims();
-                discrete(events);
-                if (events.empty())
-                {
-                    note(events, "-");
-                }
-            }
-
-        private:
-            Random mRng;
-            Config mConfig;
-            glm::ivec2 mViewport{0};
-            int mHold = 0;
-            uint32_t mNextPreservedId = 0;
-            Anim mArc, mSegment, mIntensity, mMove, mSize, mBloom, mGlow;
-        };
-
-        /// The neon's shared buffer as a reader's Render is handed it - as
-        /// `shared-buffer`'s probe takes it - read back as floats.
-        class BufferProbe : public BaseRenderer
-        {
-        public:
-            bool Initialize() override { return true; }
-            void Update(float, double, const Config &) override {}
-            void Render(int, int, double, const Config &) override
-            {
-                const std::shared_ptr<const SharedBuffer> buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
-                mReady = buffer && buffer->IsReady();
-                mTexels = mReady ? buffer->GetTexels() : glm::ivec2(0);
-                mData.clear();
-                if (!mReady)
-                {
-                    return;
-                }
-                mData.assign(size_t(mTexels.x) * size_t(mTexels.y) * 4, 0.0f);
-                GLint previous = 0;
-                glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous);
-                GLuint fbo = 0;
-                glGenFramebuffers(1, &fbo);
-                glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, buffer->GetTextureId(), 0);
-                if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
-                {
-                    glPixelStorei(GL_PACK_ALIGNMENT, 1);
-                    glReadPixels(0, 0, mTexels.x, mTexels.y, GL_RGBA, GL_FLOAT, mData.data());
-                }
-                glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previous));
-                glDeleteFramebuffers(1, &fbo);
-            }
-            void OnConfigChanged(const Config &) override {}
-            RendererLayer GetLayer() const override { return RendererLayer::CUSTOM; }
-
-            /// Whether the last Render was handed a ready buffer.
-            bool IsReady() const { return mReady; }
-            /// Its size, texels; 0 when not ready.
-            glm::ivec2 GetTexels() const { return mTexels; }
-            /// Its texels as RGBA floats, bottom row first; empty when not ready.
-            const std::vector<float> &GetData() const { return mData; }
-
-        private:
-            bool mReady = false;
-            glm::ivec2 mTexels{0};
-            std::vector<float> mData;
-        };
 
         /// The buffer as 8-bit RGBA, top row first - for --dump.
         RGBA BufferPixels(const BufferProbe &probe)
@@ -705,6 +67,8 @@ namespace NeonScaleCheck
             NORMAL, ///< NORMAL_TOLERANCE, INTENSITY_TOLERANCE where the intensity moved.
         } Bound;
 
+        const int PASS_KIND_SLOTS = 16;
+
         /// One effect of the comparison.
         typedef struct Run
         {
@@ -714,44 +78,53 @@ namespace NeonScaleCheck
             std::unique_ptr<EdgeLightingEffect> effect;
             std::shared_ptr<BufferProbe> probe;
             RGBA frame;
+            uint64_t digest = FNV_OFFSET; ///< --digest: this sequence's frames and shared buffers.
+            uint64_t totalDigest = FNV_OFFSET; ///< --digest: every sequence's.
             // Over the whole check.
             int worstFrame = 0;
             int worstBuffer = 0;
             int worstStillFrame = 0; ///< worstFrame over the frames whose intensity held.
             int failures = 0;
+            /// The run this one is held to: 0 (forced) for all but `field-rebake`,
+            /// which is held to `normal` (see FIELD_REBAKE below).
+            size_t against = 0;
+            /// Frames whose intensity moved are not compared (the reused field's
+            /// gain I / I0 is not a fresh bake's, by design).
+            bool skipIntensityMoved = false;
+            /// Takes the scripted `Step::shortcutBypass` on top of its own bypass.
+            bool takesShortcuts = false;
+            /// Draws are recorded and counted (PassRecorder) for the skip checks.
+            bool record = false;
+            int passCounts[PASS_KIND_SLOTS] = {};  ///< This frame's draws by PassKind.
+            long zeroChecked = 0;                   ///< Frames held to "nothing offscreen".
+            long coverChecked = 0;                  ///< Frames held to "no coverage bake".
+            long hueCoverChecked = 0;               ///< ... of them with a hue rotating.
+            long changedWithDraws = 0;              ///< Changed frames that drew something: the counter sees draws.
+            int skipFailures = 0;
         } Run;
+
+        /// Folds the run's frame and its shared buffer (ready flag, size, every
+        /// float's bits) into the run's digest.
+        void HashRunFrame(Run &run)
+        {
+            HashBytes(run.digest, run.frame.data(), run.frame.size());
+            const unsigned char ready = run.probe->IsReady() ? 1 : 0;
+            HashBytes(run.digest, &ready, 1);
+            if (ready)
+            {
+                const glm::ivec2 texels = run.probe->GetTexels();
+                HashBytes(run.digest, &texels, sizeof(texels));
+                HashBytes(run.digest, run.probe->GetData().data(), run.probe->GetData().size() * sizeof(float));
+            }
+        }
 
         void CreateRun(Run &run)
         {
             run.effect.reset(new EdgeLightingEffect());
             CreateEffect(*run.effect);
-            for (const std::shared_ptr<BaseRenderer> &r : run.effect->GetRenderers())
-            {
-                if (const std::shared_ptr<NeonRenderer> neon = std::dynamic_pointer_cast<NeonRenderer>(r))
-                {
-                    neon->SetBypass(run.bypass);
-                }
-            }
+            SetNeonBypass(*run.effect, run.bypass);
             run.probe = std::make_shared<BufferProbe>();
             run.effect->AddRenderer(run.probe);
-        }
-
-        /// Largest per-channel difference, and how many pixels differ at all.
-        int FrameDifference(const RGBA &a, const RGBA &b, long &differing)
-        {
-            int worst = 0;
-            differing = 0;
-            for (size_t i = 0; i < a.size(); i += 4)
-            {
-                int d = 0;
-                for (size_t k = 0; k < 4; ++k)
-                {
-                    d = std::max(d, std::abs(int(a[i + k]) - int(b[i + k])));
-                }
-                worst = std::max(worst, d);
-                differing += d != 0;
-            }
-            return worst;
         }
 
         /// The shared buffers against each other, in 8-bit levels rounded
@@ -780,263 +153,682 @@ namespace NeonScaleCheck
 
         std::string BypassName(uint32_t bit)
         {
-            switch (NeonBypass(bit))
+            static const struct
             {
-                case NeonBypass::EMISSION:
+                NeonBypass bit;
+                const char *name;
+            } NAMES[] = {
+                {NeonBypass::EMISSION, "emission"},
+                {NeonBypass::GLOW_COVER, "glow-cover"},
+                {NeonBypass::OFFSCREEN, "offscreen"},
+                {NeonBypass::CLEAR, "clear"},
+                {NeonBypass::REBUILD, "rebuild"},
+                {NeonBypass::COMBINE, "combine"},
+                {NeonBypass::GATHER, "gather"},
+                {NeonBypass::GLOW_FIELD, "glow-field"},
+                {NeonBypass::RING_FIELD, "ring-field"},
+                {NeonBypass::TILE_REUSE, "tile-reuse"},
+                {NeonBypass::RESOLVE_WINDOWS, "resolve-windows"},
+                {NeonBypass::FIELD_REBAKE, "field-rebake"},
+            };
+            for (const auto &entry : NAMES)
+            {
+                if (uint32_t(entry.bit) == bit)
                 {
-                    return "emission";
-                }
-                case NeonBypass::GLOW_COVER:
-                {
-                    return "glow-cover";
-                }
-                case NeonBypass::OFFSCREEN:
-                {
-                    return "offscreen";
-                }
-                case NeonBypass::CLEAR:
-                {
-                    return "clear";
-                }
-                case NeonBypass::REBUILD:
-                {
-                    return "rebuild";
-                }
-                case NeonBypass::GATHER:
-                {
-                    return "gather";
-                }
-                case NeonBypass::GLOW_FIELD:
-                {
-                    return "glow-field";
-                }
-                case NeonBypass::RING_FIELD:
-                {
-                    return "ring-field";
-                }
-                default:
-                {
-                    return "?";
+                    return entry.name;
                 }
             }
+            return "?";
+        }
+
+        int ExtraCount(const Config &config)
+        {
+            return int(config.neon.rects.size()) - 1;
+        }
+
+        using NeonTools::PassKind;
+
+        /// One frame of @p effect with every draw recorded (readback off), as
+        /// RenderOnce draws it; @p counts gets the draws by PassKind.
+        RGBA RenderOnceCounted(EdgeLightingEffect &effect, int width, int height, int (&counts)[PASS_KIND_SLOTS])
+        {
+            OffscreenCapture capture;
+            capture.Begin(width, height);
+            glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+            NeonTools::PassRecorder::Begin();
+            effect.Render(width, height);
+            NeonTools::PassRecorder::End();
+            for (int &c : counts)
+            {
+                c = 0;
+            }
+            for (const NeonTools::DrawRecord &d : NeonTools::PassRecorder::GetDraws())
+            {
+                const int slot = int(d.kind);
+                if (slot >= 0 && slot < PASS_KIND_SLOTS)
+                {
+                    ++counts[slot];
+                }
+            }
+            CaptureUtil::Image image;
+            capture.Read(image);
+            capture.End();
+            CheckFootprint("RenderOnceCounted");
+            return image.pixels;
+        }
+
+        int Count(const int (&counts)[PASS_KIND_SLOTS], PassKind kind)
+        {
+            return counts[int(kind)];
+        }
+
+        /// The offscreen draws of a frame: every pass that writes a buffer of
+        /// the neon's own, the crossing tiles included. @p withGather false leaves the gather out (the
+        /// `exact` run bypasses the gather's reuse, by design).
+        int OffscreenTotal(const int (&counts)[PASS_KIND_SLOTS], bool withGather)
+        {
+            int n = 0;
+            for (const PassKind kind : {PassKind::P0, PassKind::P0B, PassKind::P0S, PassKind::P0F, PassKind::P1B,
+                                        PassKind::P1F, PassKind::P1C, PassKind::PCOMBINE, PassKind::PRESOLVE, PassKind::PTILE})
+            {
+                n += Count(counts, kind);
+            }
+            return n + (withGather ? Count(counts, PassKind::P1A) : 0);
+        }
+
+        int CoverBakes(const int (&counts)[PASS_KIND_SLOTS])
+        {
+            return Count(counts, PassKind::P0B) + Count(counts, PassKind::P0S) + Count(counts, PassKind::P0F);
+        }
+
+        std::string DescribeCounts(const int (&counts)[PASS_KIND_SLOTS])
+        {
+            std::string out;
+            for (int k = 0; k < PASS_KIND_SLOTS; ++k)
+            {
+                if (counts[k] > 0)
+                {
+                    out += std::string(out.empty() ? "" : " ") + NeonTools::PassKindName(PassKind(k)) + "x" +
+                           std::to_string(counts[k]);
+                }
+            }
+            return out.empty() ? "none" : out;
+        }
+
+        /// Whether rect @p rect draws at all: the layer, the rect and (E1) the
+        /// shape it is drawn on all enabled, and the neon not in opaque-only.
+        bool RectDrawn(const Config &config, const NeonRectConfig &rect)
+        {
+            if (!config.neon.enable || config.debug.opaqueOnly || !rect.enable)
+            {
+                return false;
+            }
+            return config.GetShapeOf(rect).enable;
+        }
+
+        bool AnyRect(const Config &config, bool (*test)(const NeonRectConfig &))
+        {
+            for (const NeonRectConfig &rect : config.neon.rects)
+            {
+                if (RectDrawn(config, rect) && test(rect))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        bool NeonDrawn(const Config &config)
+        {
+            return AnyRect(config, [](const NeonRectConfig &) { return true; });
+        }
+
+        bool HueRotating(const Config &config)
+        {
+            return AnyRect(config, [](const NeonRectConfig &r) { return r.hueRotationRate != 0.0f; });
+        }
+
+        /// The longest colour cross-fade @p config can START, seconds (0: none).
+        /// A fade re-bakes the gradient ring on every frame it runs, on a config
+        /// that holds - and it outlives the config that began it (a duration set
+        /// back to 0 does not end a fade in flight), so a held frame is free of
+        /// the fade only that long after the last config that could start one.
+        float LongestFade(const Config &config)
+        {
+            float longest = 0.0f;
+            for (const NeonRectConfig &rect : config.neon.rects)
+            {
+                longest = std::max(longest, rect.colorTransitionDuration);
+            }
+            return longest;
+        }
+
+        bool SameFrame(const Step &a, const Step &b)
+        {
+            return a.viewport == b.viewport && a.shortcutBypass == b.shortcutBypass && a.config == b.config;
         }
 
         /// The config's state in one line, for a failure report.
         std::string Describe(const Step &s)
         {
-            const NeonConfig &n = s.config.neon;
-            const RectGeometry &g = s.config.geometry;
+            const NeonRectConfig &n = s.config.neon.rects[0];
+            const RectGeometry &g = s.config.shapes[0].geometry;
             char line[512];
             std::snprintf(line, sizeof(line),
                           "%dx%d rect %.1fx%.1f@(%.1f,%.1f) r%.1f scale %.3f hue %.2f int %.3f bloom %.3f glow %.2f "
-                          "line %.2f side %d cut %d/%d opaque %d arcs %zu segs %zu+%zu%s%s",
+                          "line %.2f side %d cut %d/%d opaque %d arcs %zu segs %zu%s%s extras %d",
                           s.viewport.x, s.viewport.y, g.width, g.height, g.position.x, g.position.y, g.cornerRadius,
-                          n.resolutionScale, n.hueRotationRate, n.intensity, n.bloomStrength, n.glowRadius,
-                          n.lineWidth, int(n.glowSide), int(n.insideCutoff.enable), int(n.outsideCutoff.enable),
-                          int(n.opaqueMode), n.arcs.size(), n.segmentBoosts.size(), n.preservedSegmentBoosts.size(),
-                          n.enable ? "" : " DISABLED", s.config.debug.opaqueOnly ? " opaqueOnly" : "");
+                          s.config.neon.resolutionScale, n.hueRotationRate, n.intensity, n.bloomStrength, n.glowRadius,
+                          n.lineWidth, int(s.config.shapes[0].glowSide), int(n.insideCutoff.enable), int(n.outsideCutoff.enable),
+                          int(n.opaqueMode), n.arcs.size(), n.segmentBoosts.size(),
+                          n.enable ? "" : " DISABLED", s.config.debug.opaqueOnly ? " opaqueOnly" : "",
+                          ExtraCount(s.config));
             return line;
         }
-    }
 
-    int SequenceCheck(int argc, char **argv)
-    {
-        int sequences = 16;
-        int frames = 90;
-        uint32_t seed = 1;
-        int only = -1;
-        bool isolate = false;
-        std::string dumpDir;
-        for (int i = 2; i < argc; ++i)
+        typedef struct Options
         {
-            if (std::strcmp(argv[i], "--sequences") == 0 && i + 1 < argc)
+            int sequences = 16;
+            int frames = 90;
+            uint32_t seed = 1;
+            int only = -1;
+            // Three, not the cap: the recorded digests are of up to four rects, and
+            // --extras raises it to the cap.
+            int extras = std::min(3, MAX_NEON_RECTS - 1);
+            bool isolate = false;
+            bool digest = false;
+            bool scripted = false;
+            std::string dumpDir;
+        } Options;
+
+        Options ParseOptions(int argc, char **argv)
+        {
+            Options o;
+            for (int i = 2; i < argc; ++i)
             {
-                sequences = std::max(1, std::atoi(argv[++i]));
+                if (std::strcmp(argv[i], "--sequences") == 0 && i + 1 < argc)
+                {
+                    o.sequences = std::max(1, std::atoi(argv[++i]));
+                }
+                else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc)
+                {
+                    o.frames = std::max(1, std::atoi(argv[++i]));
+                }
+                else if (std::strcmp(argv[i], "--seed") == 0 && i + 1 < argc)
+                {
+                    o.seed = uint32_t(std::strtoul(argv[++i], nullptr, 10));
+                }
+                else if (std::strcmp(argv[i], "--only") == 0 && i + 1 < argc)
+                {
+                    o.only = std::atoi(argv[++i]);
+                }
+                else if (std::strcmp(argv[i], "--extras") == 0 && i + 1 < argc)
+                {
+                    o.extras = std::min(std::max(std::atoi(argv[++i]), 0), MAX_NEON_RECTS - 1);
+                }
+                else if (std::strcmp(argv[i], "--digest") == 0)
+                {
+                    o.digest = true;
+                }
+                else if (std::strcmp(argv[i], "--scripted") == 0)
+                {
+                    o.scripted = true;
+                }
+                else if (std::strcmp(argv[i], "--isolate") == 0)
+                {
+                    o.isolate = true;
+                }
+                else if (std::strcmp(argv[i], "--dump") == 0 && i + 1 < argc)
+                {
+                    o.dumpDir = argv[++i];
+                }
             }
-            else if (std::strcmp(argv[i], "--frames") == 0 && i + 1 < argc)
-            {
-                frames = std::max(1, std::atoi(argv[++i]));
-            }
-            else if (std::strcmp(argv[i], "--seed") == 0 && i + 1 < argc)
-            {
-                seed = uint32_t(std::strtoul(argv[++i], nullptr, 10));
-            }
-            else if (std::strcmp(argv[i], "--only") == 0 && i + 1 < argc)
-            {
-                only = std::atoi(argv[++i]);
-            }
-            else if (std::strcmp(argv[i], "--isolate") == 0)
-            {
-                isolate = true;
-            }
-            else if (std::strcmp(argv[i], "--dump") == 0 && i + 1 < argc)
-            {
-                dumpDir = argv[++i];
-            }
+            return o;
         }
 
-        const GLSession gl;
-        std::printf("%s\n", RendererName().c_str());
+        /// Where the runs every check indexes sit in the list BuildRuns returns.
+        const size_t EXACT_RUN = 1;
+        const size_t NORMAL_RUN = 2;
+        const size_t FIRST_ISOLATING_RUN = 4;
 
-        // forced first: every other run is compared against it.
-        std::vector<Run> runs;
-        auto addRun = [&](const std::string &name, uint32_t bypass, Bound bound)
+        void AddRun(std::vector<Run> &runs, const std::string &name, uint32_t bypass, Bound bound)
         {
             Run run;
             run.name = name;
             run.bypass = bypass;
             run.bound = bound;
             runs.push_back(std::move(run));
-        };
-        addRun("forced", uint32_t(NeonBypass::ALL), Bound::EXACT);
-        addRun("exact", uint32_t(NeonBypass::APPROXIMATE), Bound::EXACT);
-        addRun("normal", uint32_t(NeonBypass::NONE), Bound::NORMAL);
-        // The isolating runs: `normal` and `exact` each with ONE more skip
-        // bypassed. A failure of either main run that one of these does not
-        // share names its skip. Not "only that skip active": the skips depend
-        // on each other - the gather's key holds the emission table's
-        // version, and the offscreen reuse needs that table current - so a
-        // skip alone among bypassed ones is never reached.
-        const size_t firstIsolating = 3;
-        if (isolate)
-        {
-            for (uint32_t bit = 1; bit <= uint32_t(NeonBypass::ALL); bit <<= 1)
-            {
-                addRun("normal-no-" + BypassName(bit), bit, Bound::NORMAL);
-            }
-            for (uint32_t bit = 1; bit <= uint32_t(NeonBypass::EXACT); bit <<= 1)
-            {
-                addRun("exact-no-" + BypassName(bit), uint32_t(NeonBypass::APPROXIMATE) | bit, Bound::EXACT);
-            }
         }
 
-        std::printf("%d sequence(s) of %d frames, seed %u; runs:", only >= 0 ? 1 : sequences, frames, seed);
-        for (const Run &run : runs)
+        /// The effects compared. `forced` is first: every other run is held to it,
+        /// except `field-rebake`.
+        std::vector<Run> BuildRuns(bool isolate)
         {
-            std::printf(" %s (bypass 0x%02x)", run.name.c_str(), run.bypass);
-        }
-        std::printf("\n");
-
-        long framesDrawn = 0;
-        long intensityFrames = 0;
-        for (int k = 0; k < sequences; ++k)
-        {
-            if (only >= 0 && k != only)
+            std::vector<Run> runs;
+            AddRun(runs, "forced", uint32_t(NeonBypass::ALL), Bound::EXACT);
+            AddRun(runs, "exact", uint32_t(NeonBypass::APPROXIMATE), Bound::EXACT);
+            AddRun(runs, "normal", uint32_t(NeonBypass::NONE), Bound::NORMAL);
+            // `field-rebake`: the shipped renderer with every reused field baked
+            // afresh before its composite (NeonBypass::FIELD_REBAKE, in none of the
+            // bypass groups, so the other runs and their digests are untouched).
+            // Held to `normal` BYTE FOR BYTE, not to `forced` within 2 levels: a
+            // field key missing an input is a stale field, and that is exactly a
+            // frame where the reused bake and a fresh one differ. Frames whose
+            // intensity moved are skipped - the reused field is composited with
+            // gain I / I0 there (I56), which a fresh bake at I does not equal by
+            // design; every other frame of the reused field has gain 1.
+            AddRun(runs, "field-rebake", uint32_t(NeonBypass::FIELD_REBAKE), Bound::EXACT);
+            runs.back().against = NORMAL_RUN;
+            runs.back().skipIntensityMoved = true;
+            runs.back().takesShortcuts = true;
+            runs[EXACT_RUN].record = true; // `exact`: the exact skips active
+            runs[NORMAL_RUN].record = true; // `normal`: as shipped
+            runs[NORMAL_RUN].takesShortcuts = true;
+            // The isolating runs: `normal` and `exact` each with ONE more skip
+            // bypassed. A failure of either main run that one of these does not
+            // share names its skip. Not "only that skip active": the skips depend
+            // on each other - the gather's key holds the emission table's
+            // version, and the offscreen reuse needs that table current - so a
+            // skip alone among bypassed ones is never reached.
+            if (isolate)
             {
-                continue;
-            }
-            // Fresh effects per sequence: each starts from a renderer that has
-            // drawn nothing, as a host's does.
-            for (Run &run : runs)
-            {
-                CreateRun(run);
-            }
-            SequenceGenerator generator(seed + uint32_t(k));
-            for (int f = 0; f < frames; ++f)
-            {
-                const Step step = generator.Next();
-                ++framesDrawn;
-                intensityFrames += step.intensityMoved;
-                for (Run &run : runs)
+                for (uint32_t bit = 1; bit <= uint32_t(NeonBypass::ALL); bit <<= 1)
                 {
-                    run.effect->SetConfig(step.config);
-                    run.effect->Update(DT);
-                    run.frame = RenderOnce(*run.effect, step.viewport.x, step.viewport.y);
+                    // ALL has gaps: the bits between are not skips.
+                    if ((bit & uint32_t(NeonBypass::ALL)) != 0)
+                    {
+                        AddRun(runs, "normal-no-" + BypassName(bit), bit, Bound::NORMAL);
+                    }
                 }
-
-                const Run &reference = runs[0];
-                // Which runs are out of bounds on this frame.
-                std::vector<bool> failed(runs.size(), false);
-                for (size_t r = 1; r < runs.size(); ++r)
+                for (uint32_t bit = 1; bit <= uint32_t(NeonBypass::ALL); bit <<= 1)
                 {
-                    Run &run = runs[r];
-                    long framePixels = 0;
-                    long bufferTexels = 0;
-                    const int frameDiff = FrameDifference(run.frame, reference.frame, framePixels);
-                    const int bufferDiff = BufferDifference(*run.probe, *reference.probe, bufferTexels);
-                    run.worstFrame = std::max(run.worstFrame, frameDiff);
-                    run.worstBuffer = std::max(run.worstBuffer, bufferDiff);
-                    if (!step.intensityMoved)
-                    {
-                        run.worstStillFrame = std::max(run.worstStillFrame, frameDiff);
-                    }
-                    int tolerance = 0;
-                    if (run.bound == Bound::NORMAL)
-                    {
-                        tolerance = step.intensityMoved ? INTENSITY_TOLERANCE : NORMAL_TOLERANCE;
-                    }
-                    const bool bad = frameDiff > tolerance || bufferDiff > tolerance || bufferDiff < 0;
-                    if (!bad)
+                    if ((bit & uint32_t(NeonBypass::EXACT)) == 0)
                     {
                         continue;
                     }
-                    failed[r] = true;
-                    ++run.failures;
-                    if (run.failures <= REPORT_LIMIT)
-                    {
-                        std::printf("  %-18s seq %d frame %3d: frame max %d (%ld px), buffer %s%d (%ld texels), "
-                                    "bound %d\n      events: %s\n      config: %s\n",
-                                    run.name.c_str(), k, f, frameDiff, framePixels,
-                                    bufferDiff < 0 ? "READY/SIZE MISMATCH " : "", bufferDiff, bufferTexels,
-                                    tolerance, step.events.c_str(), Describe(step).c_str());
-                    }
-                    if (!dumpDir.empty() && run.failures <= REPORT_LIMIT)
-                    {
-                        char name[256];
-                        std::snprintf(name, sizeof(name), "%s/seq%02d_f%03d_", dumpDir.c_str(), k, f);
-                        WritePNG4(std::string(name) + run.name + ".png", run.frame, step.viewport.x,
-                                  step.viewport.y);
-                        WritePNG4(std::string(name) + "forced.png", reference.frame, step.viewport.x,
-                                  step.viewport.y);
-                        // And both shared buffers, over transparent black.
-                        if (run.probe->IsReady())
-                        {
-                            WritePNG4(std::string(name) + run.name + "_buffer.png", BufferPixels(*run.probe),
-                                      run.probe->GetTexels().x, run.probe->GetTexels().y);
-                        }
-                        if (reference.probe->IsReady())
-                        {
-                            WritePNG4(std::string(name) + "forced_buffer.png", BufferPixels(*reference.probe),
-                                      reference.probe->GetTexels().x, reference.probe->GetTexels().y);
-                        }
-                    }
-                }
-                // Attribution: the isolating runs of a failed main run's class
-                // that this frame passes - bypassing that skip cleared it.
-                if (isolate && ((failed[1] && runs[1].failures <= REPORT_LIMIT) ||
-                                (failed[2] && runs[2].failures <= REPORT_LIMIT)))
-                {
-                    std::string cleared;
-                    for (size_t r = firstIsolating; r < runs.size(); ++r)
-                    {
-                        const bool exactClass = runs[r].bound == Bound::EXACT;
-                        if (!failed[r] && ((exactClass && failed[1]) || (!exactClass && failed[2])))
-                        {
-                            cleared += " " + runs[r].name;
-                        }
-                    }
-                    std::printf("      cleared by:%s\n", cleared.empty() ? " (none - more than one skip)" : cleared.c_str());
+                    AddRun(runs, "exact-no-" + BypassName(bit), uint32_t(NeonBypass::APPROXIMATE) | bit, Bound::EXACT);
                 }
             }
-            std::printf("sequence %2d done\n", k);
+            return runs;
+        }
+
+        void PrintRuns(const Options &o, const std::vector<Run> &runs)
+        {
+            std::printf("%d sequence(s) of %d frames, seed %u; runs:", o.only >= 0 ? 1 : o.sequences, o.frames, o.seed);
+            if (o.extras > 0)
+            {
+                std::printf(" [up to %d extra rect(s)]", o.extras);
+            }
+            for (const Run &run : runs)
+            {
+                std::printf(" %s (bypass 0x%03x)", run.name.c_str(), run.bypass);
+            }
+            std::printf("\n");
+        }
+
+        /// The skip checks (I126): a key that always misses draws a correct
+        /// frame, so no pixel comparison sees it. Asserted from the draws of
+        /// `exact` and `normal` (PassRecorder, readback off):
+        ///  - NOTHING MOVED: the config, the viewport and the shortcut bypass are
+        ///    those of the two frames before (held >= 2), no drawn rect rotates
+        ///    its hue or can run a colour fade (the two time inputs) - then the
+        ///    frame draws NO offscreen pass. The allowance is exactly one frame:
+        ///    the frame after a change is the LazyBake settle frame (the
+        ///    schedule's `settled` is set by that frame's Decide, so the ring's
+        ///    field is baked - P1F, and composited, P2r - on the NEXT frame,
+        ///    held == 1), which is why held >= 2 and not 1. `exact` leaves the
+        ///    gather out of the count: its GATHER skip is bypassed by design.
+        ///    A colour cross-fade is a time input too (it re-bakes the gradient
+        ///    ring, and with it the emission table, every frame it runs, and
+        ///    outlives the config that began it): frames up to the longest
+        ///    duration after any config that could start one are not counted.
+        ///    (The first version of this check read the config's own duration
+        ///    alone and tripped on a fade left running after the duration was
+        ///    set back to 0.)
+        ///  - COVERAGE: on any held frame (held >= 1), hue or not, the three
+        ///    coverage bakes (P0b, P0s, P0f) draw nothing: the table is a
+        ///    function of the arcs, segments and shape, never of time. The frames
+        ///    under a rotating hue are counted apart (the emission table and the
+        ///    gather may redraw there).
+        /// Control: frames where the config CHANGED must draw something, or the
+        /// counter would be blind. All three counts are required above 0.
+        void CheckSkips(std::vector<Run> &runs, int sequenceIndex, int frameIndex, int heldFrames, bool fading,
+                        const Step &step)
+        {
+            if (!NeonDrawn(step.config))
+            {
+                return;
+            }
+            const bool hue = HueRotating(step.config);
+            for (size_t r = EXACT_RUN; r <= NORMAL_RUN; ++r)
+            {
+                Run &run = runs[r];
+                const bool shipped = r == NORMAL_RUN;
+                auto fail = [&](const char *what, int total)
+                {
+                    ++run.skipFailures;
+                    if (run.skipFailures <= REPORT_LIMIT)
+                    {
+                        std::printf("  %-18s seq %d frame %3d: %s (%d); held %d frame(s); draws: %s\n      events: %s\n"
+                                    "      config: %s\n",
+                                    run.name.c_str(), sequenceIndex, frameIndex, what, total, heldFrames,
+                                    DescribeCounts(run.passCounts).c_str(), step.events.c_str(),
+                                    Describe(step).c_str());
+                    }
+                };
+                if (heldFrames == 0)
+                {
+                    run.changedWithDraws += OffscreenTotal(run.passCounts, true) > 0;
+                    continue;
+                }
+                ++run.coverChecked;
+                run.hueCoverChecked += hue;
+                if (CoverBakes(run.passCounts) > 0)
+                {
+                    fail("a held frame re-baked the glow coverage table", CoverBakes(run.passCounts));
+                }
+                if (heldFrames >= 2 && !hue && !fading)
+                {
+                    ++run.zeroChecked;
+                    const int total = OffscreenTotal(run.passCounts, shipped);
+                    if (total > 0)
+                    {
+                        fail("a frame where nothing moved drew offscreen passes", total);
+                    }
+                }
+            }
+        }
+
+        /// Draws @p step through every run.
+        void DrawStep(std::vector<Run> &runs, const Step &step, const Options &o)
+        {
+            for (Run &run : runs)
+            {
+                if (o.scripted && run.takesShortcuts)
+                {
+                    SetNeonBypass(*run.effect, step.shortcutBypass | run.bypass);
+                }
+                run.effect->SetConfig(step.config);
+                run.effect->Update(SEQUENCE_DT);
+                run.frame = run.record
+                                ? RenderOnceCounted(*run.effect, step.viewport.x, step.viewport.y, run.passCounts)
+                                : RenderOnce(*run.effect, step.viewport.x, step.viewport.y);
+                if (o.digest)
+                {
+                    HashRunFrame(run);
+                }
+            }
+        }
+
+        /// @p run's frame and shared buffer as PNGs named after it.
+        void DumpRun(const std::string &prefix, const Run &run, const glm::ivec2 &viewport)
+        {
+            WritePNG4(prefix + run.name + ".png", run.frame, viewport.x, viewport.y);
+            if (run.probe->IsReady())
+            {
+                WritePNG4(prefix + run.name + "_buffer.png", BufferPixels(*run.probe), run.probe->GetTexels().x,
+                          run.probe->GetTexels().y);
+            }
+        }
+
+        /// Holds @p run to @p reference on the frame just drawn; false when it is out
+        /// of bounds, which it then reports and dumps.
+        bool CompareRun(Run &run, const Run &reference, int sequenceIndex, int frameIndex, const Step &step,
+                        const Options &o)
+        {
+            if (run.skipIntensityMoved && step.intensityMoved)
+            {
+                return true;
+            }
+            long framePixels = 0;
+            long bufferTexels = 0;
+            const int frameDiff = FrameDifference(run.frame, reference.frame, framePixels);
+            const int bufferDiff = BufferDifference(*run.probe, *reference.probe, bufferTexels);
+            run.worstFrame = std::max(run.worstFrame, frameDiff);
+            run.worstBuffer = std::max(run.worstBuffer, bufferDiff);
+            if (!step.intensityMoved)
+            {
+                run.worstStillFrame = std::max(run.worstStillFrame, frameDiff);
+            }
+            int tolerance = 0;
+            if (run.bound == Bound::NORMAL)
+            {
+                tolerance = step.intensityMoved ? INTENSITY_TOLERANCE : NORMAL_TOLERANCE;
+            }
+            if (frameDiff <= tolerance && bufferDiff <= tolerance && bufferDiff >= 0)
+            {
+                return true;
+            }
+            ++run.failures;
+            if (run.failures > REPORT_LIMIT)
+            {
+                return false;
+            }
+            std::printf("  %-18s seq %d frame %3d: frame max %d (%ld px), buffer %s%d (%ld texels), "
+                        "bound %d\n      events: %s\n      config: %s\n",
+                        run.name.c_str(), sequenceIndex, frameIndex, frameDiff, framePixels,
+                        bufferDiff < 0 ? "READY/SIZE MISMATCH " : "", bufferDiff, bufferTexels, tolerance,
+                        step.events.c_str(), Describe(step).c_str());
+            if (!o.dumpDir.empty())
+            {
+                char name[256];
+                std::snprintf(name, sizeof(name), "%s/seq%02d_f%03d_", o.dumpDir.c_str(), sequenceIndex, frameIndex);
+                DumpRun(name, run, step.viewport);
+                DumpRun(name, reference, step.viewport);
+            }
+            return false;
+        }
+
+        /// Attribution: the isolating runs of a failed main run's class that this
+        /// frame passes - bypassing that skip cleared it.
+        void PrintClearedBy(const std::vector<Run> &runs, const std::vector<bool> &failed)
+        {
+            const bool exactFailed = failed[EXACT_RUN];
+            const bool normalFailed = failed[NORMAL_RUN];
+            if (!(exactFailed && runs[EXACT_RUN].failures <= REPORT_LIMIT) &&
+                !(normalFailed && runs[NORMAL_RUN].failures <= REPORT_LIMIT))
+            {
+                return;
+            }
+            std::string cleared;
+            for (size_t r = FIRST_ISOLATING_RUN; r < runs.size(); ++r)
+            {
+                const bool classFailed = runs[r].bound == Bound::EXACT ? exactFailed : normalFailed;
+                if (!failed[r] && classFailed)
+                {
+                    cleared += " " + runs[r].name;
+                }
+            }
+            std::printf("      cleared by:%s\n", cleared.empty() ? " (none - more than one skip)" : cleared.c_str());
+        }
+
+        /// What the sequences drew, for the summary.
+        typedef struct Totals
+        {
+            long frames = 0;
+            long intensityFrames = 0;
+            long extraFrames = 0;
+            int mostRects = 1;
+        } Totals;
+
+        /// Draws and judges sequence @p index: @p steps through every run, each a
+        /// fresh effect, as a host's renderer starts with nothing drawn.
+        void RunSequence(std::vector<Run> &runs, int index, const std::vector<Step> &steps, const Options &o,
+                         Totals &totals)
+        {
+            for (Run &run : runs)
+            {
+                CreateRun(run);
+                run.digest = FNV_OFFSET;
+            }
+            int held = 0;       ///< Frames immediately before this one that drew this very config.
+            int fadeUntil = -1; ///< The last frame a colour fade started so far can still run on.
+            for (int f = 0; f < int(steps.size()); ++f)
+            {
+                const Step &step = steps[size_t(f)];
+                held = f > 0 && SameFrame(step, steps[size_t(f) - 1]) ? held + 1 : 0;
+                // A fade begun on this frame can run for its duration (and the
+                // frame it lands on): no held frame up to then is "nothing moved".
+                if (LongestFade(step.config) > 0.0f)
+                {
+                    fadeUntil = std::max(fadeUntil, f + int(std::ceil(LongestFade(step.config) / SEQUENCE_DT)) + 2);
+                }
+                ++totals.frames;
+                totals.intensityFrames += step.intensityMoved;
+                totals.extraFrames += ExtraCount(step.config) > 0;
+                totals.mostRects = std::max(totals.mostRects, ExtraCount(step.config) + 1);
+
+                DrawStep(runs, step, o);
+                CheckSkips(runs, index, f, held, f <= fadeUntil, step);
+                std::vector<bool> failed(runs.size(), false);
+                for (size_t r = 1; r < runs.size(); ++r)
+                {
+                    failed[r] = !CompareRun(runs[r], runs[runs[r].against], index, f, step, o);
+                }
+                if (o.isolate)
+                {
+                    PrintClearedBy(runs, failed);
+                }
+            }
+            if (o.digest)
+            {
+                // One line per run, so two builds' outputs compare with grep + diff.
+                for (Run &run : runs)
+                {
+                    std::printf("DIGEST seq %d %s %016llx\n", index, run.name.c_str(),
+                                static_cast<unsigned long long>(run.digest));
+                    HashBytes(run.totalDigest, &run.digest, sizeof(run.digest));
+                }
+            }
+            std::printf("sequence %2d done\n", index);
             std::fflush(stdout);
         }
 
-        std::printf("\n%ld frames, %ld with the intensity moving\n", framesDrawn, intensityFrames);
-        std::printf("%-20s %8s %10s %10s %8s %s\n", "run", "bound", "frame max", "(int held)", "buffer", "failures");
-        int failures = 0;
-        for (size_t r = 1; r < runs.size(); ++r)
+        /// The table of runs. Returns the failures of the main ones: the isolating
+        /// runs say which skip a failure comes from and do not decide the exit code.
+        int PrintSummary(const std::vector<Run> &runs, const Totals &totals, bool digest)
         {
-            const Run &run = runs[r];
-            std::printf("%-20s %8s %10d %10d %8d %d%s\n", run.name.c_str(),
-                        run.bound == Bound::EXACT ? "exact" : "2 / 6", run.worstFrame, run.worstStillFrame,
-                        run.worstBuffer, run.failures, run.failures ? "!" : "");
-            // The isolated runs say which skip a failure comes from; only the
-            // two main runs decide the exit code.
-            if (r < firstIsolating)
+            std::printf("\n%ld frames, %ld with the intensity moving, %ld with extra rects (most rects at once: %d)\n",
+                        totals.frames, totals.intensityFrames, totals.extraFrames, totals.mostRects);
+            std::printf("%-20s %8s %10s %10s %8s %s\n", "run", "bound", "frame max", "(int held)", "buffer", "failures");
+            if (digest)
             {
-                failures += run.failures;
+                for (const Run &run : runs)
+                {
+                    std::printf("DIGEST total %s %016llx\n", run.name.c_str(),
+                                static_cast<unsigned long long>(run.totalDigest));
+                }
             }
+            int failures = 0;
+            for (size_t r = 1; r < runs.size(); ++r)
+            {
+                const Run &run = runs[r];
+                std::printf("%-20s %8s %10d %10d %8d %d%s\n", run.name.c_str(),
+                            run.bound == Bound::EXACT ? "exact" : "2 / 6", run.worstFrame, run.worstStillFrame,
+                            run.worstBuffer, run.failures, run.failures ? "!" : "");
+                if (r < FIRST_ISOLATING_RUN)
+                {
+                    failures += run.failures;
+                }
+            }
+            return failures;
+        }
+
+        /// The skip checks' account. Vacuity: with a whole run to judge (not a
+        /// replay of a few frames) each count must be above 0. Returns the failures.
+        int PrintSkipSummary(const std::vector<Run> &runs, long framesDrawn)
+        {
+            int failures = 0;
+            for (size_t r = EXACT_RUN; r <= NORMAL_RUN; ++r)
+            {
+                const Run &run = runs[r];
+                std::printf("skip checks, %-6s: %ld frame(s) with nothing moved checked for offscreen draws, %ld held frame(s) "
+                            "(%ld under a rotating hue) checked for coverage bakes, %ld changed frame(s) drew passes (the "
+                            "counter's control); %d failure(s)\n",
+                            run.name.c_str(), run.zeroChecked, run.coverChecked, run.hueCoverChecked, run.changedWithDraws,
+                            run.skipFailures);
+                failures += run.skipFailures;
+                if (framesDrawn >= 50 && (run.zeroChecked == 0 || run.coverChecked == 0 || run.hueCoverChecked == 0 ||
+                                           run.changedWithDraws == 0))
+                {
+                    std::printf("  %s: a skip check judged nothing - the assertion would pass vacuously\n", run.name.c_str());
+                    ++failures;
+                }
+            }
+            return failures;
+        }
+    }
+
+    /// `neon-scale-check sequence [--sequences N] [--frames F] [--seed S]
+    /// [--only K] [--isolate] [--dump DIR]`: a differential check of the
+    /// neon's skips and reuses. Seeded random config SEQUENCES - arcs and
+    /// segments moving, intensity, bloom and glow animations, the hue on and
+    /// off, scale changes, viewport resizes, a moving and resizing rect, the
+    /// layer and opaqueOnly toggled, the one-sided cut, cutoffs, fills,
+    /// colours and shape changed, with held stretches between - are driven
+    /// through effects that differ ONLY in NeonRenderer::SetBypass:
+    ///   - `forced` (NeonBypass::ALL), the reference: every pass redone,
+    ///     every frame, every rebuild ungated, no field;
+    ///   - `exact` (only the skips documented exact active): every frame and
+    ///     every shared buffer texel byte-identical to `forced`;
+    ///   - `normal` (the renderer as shipped): within NORMAL_TOLERANCE of
+    ///     `forced`, INTENSITY_TOLERANCE on a frame whose intensity moved
+    ///     (the fields' gain, I56).
+    /// With --isolate, `normal` and `exact` each with one more skip bypassed
+    /// join them, one effect per bit, and every failing frame lists the ones
+    /// it passes: the skips whose bypass clears it. Each sequence
+    /// is seeded by S + its index, so --only K replays sequence K alone.
+    /// --scripted runs the hand-written cases (107) instead of the random ones: an
+    /// input moved by a path with no config change (a colour fade, a hue that
+    /// stops, another layer moving), a rect removed and added back, the layer
+    /// switched off and on, a viewport change and back, an intensity move that
+    /// stops, a resolution scale change - the shapes a pass's reuse key has to
+    /// see, each judged like a random sequence.
+    /// --dump writes each failing frame of each run and of `forced` as PNG.
+    /// Returns the process exit code.
+    int SequenceCheck(int argc, char **argv)
+    {
+        Options o = ParseOptions(argc, argv);
+        const GLSession gl;
+        std::printf("%s\n", RendererName().c_str());
+        NeonTools::PassRecorder::Install();
+        NeonTools::PassRecorder::SetReadback(false);
+
+        // --scripted: the hand-written cases in place of the random ones.
+        std::vector<ScriptedCase> scriptedCases;
+        if (o.scripted)
+        {
+            scriptedCases = BuildScriptedCases();
+            o.sequences = int(scriptedCases.size());
+        }
+        std::vector<Run> runs = BuildRuns(o.isolate);
+        PrintRuns(o, runs);
+
+        Totals totals;
+        for (int k = 0; k < o.sequences; ++k)
+        {
+            if (o.only >= 0 && k != o.only)
+            {
+                continue;
+            }
+            if (o.scripted)
+            {
+                std::printf("case %2d: %s\n", k, scriptedCases[size_t(k)].name.c_str());
+                RunSequence(runs, k, scriptedCases[size_t(k)].steps, o, totals);
+                continue;
+            }
+            RunSequence(runs, k, BuildRandomSequence(o.seed + uint32_t(k), o.extras, k % (o.extras + 1), o.frames), o,
+                        totals);
+        }
+
+        int failures = PrintSummary(runs, totals, o.digest);
+        failures += PrintSkipSummary(runs, totals.frames);
+        NeonTools::PassRecorder::Release();
+        if (o.only < 0)
+        {
+            failures += RectIsolationCheck();
+            failures += TileIsolationCheck();
         }
         if (failures)
         {

@@ -3,6 +3,7 @@
 
 #include "animation/easing-function.h"
 #include "util/constants.h"
+#include "util/log-util.h"
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -12,35 +13,14 @@
 namespace EdgeLighting
 {
     /// @defgroup modulators Modulators
-    /// @brief Time → float signal sources for driving animated parameters.
+    /// @brief Time -> float signal sources: pure functions of time, with no
+    ///        coupling to Config, so they can be shared, tested and composed
+    ///        (multiplier, adder, sequence, remap).
     ///
-    /// The whole animation system reduces to one idea: every animated parameter
-    /// is a function of time. A Modulator IS that function. Concrete modulators
-    /// implement different shapes (constant, oscillator, ease curve, …) and can
-    /// be composed (multiplier, adder, sequence) to build arbitrarily complex
-    /// behaviour without growing the orchestrator.
-    ///
-    /// Usage pattern, per frame:
-    /// @code
-    ///     clock.Update(deltaTime);
-    ///     cfg.neon.intensity  = pulse.Evaluate(clock.GetTime());
-    ///     cfg.neon.glowRadius = glowSweep.Evaluate(clock.GetTime());
-    /// @endcode
-    ///
-    /// TIME IS A DOUBLE, for the reason the @ref Clock's is: a float time loses
-    /// the frame step after a day of uptime and stops advancing past 2^19 s
-    /// (~6.07 days). An @ref Animation evaluates its modulators on its own
-    /// elapsed time, which LOOP mode keeps bounded - but an animation with a
-    /// duration of 0 (FieldBoundAnimation's default, the *Curve animations)
-    /// is never wrapped, so its elapsed is as unbounded as the clock. Each
+    /// Time is a double, for the @ref Clock's reason: an animation of duration 0
+    /// is never wrapped, so its elapsed time is as unbounded as the clock. Each
     /// modulator reduces time in double to the bounded quantity it shapes (a
-    /// cycle's phase, a segment's local time, an ease's progress) and only
-    /// then narrows to float.
-    ///
-    /// No coupling to Config / no internal pointer state - modulators are pure
-    /// functions of time, so they're trivially shareable, testable, and
-    /// composable.
-    ///
+    /// phase, a local time, an ease's progress) before narrowing to float.
     /// @{
 
     /// @brief Pure virtual base for all modulators.
@@ -57,6 +37,15 @@ namespace EdgeLighting
         /// @note Implementations should be pure (no side effects, no state
         ///       advanced by this call).
         virtual float Evaluate(double time) const = 0;
+
+        /// @brief Whether this modulator is @p target or depends on it through
+        ///        any input it holds.
+        /// @details Walks the inputs, so @ref Sequence::Append can refuse a
+        ///          stage that would close a loop (evaluating one never
+        ///          returns). The default is right for a leaf, which holds no
+        ///          other modulator; a modulator that holds others overrides it
+        ///          to ask each of them.
+        virtual bool Reaches(const Modulator *target) const { return this == target; }
     };
 
     /// @brief Shared owning reference to a Modulator.
@@ -76,13 +65,28 @@ namespace EdgeLighting
         float mValue;
     };
 
+    /// @brief @p input, or a @ref Constant of @p neutral in place of a null one,
+    ///        logged as an error under @p owner's name.
+    /// @details For a composite's constructor, which cannot refuse: a missing
+    ///          input then leaves the other one's value as it is, rather than
+    ///          being dereferenced on the first frame.
+    inline ModulatorPtr RequireInput(ModulatorPtr input, float neutral, const char *owner)
+    {
+        if (input)
+        {
+            return input;
+        }
+        LOG_E("%s: null input, a constant %g is used in its place", owner, static_cast<double>(neutral));
+        return std::make_shared<Constant>(neutral);
+    }
+
     /// @brief Periodic waveform shapes for @ref Oscillator.
     typedef enum class Waveform
     {
         SINE,     ///< Smooth periodic (default).
         TRIANGLE, ///< Linear up + linear down.
         SQUARE,   ///< Hard on/off - useful for strobes.
-        SAWTOOTH  ///< Linear ramp 0→1, snap back.
+        SAWTOOTH  ///< Linear ramp 0->1, snap back.
     } Waveform;
 
     /// @brief Periodic modulator producing a waveform in [min, max].
@@ -225,10 +229,46 @@ namespace EdgeLighting
         /// @brief Append a modulator segment.
         /// @param mod      The modulator to run during this segment.
         /// @param duration How long the segment lasts in seconds.
-        void Append(ModulatorPtr mod, float duration)
+        /// @return false, appending nothing and logging an error, for a null
+        ///         @p mod, a @p mod that reaches this sequence (itself, or a
+        ///         mutual pair, also through a Multiplier / Adder / Remap) or a
+        ///         non-finite or negative @p duration.
+        bool Append(ModulatorPtr mod, float duration)
         {
+            if (!mod)
+            {
+                LOG_E("Sequence::Append: null stage refused");
+                return false;
+            }
+            if (!std::isfinite(duration) || duration < 0.0f)
+            {
+                LOG_E("Sequence::Append: duration %f refused (must be finite and not negative)", static_cast<double>(duration));
+                return false;
+            }
+            if (mod->Reaches(this))
+            {
+                LOG_E("Sequence::Append: stage refused, it contains this sequence (a loop would never finish evaluating)");
+                return false;
+            }
             mTotalDuration += duration;
             mSegments.push_back({std::move(mod), duration});
+            return true;
+        }
+
+        bool Reaches(const Modulator *target) const override
+        {
+            if (this == target)
+            {
+                return true;
+            }
+            for (const auto &seg : mSegments)
+            {
+                if (seg.first->Reaches(target))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// @brief Enable or disable looping.
@@ -264,14 +304,16 @@ namespace EdgeLighting
 
     /// @brief Product of two modulators.
     /// @details Useful for amplitude-modulating an oscillator with a slow
-    ///          envelope (e.g. fade-in × pulse).
+    ///          envelope (e.g. fade-in x pulse).
     class Multiplier : public Modulator
     {
     public:
-        /// @param a First modulator.
-        /// @param b Second modulator.
-        Multiplier(ModulatorPtr a, ModulatorPtr b) : mA(std::move(a)), mB(std::move(b)) {}
+        /// @param a First modulator; null counts as 1 (@ref RequireInput).
+        /// @param b Second modulator, likewise.
+        Multiplier(ModulatorPtr a, ModulatorPtr b)
+            : mA(RequireInput(std::move(a), 1.0f, "Multiplier")), mB(RequireInput(std::move(b), 1.0f, "Multiplier")) {}
         float Evaluate(double time) const override { return mA->Evaluate(time) * mB->Evaluate(time); }
+        bool Reaches(const Modulator *target) const override { return this == target || mA->Reaches(target) || mB->Reaches(target); }
 
     private:
         ModulatorPtr mA, mB;
@@ -282,10 +324,12 @@ namespace EdgeLighting
     class Adder : public Modulator
     {
     public:
-        /// @param a First modulator.
-        /// @param b Second modulator.
-        Adder(ModulatorPtr a, ModulatorPtr b) : mA(std::move(a)), mB(std::move(b)) {}
+        /// @param a First modulator; null counts as 0 (@ref RequireInput).
+        /// @param b Second modulator, likewise.
+        Adder(ModulatorPtr a, ModulatorPtr b)
+            : mA(RequireInput(std::move(a), 0.0f, "Adder")), mB(RequireInput(std::move(b), 0.0f, "Adder")) {}
         float Evaluate(double time) const override { return mA->Evaluate(time) + mB->Evaluate(time); }
+        bool Reaches(const Modulator *target) const override { return this == target || mA->Reaches(target) || mB->Reaches(target); }
 
     private:
         ModulatorPtr mA, mB;
@@ -297,16 +341,18 @@ namespace EdgeLighting
     class Remap : public Modulator
     {
     public:
-        /// @param inner  Modulator whose [0,1]-ish output to rescale.
+        /// @param inner  Modulator whose [0,1]-ish output to rescale; null counts
+        ///               as 0, so the result holds @p outMin (@ref RequireInput).
         /// @param outMin Lower bound of the output range.
         /// @param outMax Upper bound of the output range.
         Remap(ModulatorPtr inner, float outMin, float outMax)
-            : mInner(std::move(inner)), mMin(outMin), mMax(outMax) {}
+            : mInner(RequireInput(std::move(inner), 0.0f, "Remap")), mMin(outMin), mMax(outMax) {}
         float Evaluate(double time) const override
         {
             float v = mInner->Evaluate(time);
             return mMin + (mMax - mMin) * v;
         }
+        bool Reaches(const Modulator *target) const override { return this == target || mInner->Reaches(target); }
 
     private:
         ModulatorPtr mInner;

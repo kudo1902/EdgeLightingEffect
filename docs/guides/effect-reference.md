@@ -8,10 +8,19 @@ This document is a reader-facing complement to
 [`implementation.md`](implementation.md) (which explains *how* the code is put
 together) - here we focus on *what the parameters do to the picture*.
 
-Field defaults come from [`lib/include/core/config.h`](../../lib/include/core/config.h);
+Field defaults come from [`lib/include/config/config.h`](../../lib/include/config/config.h);
 tuning constants from
-[`lib/include/renderer/neon-tuning.h`](../../lib/include/renderer/neon-tuning.h).
+[`lib/include/renderer/neon/neon-tuning.h`](../../lib/include/renderer/neon/neon-tuning.h).
 When a doc value drifts from those headers, the headers win.
+
+> **Config paths (2026-12-03, step 2b of the several-rects plan).** `NeonConfig`
+> is a group now: a field this guide writes as `cfg.neon.X` or `NeonConfig::X`
+> is a per-rect field and lives at `cfg.neon.rects[0].X` (`NeonRectConfig::X`);
+> `Config::geometry` is `cfg.neon.rects[0].geometry`. `enable` and
+> `resolutionScale` are the layer's and stay on `cfg.neon` (and a rect has its
+> own `enable`, default true). The tables and examples below keep the short
+> names - read them with that mapping. See
+> [`upgrade-notes.md`](upgrade-notes.md) section 9.
 
 ---
 
@@ -80,8 +89,8 @@ comes out. Every value is the compiler-visible default from `config.h`.
 | Neon | intensity | 1.0 |
 | Neon | glowRadius | 5 px |
 | Neon | bloomStrength | 0.3 |
-| Neon | glowSide | BOTH |
-| Neon | glowSideSoftness | 0 (only used when glowSide != BOTH) |
+| Shape | glowSide | BOTH |
+| Shape | glowSideSoftness | 0 (only used when glowSide != BOTH) |
 | Neon | blendSpace | RGB |
 | Neon | colorStops | red(0.00), green(0.25), blue(0.50), yellow(0.75) |
 | Neon | hueRotationRate | 0.5 revolutions / second |
@@ -197,7 +206,7 @@ How much of the wide background spill is layered on top of the halo.
 - `0.3` = subtle atmospheric wash (default)
 - `1.0+` = strong glow into the background, the effect starts to dominate
 
-**`neon.glowSide`** (default `BOTH`)
+**`shapes[].glowSide`** (default `BOTH`)
 Which side of the perimeter line the halo + bloom are allowed to spill onto.
 - `BOTH`: symmetric neon (default look).
 - `INSIDE`: only the interior of the rectangle receives glow; outside stays
@@ -205,7 +214,7 @@ Which side of the perimeter line the halo + bloom are allowed to spill onto.
 - `OUTSIDE`: only the exterior receives glow; interior stays dark. Reads
   like a "sign lit from behind the frame".
 
-**`neon.glowSideSoftness`** (default 0)
+**`shapes[].glowSideSoftness`** (default 0)
 TOTAL feather width of the one-sided cut, in pixels, measured from the rect
 edge into the lit side. `0` = a pixel-tight edge - not a hard one: the ramp is
 floored at one destination pixel, so the cut is antialiased against the same
@@ -271,7 +280,7 @@ fade lands exactly where the stops put it.
 
 **Ordering is not your problem.** The ring walk needs stops ascending by
 `position`, but the renderers sort at the bake, so an out-of-order list (a
-slider dragged past its neighbour, or a `ColorStopField::POSITION` animation
+slider dragged past its neighbour, or a bound `NEON_RECT_SEGMENT_STOP_POSITION` animation
 driving two stops through each other) renders correctly rather than silently
 distorting. Stops sharing a position keep their authored order.
 
@@ -374,21 +383,23 @@ feel).
 **`SegmentBoost::blendSpace`** (default `RGB`)
 Interpolation space for the segment's own stops; ignored when empty.
 
-**`NeonConfig::MAX_SEGMENT_BOOSTS_CAP`** (constant = 8)
-Hard ceiling on concurrent segments (shared with the shader UBO layout).
+**`MAX_SEGMENT_BOOSTS`** (constant = 8; the old `NeonConfig::MAX_SEGMENT_BOOSTS_CAP` went with the preserved pool in B6)
+Hard ceiling on concurrent segments (shared with the shader UBO layout); the first 8 of `segmentBoosts` in list order reach the shader.
+
+**`SegmentBoost::id`** / **`Arc::id`**
+Stable identity (B6): animations and hosts name a light by it, not by slot. See `upgrade-notes.md` section 13.
 
 Typical animation patterns:
-- `SegmentTravel(duration, length, boost)` - one comet-like spot that
+- `MakeSegmentTravel(duration, length, boost, id = 1)` - one comet-like spot (the segment with that id; it is added when missing) that
   circulates the perimeter every `duration` seconds.
-- `SegmentBounce(...)` - swings back and forth via a triangle-wave modulator.
-- `Comet(...)` = a tight fast `SegmentTravel`.
+- `MakeSegmentBounce(...)` - swings back and forth via a triangle-wave modulator.
+- Comet = a tight fast `MakeSegmentTravel` (`demo/src/animation-presets.h`).
 
 ### 3.8 Debug visualisations
 
 Drawn by `DebugRenderer`, a separate layer registered after the neon one, so
 these live on `Config::debug` rather than `Config::neon`. Nothing is drawn
-unless that renderer is registered - through the C ABI that means
-`EL_RENDERER_DEBUG` in the mask, which `EL_RENDERER_ALL` includes.
+unless that renderer is registered (it is in `GetDefaultLayerOrder()`).
 
 **`debug.enable`** (default `true`)
 Master switch for the overlay layer. Defaults on because both flags below
@@ -436,9 +447,8 @@ buffer is simply full size (the separate direct path at `1.0` was removed in
 I57). The scale changes how the glow looks only within a couple of levels.
 
 (Before the unification these fields lived on a second renderer,
-`NeonOptimizedRenderer`, under `Config::optimizedNeon`. The C ABI's
-`el_effect_*_optimized_*` functions still exist and now write these fields; see
-`el-deprecated.h`.)
+`NeonOptimizedRenderer`, under `Config::optimizedNeon`. These fields are
+now on `Config::neon`.)
 
 **What a frame costs depends on what moved in it, more than on any knob.**
 Measured between 2026-10-02 and 2026-10-09 on an Apple M2 Pro and an AMD
@@ -526,8 +536,8 @@ there's nothing to rotate.
 
 ```cpp
 cfg.neon.enable = true;
-cfg.neon.glowSide = EdgeLighting::GlowSide::INSIDE;
-cfg.neon.glowSideSoftness = 2.0f;
+cfg.shapes[0].glowSide = EdgeLighting::GlowSide::INSIDE;
+cfg.shapes[0].glowSideSoftness = 2.0f;
 cfg.neon.glowRadius = 40.0f;
 cfg.neon.bloomStrength = 0.6f;
 ```
@@ -568,7 +578,7 @@ chase pattern.
 cfg.neon.enable = true;
 cfg.neon.segmentBoosts = { { 0.0f, 0.06f, 6.0f } };  // pos will be animated
 // then attach a SegmentTravel animation to drive segmentBoosts[0].position:
-manager.Attach(std::make_shared<SegmentTravel>(1.5f, 0.06f, 6.0f));
+manager.Attach(MakeSegmentTravel(1.5f, 0.06f, 6.0f));
 ```
 
 A tight bright comet running around the perimeter every 1.5 seconds on top
@@ -580,7 +590,7 @@ if the arc intensity is dropped low.
 ```cpp
 cfg.neon.enable = true;
 cfg.neon.arcs = { { 0.0f, 0.0f, 1.0f } };  // start empty
-manager.Attach(std::make_shared<OutlineTracer>(2.0f));
+manager.Attach(MakeOutlineTracer(2.0f));
 ```
 
 `arcs[0].length` animates from `0 -> 1` over 2 s; the rectangle "draws
@@ -590,7 +600,7 @@ itself on" from the top-left corner, ends fully lit. Great for reveal moments.
 
 ```cpp
 cfg.neon.enable = true;
-manager.Attach(std::make_shared<ArcWipe>(3.0f, /*startPos=*/0.1f,
+manager.Attach(MakeArcWipe(3.0f, /*startPos=*/0.1f,
                                           /*endPos=*/0.1f, /*maxLength=*/0.5f));
 ```
 
@@ -611,7 +621,7 @@ Which control affects which pixels:
 | How far the coloured glow reaches | `neon.glowRadius` |
 | How much soft background wash | `neon.bloomStrength` |
 | Overall brightness | `neon.intensity` (arcs), segment `boost` (segments) |
-| Which side the glow spills to | `neon.glowSide` (+ `glowSideSoftness`) |
+| Which side the glow spills to | `shapes[].glowSide` (+ `glowSideSoftness`) |
 | The colours around the perimeter | `neon.colorStops` (+ `neon.blendSpace`) |
 | How fast colours move | `neon.hueRotationRate` |
 | Which slices of the perimeter are on | `neon.arcs` |
@@ -622,7 +632,8 @@ Which control affects which pixels:
 
 If you need to *animate* one of these fields rather than set it, the
 `FieldBoundAnimation` + `Modulator` family lets you plug an oscillator, an
-ease, or a sequence into any of the animatable fields listed in
-[`field-bound-animation.h`](../../lib/include/animation/field-bound-animation.h).
+ease, or a sequence into any float field of the field table (`Bind` takes a
+`FieldId`; see [`field-bound-animation.h`](../../lib/include/animation/field-bound-animation.h)
+and, for how two animations on one field combine, `ComposeMode`).
 See [`implementation.md`](implementation.md) section 8 for the animation
 model.

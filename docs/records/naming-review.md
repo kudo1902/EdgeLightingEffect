@@ -61,7 +61,7 @@ GLuint mVbo  = 0;
 GLint  uCheckerSize = -1, uColorA = -1, uColorB = -1;   // <- members, not uniforms
 ```
 
-Same in [`demo-capi/src/image-quad.h`](../../demo-capi/src/image-quad.h) with
+Same in `demo-capi/src/image-quad.h` (removed with the C ABI) with
 `uViewport`, `uRect`, `uTex`. They sit in the same `private:` block as
 correctly-prefixed members, so the class contradicts itself.
 
@@ -76,15 +76,15 @@ fork being a fork (see I8 in [`review-findings.md`](review-findings.md)).
 
 ### N2. Two structs missing the `typedef` self-alias
 
-- `AnimEntry` in [`demo-capi/src/debug-ui.h`](../../demo-capi/src/debug-ui.h)
-- `SampledStop` in [`demo-capi/src/border-color-picker.h`](../../demo-capi/src/border-color-picker.h)
+- `AnimEntry` in `demo-capi/src/debug-ui.h` (removed with the C ABI)
+- `SampledStop` in `demo-capi/src/border-color-picker.h` (removed with the C ABI)
 
 Both are local helper structs, so nothing breaks; they are simply the only two
 in the tree that skip the alias `AGENTS.md` calls mandatory.
 
 > **Was briefly five.** `add_spotlight_renderer` added `StripVertex`,
 > `KelvinAnchor` and `LampSolve` in
-> [`lib/src/renderer/spotlight-renderer.cpp`](../../lib/src/renderer/spotlight-renderer.cpp)
+> [`lib/src/renderer/spotlight/spotlight-renderer.cpp`](../../lib/src/renderer/spotlight/spotlight-renderer.cpp)
 > - the first violations of this rule to live in `lib/`, which would have taken
 > the item out of "open by scope". **Fixed**: all three now carry the alias, so
 > every anonymous-namespace struct in `lib/src/renderer/` uses the same form -
@@ -113,7 +113,7 @@ were false positives - all of them already correct. Re-run with brace tracking,
 `lib/` has exactly two:
 
 - `EdgeLightingEffect` ([`edge-lighting.h`](../../lib/include/core/edge-lighting.h))
-- `ArcWipe` ([`neon-animations.h`](../../lib/include/animation/neon-animations.h))
+- `ArcWipe` (a class in `neon-animations.h`, replaced by `MakeArcWipe` in [`animation-recipes.h`](../../lib/include/animation/animation-recipes.h), B5c)
 
 Worth noting against myself twice over: I added `mInitialized` to the
 `EdgeLightingEffect` block during the I6 fix and propagated the violation, and
@@ -123,7 +123,7 @@ only remaining case and lives in `demo/`.
 > **Regressed in both demos, then re-fixed.** `add_spotlight_renderer` inserted
 > `int mSpotlightSelected = 0;` into the private METHOD block of
 > [`demo/src/debug-ui.h`](../../demo/src/debug-ui.h) and
-> [`demo-capi/src/debug-ui.h`](../../demo-capi/src/debug-ui.h), between
+> `demo-capi/src/debug-ui.h` (removed with the C ABI), between
 > `buildDebugSection` and `buildDropletsSection` in each - four declarations
 > away from the `buildSpotlightSection` it belongs to, and in `demo-capi` a case
 > the sentence above did not cover at all. **Fixed** by moving each declaration
@@ -198,7 +198,8 @@ If the ABI is ever revised (see S2), the `el_effect_*_optimized_*` group is
 the remaining piece: the names now describe a renderer that does not exist, and
 `el_effect_set_neon_resolution_scale` and friends would say what they actually
 do. Not urgent - they work, and they are documented as deprecated in
-`el-effect.h`.
+`el-effect.h`. (Removed in B3b (2026-12-06): the group went with
+`el-deprecated.*` and the per-field exports.)
 
 ### S2. "Optimized" does not say what the optimisation is - MOOT
 
@@ -208,7 +209,8 @@ layer carries its reduced-resolution path as a `resolutionScale` on one
 renderer. The name survives only in the twelve deprecated C shims
 (`el_effect_set_optimized_*` / `el_effect_get_optimized_*`, in
 `lib/capi/el-deprecated.cpp`), which map onto those scales and are frozen by
-the ABI. The original finding follows.
+the ABI. (Removed in B3b (2026-12-06), with `el-deprecated.cpp`.) The original
+finding follows.
 
 Both variants are half-resolution renders blitted back up. "Optimized" is the
 kind of qualifier that ages badly: it says a change was made, not what it was,
@@ -265,6 +267,8 @@ S3 despite being the same category of error.
 
 ### S5. `PreservedSegment` and `preservedSegmentBoosts` disagree
 
+**Resolved by B6 (2026-12-09):** the preserved pool, `PreservedSegment` and `SegmentUtils` are removed (ids on every light made one pool enough), so the mismatch no longer exists. The text below is the record.
+
 | pool | type | config field |
 | ---- | ---- | ------------ |
 | transient | `SegmentBoost` | `segmentBoosts` |
@@ -313,7 +317,7 @@ everything follows:
 | `PathUtils` (since removed with the contour tracer: dead code, used by nothing) | `GetPathAABB`, `GetPathLength`, `GetPointOnPath` | - |
 | `GLUtils` | `GetCap`, `GetExtensions` | `CheckExtension`, `CheckGLError`, `LogCaps`, `LogExtensions`, `LogRendererInfo` |
 | `ColorUtils` | - | `SampleRing`, `SampleSpan`, `SortStops`, `BlendStops`, `RgbToHsv`, ... |
-| `SegmentUtils` | - | `AcquireSegment`, `FillEffectiveSegments`, `FindPreservedSegment`, `ReleaseSegment` |
+| `SegmentUtils` (removed in B6; ids are `LightIds`, `util/light-ids.h`) | - | `AcquireSegment`, `FillEffectiveSegments`, `FindPreservedSegment`, `ReleaseSegment` |
 | `CaptureUtil` | - | `ReadRegion`, `ReadFramebuffer`, `WritePNG`, `TimestampedPath` |
 
 `ColorUtils` and `SegmentUtils` have no `Get*` because they contain no

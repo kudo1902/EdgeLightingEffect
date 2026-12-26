@@ -425,7 +425,7 @@
   <header class="masthead">
     <div class="eyebrow">EdgeLightingEffect / C++ design and implementation</div>
     <h1>C++ Design and Implementation</h1>
-    <p class="standfirst">How the library's C++ side is cut into classes, who owns what, how one frame travels through them, and the mechanisms the implementation leans on: change detection, skip keys, lazy construction, shared buffers, the GL wrappers and the C ABI. The shaders have their own pages; this one is everything around them.</p>
+    <p class="standfirst">How the library's C++ side is cut into classes, who owns what, how one frame travels through them, and the mechanisms the implementation leans on: change detection, skip keys, lazy construction, shared buffers, and the GL wrappers. The shaders have their own pages; this one is everything around them.</p>
   </header>
 
   <nav class="toc">
@@ -445,7 +445,7 @@
       <li><span class="n">12</span><a href="#s12">Shared buffers</a></li>
       <li><span class="n">13</span><a href="#s13">The GL resource layer</a></li>
       <li><span class="n">14</span><a href="#s14">The other four renderers</a></li>
-      <li><span class="n">15</span><a href="#s15">The C ABI</a></li>
+      <li><span class="n">15</span><a href="#s15">The C ABI (removed)</a></li>
       <li><span class="n">16</span><a href="#s16">Shaders as build products</a></li>
       <li><span class="n">17</span><a href="#s17">Rules that keep it correct</a></li>
     </ol>
@@ -465,14 +465,16 @@
         <table>
           <thead><tr><th>Where</th><th>What lives there</th></tr></thead>
           <tbody>
-            <tr><td class="mono nw">lib/include/core/</td><td>The orchestrator (<code>edge-lighting.h</code>), the whole configuration (<code>config.h</code>), and the shared-buffer types (<code>shared-buffer.h</code>, <code>shared-buffer-registry.h</code>).</td></tr>
-            <tr><td class="mono nw">lib/include/renderer/</td><td><code>BaseRenderer</code> and its five subclasses; the four tuning headers that C++ and GLSL both include; the LUT wrappers (<code>BaseLUT</code>, <code>GradientRingLUT</code>, <code>SpanAtlasLUT</code>).</td></tr>
+            <tr><td class="mono nw">lib/include/core/</td><td>The orchestrator (<code>edge-lighting.h</code>) and the context generation (<code>gl-context.h</code>); its definitions are four files by role (<code>edge-lighting.cpp</code>, <code>-config</code>, <code>-renderers</code>, <code>-context</code>).</td></tr>
+            <tr><td class="mono nw">lib/include/config/</td><td>The whole configuration: <code>config.h</code>, the one include, over one header per part (<code>config-types.h</code>, <code>-shape</code>, <code>-neon</code>, <code>-debug</code>, <code>-droplets</code>, <code>-lens-flare</code>, <code>-spotlight</code>); the field table (<code>config-fields.h</code>), <code>color-transition.h</code>, <code>capacities.h</code>.</td></tr>
+            <tr><td class="mono nw">lib/include/buffer/</td><td>The reader's side of a shared buffer (<code>shared-buffer-view.h</code>, <code>shared-buffer-registry.h</code>). The producer's side - <code>SharedBuffer</code>, <code>ScaledTarget</code>, the format-tier walk - is in the same folder and includes GL.</td></tr>
+            <tr><td class="mono nw">lib/include/renderer/</td><td><code>BaseRenderer</code>, <code>FrameContext</code>, the renderer ids and the registry: what a host needs to add a renderer of its own.</td></tr>
+            <tr><td class="mono nw">lib/include/renderer/</td><td>The built-in layers, one folder each since 2026-12-24: <code>neon/</code> (every <code>neon-*.h</code>, the geometry and coverage-table helpers), <code>droplets/</code>, <code>lens-flare/</code>, <code>spotlight/</code> and <code>debug/</code>, each with its renderer and its tuning header (the four tuning headers are included by C++ and GLSL alike), and <code>lut/</code> (<code>BaseLUT</code>, <code>GradientRingLUT</code>, <code>SpanAtlasLUT</code>, shared by the neon and the debug layer). <code>builtin-renderers.h</code> stays at the top.</td></tr>
             <tr><td class="mono nw">lib/include/animation/</td><td><code>Clock</code> and <code>PhaseAccumulator</code>, the <code>Modulator</code> family, <code>Animation</code> and its presets, <code>FieldBoundAnimation</code>, <code>AnimationManager</code>.</td></tr>
-            <tr><td class="mono nw">lib/include/gl/</td><td>Move-only RAII wrappers: <code>ShaderProgram</code>, <code>Framebuffer</code> (with <code>RenderTargetState</code>), <code>UniformBuffer</code>, <code>VertexArray</code>, <code>Texture</code> / <code>Texture2D</code>; <code>gl-header.h</code>, the one include for GLAD.</td></tr>
+            <tr><td class="mono nw">lib/include/gl/</td><td>Move-only RAII wrappers: <code>ShaderProgram</code>, <code>Framebuffer</code> , <code>UniformBuffer</code>, <code>VertexArray</code>, <code>Texture</code> / <code>Texture2D</code>; <code>gl-header.h</code>, the one include for GLAD.</td></tr>
             <tr><td class="mono nw">lib/include/util/</td><td>Geometry (<code>GetPointOnRectangle</code>), colour sampling, segment merging, GL scope guards, offscreen capture, logging.</td></tr>
-            <tr><td class="mono nw">lib/src/</td><td>The definitions, mirroring the include tree. <code>neon-renderer.cpp</code> (about 5000 lines) is most of it.</td></tr>
-            <tr><td class="mono nw">lib/capi/</td><td>The flat <code>extern "C"</code> surface built as <code>libedge-lighting-c.dylib</code>.</td></tr>
-            <tr><td class="mono nw">lib/shaders/</td><td>GLSL sources and <code>shaders.h.in</code>; CMake turns them into <code>build/lib/generated/shaders.h</code>.</td></tr>
+            <tr><td class="mono nw">lib/src/</td><td>The definitions, mirroring the include tree (<code>lib/src/renderer/neon/</code> holds the neon's, and so on per layer). No neon file is over about 650 lines: <code>NeonRenderer</code> is <code>neon-renderer.cpp</code> (lifecycle, config, the frame), <code>neon-renderer-summed.cpp</code> (the summed frame on the caller's target) and <code>neon-renderer-shared.cpp</code> (what the registry holds as the shared buffer); one rect is <code>neon-instance.cpp</code> (construction, <code>Initialize</code>, context loss, <code>Update</code>), <code>neon-instance-config.cpp</code> (<code>OnConfigChanged</code>, <code>applyConfig</code>), <code>neon-instance-prepare.cpp</code> (<code>PrepareOffscreen</code>, <code>RenderOffscreen</code>), <code>neon-inputs.cpp</code> and <code>neon-rect-state.cpp</code>; its passes are <code>neon-pass-*.cpp</code>.</td></tr>
+            <tr><td class="mono nw">lib/shaders/</td><td>GLSL sources in one folder per layer (<code>quad.vert</code>, which every layer uses, at the top), <code>shader-list.cmake</code> (the one list of programs) and <code>generate-shaders.cmake</code>, which turns them into <code>build/lib/generated/shaders.h</code> at build time.</td></tr>
           </tbody>
         </table>
       </div>
@@ -481,7 +483,7 @@
       <p>Every section below is one of these applied to a particular piece. They are not aspirations; each one is in the code because breaking it was measured or caused a defect.</p>
       <ul class="principles">
         <li><b>The orchestrator owns state; plug-ins own drawing.</b> <code>EdgeLightingEffect</code> holds the configuration, the clock and the animations and draws nothing. Each visual layer is a <code>BaseRenderer</code> that draws one thing and knows nothing of the others.</li>
-        <li><b>Configuration is a value, compared whole.</b> A <code>Config</code> is plain data with <code>operator==</code> on every struct. The effect notifies renderers only when the composite actually changed, and renderers rebuild only what the changed fields feed.</li>
+        <li><b>Configuration is a value, compared whole.</b> A <code>Config</code> is plain data with <code>operator==</code> on every struct, derived from the field table (<code>config-equality.cpp</code>). The effect notifies renderers only when the composite actually changed, and renderers rebuild only what the changed fields feed.</li>
         <li><b>Skip by key, not by guess.</b> A pass runs only when something it reads moved, and "what it reads" is taken from what the pass binds - version numbers on the GL objects - wherever a hand-written field list could fall out of step with a shader.</li>
         <li><b>Build late, release early.</b> A program is compiled on the first frame that draws with it; a buffer is allocated on the first frame that writes it and given back when the layer is off or the buffer goes unread. A host that never uses a feature never pays for it.</li>
         <li><b>Leave the host's GL state as found.</b> Every pass that retargets restores the framebuffer and viewport it was handed - never framebuffer 0 - and every layer leaves one known blend state. What the library does not set, the host supplies.</li>
@@ -493,28 +495,19 @@
     <section id="s2">
       <h2 class="sec"><span class="num">02</span> Layers and modules</h2>
 
-      <p>Dependencies point down only. A host talks to <code>EdgeLightingEffect</code>, directly in C++ or through the C ABI; the effect talks to its renderers only through <code>BaseRenderer</code>'s virtuals; renderers build everything from the GL wrappers and the generated shader sources. The one place the effect names concrete renderers is its factory, <code>CreateRenderer</code>, which is why <code>edge-lighting.cpp</code> includes all five headers and <code>edge-lighting.h</code> includes none.</p>
+      <p>Dependencies point down only. A host talks to <code>EdgeLightingEffect</code>, directly in C++; the effect talks to its renderers only through <code>BaseRenderer</code>'s virtuals; renderers build everything from the GL wrappers and the generated shader sources. The effect names no concrete renderer: it asks <code>RendererRegistry</code> for one by id, and the one file that lists the five classes is <code>lib/src/renderer/builtin-renderers.cpp</code> (the <code>core-renderer-free</code> ctest keeps <code>core/</code> clear of every other renderer header).</p>
 
       <figure>
-        <svg viewBox="0 0 1060 612" role="img" aria-label="Layer diagram. At the top, a C++ host and a C or FFI host. The FFI host goes through libedge-lighting-c. Both reach EdgeLightingEffect, which owns three Config values, a Clock, an AnimationManager, a SharedBufferRegistry and the list of renderers. Below it the five BaseRenderer subclasses, then what they are built from - GL wrappers, LUT wrappers, SharedBuffer, util and the generated shaders - and at the bottom OpenGL through GLAD.">
+        <svg viewBox="0 0 1060 612" role="img" aria-label="Layer diagram. At the top, a C++ host, which reaches EdgeLightingEffect, which owns three Config values, a Clock, an AnimationManager, a SharedBufferRegistry and the list of renderers. Below it the five BaseRenderer subclasses, then what they are built from - GL wrappers, LUT wrappers, SharedBuffer, util and the generated shaders - and at the bottom OpenGL through GLAD.">
           <defs>
             <marker id="cd1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,1 L9,5 L0,9 z" fill="var(--ink-3)"/>
             </marker>
           </defs>
 
-          <rect x="60" y="16" width="440" height="46" class="dg-box"/>
+          <rect x="60" y="16" width="940" height="46" class="dg-box"/>
           <text x="76" y="36" class="dg-t">C++ host - demo/, any app linking the .a</text>
           <text x="76" y="52" class="dg-t2">includes lib/include/; SetConfig, Update(dt), Render(w, h)</text>
-          <rect x="560" y="16" width="440" height="46" class="dg-box"/>
-          <text x="576" y="36" class="dg-t">C / FFI host - demo-capi/, P-Invoke, ctypes, cgo</text>
-          <text x="576" y="52" class="dg-t2">sees edge-lighting-capi.h and nothing else</text>
-
-          <line x1="780" y1="62" x2="780" y2="82" class="dg-line" marker-end="url(#cd1a)"/>
-          <rect x="560" y="84" width="440" height="46" class="dg-box"/>
-          <text x="576" y="104" class="dg-t">libedge-lighting-c.dylib - lib/capi/</text>
-          <text x="576" y="120" class="dg-t2">opaque handles, a staging Config, el_result_e, nothing thrown out</text>
-          <line x1="780" y1="130" x2="780" y2="150" class="dg-line" marker-end="url(#cd1a)"/>
           <line x1="280" y1="62" x2="280" y2="150" class="dg-line" marker-end="url(#cd1a)"/>
           <text x="290" y="110" class="dg-t2">the C++ API</text>
 
@@ -566,7 +559,7 @@
           <text x="344" y="494" class="dg-t2" text-anchor="middle">ring, span atlas</text>
           <rect x="448" y="452" width="164" height="58" class="dg-box"/>
           <text x="530" y="476" class="dg-t" text-anchor="middle">SharedBuffer</text>
-          <text x="530" y="494" class="dg-t2" text-anchor="middle">core/shared-buffer.h</text>
+          <text x="530" y="494" class="dg-t2" text-anchor="middle">buffer/shared-buffer.h</text>
           <rect x="634" y="452" width="164" height="58" class="dg-box"/>
           <text x="716" y="476" class="dg-t" text-anchor="middle">util/</text>
           <text x="716" y="494" class="dg-t2" text-anchor="middle">geometry, colour, capture</text>
@@ -584,9 +577,9 @@
 
       <p>Three consequences of that shape are worth stating, because the code relies on them:</p>
       <ul class="body">
-        <li><strong><code>Config</code> is the only type every layer shares.</strong> Each renderer reads its own sub-config plus <code>geometry</code>; the exceptions are deliberate and few - the droplets read <code>neon.glowSide</code> for the band's side, the debug layer reads <code>neon</code> to describe it, the neon reads <code>debug.opaqueOnly</code> because it selects which of its passes run, and the spotlight reads nothing but <code>spotlight</code>.</li>
+        <li><strong><code>Config</code> is the only type every layer shares.</strong> Each renderer reads its own sub-config plus the <code>Shape</code> it follows (<code>Config::shapes</code>, named by <code>followShape</code>, E1); the exceptions are deliberate and few - the debug layer reads <code>neon</code> to describe a rect (its colour strip, stops and hue; the one layer allowed to), the spotlight reads a shape only when <code>clipFollowsShape</code> is on, and the neon reads <code>debug.opaqueOnly</code> because it selects which of its passes run. A neon rect names its outline by <code>shapeId</code>; the droplets take the band's side from the same shape, so rain and glow share a side. A ctest (<code>neon-isolation</code>) fails if any other source names neon config.</li>
         <li><strong>A renderer can be driven without the effect.</strong> Nothing in a renderer calls back into the effect; a host (or a tool such as <code>neon-scale-check</code>) can construct one, call its four methods and get the same frame. The renderers with an offscreen phase detect a missing <code>RenderOffscreen</code> and run it themselves (section 5).</li>
-        <li><strong>The C ABI is a client, not a layer underneath.</strong> <code>libedge-lighting-c</code> wraps <code>EdgeLightingEffect</code> exactly as a C++ host would; there is no second implementation of anything. <code>demo-capi/</code> cannot see <code>lib/include/</code>, which proves the ABI is enough for a real UI.</li>
+        <li><strong>There is one surface.</strong> A host talks to <code>EdgeLightingEffect</code> in C++; the C ABI that used to wrap it was removed on 2026-12-20.</li>
       </ul>
     </section>
 
@@ -597,7 +590,7 @@
       <p>Ownership follows one rule: <strong>sole ownership where only one object can sensibly hold the thing, shared ownership where something may outlive its creator.</strong> The interesting cases are the shared ones - each exists because a pointer could otherwise dangle.</p>
 
       <figure>
-        <svg viewBox="0 0 1060 430" role="img" aria-label="Ownership graph. The host creates the C ABI handle, which owns the effect by unique_ptr. The effect owns its configs and clock by value, the AnimationManager by unique_ptr, and shares the SharedBufferRegistry and every renderer by shared_ptr. The manager and the host share each Animation. Every renderer holds the registry; the registry slot and NeonRenderer share the SharedBuffer; DebugRenderer reads it through a const shared_ptr.">
+        <svg viewBox="0 0 1060 430" role="img" aria-label="Ownership graph. The host owns the effect by unique_ptr. The effect owns its configs and clock by value, the AnimationManager by unique_ptr, and shares the SharedBufferRegistry and every renderer by shared_ptr. The manager and the host share each Animation. Every renderer holds the registry; the registry slot and NeonRenderer share the SharedBuffer; DebugRenderer reads it through a const shared_ptr.">
           <defs>
             <marker id="cd2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,1 L9,5 L0,9 z" fill="var(--ink-3)"/>
@@ -611,12 +604,9 @@
           <rect x="20" y="20" width="200" height="56" class="dg-box"/>
           <text x="32" y="42" class="dg-t">host</text>
           <text x="32" y="60" class="dg-t2">keeps its own AnimationPtrs</text>
-          <rect x="20" y="140" width="200" height="56" class="dg-box"/>
-          <text x="32" y="162" class="dg-t">el_effect_handle_impl</text>
-          <text x="32" y="180" class="dg-t2">C ABI: staging Config</text>
           <rect x="20" y="300" width="200" height="56" class="dg-box"/>
-          <text x="32" y="322" class="dg-t">Animation subclasses</text>
-          <text x="32" y="340" class="dg-t2">IntensityPulse, ArcWipe, ...</text>
+          <text x="32" y="322" class="dg-t">FieldBoundAnimation</text>
+          <text x="32" y="340" class="dg-t2">MakeIntensityPulse, MakeArcWipe, ...</text>
 
           <!-- column B -->
           <rect x="290" y="20" width="240" height="56" class="dg-box"/>
@@ -649,10 +639,8 @@
           <text x="862" y="340" class="dg-t2">Framebuffer + state</text>
 
           <!-- edges: sole ownership (accent) -->
-          <line x1="120" y1="76" x2="120" y2="138" class="dg-line-a" marker-end="url(#cd2b)"/>
-          <text x="128" y="112" class="dg-t2">el_effect_create</text>
-          <line x1="220" y1="168" x2="288" y2="168" class="dg-line-a" marker-end="url(#cd2b)"/>
-          <text x="226" y="160" class="dg-t2">unique_ptr</text>
+          <path d="M120,76 V168 H288" class="dg-line-a" marker-end="url(#cd2b)"/>
+          <text x="128" y="112" class="dg-t2">unique_ptr</text>
           <line x1="410" y1="140" x2="410" y2="78" class="dg-line-a" marker-end="url(#cd2b)"/>
           <text x="418" y="112" class="dg-t2">by value</text>
           <line x1="410" y1="196" x2="410" y2="298" class="dg-line-a" marker-end="url(#cd2b)"/>
@@ -699,19 +687,18 @@
             <tr><td class="mono nw">Config (base, active, scratch)</td><td>the effect</td><td>values</td><td>Plain data. The third copy is a scratch the animated composite is built in, so the per-frame path allocates nothing (section 4).</td></tr>
             <tr><td class="mono nw">Clock</td><td>the effect</td><td>value</td><td>One clock for every layer and animation; <code>GetClock()</code> exposes it for play, pause and seeking.</td></tr>
             <tr><td class="mono nw">AnimationManager</td><td>the effect</td><td class="mono">unique_ptr</td><td>Forward-declared in <code>edge-lighting.h</code>, which keeps its header out of every host's include graph; nothing else ever holds it.</td></tr>
-            <tr><td class="mono nw">Animation</td><td>the manager and the host</td><td class="mono">shared_ptr</td><td>The host keeps driving an animation (play, pause, speed, callbacks) after attaching it. Attaching never transfers ownership, in C++ or in the C ABI.</td></tr>
+            <tr><td class="mono nw">Animation</td><td>the manager and the host</td><td class="mono">shared_ptr</td><td>The host keeps driving an animation (play, pause, speed, callbacks) after attaching it. Attaching never transfers ownership.</td></tr>
             <tr><td class="mono nw">BaseRenderer</td><td>the effect, and the host if it wants</td><td class="mono">shared_ptr</td><td>A host or a tool keeps its own pointer to reach a renderer's own API (<code>NeonRenderer::SetBypass</code>); a renderer may therefore outlive the effect.</td></tr>
             <tr><td class="mono nw">SharedBufferRegistry</td><td>the effect and every renderer</td><td class="mono">shared_ptr</td><td>Because a renderer may outlive the effect, the registry it claimed a slot in must outlive it too.</td></tr>
             <tr><td class="mono nw">SharedBuffer</td><td>its producer, the registry slot, any reader</td><td class="mono">shared_ptr / shared_ptr&lt;const&gt;</td><td>A reader may keep the handle across frames and can never dangle: the producer's destructor gives the slot back and releases the GL buffer, leaving an object that reports not ready.</td></tr>
             <tr><td class="mono nw">GL objects</td><td>their wrapper, a member of the renderer</td><td>RAII, move-only</td><td>Created in the wrapper's constructor and deleted in its destructor, so a GL context must be current at <em>both</em> - including when a renderer is constructed, not only at <code>Initialize</code>.</td></tr>
-            <tr><td class="mono nw">el_effect_handle_impl</td><td>the C host</td><td>opaque pointer</td><td>Created and destroyed by the host (<code>el_effect_create</code> / <code>_destroy</code>); owns its staging <code>Config</code> and the effect by <code>unique_ptr</code>.</td></tr>
           </tbody>
         </table>
       </div>
 
       <div class="note">
         <span class="tag">Threading</span>
-        There is none. Every call - configuration, update, render, a renderer's construction and destruction, a shared-buffer read - runs on the thread whose GL context is current, and nothing is locked. <code>el_effect_create</code> is the one entry point that touches no GL, so a host can make a handle before it has a context; everything from <code>el_effect_init</code> on belongs to the GL thread.
+        There is none. Every call - configuration, update, render, a renderer's construction and destruction, a shared-buffer read - runs on the thread whose GL context is current, and nothing is locked. The effect's constructor and <code>Initialize</code> make GL objects, so both belong to the GL thread.
       </div>
     </section>
 
@@ -719,7 +706,7 @@
     <section id="s4">
       <h2 class="sec"><span class="num">04</span> One frame through the effect</h2>
 
-      <p>A host makes two calls per frame - <code>Update(dt)</code>, then <code>Render(w, h)</code> - and optionally <code>SetConfig</code> before them. Figure 3 is what the effect does with them.</p>
+      <p>A host makes two calls per frame - <code>Update(dt)</code>, then <code>Render(w, h)</code> - and optionally <code>SetConfig</code> before them. To draw into a sub-rectangle of a target it calls <code>Render(fbo, origin, size)</code> instead; <code>Render(w, h)</code> is that call at origin 0 on whatever FBO is bound. Figure 3 is what the effect does with them.</p>
 
       <figure>
         <svg viewBox="0 0 1060 560" role="img" aria-label="Sequence diagram with four lifelines: host, EdgeLightingEffect, AnimationManager and the renderers. Update: the clock ticks, the manager advances, refreshActiveConfig composites and swaps, OnConfigChanged goes to every renderer only if the composite changed, then every renderer's Update. Render: every renderer's RenderOffscreen, then every renderer's Render; a reader samples a shared buffer during Render.">
@@ -767,18 +754,18 @@
           <text x="370" y="306" class="dg-t2">only when the composite differs from the last one</text>
 
           <line x1="360" y1="338" x2="878" y2="338" class="dg-line" marker-end="url(#cd3a)"/>
-          <text x="370" y="331" class="dg-t">Update(dt, t, active)</text>
+          <text x="370" y="331" class="dg-t">Update(ctx)</text>
           <text x="370" y="352" class="dg-t2">every frame: phases, cross-fades, timed releases - no drawing</text>
 
           <line x1="100" y1="392" x2="358" y2="392" class="dg-line-a" marker-end="url(#cd3b)"/>
           <text x="110" y="385" class="dg-t">Render(w, h)</text>
 
           <line x1="360" y1="428" x2="878" y2="428" class="dg-line" marker-end="url(#cd3a)"/>
-          <text x="370" y="421" class="dg-t">RenderOffscreen(w, h, t, active)</text>
+          <text x="370" y="421" class="dg-t">RenderOffscreen(ctx)</text>
           <text x="370" y="442" class="dg-t2">phase 1, every layer: offscreen passes; a producer marks its shared buffer ready</text>
 
           <line x1="360" y1="478" x2="878" y2="478" class="dg-line" marker-end="url(#cd3a)"/>
-          <text x="370" y="471" class="dg-t">Render(w, h, t, active)</text>
+          <text x="370" y="471" class="dg-t">Render(ctx)</text>
           <text x="370" y="492" class="dg-t2">phase 2, every layer: composite onto the caller's framebuffer</text>
 
           <rect x="740" y="508" width="300" height="34" class="dg-box"/>
@@ -817,38 +804,37 @@
         <table>
           <thead><tr><th>Call</th><th>When</th><th>May</th><th>Must not</th></tr></thead>
           <tbody>
-            <tr><td class="mono nw">Initialize()</td><td>once, or at <code>AddRenderer</code> when late</td><td>compile the programs every frame needs, allocate fixed-size GL objects, claim a shared-buffer slot. Return false to be dropped.</td><td>assume any config beyond the last <code>OnConfigChanged</code> - it builds from the one it stored.</td></tr>
+            <tr><td class="mono nw">Initialize()</td><td>once, or at <code>AddRenderer</code> when late</td><td>compile the programs every frame needs, allocate fixed-size GL objects, claim a shared-buffer slot. Return false to be dropped.</td><td>assume any config beyond the last <code>OnConfigChanged</code> - it builds from the one it stored. Settings reach a renderer only there; <code>ctx</code> (<code>FrameContext</code>: target FBO, viewport origin and size, delta and clock time) carries no config.</td></tr>
             <tr><td class="mono nw">OnConfigChanged(cfg)</td><td>when the composite changed; at registration; possibly twice a frame; possibly before <code>Initialize</code></td><td>record what moved, rebuild CPU-side data and geometry, release buffers the config no longer uses</td><td>draw; overwrite a dirty flag a previous call set; rebuild GL objects before initialisation.</td></tr>
-            <tr><td class="mono nw">Update(dt, t, cfg)</td><td>every frame, before <code>Render</code></td><td>advance phases and fades, run timers, release a buffer that went unread</td><td>draw.</td></tr>
-            <tr><td class="mono nw">RenderOffscreen(w, h, t, cfg)</td><td>every frame, phase 1. Default: nothing.</td><td>draw its own buffers, write and <code>MarkReady</code> a shared buffer</td><td>draw on the caller's framebuffer; leave the framebuffer, viewport or blend state other than it found / <code>Render</code> leaves them.</td></tr>
-            <tr><td class="mono nw">Render(w, h, t, cfg)</td><td>every frame, phase 2</td><td>composite onto the caller's framebuffer; read other layers' shared buffers</td><td>draw offscreen (it splits the tiler's run); delete a framebuffer - <code>Framebuffer::Release</code> on a bound target reverts the binding to 0.</td></tr>
-            <tr><td class="mono nw">GetLayer()</td><td>any time</td><td>return its <code>RendererLayer</code>; a host's own renderer returns <code>CUSTOM</code></td><td>be left out - pure virtual on purpose, or the layer calls could not reach it.</td></tr>
+            <tr><td class="mono nw">Update(ctx)</td><td>every frame, before <code>Render</code></td><td>advance phases and fades, run timers, release a buffer that went unread</td><td>draw.</td></tr>
+            <tr><td class="mono nw">RenderOffscreen(ctx)</td><td>every frame, phase 1. Default: nothing.</td><td>draw its own buffers, write and <code>MarkReady</code> a shared buffer</td><td>draw on the caller's framebuffer; leave the framebuffer, viewport or blend state other than the context names / <code>Render</code> leaves them.</td></tr>
+            <tr><td class="mono nw">Render(ctx)</td><td>every frame, phase 2</td><td>composite onto the caller's framebuffer; read other layers' shared buffers</td><td>draw offscreen (it splits the tiler's run); delete a framebuffer - <code>Framebuffer::Release</code> on a bound target reverts the binding to 0.</td></tr>
+            <tr><td class="mono nw">GetRendererId()</td><td>any time</td><td>return its <code>RendererId</code>: <code>ToId</code> of its <code>RendererLayer</code> for a built-in, the id <code>Register</code> / <code>AllocateId</code> gave for a host's own</td><td>be left out or unregistered - pure virtual on purpose, and <code>AddRenderer</code> refuses an id the registry does not know.</td></tr>
           </tbody>
         </table>
       </div>
 
-      <h3>Layers as bits <span class="src">RendererLayer</span></h3>
-      <p>Each layer is one bit - <code>NEON</code> 1, <code>DROPLETS</code> 2, <code>LENS_FLARE</code> 4, <code>SPOTLIGHT</code> 8, <code>DEBUG</code> 1&lt;&lt;30, <code>CUSTOM</code> 0 - numbered exactly as the C ABI's <code>el_renderer_flags_e</code>, with <code>static_assert</code>s in <code>capi-internal.h</code> holding the two together. <code>DEBUG</code> sits on bit 30 so that a content layer added later takes the next free low bit and never renumbers it. The effect builds and reorders its stack by layer:</p>
+      <h3>Layers as bits, ids as identity <span class="src">RendererLayer, RendererId, RendererRegistry</span></h3>
+      <p>Each built-in layer is one bit - <code>NEON</code> 1, <code>DROPLETS</code> 2, <code>LENS_FLARE</code> 4, <code>SPOTLIGHT</code> 8, <code>DEBUG</code> 1&lt;&lt;30 - and a built-in's <code>RendererId</code> is that bit. <code>DEBUG</code> sits on bit 30 so that a content layer added later takes the next free low bit and never renumbers it. A host's own renderer gets an id with bit 31 set (<code>0x80000000 | n</code>) from <code>RendererRegistry::Register</code> or <code>AllocateId</code>: the one bit no flag can carry, so a custom id can never be mistaken for a layer. The effect builds and reorders its stack by id:</p>
       <ul class="body">
-        <li><code>CreateRenderer(layer)</code> and <code>GetDefaultLayerOrder()</code> (neon, droplets, flare, spotlight, debug) are the only places that list the layers; <code>IsValidLayerList</code> reads "known" from the second, so a new layer is added in those two functions and nowhere else in the core.</li>
-        <li><code>AddRenderer(layer)</code> refuses a second renderer for a named layer, so the layer calls can always tell which one to move.</li>
-        <li><code>SetLayerOrder</code> refills the named layers' slots in the new order and leaves <code>CUSTOM</code> renderers where they are; <code>SetRendererOrder</code> underneath accepts any permutation of the registered pointers and refuses everything else, so neither can add or drop a layer.</li>
+        <li><code>RendererRegistry::Instance()</code> registers the built-ins on first use from the hand-written table in <code>builtin-renderers.cpp</code> (neon, droplets, flare, spotlight, debug - that order is <code>GetDefaultLayerOrder()</code>). A table rather than a static registrar per renderer file, because an object file of a static library nothing references is dropped by the linker; the table is an ordinary reference chain. <code>IsValidLayerList</code> reads "known" from the registry.</li>
+        <li><code>AddRenderer(ptr)</code> refuses an unregistered id and a second renderer with an id already in the stack, so the layer calls can always tell which one to move; <code>AddRenderer(id)</code> creates the renderer from the registry (a built-in's constructor allocates GL objects, so it needs a current context).</li>
+        <li><code>SetLayerOrder</code> takes ONE permutation of every registered renderer's id, customs included; <code>SetRendererOrder</code> underneath accepts any permutation of the registered pointers and refuses everything else, so neither can add or drop a layer.</li>
       </ul>
 
       <h3>The frame-state pattern</h3>
-      <p>The three renderers with an offscreen phase (neon, flare, spotlight) keep a small <code>FrameState</code>: <code>RenderOffscreen</code> resets it, sets <code>prepared</code> and the viewport, and leaves what <code>Render</code> needs (whether the scaled buffer is ready; for the neon, the UV maps and the ring's decision). <code>Render</code> consumes it, and runs <code>RenderOffscreen</code> itself when no call for this viewport came first - which <code>EdgeLightingEffect</code> never does, but a host driving one renderer directly might.</p>
+      <p>The three renderers with an offscreen phase (neon, flare, spotlight) keep one small frame struct from <code>buffer/scaled-target.h</code> (<code>ScaledFrame</code> for the flare and the spotlight; the neon's <code>FrameState</code> extends <code>FrameCore</code> with its own members): <code>RenderOffscreen</code> resets it, sets <code>prepared</code> and the viewport, and leaves what <code>Render</code> needs (whether the scaled buffer is ready; for the neon, the UV maps and the ring's decision). <code>Render</code> consumes it, and runs <code>RenderOffscreen</code> itself when no call for this viewport came first - which <code>EdgeLightingEffect</code> never does, but a host driving one renderer directly might.</p>
 
       <h3>GL state: who owns what</h3>
       <div class="tbl-wrap">
         <table>
           <thead><tr><th>State</th><th>Owner</th><th>Rule</th></tr></thead>
           <tbody>
-            <tr><td>Framebuffer binding</td><td>the host</td><td>A pass that retargets captures the binding <em>and</em> the viewport (<code>RenderTargetState::Capture</code>) before its first bind and restores both after - never framebuffer 0, because during an <code>OffscreenCapture</code> the "backbuffer" is a real FBO.</td></tr>
-            <tr><td>Viewport</td><td>the host</td><td>Must be <code>(0, 0, w, h)</code>: shaders compare <code>gl_FragCoord</code> against uniforms computed for a viewport at the origin, so a sub-viewport is not supported.</td></tr>
-            <tr><td>Blend enable and function</td><td>each renderer's two phase methods</td><td>Set immediately before each pass that depends on it; every layer leaves <code>GL_BLEND</code> on with <code>GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA</code>. Offscreen data passes disable it themselves rather than inheriting it.</td></tr>
-            <tr><td>Scissor</td><td>the host</td><td>Lifted only for an offscreen pass (<code>GLUtils::NoScissorScope</code>) - a host box in window pixels lands on the wrong texels of a reduced buffer - and put back.</td></tr>
-            <tr><td>Colour mask</td><td>the host</td><td>Must be full RGBA. The coverage bake narrows it per light type and restores the host's.</td></tr>
-            <tr><td>Culling, depth, blend equation</td><td>the host</td><td>Never set by the library: culling off (or a front face the meshes' winding survives), depth test and write off, <code>GL_FUNC_ADD</code>. The scope guards <code>NoCullScope</code> and <code>CompositeStateScope</code> exist for a host that wants them; nothing in the library takes them.</td></tr>
+            <tr><td>Framebuffer binding</td><td>the host</td><td>The effect asks GL which FBO is bound once per frame (<code>Render(w, h)</code>) and hands it to every renderer in the <code>FrameContext</code>. A pass that retargets restores the binding <em>and</em> the viewport from it (<code>RestoreTarget(ctx)</code>) - never framebuffer 0 and never a query, because during an <code>OffscreenCapture</code> the "backbuffer" is a real FBO.</td></tr>
+            <tr><td>Viewport</td><td>the host</td><td>Set by the effect from <code>Render(fbo, origin, size)</code> (<code>Render(w, h)</code> is origin 0) and put back from the context after every offscreen pass. It places and clips every draw; a shader that reads <code>gl_FragCoord</code> on the caller's target subtracts <code>uViewportOrigin</code> (fill, blit cut, the output dither, droplets, the flare's direct path), so a host may draw into a sub-rectangle.</td></tr>
+            <tr><td>Blend, colour mask, cull, depth, stencil</td><td>each pass (D4)</td><td>Applied whole before every draw as a <code>PipelineState</code> through the frame's <code>GLState</code> cache, which issues only the calls for fields that differ: offscreen passes <code>Opaque()</code> (the coverage bake with a per-light-type mask), composites <code>PremultipliedOver()</code> (the spotlight <code>Screen()</code>). No pass relies on state another left. The effect captures the host's state once per <code>Render</code> and restores it at the end (<code>SetRestoreHostState</code>); a host renderer is handed the host's state and the cache forgets after it.</td></tr>
+            <tr><td>Scissor</td><td>the host</td><td>An input: composites onto the caller's framebuffer are clipped by the host's box (<code>GLState::OnCaller</code>); offscreen passes apply it off - a host box in window pixels lands on the wrong texels of a reduced buffer.</td></tr>
+                        <tr><td>Everything else fixed-function</td><td>the host</td><td>Never changed and not captured: depth func, stencil func / op / mask, polygon offset, rasterizer discard, alpha-to-coverage, sample coverage, dither, indexed per-draw-buffer blend and masks (listed in <code>gl/pipeline-state.h</code>). A host must keep them sane.</td></tr>
           </tbody>
         </table>
       </div>
@@ -856,9 +842,9 @@
       <h3>Adding a renderer</h3>
       <ol class="body">
         <li>Subclass <code>BaseRenderer</code>; implement the five pure virtuals, and <code>RenderOffscreen</code> if it draws offscreen at all.</li>
-        <li>Add a sub-config to <code>Config</code>, with <code>operator==</code> over every field, and add it to <code>Config::operator==</code>.</li>
-        <li>Add a <code>RendererLayer</code> bit, a case in <code>CreateRenderer</code>, an entry in <code>GetDefaultLayerOrder</code>; mirror the bit in <code>el_renderer_flags_e</code> with its <code>static_assert</code>.</li>
-        <li>Register it in <code>demo/src/main.cpp</code> and give it a section in <code>DebugUI</code> (and in <code>demo-capi/</code>, through C ABI setters, if it is exposed there).</li>
+        <li>Add a sub-config to <code>Config</code>, declare its <code>operator==</code>, add a <code>FieldDescriptor</code> per leaf and a <code>FieldChild</code> row per struct or vector member (equality is derived from them; the completeness ctest fails until they exist), and a <code>FieldChild</code> row for it under <code>Config</code>.</li>
+        <li>Add a <code>RendererLayer</code> enumerator and one line in <code>builtin-renderers.cpp</code> (plus the CMake source); no core file changes. A host's own renderer registers with <code>RendererRegistry::Register</code> instead.</li>
+        <li>The demo registers every default layer from <code>GetDefaultLayerOrder()</code>; give it a section in <code>DebugUI</code>.</li>
       </ol>
     </section>
 
@@ -866,7 +852,7 @@
     <section id="s6">
       <h2 class="sec"><span class="num">06</span> Configuration and change detection</h2>
 
-      <p><code>Config</code> (<code>lib/include/core/config.h</code>) is six sub-structs - <code>geometry</code>, <code>neon</code>, <code>debug</code>, <code>droplets</code>, <code>lensFlare</code>, <code>spotlight</code> - each a plain value with <code>operator==</code> and <code>operator!=</code> covering every field, down through the nested types (<code>Cutoff</code>, <code>ColorStop</code>, <code>SegmentBoost</code>, <code>Arc</code>, <code>SpotLight</code>, <code>ClipArea</code>, ...). Two mechanisms rest on those operators: the effect's decision to notify at all, and every renderer's decision about what to rebuild. <strong>A field missing from its <code>operator==</code> breaks both silently</strong> - the most common way to introduce a bug here, and nothing but review catches it.</p>
+      <p><code>Config</code> (<code>lib/include/config/config.h</code>) is five sub-structs - <code>neon</code> (the group of rects), <code>debug</code>, <code>droplets</code>, <code>lensFlare</code>, <code>spotlight</code> - each a plain value with <code>operator==</code> and <code>operator!=</code> covering every field, down through the nested types (<code>Cutoff</code>, <code>ColorStop</code>, <code>SegmentBoost</code>, <code>Arc</code>, <code>SpotLight</code>, <code>ClipArea</code>, ...). Two mechanisms rest on those operators: the effect's decision to notify at all, and every renderer's decision about what to rebuild. <strong>A field missing from its <code>operator==</code> breaks both silently</strong> - the most common way to introduce a bug here, and nothing but review catches it.</p>
 
       <p>Inside the renderers, three styles of gate decide what work a change causes. They trade differently between precision and the risk of going stale, and the code chooses deliberately between them:</p>
 
@@ -875,8 +861,8 @@
           <thead><tr><th>Style</th><th>Compares</th><th>Examples</th><th>How it fails</th></tr></thead>
           <tbody>
             <tr><td><strong>Field-list gate</strong>, in <code>OnConfigChanged</code></td><td>named fields, old against new</td><td>the neon's <code>samplesDirty</code>, <code>geometryDirty</code>, <code>fillDirty</code>, <code>glowCoverShapeDirty</code>; the droplets' geometry and band extent; the flare's three ghost fields; the spotlight's whole sub-config</td><td>A field that feeds the rebuild but is missing from the list leaves the previous config's result in place. Two real cases: <code>glowSide</code> and <code>insideCutoff</code> once bounded the glow quad without being in its gate; the light blocks were gated on the arcs and segments and missed the perimeter (V28).</td></tr>
-            <tr><td><strong>Self-guarding wrapper</strong></td><td>its own inputs, or the bytes it would upload</td><td><code>GradientRingLUT::Bake</code> (stops, blend space, size), <code>SpanAtlasLUT::Bake</code> (each row's stops and space), <code>UniformBuffer::SetData</code> (<code>memcmp</code> with the last upload), <code>ShaderProgram::SetUniform</code> (last value per location)</td><td>It cannot go stale; its cost is the compare. Call sites call it unconditionally - <code>bakeLUTs</code> runs on every config change, and the light blocks are packed on every frame.</td></tr>
-            <tr><td><strong>Version key</strong>, at the pass</td><td>the upload counts of the GL objects the pass binds, plus its value uniforms</td><td><code>EmissionInputs</code>, <code>GatherInputs</code>, <code>LazyBake</code>'s viewport and gradient upload count</td><td>An input added to the pass but not to its key: the pass is skipped on a frame only that input moved - a stale image. <code>neon-scale-check sequence</code> is built to find exactly this.</td></tr>
+            <tr><td><strong>Self-guarding wrapper</strong></td><td>its own inputs, or the bytes it would upload</td><td><code>GradientRingLUT::Show</code> (the ring's quantised bytes), <code>SpanAtlasLUT::Bake</code> (each row's stops and space), <code>UniformBuffer::SetData</code> (<code>memcmp</code> with the last upload), <code>Uniform&lt;T&gt;::Set</code> (the handle's last value)</td><td>It cannot go stale; its cost is the compare. Call sites call it unconditionally - <code>BakeLUTs</code> runs on every config change, and the light blocks are packed on every frame.</td></tr>
+            <tr><td><strong>Version key</strong>, at the pass</td><td>the versions (<code>Stamp</code>s) of the GL objects the pass binds, plus its value uniforms, as a <code>PassKey</code> compared byte for byte in a <code>PassCache</code> (D2)</td><td><code>makeEmissionKey</code>, <code>makeGatherKey</code>, <code>makeShadeKey</code>, <code>makeFieldKey</code> / <code>makeRingFieldKey</code>, the combine's <code>mCombineCache</code></td><td>An input added to the pass but not to its key: the pass is skipped on a frame only that input moved - a stale image. <code>neon-scale-check sequence</code> is built to find exactly this.</td></tr>
           </tbody>
         </table>
       </div>
@@ -885,7 +871,7 @@
 
       <div class="warn">
         <span class="tag">Wide where it must be, narrow where it pays</span>
-        The neon clears its offscreen reuse (<code>mOffscreen.reusable</code>) on <em>any</em> change to <code>config.neon</code> or <code>config.geometry</code> - deliberately wide, since pass 1b reads most of the neon's config. But <em>not</em> on another layer's change: the call comes for any change to the composite, and an animation of the flare's sun changes it every frame. Gated on "anything", the neon drew pass 1 directly every frame - 4.9x with the hue rotating and 15x still at scale 1.0 on the AMD 5300M (I47).
+        Before D2 the neon cleared its offscreen reuse (<code>mOffscreen.reusable</code>) on <em>any</em> change to <code>config.neon</code> or <code>config.geometry</code> - deliberately wide, since pass 1b reads most of the neon's config - but <em>not</em> on another layer's change: the call comes for any change to the composite, and an animation of the flare's sun changes it every frame. Gated on "anything", the neon drew pass 1 directly every frame - 4.9x with the hue rotating and 15x still at scale 1.0 on the AMD 5300M (I47). Since D2 (2026-12-15) nothing is cleared: pass 1b's <code>PassKey</code> holds every uniform the shading uploads, so a change reaches the skip only through a value the pass reads. The price, accepted by the owner, is that the shipped renderer now reuses pass 1b after a change it does not read (the opaque fill, the cutoff feathers the blit owns, other layers) and the fields no longer wait a frame after one.
       </div>
     </section>
 
@@ -893,7 +879,7 @@
     <section id="s7">
       <h2 class="sec"><span class="num">07</span> Time and phases</h2>
 
-      <p>An effect may run for days. <code>Clock</code> (<code>animation/clock.h</code>) keeps its time in <code>double</code>; its <code>Update(dt)</code> adds <code>dt</code> while playing and returns it, or returns 0 while paused. Every renderer's <code>time</code> parameter is that double. A float accumulator stepped 10 s of 60 fps frames by 9.375 s after half a day and froze past 2<sup>19</sup> s (about 6.07 days).</p>
+      <p>An effect may run for days. <code>Clock</code> (<code>animation/clock.h</code>) keeps its time in <code>double</code>; its <code>Update(dt)</code> adds <code>dt</code> while playing and returns it, or returns 0 while paused. Every renderer's <code>FrameContext::clockTime</code> is that double. A float accumulator stepped 10 s of 60 fps frames by 9.375 s after half a day and froze past 2<sup>19</sup> s (about 6.07 days).</p>
 
       <p><strong>No shader is handed an absolute time.</strong> Each renderer reduces it on the CPU, in double, to the bounded phase its shader reads, and each phase driven by a config rate is a <code>PhaseAccumulator</code>: the rate <em>integrated</em> over clock time, re-anchored whenever the rate changes, wrapped to its period. Not <code>time * rate</code>, whose slope under a moving rate is <code>rate + time * d(rate)/dt</code> - a minute into the clock the <code>HueRotationEaseReverse</code> preset moved the hue 0.44 turn a frame against the 0.013 its rate allows. While a rate holds, the accumulator returns exactly <code>GetCyclePhase</code> / <code>WrapPeriod</code>, so a constant rate renders as it always did; a rate set to 0 holds the phase where it stopped.</p>
 
@@ -924,22 +910,22 @@
           <thead><tr><th>Layer</th><th>File</th><th>Design</th></tr></thead>
           <tbody>
             <tr><td class="mono nw">Modulator</td><td class="mono nw">animation/modulator.h</td><td>Header-only pure functions of time: <code>Constant</code>, <code>Oscillator</code> (sine, triangle, square, sawtooth), <code>Ease</code>, <code>Sequence</code>, <code>Multiplier</code>, <code>Adder</code>, <code>Remap</code>. Composable, stateless, no coupling to <code>Config</code>; <code>Evaluate</code> takes a <code>double</code>.</td></tr>
-            <tr><td class="mono nw">Animation</td><td class="mono nw">animation/animation.h</td><td>Modulators plus play state (<code>STOPPED</code>, <code>PLAYING</code>, <code>PAUSED</code>), a <code>double</code> elapsed time, speed, <code>PlaybackMode</code> (<code>LOOP</code> / <code>ONE_SHOT</code>) and <code>EndAction</code> (<code>HOLD_CURRENT</code>, <code>HOLD_END</code>, <code>HOLD_START</code>, <code>RESTORE</code>). Two-phase: <code>Update(dt)</code> advances, <code>Apply(cfg)</code> writes through the subclass's <code>ApplyAt(cfg, elapsed)</code>. <code>AnimationGroup</code> is itself an <code>Animation</code>. Presets in <code>neon-animations.h</code>; <code>FieldBoundAnimation</code> binds modulators to named fields (<code>AnimatableField</code>, <code>SegmentField</code>, <code>ArcField</code>, <code>SpotlightField</code>, <code>ColorStopField</code>) at runtime.</td></tr>
-            <tr><td class="mono nw">AnimationManager</td><td class="mono nw">animation/animation-manager.h</td><td>The attach list. <code>Update</code> ticks each animation; <code>Apply</code> layers them onto the composite in attach order, so a later animation of the same field wins.</td></tr>
+            <tr><td class="mono nw">Animation</td><td class="mono nw">animation/animation.h</td><td>Modulators plus play state (<code>STOPPED</code>, <code>PLAYING</code>, <code>PAUSED</code>), a <code>double</code> elapsed time, speed, <code>PlaybackMode</code> (<code>LOOP</code> / <code>ONE_SHOT</code>) and <code>EndAction</code> (<code>HOLD_CURRENT</code>, <code>HOLD_END</code>, <code>HOLD_START</code>, <code>RESTORE</code>). Two-phase: <code>Update(dt)</code> advances, <code>Apply(cfg)</code> writes through the subclass's <code>ApplyAt(cfg, elapsed, composer)</code> (<code>Apply(cfg)</code> passes a null composer). <code>AnimationGroup</code> is itself an <code>Animation</code>. Presets are recipes in <code>animation-recipes.h</code> (<code>MakeIntensityPulse</code>, <code>MakeArcWipe</code>, ...), functions that return a configured <code>FieldBoundAnimation</code>, which binds modulators to channels of the field table at runtime and can require a collection to hold N elements (<code>RequireElements</code>).</td></tr>
+            <tr><td class="mono nw">AnimationManager</td><td class="mono nw">animation/animation-manager.h</td><td>The attach list. <code>Update</code> ticks each animation; <code>Apply</code> layers them onto the composite in attach order, so a later OVERRIDE of the same field wins; ADD and MULTIPLY terms go to a local <code>ChannelComposer</code> passed down as an explicit parameter and are resolved after the last animation.</td></tr>
           </tbody>
         </table>
       </div>
 
-      <p>Two implementation details make the run loop robust to its own callbacks. <code>OnComplete</code> and <code>OnStateChanged</code> fire from inside <code>Update</code>, and a callback may attach, detach or even re-enter: so <code>AnimationManager::Update</code> (and <code>AnimationGroup::Update</code>) walks a <em>snapshot</em> of the list, skips anything detached earlier in the walk, defers anything attached during it to the next frame, and ignores a re-entrant <code>Update</code> - with a scope guard that resets the walk even if a callback throws. And each callback is copied before it is invoked, so a callback that replaces itself does not destroy the function it is running in. There is no "revert to base" end action: <code>Detach</code> gives that, since the next composite simply no longer contains the overlay.</p>
+      <p>Two implementation details make the run loop robust to its own callbacks. <code>OnComplete</code> and <code>OnStateChanged</code> fire from inside <code>Update</code>, and a callback may attach, detach or even re-enter: so <code>AnimationManager::Update</code> (and <code>AnimationGroup::Update</code>) walks a <em>snapshot</em> of the list, skips anything detached earlier in the walk, defers anything attached during it to the next frame, and ignores a re-entrant <code>Update</code> - with a scope guard that resets the walk even if a callback throws. And each callback is copied before it is invoked, so a callback that replaces itself does not destroy the function it is running in. Every animation also carries a <em>neon target</em>, <code>Animation::SetNeonTarget(i)</code> (default 0): the index of the <code>NeonRectConfig</code> it writes, resolved in one place, <code>Config::GetNeonRect(i)</code>, which is <code>nullptr</code> past the group - and an animation with no rect writes nothing, so a target past the count is a no-op rather than an error. <code>AnimationGroup::SetNeonTarget</code> forwards to the children it holds, so a preset group's children need no separate call. <code>EndAction::RESTORE</code> is the "revert to base" end action: the active config is an overlay rebuilt from the base every frame, so a stopped RESTORE animation under the manager writes nothing and the base (host edits included) shows through, as <code>Detach</code> would give; applied standalone to a persistent config (<code>Animation::Apply(cfg)</code>) it writes its <code>CaptureBaseline</code> snapshot once per stop.</p>
     </section>
 
     <!-- ============================================================ -->
     <section id="s9">
       <h2 class="sec"><span class="num">09</span> NeonRenderer: anatomy</h2>
 
-      <p class="lede">The neon is most of the library: one header of about 1900 lines, one source of about 5000, eleven programs and seven offscreen buffers. It stays navigable because both files are laid out by role, in the same order.</p>
+      <p class="lede">The neon is most of the library: one header of about 2000 lines, one source of about 3200 with two headers of pure helpers beside it (about 1900 lines), twelve programs and seven offscreen buffers. It stays navigable because both files are laid out by role, in the same order.</p>
 
-      <p>The header's private section runs: <em>types</em>, <em>programs</em> (the <code>ensure*</code> builders), <em>buffers</em> (<code>ensureGlowCoverBuffer</code>), <em>CPU-side inputs</em> (<code>rebuildLoopSamples</code>, <code>bakeLUTs</code>, <code>packLightBlocks</code>), <em>geometry</em> (<code>setup*Geometry</code>), <em>skip keys</em> (<code>getEmissionInputs</code>, <code>isEmissionTableStale</code>, <code>getGatherInputs</code>), <em>uniform uploads</em>, then <em>the passes in the order the frame runs them</em>. The members follow the same roles, then one group per offscreen buffer. The <code>.cpp</code> defines the methods in the header's order, and above them, in an anonymous namespace, about sixty free helpers - each a pure function of the config and a few numbers (<code>GetGatherScale</code>, <code>GetBufferRegion</code>, <code>GetGlowInnerReach</code>, <code>IsFieldEligible</code>, <code>IsGlowCoverUnread</code>, <code>PackArcFlags</code>, ...), which keeps the class's own methods to scheduling and GL.</p>
+      <p>One rect is split by role. <code>NeonRectState</code> (<code>neon-rect-state.h</code>) is everything the rect holds: config copies, CPU inputs, keys and caches, the plan, the frame state and its GL objects, with the <code>make*Key</code> builders. <code>NeonInstance</code> (<code>neon-instance.h</code>) derives from it and adds the lifecycle, the config change, the <code>ensure*</code> builders and each frame's decisions. The CPU inputs (<code>RebuildLoopSamples</code>, <code>BakeLUTs</code>, <code>PackLightBlocks</code>) and the geometry (<code>Setup*Geometry</code>) are free functions over that state (<code>neon-inputs.h</code>, namespace <code>NeonInputs</code>). The passes and uniform uploads are free functions over that state (<code>neon-passes.h</code>, namespace <code>NeonPasses</code>), one <code>neon-pass-*.cpp</code> per family, each defining its functions in the header's order. About sixty free helpers live beside it in four headers: <code>neon/neon-geometry.h</code> (the cutoff rule, the scale and sample clamps, the std140 light blocks, the predicates), <code>neon/neon-geometry-glow.h</code> (the glow's reach, and the halo / bloom mirrors behind the interior hole and the corner skip), <code>neon/neon-geometry-regions.h</code> (buffer regions and annuli) and <code>neon/neon-glow-cover-layout.h</code> (the coverage table's widths and split, perimeter spans and dirty-piece masks) (namespace <code>NeonGeometry</code>; the few that touch GL stay with the sources that use them) - each a pure function of the config and a few numbers (<code>GetGatherScale</code>, <code>GetBufferRegion</code>, <code>ComputeRingFieldLayout</code>, <code>GetGlowInnerReach</code>, <code>IsFieldEligible</code>, <code>IsGlowCoverUnread</code>, <code>PackArcFlags</code>, ...), which keeps the classes and passes to scheduling and GL.</p>
 
       <h3>Value types <span class="src">NeonDetail, and private nested types</span></h3>
       <div class="tbl-wrap">
@@ -951,8 +937,8 @@
             <tr><td class="mono nw">UVMap</td><td><code>uv = px * scale + offset</code>: how a reader finds its texel in a region from its own <code>vPos</code>. Built per reader, because a pass drawn in scaled px and one drawn in full-res px read the same buffer through different maps.</td></tr>
             <tr><td class="mono nw">GlowCoverLayout</td><td>The coverage table's column layout, stored <em>with</em> the table and never recomputed from the config at read time, so a read can only use the layout the table was baked with.</td></tr>
             <tr><td class="mono nw">Mesh</td><td>A <code>VertexArray</code> and its vertex count; a count of 0 is how a builder says "nothing to draw", and the passes test it.</td></tr>
-            <tr><td class="mono nw">EmissionInputs / EmissionBake</td><td>Pass 0's key and its record (section 11).</td></tr>
-            <tr><td class="mono nw">GatherInputs / GatherCache</td><td>Pass 1a's key and what it last drew, region and bounds included.</td></tr>
+            <tr><td class="mono nw">PassKey / PassCache</td><td>A flat run of 32-bit words compared byte for byte (never hashed), and the key a pass last drew under. <code>makeEmissionKey</code> (pass 0, section 11), <code>makeGatherKey</code>, <code>makeShadeKey</code>, <code>makeFieldKey</code> and <code>makeRingFieldKey</code> build them; <code>NeonShadeUniforms</code> (<code>neon-shade-uniforms.h</code>) is the X-macro list the shade upload and its key both read.</td></tr>
+            <tr><td class="mono nw">GatherCache</td><td>Pass 1a's key (<code>makeGatherKey</code>) and what it last drew, region and bounds included.</td></tr>
             <tr><td class="mono nw">LazyBake</td><td>When a field is baked and when it is used - one schedule type, two instances, so the glow's field and the ring's cannot drift apart.</td></tr>
             <tr><td class="mono nw">RingFieldLayout</td><td>How the ring's pixels pack into four strips of one atlas. The C++ that computes it, the bake that writes it and the shader that reads it change together.</td></tr>
             <tr><td class="mono nw">ShadeLimits</td><td>The quad's fade margin and the corner-skip distance, one pair for pass 1b (scaled px) and one for the ring (full-res px).</td></tr>
@@ -963,7 +949,7 @@
       </div>
 
       <h3>Programs, built on first use <span class="src">ensureProgram</span></h3>
-      <p>Every program goes through <code>ensureProgram(program, source, name, bit, blocks, consequence)</code>: build once over <code>neon.vert</code>, bind exactly the uniform blocks the source declares (binding a block a program lacks logs an error), and on failure record the program's bit in <code>mFailedPrograms</code>, log the consequence once, and never retry. A failure degrades the frame - to the fill alone for a glow program, to direct shading for a field program - instead of failing the renderer.</p>
+      <p>Every program goes through <code>ensureProgram(program, source, name, bit, blocks, consequence)</code>: build once over <code>quad.vert</code>, bind exactly the uniform blocks the source declares (binding a block a program lacks logs an error), and on failure record the program's bit in <code>mFailedPrograms</code>, log the consequence once, and never retry. A failure degrades the frame - to the fill alone for a glow program, to direct shading for a field program - instead of failing the renderer.</p>
       <div class="tbl-wrap">
         <table>
           <thead><tr><th>Member</th><th>Source</th><th>Pass</th><th>Built</th><th>Blocks</th></tr></thead>
@@ -975,7 +961,7 @@
             <tr><td class="mono nw">mShadeShader</td><td class="mono">neon.frag</td><td><span class="pid">P1b</span></td><td>the first frame</td><td>segment, arc</td></tr>
             <tr><td class="mono nw">mFieldBakeShader</td><td class="mono">neon-field-bake.frag</td><td><span class="pid">P1f P1r</span></td><td>the first frame a field can serve</td><td>segment, arc</td></tr>
             <tr><td class="mono nw">mFieldCompositeShader</td><td class="mono">neon-field.frag</td><td><span class="pid">P1c</span></td><td>with the bake</td><td>-</td></tr>
-            <tr><td class="mono nw">mFillShader</td><td class="mono">black-rect.frag</td><td><span class="pid">P2a</span></td><td>the first fill that draws through a shader (a clear usually stands in)</td><td>-</td></tr>
+            <tr><td class="mono nw">mFillShader</td><td class="mono">neon-fill.frag</td><td><span class="pid">P2a</span></td><td>the first fill that draws through a shader (a clear usually stands in)</td><td>-</td></tr>
             <tr><td class="mono nw">mBlitShader</td><td class="mono">neon-blit.frag</td><td><span class="pid">P2b</span></td><td>the first frame</td><td>-</td></tr>
             <tr><td class="mono nw">mRingShader</td><td class="mono">neon.frag</td><td><span class="pid">P2c</span></td><td>the first frame</td><td>segment, arc</td></tr>
             <tr><td class="mono nw">mRingFieldCompositeShader</td><td class="mono">neon-ring-field.frag</td><td><span class="pid">P2r</span></td><td>the first frame the ring's field can serve</td><td>-</td></tr>
@@ -997,7 +983,7 @@
             <tr><td class="mono nw">mGlowCover.buffer</td><td><span class="pid">P0b P0f</span></td><td>256-1024 x 128; RGBA16F (1 MB at 1024), RG16F with no segments; 8-bit fallbacks</td><td>the first frame that bakes it</td><td>layer off; unread for 5 s of frame time (in <code>Update</code>)</td></tr>
             <tr><td class="mono nw">mGlowCover.segBuffer</td><td><span class="pid">P0s</span></td><td>from 128 wide x 128, RG16F</td><td>when segments get a table of their own</td><td>with the main table; when segments go back to direct</td></tr>
             <tr><td class="mono nw">mGather.buffer</td><td><span class="pid">P1a</span></td><td>the gather quad's region at <code>GetGatherScale</code>; 1-2 attachments, RGBA16F, else RGBA8</td><td>the first frame</td><td>layer off</td></tr>
-            <tr><td class="mono nw">mScaled (SharedBuffer)</td><td><span class="pid">P1b P1c</span></td><td>the whole viewport at the scale, RGBA16F, else RGBA8 - 4.1 MB at 1080p and 0.5</td><td>the first frame (<code>BeginWrite</code>)</td><td>layer off; destructor</td></tr>
+            <tr><td class="mono nw">mScaled (ScaledTarget over a SharedBuffer)</td><td><span class="pid">P1b P1c</span></td><td>the whole viewport at the scale, RGBA16F, else RGBA8 - 4.1 MB at 1080p and 0.5</td><td>the first frame (<code>BeginWrite</code>)</td><td>layer off; destructor</td></tr>
             <tr><td class="mono nw">mGlowField.buffer</td><td><span class="pid">P1f</span></td><td>the glow quad's window of the reduced grid, R16F or RG16F; no 8-bit fallback</td><td>the first bake</td><td>when the config can no longer use it</td></tr>
             <tr><td class="mono nw">mRingField.buffer</td><td><span class="pid">P1r</span></td><td>the ring packed into four strips, full resolution, R16F or RG16F</td><td>the first bake</td><td>when the config can no longer use it</td></tr>
           </tbody>
@@ -1010,38 +996,38 @@
     <section id="s10">
       <h2 class="sec"><span class="num">10</span> NeonRenderer: the frame</h2>
 
-      <p><code>RenderOffscreen</code> is a pass schedule and nothing else: it decides, then calls one method per pass. Every decision is made <em>before</em> the first draw, so the target is captured only on a frame that actually leaves it. In order:</p>
+      <p><code>RenderOffscreen</code> is a pass schedule and nothing else: it decides (<code>PrepareOffscreen</code>), then runs the stages, which call one <code>NeonPasses</code> function per pass. Every decision is made <em>before</em> the first draw, so the target is captured only on a frame that actually leaves it. In order:</p>
       <ol class="body">
         <li>Reset <code>mFrame</code>. Layer off: <code>MarkNotReady</code> and return.</li>
         <li>Consume <code>mIntensityMoving</code> (set by <code>OnConfigChanged</code>); read the hue phase for this time.</li>
         <li><code>debug.opaqueOnly</code>: <code>MarkNotReady</code> and return - <code>Render</code> draws the fill alone, and no glow program is compiled.</li>
         <li><code>glowReady</code> = the four glow programs build, and either the coverage table is unread (a uniformly lit ring) or its program, fill program and buffer are ready.</li>
-        <li><code>packLightBlocks</code>: pack both light blocks (an unchanged pack uploads nothing) and bind their bases. First, because the emission key reads their upload counts.</li>
-        <li><code>emissionStale</code> = <code>isEmissionTableStale(huePhase)</code>; <code>glowCoverStale</code> = a dirty piece and the table is read.</li>
-        <li><code>reuseOffscreen</code> = <code>mOffscreen.reusable</code>, neither table stale, same viewport.</li>
+        <li><code>PackLightBlocks</code>: pack both light blocks (an unchanged pack uploads nothing) and bind their bases. First, because the emission key reads their upload counts.</li>
+        <li><code>emissionStale</code> = <code>isEmissionTableStale(huePhase)</code> (<code>!mEmission.cache.Hit(makeEmissionKey(...))</code>); <code>glowCoverStale</code> = a dirty piece and the table is read.</li>
+        <li><code>reuseOffscreen</code> = neither table stale (predicted), the gather's key holds and its region covers the quad, and <code>mOffscreen.cache.Hit(makeShadeKey(...))</code>.</li>
         <li>Regions: the reduced buffer is the viewport; the glow quad's window of it is both the field's region and what <code>BeginWrite</code> clears.</li>
         <li>The glow field's decision: eligible, worth its memory (<code>FIELD_MIN_FILL</code>), programs built, not a reuse frame - then <code>mGlowField.schedule.Decide(...)</code>. The ring field's likewise, recording its layout on a bake frame.</li>
         <li>Capture the target if anything will draw offscreen. Run <span class="pid">P0</span>, <span class="pid">P0b</span>, <span class="pid">P1a</span> (unless reused or its cache answers), <span class="pid">P1f</span> then <span class="pid">P1c</span> or <span class="pid">P1b</span>, <span class="pid">P1r</span>. Restore the target.</li>
-        <li><code>mOffscreen.reusable = glowReady &amp;&amp; !field.use</code>; <code>MarkReady</code> or <code>MarkNotReady</code>; fill <code>mFrame</code>; leave blending on with <code>GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA</code>.</li>
+        <li>commit <code>makeShadeKey</code> to <code>mOffscreen.cache</code> (inexact when the buffer holds the field's composite); <code>MarkReady</code> or <code>MarkNotReady</code>; fill <code>mFrame</code>; leave blending on with <code>GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA</code>.</li>
       </ol>
-      <p><code>Render</code> then draws on the caller's framebuffer, premultiplied over: <span class="pid">P2a</span> the fill (under the glow), then - if the offscreen phase succeeded - <span class="pid">P2b</span> the blit and <span class="pid">P2c</span> or <span class="pid">P2r</span> the edge ring, through <strong>one</strong> full-resolution matrix built once and handed to both. The blit and the ring tile the frame exactly only if their shared edges land on bit-identical positions: the same vertex floats (<code>setupRingGeometry</code> emits both from one set), the same vertex stage (<code>invariant gl_Position</code> in <code>neon.vert</code>), and the same <code>uMVP</code>. <code>neon-scale-check partition</code> tests the result across a thousand random configs.</p>
+      <p><code>Render</code> then draws on the caller's framebuffer, premultiplied over: <span class="pid">P2a</span> the fill (under the glow), then - if the offscreen phase succeeded - <span class="pid">P2b</span> the blit and <span class="pid">P2c</span> or <span class="pid">P2r</span> the edge ring, through <strong>one</strong> full-resolution matrix built once and handed to both. The blit and the ring tile the frame exactly only if their shared edges land on bit-identical positions: the same vertex floats (<code>SetupRingGeometry</code> emits both from one set), the same vertex stage (<code>invariant gl_Position</code> in <code>quad.vert</code>), and the same <code>uMVP</code>. <code>neon-scale-check partition</code> tests the result across a thousand random configs.</p>
 
       <div class="tbl-wrap">
         <table>
           <caption>The passes, as the C++ sees them</caption>
-          <thead><tr><th>Pass</th><th>Method</th><th>Program</th><th>Target, blend</th><th>Skipped when</th></tr></thead>
+          <thead><tr><th>Pass</th><th>Function (<code>NeonPasses</code>)</th><th>Program</th><th>Target, blend</th><th>Skipped when</th></tr></thead>
           <tbody>
-            <tr><td><span class="pid">P0</span></td><td class="mono">renderEmissionPass</td><td class="mono">mEmissionShader</td><td>emission table, off</td><td>its key and the hue phase match the last bake</td></tr>
-            <tr><td><span class="pid">P0b P0s P0f</span></td><td class="mono">renderGlowCoverPass</td><td class="mono">mGlowCoverShader, mGlowCoverFillShader</td><td>coverage tables, off; colour mask per light type</td><td>no dirty piece, or a uniformly lit ring</td></tr>
-            <tr><td><span class="pid">P1a</span></td><td class="mono">renderGatherPass</td><td class="mono">mGatherShader</td><td>gather buffer, off</td><td>a reuse frame, or the cache still answers</td></tr>
-            <tr><td><span class="pid">P1f</span></td><td class="mono">renderFieldPass</td><td class="mono">mFieldBakeShader</td><td>glow field, off</td><td>the schedule says no bake</td></tr>
-            <tr><td><span class="pid">P1b</span></td><td class="mono">renderShadePass</td><td class="mono">mShadeShader</td><td>reduced buffer, off</td><td>a reuse frame, or the field is used</td></tr>
-            <tr><td><span class="pid">P1c</span></td><td class="mono">renderFieldCompositePass</td><td class="mono">mFieldCompositeShader</td><td>reduced buffer, off</td><td>the field is not used</td></tr>
-            <tr><td><span class="pid">P1r</span></td><td class="mono">renderRingFieldPass</td><td class="mono">mFieldBakeShader</td><td>ring field, off; one draw per strip</td><td>the ring's schedule says no bake</td></tr>
-            <tr><td><span class="pid">P2a</span></td><td class="mono">renderFillPass</td><td class="mono">mFillShader, or a scissored clear</td><td>caller's, over</td><td><code>OpaqueMode::NONE</code></td></tr>
-            <tr><td><span class="pid">P2b</span></td><td class="mono">renderBlitPass</td><td class="mono">mBlitShader</td><td>caller's, over</td><td>the blit area is empty; the offscreen phase failed</td></tr>
-            <tr><td><span class="pid">P2c</span></td><td class="mono">renderRingPass</td><td class="mono">mRingShader</td><td>caller's, over</td><td>the ring's field is used</td></tr>
-            <tr><td><span class="pid">P2r</span></td><td class="mono">renderRingFieldCompositePass</td><td class="mono">mRingFieldCompositeShader</td><td>caller's, over</td><td>the ring's field is not used</td></tr>
+            <tr><td><span class="pid">P0</span></td><td class="mono">DrawEmissionSlice</td><td class="mono">mEmissionShader</td><td>emission table, off</td><td>its key and the hue phase match the last bake</td></tr>
+            <tr><td><span class="pid">P0b P0s P0f</span></td><td class="mono">RenderGlowCoverPass</td><td class="mono">mGlowCoverShader, mGlowCoverFillShader</td><td>coverage tables, off; colour mask per light type</td><td>no dirty piece, or a uniformly lit ring</td></tr>
+            <tr><td><span class="pid">P1a</span></td><td class="mono">RenderGatherPass</td><td class="mono">mGatherShader</td><td>gather buffer, off</td><td>a reuse frame, or the cache still answers</td></tr>
+            <tr><td><span class="pid">P1f</span></td><td class="mono">RenderFieldPass</td><td class="mono">mFieldBakeShader</td><td>glow field, off</td><td>the schedule says no bake</td></tr>
+            <tr><td><span class="pid">P1b</span></td><td class="mono">RenderShadePass</td><td class="mono">mShadeShader</td><td>reduced buffer, off</td><td>a reuse frame, or the field is used</td></tr>
+            <tr><td><span class="pid">P1c</span></td><td class="mono">RenderFieldCompositePass</td><td class="mono">mFieldCompositeShader</td><td>reduced buffer, off</td><td>the field is not used</td></tr>
+            <tr><td><span class="pid">P1r</span></td><td class="mono">RenderRingFieldPass</td><td class="mono">mFieldBakeShader</td><td>ring field, off; one draw per strip</td><td>the ring's schedule says no bake</td></tr>
+            <tr><td><span class="pid">P2a</span></td><td class="mono">RenderFillPass</td><td class="mono">mFillShader, or a scissored clear</td><td>caller's, over</td><td><code>OpaqueMode::NONE</code></td></tr>
+            <tr><td><span class="pid">P2b</span></td><td class="mono">RenderBlitPass</td><td class="mono">mBlitShader</td><td>caller's, over</td><td>the blit area is empty; the offscreen phase failed</td></tr>
+            <tr><td><span class="pid">P2c</span></td><td class="mono">RenderRingPass</td><td class="mono">mRingShader</td><td>caller's, over</td><td>the ring's field is used</td></tr>
+            <tr><td><span class="pid">P2r</span></td><td class="mono">RenderRingFieldCompositePass</td><td class="mono">mRingFieldCompositeShader</td><td>caller's, over</td><td>the ring's field is not used</td></tr>
           </tbody>
         </table>
       </div>
@@ -1062,33 +1048,33 @@
         <table>
           <thead><tr><th>Mechanism</th><th>Skips</th><th>Keyed on</th><th>Cleared by</th><th>Bypass bit</th></tr></thead>
           <tbody>
-            <tr><td class="mono nw">isEmissionTableStale</td><td><span class="pid">P0</span></td><td><code>EmissionInputs</code>: the sample count, and the upload counts of the three LUTs and two light blocks the pass binds; plus the hue phase</td><td>nothing - each bake records itself, and the table lives for the renderer's life</td><td class="mono">EMISSION</td></tr>
+            <tr><td class="mono nw">mEmission.cache</td><td><span class="pid">P0</span></td><td><code>makeEmissionKey</code>: the sample count, the versions of the three LUTs and two light blocks the pass binds, and the hue phase's bits</td><td>nothing - each bake records itself, and the table lives for the renderer's life</td><td class="mono">EMISSION</td></tr>
             <tr><td class="mono nw">dirty piece masks</td><td><span class="pid">P0b</span> per piece</td><td>one bit per piece of the outline, separately for the arcs' channels and the segments'</td><td>set by <code>OnConfigChanged</code> (the shape: every piece; a light: the pieces its old and new supports reach) and by a fresh allocation; cleared by the bake</td><td class="mono">GLOW_COVER</td></tr>
-            <tr><td class="mono nw">mOffscreen.reusable</td><td><span class="pid">P1a P1b</span>, and the target capture</td><td>a flag and the viewport; honoured only with both tables current</td><td>any change to <code>neon</code> or <code>geometry</code>; a frame whose reduced buffer holds the field's composite</td><td class="mono">OFFSCREEN</td></tr>
+            <tr><td class="mono nw">mOffscreen.cache</td><td><span class="pid">P1a P1b</span>, and the target capture</td><td><code>makeShadeKey</code>: every <code>NeonShadeUniforms</code> value, the gather's uv map, layout, window, viewport, the LUT, block, coverage, gather and glow-mesh stamps and <code>mScaled</code>'s id and version; honoured only when the tables drawn earlier in the frame are predicted current</td><td>nothing - a changed value misses; committed inexact (never reused) for a frame whose reduced buffer holds the field's composite</td><td class="mono">OFFSCREEN</td></tr>
             <tr><td class="mono nw">SharedBuffer windowed clear</td><td>clearing the whole reduced buffer</td><td>the last write's window</td><td>a reallocation or release (the next clear is whole)</td><td class="mono">CLEAR</td></tr>
             <tr><td class="mono nw">OnConfigChanged gates</td><td>CPU rebuilds and uploads</td><td>field lists (section 6)</td><td>-</td><td class="mono">REBUILD</td></tr>
-            <tr><td class="mono nw">GatherCache</td><td><span class="pid">P1a</span></td><td><code>GatherInputs</code> (the table's version, sample uploads, shape, viewport, centre) and a quad inside the one drawn (<code>AnnulusCovers</code>)</td><td>replaced whole by each gather; within 1 level (I55)</td><td class="mono">GATHER</td></tr>
-            <tr><td class="mono nw">mGlowField.schedule</td><td><span class="pid">P1b</span> becomes <span class="pid">P1c</span></td><td><code>LazyBake</code>: config held, viewport, gradient uploads, intensity</td><td><code>Invalidate</code>; within 1/255 on hue frames, 2-6 levels while the intensity moves (I56)</td><td class="mono">GLOW_FIELD</td></tr>
-            <tr><td class="mono nw">mRingField.schedule</td><td><span class="pid">P2c</span> becomes <span class="pid">P2r</span></td><td>the same, on its own instance</td><td><code>Invalidate</code>; within 1/255 (I52)</td><td class="mono">RING_FIELD</td></tr>
+            <tr><td class="mono nw">GatherCache</td><td><span class="pid">P1a</span></td><td><code>makeGatherKey</code> (the emission table's stamp, the sample block's version, shape, viewport, centre) and a quad inside the one drawn (<code>AnnulusCovers</code>)</td><td>replaced whole by each gather; within 1 level (I55)</td><td class="mono">GATHER</td></tr>
+            <tr><td class="mono nw">mGlowField.schedule</td><td><span class="pid">P1b</span> becomes <span class="pid">P1c</span></td><td><code>LazyBake</code>: config held, intensity - and its invalidation is <code>makeFieldKey</code> (shade inputs minus intensity, hue, mvp, layout and split, plus <code>appendFieldInputs</code>)</td><td>a changed key; within 1/255 on hue frames, 2-6 levels while the intensity moves (I56)</td><td class="mono">GLOW_FIELD</td></tr>
+            <tr><td class="mono nw">mRingField.schedule</td><td><span class="pid">P2c</span> becomes <span class="pid">P2r</span></td><td>the same, on its own instance (<code>makeRingFieldKey</code>)</td><td>a changed key; within 1/255 (I52)</td><td class="mono">RING_FIELD</td></tr>
           </tbody>
         </table>
       </div>
 
       <h3>Keys made of version numbers</h3>
-      <p>The two keys at the bottom of the pipeline compare <em>versions</em>, not contents and not config fields. <code>UniformBuffer::GetUploadCount</code> moves only on an upload whose bytes changed; <code>BaseLUT::GetUploadCount</code> moves on every upload, a cross-fade frame's included; <code>EmissionBake::version</code> moves on every bake of the table. So the gather's key holds the table's version, and a fresh table re-runs the gather without anyone comparing texels. The hue phase is the emission table's only time input - it reaches the shader once, as <code>si - uHuePhase</code> - so at a hue rate of 0 time never re-bakes it. The rule that keeps all of this honest is written at each key: <strong>add an input to the pass and it belongs in the key</strong> - a field, a term in <code>operator==</code>, a line in <code>get*Inputs</code>.</p>
+      <p>The two keys at the bottom of the pipeline compare <em>versions</em>, not contents and not config fields. <code>UniformBuffer::GetVersion</code> moves only on an upload whose bytes changed; <code>BaseLUT::GetVersion</code> moves on every upload, a cross-fade frame's included; the emission table's <code>ProducedImage</code> stamp moves at the start of every bake. So the gather's key holds that stamp, and a fresh table re-runs the gather without anyone comparing texels. The hue phase is the emission table's only time input - it reaches the shader once, as <code>si - uHuePhase</code> - so at a hue rate of 0 time never re-bakes it. The rule that keeps all of this honest is written at each key: <strong>add an input to the pass and it belongs in the key</strong> - a field, a term in <code>operator==</code>, a line in its <code>make*Key</code> (a shade uniform joins <code>NeonShadeUniforms</code>, which uploads and keys it at once).</p>
 
       <h3>What a config change leaves for the next frame</h3>
       <div class="tbl-wrap">
         <table>
           <thead><tr><th>Gate in OnConfigChanged</th><th>Fires on</th><th>Does</th><th>Read next frame by</th></tr></thead>
           <tbody>
-            <tr><td class="mono nw">samplesDirty</td><td>geometry, resolution scale, sample count</td><td><code>rebuildLoopSamples</code> - the block's upload count moves</td><td><code>GatherInputs</code> (<span class="pid">P1a</span>)</td></tr>
-            <tr><td class="mono nw">geometryDirty, emissionDirty</td><td>the above, glow radius, bloom, intensity, line width, filament falloff, glow side, both glow cutoffs; the brightest emission the lights carry</td><td><code>setupGeometry</code> then <code>setupRingGeometry</code>: glow, ring, blit and gather meshes, shade limits, inner reach</td><td>every pass that draws a mesh; <code>AnnulusCovers</code></td></tr>
-            <tr><td class="mono nw">fillDirty</td><td>geometry, opaque mode, the fill's own cutoffs</td><td><code>setupFillGeometry</code></td><td><span class="pid">P2a</span></td></tr>
-            <tr><td class="mono nw">segmentsDirty, arcsDirty</td><td>either segment pool; the arcs</td><td>refill the merged segment list; OR the reached pieces into the dirty masks</td><td><code>glowCoverStale</code> (<span class="pid">P0b</span>)</td></tr>
+            <tr><td class="mono nw">samplesDirty</td><td>geometry, resolution scale, sample count</td><td><code>RebuildLoopSamples</code> - the block's version moves</td><td><code>makeGatherKey</code> (<span class="pid">P1a</span>)</td></tr>
+            <tr><td class="mono nw">geometryDirty, emissionDirty</td><td>the above, glow radius, bloom, intensity, line width, filament falloff, glow side, both glow cutoffs; the brightest emission the lights carry</td><td><code>SetupGeometry</code> then <code>SetupRingGeometry</code>: glow, ring, blit and gather meshes, shade limits, inner reach</td><td>every pass that draws a mesh; <code>AnnulusCovers</code></td></tr>
+            <tr><td class="mono nw">fillDirty</td><td>geometry, opaque mode, the fill's own cutoffs</td><td><code>SetupFillGeometry</code></td><td><span class="pid">P2a</span></td></tr>
+            <tr><td class="mono nw">segmentsDirty, arcsDirty</td><td>the segment list; the arcs</td><td>OR the reached pieces into the dirty masks (since B6 the renderer reads <code>segmentBoosts</code> directly: there is no merged list)</td><td><code>glowCoverStale</code> (<span class="pid">P0b</span>)</td></tr>
             <tr><td class="mono nw">glowCoverShapeDirty</td><td>width, height, corner radius, winding, glow radius - not position</td><td>every piece dirty, both masks</td><td><code>glowCoverStale</code></td></tr>
-            <tr><td>any <code>neon</code> or <code>geometry</code> change</td><td>-</td><td><code>mOffscreen.reusable = false</code>; both <code>LazyBake::Invalidate</code> unless only the intensity moved; OR <code>mIntensityMoving</code></td><td><code>reuseOffscreen</code>; <code>Decide</code></td></tr>
-            <tr><td>always</td><td>-</td><td><code>bakeLUTs</code> - each LUT re-bakes only if its own inputs moved</td><td><code>EmissionInputs</code> (<span class="pid">P0</span>)</td></tr>
+            <tr><td>any <code>neon</code> or <code>geometry</code> change</td><td>-</td><td>OR <code>mIntensityMoving</code>. Nothing is cleared since D2: a changed value moves a key</td><td><code>makeShadeKey</code> (<code>reuseOffscreen</code>); <code>makeFieldKey</code> / <code>makeRingFieldKey</code> (<code>Decide</code>)</td></tr>
+            <tr><td>always</td><td>-</td><td><code>BakeLUTs</code> - each LUT re-bakes only if its own inputs moved</td><td><code>makeEmissionKey</code> (<span class="pid">P0</span>)</td></tr>
             <tr><td><code>enable</code> off</td><td>-</td><td>release the reduced buffer, the gather buffer and the coverage tables</td><td>the next frame reallocates on demand</td></tr>
           </tbody>
         </table>
@@ -1126,7 +1112,7 @@
           <text x="660" y="160" class="dg-t2">OnBaked(true)</text>
 
           <path d="M900,110 V60 H160 V108" class="dg-line" marker-end="url(#cd6a)"/>
-          <text x="180" y="52" class="dg-t2">Invalidate(): a neon or geometry change other than the intensity alone; or Decide sees a new viewport or gradient upload</text>
+          <text x="180" y="52" class="dg-t2">Invalidate(): the field's key (makeFieldKey) moved; or Decide sees a new viewport or gradient upload</text>
 
           <path d="M160,174 V226 H820 V176" class="dg-line dg-dash" marker-end="url(#cd6a)"/>
           <text x="180" y="244" class="dg-t2">first frame of a config the field serves: bake only, still shading directly; OnBaked(true)</text>
@@ -1155,7 +1141,7 @@
       </div>
 
       <h3>Verifying a skip <span class="src">NeonBypass</span></h3>
-      <p>Every skip is a correctness risk - a key missing an input draws a stale frame - so every skip has a bypass bit. <code>NeonRenderer::SetBypass(mask)</code> is a verification hook with no config field and no C ABI mirror: with <code>NeonBypass::ALL</code> the renderer redoes everything it would otherwise keep. <code>neon-scale-check sequence</code> drives seeded random config sequences through three renderers side by side - all bypassed, only the exact skips active (must be byte-identical, frame and shared buffer), and as shipped (within 2 levels, 6 where the intensity moved) - and <code>--isolate</code> names the skip behind a failure. A new skip gets a bit, or the tool cannot see it.</p>
+      <p>Every skip is a correctness risk - a key missing an input draws a stale frame - so every skip has a bypass bit. <code>NeonRenderer::SetBypass(mask)</code> is a verification hook with no config field: with <code>NeonBypass::ALL</code> the renderer redoes everything it would otherwise keep. <code>neon-scale-check sequence</code> drives seeded random config sequences through three renderers side by side - all bypassed, only the exact skips active (must be byte-identical, frame and shared buffer), and as shipped (within 2 levels, 6 where the intensity moved) - and <code>--isolate</code> names the skip behind a failure. A new skip gets a bit, or the tool cannot see it.</p>
     </section>
 
     <!-- ============================================================ -->
@@ -1167,8 +1153,9 @@
       <p>Three types, split across two headers on purpose:</p>
       <ul class="body">
         <li><strong><code>SharedBufferId</code></strong> - one value per shared image; <code>NEON</code> today, then <code>COUNT</code>.</li>
-        <li><strong><code>SharedBufferRegistry</code></strong> (<code>core/shared-buffer-registry.h</code>) - a directory: one slot per id, holding its producer's buffer. It allocates, draws and schedules nothing. <code>Register</code> lets one producer claim a slot (a second is refused and logged), <code>Unregister</code> gives it back if the caller is the holder, <code>Find</code> hands a reader a <code>shared_ptr&lt;const SharedBuffer&gt;</code>. This header only <em>declares</em> <code>SharedBuffer</code>: it reaches every host through <code>base-renderer.h</code> and <code>edge-lighting.h</code>, and the full type would drag in the GL loader, which collides with a host's own GL headers.</li>
-        <li><strong><code>SharedBuffer</code></strong> (<code>core/shared-buffer.h</code>) - the GL buffer and the state that says what it holds: format tier, last write window, viewport, version, ready. Producers and readers include it themselves.</li>
+        <li><strong><code>SharedBufferRegistry</code></strong> (<code>buffer/shared-buffer-registry.h</code>) - a directory: one slot per id, holding its producer's buffer. It allocates, draws and schedules nothing. <code>Register</code> lets one producer claim a slot (a second is refused and logged), <code>Unregister</code> gives it back if the caller is the holder, <code>Find</code> hands a reader a <code>shared_ptr&lt;const SharedBuffer&gt;</code>. This header only <em>declares</em> <code>SharedBuffer</code>: it reaches every host through <code>base-renderer.h</code> and <code>edge-lighting.h</code>, and the full type would drag in the GL loader, which collides with a host's own GL headers.</li>
+        <li><strong><code>SharedBuffer</code></strong> (<code>buffer/shared-buffer.h</code>) - the GL buffer and the state that says what it holds: format tier, last write window, viewport, version, ready. Producers and readers include it themselves.</li>
+        <li><strong><code>ScaledTarget</code></strong> (<code>buffer/scaled-target.h</code>, D3) - a <code>SharedBuffer</code> plus a <code>PassCache</code>: the one reduced-resolution target the neon, the lens flare and the spotlight draw into. It owns the one format list (<code>DefaultFormats</code>: RGBA16F, then RGBA8), the one size rule (<code>SizeFor</code>: truncate, at least 1), <code>Begin</code> (size, bind, clear, forget the key), <code>Reusable</code> / <code>Commit</code>, and <code>HoldsSubLevels</code> (whether the pass may write undithered). The blit stays in each layer, which reads the buffer its own way. The neon keeps its keys in <code>mOffscreen.cache</code> and leaves the target's cache unused; its <code>SharedBuffer</code> is the one it registers (<code>Share()</code>).</li>
       </ul>
 
       <figure>
@@ -1245,7 +1232,7 @@
           <text x="366" y="326" class="dg-t2">phase 1 has run</text>
           <rect x="532" y="272" width="168" height="84" class="dg-box-a"/>
           <text x="542" y="294" class="dg-t2">Find(NEON); IsReady()?</text>
-          <text x="542" y="310" class="dg-t2">BindTexture(unit)</text>
+          <text x="542" y="310" class="dg-t2">GetTextureId()</text>
           <text x="542" y="326" class="dg-t2">uv = fragCoord / viewport</text>
           <rect x="708" y="272" width="168" height="84" class="dg-box"/>
           <text x="718" y="294" class="dg-t2">IsReady() false:</text>
@@ -1271,7 +1258,7 @@
       </ul>
 
 <pre><code>// A reader: any renderer's Render (phase 2), wherever it sits in the order.
-#include "core/shared-buffer.h"
+#include "buffer/shared-buffer.h"
 
 std::shared_ptr&lt;const SharedBuffer&gt; neon;
 if (GetSharedBufferRegistry())
@@ -1282,8 +1269,10 @@ if (neon &amp;&amp; neon-&gt;IsReady())
 {
     mShader.Use();
     neon-&gt;BindTexture(6);
-    mShader.SetUniform("uNeon", 6);
-    mShader.SetUniform("uNeonViewport", glm::vec2(neon-&gt;GetViewport()));
+    // mNeonUnit, mNeonViewport: Uniform&lt;int&gt; / Uniform&lt;glm::vec2&gt;,
+    // resolved once after link with mShader.Resolve&lt;...&gt;("uNeon"), ...
+    mNeonUnit.Set(6);
+    mNeonViewport.Set(glm::vec2(neon-&gt;GetViewport()));
     // GLSL: vec2 uv = gl_FragCoord.xy / uNeonViewport;
 }</code></pre>
 
@@ -1311,15 +1300,16 @@ if (neon &amp;&amp; neon-&gt;IsReady())
           <thead><tr><th>Wrapper</th><th>Header</th><th>What it does beyond RAII</th></tr></thead>
           <tbody>
             <tr><td class="mono nw">ShaderProgram</td><td class="mono nw">gl/shader-program.h</td><td>Compiles and links in its constructor, logging errors with the program's name; <code>IsValid()</code> says whether it built. Caches each uniform's location - keyed by <code>string_view</code>s into a <code>deque</code> of names, so a lookup builds no string (I81) - and each uniform's last value by type, skipping an unchanged upload. A missing uniform logs once.</td></tr>
-            <tr><td class="mono nw">UniformBuffer</td><td class="mono nw">gl/uniform-buffer.h</td><td><code>SetData</code> compares the bytes with the last upload and skips an identical one; <code>GetUploadCount</code> counts only uploads that changed the contents - the version the skip keys read. <code>BindBase(point)</code>.</td></tr>
+            <tr><td class="mono nw">UniformBuffer</td><td class="mono nw">gl/uniform-buffer.h</td><td><code>SetData</code> compares the bytes with the last upload and skips an identical one; <code>GetVersion</code> counts only uploads that changed the contents - the version the skip keys read. <code>BindBase(point)</code>.</td></tr>
             <tr><td class="mono nw">Framebuffer</td><td class="mono nw">gl/framebuffer.h</td><td>One to three colour attachments. <code>Resize</code> early-outs while size, format, filter and attachment count hold, and destroys the attachment on failure. <code>Bind</code> sets the viewport with the target. <code>ClearBuffer</code> / <code>ClearBufferRect</code>; static <code>GetBoundId</code> / <code>BindId</code>; <code>Release</code> - never on the bound target mid-pass.</td></tr>
-            <tr><td class="mono nw">RenderTargetState</td><td class="mono nw">gl/framebuffer.h</td><td><code>Capture()</code> reads the draw framebuffer and the viewport as a pair; <code>Restore()</code> puts both back, and is a no-op on a state never captured - so a path that never leaves the target pays neither the queries nor a bogus restore.</td></tr>
+            <tr><td class="mono nw">RestoreTarget</td><td class="mono nw">gl/framebuffer.h</td><td>Free function: <code>BindId(ctx.targetFbo)</code> and <code>glViewport(origin, size)</code> from a <code>FrameContext</code> - both halves from the context, nothing read back from GL, so a path that never leaves the target pays no query.</td></tr>
             <tr><td class="mono nw">VertexArray</td><td class="mono nw">gl/vertex-array.h</td><td>A VAO and its one VBO. The neon declares each mesh's attribute format once in <code>Initialize</code> and afterwards only re-uploads vertices.</td></tr>
-            <tr><td class="mono nw">Texture, Texture2D</td><td class="mono nw">gl/texture*.h</td><td>A texture name; data, sub-data and parameter setters.</td></tr>
-            <tr><td class="mono nw">BaseLUT</td><td class="mono nw">renderer/base-lut.h</td><td>An RGBA8 table: respecifies on a size change, otherwise sub-uploads; sets parameters only when they change; restores the active unit and the binding it found; counts uploads.</td></tr>
+            <tr><td class="mono nw">Texture, Texture2D</td><td class="mono nw">gl/texture-2d.h</td><td>A texture name; data, sub-data and parameter setters.</td></tr>
+            <tr><td class="mono nw">BaseLUT</td><td class="mono nw">renderer/lut/base-lut.h</td><td>An RGBA8 table: respecifies on a size change, otherwise sub-uploads; sets parameters only when they change; restores the active unit and the binding it found; counts uploads.</td></tr>
             <tr><td class="mono nw">GradientRingLUT, SpanAtlasLUT&lt;T&gt;</td><td class="mono nw">renderer/*-lut.h</td><td>Bake guards on their own inputs. The ring cross-fades to a new set of stops over <code>colorTransitionDuration</code> (<code>Tick</code>, from <code>Update</code>), chases a target that moves mid-fade, and snaps when its width changes; the atlases hold one row per segment or arc.</td></tr>
-            <tr><td class="mono nw">GLUtils scopes</td><td class="mono nw">util/gl-utils.h</td><td><code>NoScissorScope</code> around each offscreen pass. <code>NoCullScope</code> and <code>CompositeStateScope</code> are available to a host; the library takes neither.</td></tr>
-            <tr><td class="mono nw">OffscreenCapture, CaptureUtil</td><td class="mono nw">util/capture-util.h</td><td>Render into a real FBO and read it back - never <code>glReadPixels</code> on the window's default framebuffer, whose post-swap contents are undefined and whose size follows the HiDPI backing scale.</td></tr>
+            <tr><td class="mono nw">GLContext, GLName</td><td class="mono nw">gl/gl-context.h</td><td>The process-global context generation a lost context bumps (<code>EdgeLightingEffect::OnContextLost</code>), and a GL name stored with the generation it was made in. Every wrapper holds its names this way: a name from an older generation is forgotten, never deleted, and remade on the next creating use, so no GL call reaches the dead context (D6).</td></tr>
+            <tr><td class="mono nw">PipelineState, GLState, GLStateScope</td><td class="mono nw">gl/pipeline-state.h, gl/gl-state.h, renderer/base-renderer.h</td><td>A draw's fixed-function state as a value, the cache it is applied through, and the scope a renderer takes at the top of each phase (the effect's cache, or for a renderer driven alone, one that captures and restores the host's state around the call). The old <code>GLUtils</code> scope guards are gone (D4).</td></tr>
+            <tr><td class="mono nw">OffscreenCapture, CaptureUtil</td><td class="mono nw">gl/capture-util.h</td><td>Render into a real FBO and read it back - never <code>glReadPixels</code> on the window's default framebuffer, whose post-swap contents are undefined and whose size follows the HiDPI backing scale.</td></tr>
           </tbody>
         </table>
       </div>
@@ -1344,7 +1334,7 @@ if (neon &amp;&amp; neon-&gt;IsReady())
           <tbody>
             <tr><td class="mono nw">DropletsRenderer</td><td><code>Render</code></td><td>one program; the band ring's VAO (24 vertices, or 6 with no hole)</td><td>geometry or band extent moved: <code>setupGeometry</code></td><td>Geometry bounds the band - four strips, not a fullscreen quad - so cost follows the perimeter, not the display. The strips must not overlap: the pass blends premultiplied, so a doubly covered pixel composites twice. No resolution scale: its rims are single-pixel features.</td></tr>
             <tr><td class="mono nw">LensFlareRenderer</td><td><code>RenderOffscreen</code> below scale 1.0, <code>Render</code></td><td>flare and blit programs; scaled buffer; <code>GhostBlock</code> UBO (binding 3); fullscreen VAO</td><td>ghost offset, colour or tint: <code>bakeGhostBlock</code>; scaled buffer released at 1.0</td><td>Per-ghost distance and colour are CPU work baked into a 160-byte std140 block, the emission pre-pass's invariant one tier cheaper. Two uniforms differ between the resolution paths, because the shader normalises every term by the resolution.</td></tr>
-            <tr><td class="mono nw">SpotlightRenderer</td><td><code>RenderOffscreen</code> below 1.0, <code>Render</code></td><td>lamp and blit programs; one strip VBO, ceiling-sized and allocated once; scaled buffer</td><td>the whole <code>SpotlightConfig</code>: <code>buildStrips</code></td><td>Each lamp is a strip hugging the region its falloff solves to be lit; per-lamp scalars ride as <code>flat</code> vertex attributes, so no shader has a per-index array. App coordinates in the VBO and a flipped ortho, so a resize is one uniform. Screens rather than adds. A clipped lamp pins the scale to 1.0.</td></tr>
+            <tr><td class="mono nw">SpotlightRenderer</td><td><code>RenderOffscreen</code> below 1.0, <code>Render</code></td><td>lamp and blit programs; one strip VBO, ceiling-sized and allocated once; scaled buffer</td><td>the whole <code>SpotlightConfig</code>: <code>SpotlightStrips::BuildStrips</code> (GL-free, <code>spotlight-strips.h</code>)</td><td>Each lamp is a strip hugging the region its falloff solves to be lit; per-lamp scalars ride as <code>flat</code> vertex attributes, so no shader has a per-index array. App coordinates in the VBO and a flipped ortho, so a resize is one uniform. Screens rather than adds. A clipped lamp pins the scale to 1.0.</td></tr>
             <tr><td class="mono nw">DebugRenderer</td><td><code>Render</code></td><td>four programs (LUT strip, stop markers, wireframe, shared-buffer inset); its own <code>GradientRingLUT</code></td><td>its own ring is baked only while the strip is visible (<code>IsStripVisible</code>, one predicate for bake, tick and draw)</td><td>Last in the default order, because it annotates what the layers under it drew. Keeps its own ring so the neon carries no debug member; snaps instead of fading when re-shown. Reads the neon's shared buffer like any reader.</td></tr>
           </tbody>
         </table>
@@ -1353,39 +1343,22 @@ if (neon &amp;&amp; neon-&gt;IsReady())
 
     <!-- ============================================================ -->
     <section id="s15">
-      <h2 class="sec"><span class="num">15</span> The C ABI</h2>
+      <h2 class="sec"><span class="num">15</span> The C ABI (removed)</h2>
 
-      <p><code>libedge-lighting-c</code> (<code>lib/capi/</code>) is a flat <code>extern "C"</code> surface over the C++ library for P-Invoke, ctypes and cgo. <code>edge-lighting-capi.h</code> is the single public include. Its design is a thin, strict adapter:</p>
-
-      <div class="tbl-wrap">
-        <table>
-          <thead><tr><th>Concern</th><th>How it is handled</th></tr></thead>
-          <tbody>
-            <tr><td>Handles</td><td>Three opaque families - effect, animation, modulator - defined in <code>capi-internal.h</code>. An effect handle is <code>{ Config config; unique_ptr&lt;EdgeLightingEffect&gt; impl; }</code>; the other two wrap an <code>AnimationPtr</code> / <code>ModulatorPtr</code>, so attaching an animation shares it rather than transferring it.</td></tr>
-            <tr><td>Lifecycle</td><td><code>el_effect_create</code> owns only the staging config - no GL - so a host can create it before a context exists. <code>el_effect_init</code> (the default order), <code>_init_with_renderers(mask)</code> or <code>_init_with_renderer_order</code> builds the effect and its layers on the GL thread. <code>el_effect_destroy</code> tears it down.</td></tr>
-            <tr><td>Staging config</td><td>Every <code>el_effect_set_*</code> writes the staging <code>Config</code> and nothing else; every <code>get_*</code> reads it back, not the animated composite. <code>el_effect_update</code> is the <em>only</em> call that hands it to the effect (<code>SetConfig</code>, then <code>Update</code>), so a host that sets and then only renders renders the previous frame's config. <code>el_effect_capture</code> re-syncs staging from the effect's base.</td></tr>
-            <tr><td>Errors</td><td>No C++ exception crosses the boundary: each entry point catches and maps to <code>el_result_e</code>.</td></tr>
-            <tr><td>Validation</td><td>Before any work: a null handle (<code>VALIDATE_*_PTR</code>), an effect not yet initialised (<code>IsInitialized</code>), an integer that names no enumerator (<code>VALIDATE_ENUM</code>), a negative index, a non-finite float (<code>REQUIRE_FINITE</code> - one NaN in the config compares unequal to itself forever, notifying every renderer every frame and defeating every skip), a zero duration where one is not allowed.</td></tr>
-            <tr><td>Quiet setters</td><td><code>SET_AND_LOG</code> returns <code>EL_SUCCESS</code> without logging when the value is unchanged, so a debug UI's get-widget-set loop does not flood the log.</td></tr>
-            <tr><td>Arrays</td><td>A <code>_count</code> setter plus per-index accessors for colour stops, segments, arcs and each one's own stops.</td></tr>
-            <tr><td>ABI parity</td><td>A wall of <code>static_assert</code>s pins every mirrored enum's values to its <code>el_*</code> twin, and <code>RendererLayer</code>'s bits to <code>el_renderer_flags_e</code>, so the layer calls only cast and forward. New values go at the end.</td></tr>
-            <tr><td>Visibility</td><td>Symbols hidden by default; only <code>EL_API</code>-marked functions export. Old opaque-softness entry points survive as shims in <code>el-deprecated.{h,cpp}</code>.</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <p>A flat <code>extern "C"</code> library, <code>libedge-lighting-c</code>, used to wrap the effect for P-Invoke, ctypes and cgo. The owner removed it on 2026-12-20, together with its demo and its gates; the C++ API above is the one surface. A host that needs C writes its own shim over <code>EdgeLightingEffect</code>, or stays on commit <code>e366b58</code>, the last one that has it (<code>docs/guides/upgrade-notes.md</code>, section 23).</p>
     </section>
 
     <!-- ============================================================ -->
     <section id="s16">
       <h2 class="sec"><span class="num">16</span> Shaders as build products</h2>
 
-      <p>There is no runtime shader I/O. <code>lib/CMakeLists.txt</code> reads every <code>lib/shaders/*.{vert,frag}</code> and substitutes it into <code>shaders.h.in</code> through <code>configure_file()</code>, producing <code>build/lib/generated/shaders.h</code>: each source a <code>const char* const</code> raw string in <code>EdgeLighting::ShaderSource</code>. The C++ side sees a shader as a string constant and nothing more.</p>
+      <p>There is no runtime shader I/O. a custom command in <code>lib/CMakeLists.txt</code> runs <code>lib/shaders/generate-shaders.cmake</code> (plain CMake, <code>cmake -P</code>) over each program in <code>lib/shaders/shader-list.cmake</code>, resolving its <code>#include</code> lines at build time and producing <code>build/lib/generated/shaders.h</code>: each source a <code>const char* const</code> raw string in <code>EdgeLighting::ShaderSource</code>. The C++ side sees a shader as a string constant and nothing more.</p>
       <ul class="body">
-        <li><strong>Constants shared by both languages</strong> live in the four tuning headers (<code>neon-</code>, <code>droplets-</code>, <code>lens-flare-</code>, <code>spotlight-tuning.h</code>), written with <code>#define</code> - the only form valid in C++ and GLSL ES 3.00 - and injected verbatim, so a shader constant and its CPU mirror cannot drift.</li>
-        <li><strong>GLSL shared by several programs</strong> lives in <code>.glsl</code> chunks (<code>neon-common</code>, <code>neon-pieces</code>, <code>neon-sdf</code>, <code>neon-grade</code>, <code>spotlight-dither</code>) injected the same way, since GLSL has no <code>#include</code>.</li>
+        <li><strong>Constants shared by both languages</strong> live in the four tuning headers (<code>neon-</code>, <code>droplets-</code>, <code>lens-flare-</code>, <code>spotlight-tuning.h</code>), written with <code>#define</code> - the only form valid in C++ and GLSL ES 3.00 - and pasted in verbatim by an <code>#include</code> line, so a shader constant and its CPU mirror cannot drift.</li>
+        <li><strong>GLSL shared by several programs</strong> lives in <code>.glsl</code> chunks (<code>neon-common</code>, <code>neon-pieces</code>, <code>neon-sdf</code>, <code>neon-grade</code>, <code>spotlight-dither</code>) included the same way; GLSL has no <code>#include</code>, so the generator supplies it.</li>
         <li><strong>Variants</strong> are sources of their own over a shared chunk (the field bake is <code>neon-field-bake.frag</code> over <code>neon-shade.glsl</code>, calling <code>neonShade</code> with a constant argument), not a runtime branch in a hot program.</li>
         <li><strong>Per-index data</strong> goes in a <code>layout(std140)</code> uniform block uploaded through <code>UniformBuffer</code>, never a bare uniform array - the form is unavailable on the restricted targets the library ships to and compiles fine on desktop GL, so testing would not catch it.</li>
-        <li><strong>Adding a shader</strong> touches three places: both lists in <code>lib/CMakeLists.txt</code> (<code>CMAKE_CONFIGURE_DEPENDS</code> and <code>file(READ ...)</code>) and <code>shaders.h.in</code>.</li>
+        <li><strong>Adding a shader</strong> is the new file, in its layer's folder, plus one line in <code>lib/shaders/shader-list.cmake</code>; editing a shader, a chunk or a tuning header re-runs only the generator, never a configure, and an unresolved <code>#include</code> fails the build.</li>
       </ul>
     </section>
 
@@ -1393,22 +1366,22 @@ if (neon &amp;&amp; neon-&gt;IsReady())
     <section id="s17">
       <h2 class="sec"><span class="num">17</span> Rules that keep it correct</h2>
 
-      <p>The library has no unit-test target. What stands in for one is a set of rules the code is written to, and an optional tool (<code>-DEDGE_LIGHTING_BUILD_TOOLS=ON</code>) that checks the ones a machine can.</p>
+      <p>CPU unit tests (GoogleTest, vendored) build with <code>-DEDGE_LIGHTING_BUILD_TESTS=ON</code> and run with <code>ctest --test-dir build --output-on-failure</code>; they need no GL context. GL behaviour is still covered only by a set of rules the code is written to and an optional tool (<code>-DEDGE_LIGHTING_BUILD_TOOLS=ON</code>, <code>neon-scale-check</code>) that checks the ones a machine can.</p>
 
       <div class="tbl-wrap">
         <table>
           <thead><tr><th>Rule</th><th>What breaks without it</th><th>Checked by</th></tr></thead>
           <tbody>
-            <tr><td>Every <code>Config</code> field is in its struct's <code>operator==</code>.</td><td>No notification, no rebuild: the change is silently ignored.</td><td>review</td></tr>
-            <tr><td>An input added to a pass joins its key - <code>getEmissionInputs</code>, <code>getGatherInputs</code>, the <code>OnConfigChanged</code> gates, the coverage dirty gate - and a new skip gets a <code>NeonBypass</code> bit.</td><td>The pass is skipped on a frame that input moved: a stale image.</td><td><code>neon-scale-check sequence</code></td></tr>
+            <tr><td>Every <code>Config</code> member has a descriptor or a <code>FieldChild</code> row (equality is derived from them).</td><td>No notification, no rebuild: the change is silently ignored.</td><td>the <code>config-fields-completeness</code> ctest</td></tr>
+            <tr><td>An input added to a pass joins its key - <code>makeEmissionKey</code>, <code>makeGatherKey</code>, <code>makeShadeKey</code> / <code>NeonShadeUniforms</code>, <code>makeFieldKey</code>, the <code>OnConfigChanged</code> gates, the coverage dirty gate - and a new skip gets a <code>NeonBypass</code> bit.</td><td>The pass is skipped on a frame that input moved: a stale image.</td><td><code>neon-scale-check sequence</code></td></tr>
             <tr><td>Dirty state set in <code>OnConfigChanged</code> accumulates; it is consumed by the frame.</td><td>A change lost when the call comes twice in one frame.</td><td><code>neon-scale-check sequence</code></td></tr>
             <tr><td>Offscreen work only in <code>RenderOffscreen</code>; composites only in <code>Render</code>.</td><td>A tiler stores and reloads the target mid-frame; a reader sees last frame's shared image.</td><td><code>neon-scale-check shared-buffer</code></td></tr>
             <tr><td>Restore the framebuffer and viewport you were handed, never framebuffer 0; leave blend as every layer leaves it; never delete a framebuffer in <code>Render</code>.</td><td>A capture comes back empty while the window receives the frame; later layers draw into the wrong target.</td><td>captures through <code>OffscreenCapture</code></td></tr>
             <tr><td>One program object per render target and blend state.</td><td>93-624x slower on the AMD macOS driver.</td><td>review</td></tr>
             <tr><td>The blit and the ring share vertex floats, one matrix and <code>invariant gl_Position</code>.</td><td>Pixels drawn twice or by neither along their seam.</td><td><code>neon-scale-check partition</code></td></tr>
             <tr><td>No absolute time reaches a shader; rate-driven phases integrate their rate.</td><td>Precision loss after days; phases that race when a rate moves.</td><td><code>neon-scale-check clock</code></td></tr>
-            <tr><td>Changes to <code>neon.frag</code>, <code>neon-blit.frag</code>, <code>neon.vert</code> or the pass schedule keep the twelve scenes' pixels.</td><td>Drift from the committed reference images.</td><td><code>neon-scale-check check</code></td></tr>
-            <tr><td>Mirrored C ABI enums are appended to, never renumbered; every float argument passes <code>REQUIRE_FINITE</code>.</td><td>A broken ABI; a NaN that defeats every skip forever.</td><td><code>static_assert</code>s at compile time; review</td></tr>
+            <tr><td>Changes to <code>neon.frag</code>, <code>neon-blit.frag</code>, <code>quad.vert</code> or the pass schedule keep the twelve scenes' pixels.</td><td>Drift from the committed reference images.</td><td><code>neon-scale-check check</code></td></tr>
+            <tr><td>Every config the effect is given passes <code>SanitizeConfig</code>; no NaN reaches a renderer.</td><td>A NaN that defeats every skip forever.</td><td>the config tests; review</td></tr>
             <tr><td>No bare uniform arrays in a shader.</td><td>Programs that fail only on the restricted targets.</td><td>review</td></tr>
           </tbody>
         </table>

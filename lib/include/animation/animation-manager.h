@@ -2,59 +2,31 @@
 #define _EDGE_LIGHTING_ANIMATION_MANAGER_H_
 
 #include "animation/animation.h"
-#include "core/config.h"
+#include "animation/channel-compose.h"
+#include "config/config.h"
 #include <vector>
 
 namespace EdgeLighting
 {
-    /// @brief The set of animations that overlay a @ref Config.
-    ///
-    /// A manager is a plain value type: it owns only the animation list, not a
-    /// base config and not an effect. @ref EdgeLightingEffect embeds one and
-    /// drives it each frame - the effect owns the base config, so per-frame the
-    /// flow is:
+    /// @brief The animations that overlay a @ref Config "Config": a plain list, no
+    ///            base
+    ///        config and no effect. @ref EdgeLightingEffect embeds one.
     ///
     /// @code
-    ///     manager.Update(clockDelta);   // tick every animation
-    ///     Config active = base;         // start from the untouched base
-    ///     manager.Apply(active);        // layer every animation on top
-    ///     // ... hand `active` to the renderers
+    ///     manager.Update(clockDelta); // tick every animation
+    ///     Config active = base;       // a config rebuilt from the base...
+    ///     manager.Apply(active);      // ...with every animation layered on it
     /// @endcode
     ///
-    /// The manager keeps no per-animation bookkeeping - each @ref Animation owns
-    /// its own play state, elapsed accumulator, and completion/hold behaviour.
-    ///
-    /// ## Field lifetime (the three phases)
-    ///
-    ///   Before Play - field == base value (never-played animations no-op in Apply).
-    ///   During Play - field == modulator output.
-    ///   After Stop  - field settles at whatever the animation's
-    ///                 @ref Animation::EndAction specifies (HOLD_CURRENT by
-    ///                 default: the value the modulator was writing at the
-    ///                 moment of stop). HOLD_END / HOLD_START / RESTORE pick
-    ///                 different resting values. To let the base config show
-    ///                 through after Stop, @ref Detach the animation - there's
-    ///                 no dedicated "revert" mode because Detach already gives
-    ///                 that behaviour.
-    ///
-    /// An @ref AnimationGroup is itself an @ref Animation, so a whole group can
-    /// be @ref Attach ed as a single phase-locked unit.
-    ///
-    /// ## Callbacks may change the list
-    ///
-    /// @ref Animation::OnComplete and @ref Animation::OnStateChanged fire from
-    /// inside @ref Update, and attaching the next animation or detaching the
-    /// finished one from there is the obvious way to chain them - the C ABI
-    /// documents its callbacks as firing inside @c el_effect_update. So
-    /// @ref Update walks a snapshot of the list, not the list itself:
-    ///   - an animation attached from a callback is first advanced on the
-    ///     NEXT Update;
-    ///   - one detached from a callback (itself, a later one, or all of them
-    ///     through @ref DetachAll) is not advanced again, and stays alive
-    ///     until the walk is done even if the list held its last reference.
-    /// Walking the list itself, either of those freed or overran the vector
-    /// under the loop (heap-use-after-free / container-overflow under
-    /// AddressSanitizer). A callback that calls @ref Update again is ignored.
+    /// @ref Apply must be handed a config rebuilt from the base every time: ADD
+    /// terms would accumulate on a persistent one, and a stopped RESTORE animation
+    /// writes nothing, relying on the base being underneath. Direct writes and
+    /// OVERRIDE bindings apply in attach order (last wins); ADD and MULTIPLY are
+    /// collected per channel and resolved after the last animation (see
+    /// @ref ComposeMode), so attach order cannot change them. An
+    /// @ref AnimationGroup attaches as one unit. @ref Update walks a snapshot of
+    /// the list, so a callback may attach (advanced from the next Update) or
+    /// detach (kept alive until the walk ends); a nested Update is ignored.
     class AnimationManager
     {
     public:
@@ -101,8 +73,10 @@ namespace EdgeLighting
         void Update(float dt);
 
         /// @brief Apply every attached animation onto @p target in attach order
-        ///        (forwards to each @ref Animation::Apply). Stopped animations
-        ///        no-op, leaving @p target's field at its incoming (base) value.
+        ///        (forwards to each @ref Animation::Apply), then resolve the
+        ///        collected ADD / MULTIPLY terms (see the class note). Stopped
+        ///        animations no-op, leaving @p target's field at its incoming
+        ///        (base) value.
         void Apply(Config &target) const;
 
     private:

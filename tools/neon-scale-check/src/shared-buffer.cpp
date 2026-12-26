@@ -1,10 +1,13 @@
-#include "shared-buffer.h"
+#include "probe-id.h"
+#include "modes.h"
 
+#include "config-shapes.h"
 #include "harness.h"
 #include "scenes.h"
 
-#include "core/shared-buffer-registry.h"
-#include "core/shared-buffer.h"
+#include "pass-recorder.h"
+
+#include "buffer/shared-buffer-registry.h"
 #include "gl/gl-header.h"
 #include "renderer/base-renderer.h"
 #include "util/geometry-utils.h"
@@ -45,7 +48,7 @@ namespace NeonScaleCheck
         typedef struct Seen
         {
             bool ready = false;
-            uint32_t version = 0;
+            uint64_t version = 0;
             glm::ivec2 viewport{0};
             glm::ivec2 texels{0};
             GLuint texture = 0;
@@ -61,10 +64,10 @@ namespace NeonScaleCheck
         {
         public:
             bool Initialize() override { return true; }
-            void Update(float, double, const Config &) override {}
-            void Render(int, int, double, const Config &) override
+            void Update(const FrameContext &) override {}
+            void Render(const FrameContext &) override
             {
-                const std::shared_ptr<const SharedBuffer> buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
+                const auto buffer = GetSharedBufferRegistry()->Find(SharedBufferId::NEON);
                 mSeen = Seen{};
                 if (buffer)
                 {
@@ -73,7 +76,9 @@ namespace NeonScaleCheck
                 }
             }
             void OnConfigChanged(const Config &) override {}
-            RendererLayer GetLayer() const override { return RendererLayer::CUSTOM; }
+            /// Registered so the effect accepts this probe; one id per probe.
+            const RendererId mId = ToolsCommon::NewProbeId();
+            RendererId GetRendererId() const override { return mId; }
 
             /// What the last Render was handed.
             const Seen &Last() const { return mSeen; }
@@ -87,8 +92,8 @@ namespace NeonScaleCheck
         /// those, so its light is compared only where none is set.
         bool IsUnmasked(const Config &c)
         {
-            return c.neon.glowSide == GlowSide::BOTH && !c.neon.insideCutoff.enable &&
-                   !c.neon.outsideCutoff.enable && c.neon.opaqueMode == OpaqueMode::NONE;
+            return c.shapes[0].glowSide == GlowSide::BOTH && !c.neon.rects[0].insideCutoff.enable &&
+                   !c.neon.rects[0].outsideCutoff.enable && c.neon.rects[0].opaqueMode == OpaqueMode::NONE;
         }
 
         /// The buffer's texels as RGBA floats, bottom row first, read through
@@ -99,6 +104,8 @@ namespace NeonScaleCheck
             const int w = seen.texels.x;
             const int h = seen.texels.y;
             std::vector<float> texels(size_t(w) * h * 4, 0.0f);
+            // Outside any frame (no context to read the target from): the
+            // host-side readback saves and restores what is bound itself.
             GLint previous = 0;
             glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous);
             GLuint fbo = 0;
@@ -186,16 +193,22 @@ namespace NeonScaleCheck
             return out;
         }
 
+        /// A rect with the shape it is drawn on (E1: the outline is the shape's).
+        typedef struct ShapedRect : public NeonRectConfig
+        {
+            Shape shape;
+        } ShapedRect;
+
         /// The light of @p image on the line of @p config's rect - Rec. 709
         /// luma above the clear, summed over the pixels whose centre lies
         /// within the filament's half-width (at least 1.5 px) of the edge -
         /// against @p reference's over the same pixels.
-        double LineEnergyRatio(const RGB &image, const RGB &reference, const Config &config)
+        double LineEnergyRatioRect(const RGB &image, const RGB &reference, const ShapedRect &rect)
         {
-            const glm::vec2 half(config.geometry.width * 0.5f, config.geometry.height * 0.5f);
-            const glm::vec2 centre = config.geometry.position + half;
-            const float radius = GeometryUtils::GetEffectiveCornerRadius(config.geometry);
-            const float band = std::max(config.neon.lineWidth * 0.5f, 1.5f);
+            const glm::vec2 half(rect.shape.geometry.width * 0.5f, rect.shape.geometry.height * 0.5f);
+            const glm::vec2 centre = rect.shape.geometry.position + half;
+            const float radius = GeometryUtils::GetEffectiveCornerRadius(rect.shape.geometry);
+            const float band = std::max(rect.lineWidth * 0.5f, 1.5f);
             const double clear = 0.2126 * 5.0 + 0.7152 * 5.0 + 0.0722 * 8.0;
             double sumImage = 0.0;
             double sumReference = 0.0;
@@ -219,6 +232,15 @@ namespace NeonScaleCheck
             return sumReference != 0.0 ? sumImage / sumReference : 1.0;
         }
 
+        /// The same for rect 0 of @p config.
+        double LineEnergyRatio(const RGB &image, const RGB &reference, const Config &config)
+        {
+            ShapedRect rect;
+            static_cast<NeonRectConfig &>(rect) = config.neon.rects[0];
+            rect.shape = config.GetShapeOf(config.neon.rects[0]);
+            return LineEnergyRatioRect(image, reference, rect);
+        }
+
         /// Whether @p seen describes a frame drawn at FRAME_WIDTH x
         /// FRAME_HEIGHT at @p config's scale: that viewport, and the whole of
         /// it at the scale, floor(viewport * scale) texels.
@@ -236,10 +258,10 @@ namespace NeonScaleCheck
         Config MovedRect(const Config &from)
         {
             Config to = from;
-            to.geometry.width *= 0.5f;
-            to.geometry.height *= 0.5f;
-            to.geometry.position.x += from.geometry.width * 0.4f;
-            to.geometry.position.y += from.geometry.height * 0.3f;
+            to.shapes[0].geometry.width *= 0.5f;
+            to.shapes[0].geometry.height *= 0.5f;
+            to.shapes[0].geometry.position.x += from.shapes[0].geometry.width * 0.4f;
+            to.shapes[0].geometry.position.y += from.shapes[0].geometry.height * 0.3f;
             return to;
         }
 
@@ -261,8 +283,464 @@ namespace NeonScaleCheck
             }
             return differ;
         }
+
+        /// Scene @p scene's rect, placed at @p position and sized, with
+        /// nothing that masks the glow: the shared buffer holds none of the
+        /// cut, the cutoffs or the fill, so its light on the line is compared
+        /// only where none is set.
+        ShapedRect SceneRect(int scene, glm::vec2 position, float width, float height)
+        {
+            Config c = BaseConfig();
+            SCENES[scene].apply(c);
+            ShapedRect r;
+            static_cast<NeonRectConfig &>(r) = c.neon.rects[0];
+            r.shape = c.shapes[0];
+            r.shape.geometry.position = position;
+            r.shape.geometry.width = width;
+            r.shape.geometry.height = height;
+            r.shape.glowSide = GlowSide::BOTH;
+            r.insideCutoff.enable = false;
+            r.outsideCutoff.enable = false;
+            r.opaqueMode = OpaqueMode::NONE;
+            return r;
+        }
+
+        /// @p rects as one group at @p scale.
+        Config GroupConfig(const std::vector<ShapedRect> &rects, float scale)
+        {
+            Config c = BaseConfig();
+            c.neon.resolutionScale = scale;
+            ToolShapes::ClearRects(c);
+            for (const ShapedRect &r : rects)
+            {
+                ToolShapes::AddRectOnShape(c, r, r.shape);
+            }
+            return c;
+        }
+
+        /// How many draws of @p kind the recorder saw in one frame of @p effect.
+        int CountDraws(EdgeLightingEffect &effect, NeonTools::PassKind kind)
+        {
+            int n = 0;
+            for (const NeonTools::DrawRecord &d : RecordDraws(effect))
+            {
+                // Several rects' combine is one add per window and then one
+                // tone map (the resolve): count the two together.
+                n += d.kind == kind ||
+                     (kind == NeonTools::PassKind::PCOMBINE && d.kind == NeonTools::PassKind::PRESOLVE);
+            }
+            return n;
+        }
+
+        /// The frames of a config change as a host draws them: the first frame
+        /// after the change, then a second with nothing moved. Returns the
+        /// combine draws of each: the window adds and the resolve.
+        void ChangeAndHold(EdgeLightingEffect &effect, const Config &config, int &first, int &second)
+        {
+            effect.SetConfig(config);
+            effect.Update(0.0f);
+            first = CountDraws(effect, NeonTools::PassKind::PCOMBINE);
+            second = CountDraws(effect, NeonTools::PassKind::PCOMBINE);
+        }
+
+        /// The multi-rect half of the check: the shared buffer holds every
+        /// rect that draws. Returns the failures.
+        int MultiRectChecks(const std::shared_ptr<SharedBufferProbe> &, const std::string &imagesDir)
+        {
+            NeonTools::PassRecorder::Install();
+            NeonTools::PassRecorder::SetReadback(false);
+            int failures = 0;
+
+            // 1. Scenes of two and three rects, every scale, still and under
+            // the hue: ready, describing the frame, its light on EVERY rect's
+            // line, and a still frame moving nothing - not the version, not a
+            // combine draw.
+            struct Pair
+            {
+                int a;
+                int b;
+                int c; // -1: two rects
+            };
+            const Pair PAIRS[] = {{0, 3, -1}, {9, 10, -1}, {1, 4, 2}};
+            std::printf("\nseveral rects (each: the lowest light on a rect's line against the frame's; c = combine "
+                        "draws on a held frame; f = redrawn under the hue)\n");
+            std::printf("%-12s %-6s", "rects", "frame");
+            static const int MULTI_SCALES[] = {0, 2, 4};
+            for (int s : MULTI_SCALES)
+            {
+                std::printf(" %10s", SCALE_TAGS[s]);
+            }
+            std::printf("\n");
+            int fieldCells = 0;
+            for (const Variant &variant : VARIANTS)
+            {
+                for (const Pair &pair : PAIRS)
+                {
+                    char label[32];
+                    std::snprintf(label, sizeof(label), "%d+%d%s", pair.a, pair.b, pair.c >= 0 ? "+3" : "");
+                    std::printf("%-12s %-6s", label, variant.id);
+                    for (int s : MULTI_SCALES)
+                    {
+                        std::vector<ShapedRect> rects;
+                        rects.push_back(SceneRect(pair.a, glm::vec2(60.0f, 60.0f), 560.0f, 320.0f));
+                        rects.push_back(SceneRect(pair.b, glm::vec2(380.0f, 200.0f), 600.0f, 360.0f));
+                        if (pair.c >= 0)
+                        {
+                            rects.push_back(SceneRect(pair.c, glm::vec2(700.0f, 90.0f), 440.0f, 300.0f));
+                        }
+                        static const float RATES[] = {0.5f, -0.3f, 0.2f};
+                        for (size_t i = 0; i < rects.size(); ++i)
+                        {
+                            rects[i].hueRotationRate = variant.hueRotationRate != 0.0f ? RATES[i] : 0.0f;
+                        }
+                        const Config config = GroupConfig(rects, SCALES[s]);
+
+                        EdgeLightingEffect effect;
+                        CreateEffect(effect);
+                        const std::shared_ptr<SharedBufferProbe> reader = std::make_shared<SharedBufferProbe>();
+                        effect.AddRenderer(reader);
+                        if (variant.hueRotationRate != 0.0f)
+                        {
+                            effect.SetConfig(config);
+                            effect.Update(1.0f / 60.0f);
+                            RenderOnce(effect, FRAME_WIDTH, FRAME_HEIGHT);
+                            effect.Update(1.0f / 60.0f);
+                        }
+                        const RGB frame = Render(effect, config);
+                        const Seen seen = reader->Last();
+                        if (!seen.ready || !DescribesFrame(seen, config))
+                        {
+                            std::printf(" %10s", "nobuf!");
+                            ++failures;
+                            continue;
+                        }
+                        const std::vector<float> texels = ReadBuffer(seen);
+                        const int held = CountDraws(effect, NeonTools::PassKind::PCOMBINE);
+                        const bool moved = reader->Last().version != seen.version;
+
+                        const RGB blitted = BlitBack(seen, texels);
+                        double lowest = 1e9;
+                        for (const ShapedRect &r : rects)
+                        {
+                            lowest = std::min(lowest, LineEnergyRatioRect(blitted, frame, r));
+                        }
+                        bool bad = lowest < SHARED_MIN_LINE_ENERGY;
+                        char mark = ' ';
+                        if (variant.hueRotationRate == 0.0f && (moved || held != 0))
+                        {
+                            mark = 'c';
+                            bad = true;
+                        }
+                        else if (variant.hueRotationRate != 0.0f && moved)
+                        {
+                            mark = 'f';
+                            ++fieldCells;
+                        }
+                        std::printf(" %c l%5.3f%s ", mark, lowest, bad ? "!" : " ");
+                        failures += bad;
+                        if (!imagesDir.empty())
+                        {
+                            const std::string path = imagesDir + "/multi_" + label + "_" + variant.id + "_" +
+                                                     SCALE_TAGS[s] + ".png";
+                            if (!WritePNG(path, BufferImage(seen, texels), seen.texels.x, seen.texels.y))
+                            {
+                                std::fprintf(stderr, "neon-scale-check: cannot write %s\n", path.c_str());
+                                return failures + 1;
+                            }
+                        }
+                    }
+                    std::printf("\n");
+                }
+            }
+            std::printf("redrawn under the hue (f) in %d of the hue variant's cells\n", fieldCells);
+            failures += fieldCells == 0;
+
+            // 2. Switching between one rect and several, rect 0 disabled, none
+            // enabled, an empty group. Each state's buffer is compared texel
+            // for texel with a fresh effect given the same config: a stale
+            // texel from the state before is the failure it looks for (the
+            // windowed clear across a switch, the re-registration).
+            const ShapedRect A = SceneRect(0, glm::vec2(80.0f, 70.0f), 520.0f, 300.0f);
+            const ShapedRect B = SceneRect(9, glm::vec2(400.0f, 210.0f), 560.0f, 340.0f);
+            ShapedRect offA = A;
+            offA.enable = false;
+            ShapedRect offB = B;
+            offB.enable = false;
+            struct Step
+            {
+                const char *name;
+                std::vector<ShapedRect> rects;
+                bool ready;
+                bool combines; ///< Two or more rects draw: the first frame draws combine passes.
+            };
+            const Step STEPS[] = {
+                {"one rect", {A}, true, false},
+                {"two rects", {A, B}, true, true},
+                {"back to one rect", {A}, true, false},
+                {"rect 0 off, rect 1 on", {offA, B}, true, false},
+                {"two rects again", {A, B}, true, true},
+                {"both off", {offA, offB}, false, false},
+                {"empty group", {}, false, false},
+                {"one rect at index 1", {offA, B}, true, false},
+                {"two rects once more", {A, B}, true, true},
+            };
+            EdgeLightingEffect effect;
+            CreateEffect(effect);
+            const std::shared_ptr<SharedBufferProbe> reader = std::make_shared<SharedBufferProbe>();
+            effect.AddRenderer(reader);
+            std::printf("\nswitching the rects that draw (buffer against a fresh effect's, differing texels):\n");
+            int switchFailures = 0;
+            for (const Step &step : STEPS)
+            {
+                const Config config = GroupConfig(step.rects, 0.5f);
+                int first = 0;
+                int second = 0;
+                ChangeAndHold(effect, config, first, second);
+                const Seen seen = reader->Last();
+                bool bad = false;
+                std::string what;
+                if (seen.ready != step.ready)
+                {
+                    bad = true;
+                    what += step.ready ? " NOT READY" : " STILL READY";
+                }
+                if (second != 0)
+                {
+                    bad = true;
+                    what += " (a held frame drew a combine)";
+                }
+                if (step.combines && first < 2)
+                {
+                    bad = true;
+                    what += " (the change drew no combine)";
+                }
+                if (!step.combines && first != 0)
+                {
+                    bad = true;
+                    what += " (a combine with fewer than two rects)";
+                }
+                long differ = 0;
+                if (step.ready && seen.ready)
+                {
+                    EdgeLightingEffect fresh;
+                    CreateEffect(fresh);
+                    const std::shared_ptr<SharedBufferProbe> freshReader = std::make_shared<SharedBufferProbe>();
+                    fresh.AddRenderer(freshReader);
+                    int f1 = 0;
+                    int f2 = 0;
+                    // With exactly one rect drawing, the reference is that rect
+                    // ALONE at index 0 in a fresh effect: the shared buffer
+                    // must be what a single-rect layer has always had.
+                    std::vector<ShapedRect> drawing;
+                    for (const ShapedRect &r : step.rects)
+                    {
+                        if (r.enable)
+                        {
+                            drawing.push_back(r);
+                        }
+                    }
+                    ChangeAndHold(fresh, drawing.size() == 1 ? GroupConfig(drawing, 0.5f) : config, f1, f2);
+                    differ = CountDifferingTexels(seen, freshReader->Last());
+                    if (differ != 0)
+                    {
+                        bad = true;
+                        what += " (texels differ)";
+                    }
+                }
+                std::printf("  %-24s ready %-3s combine draws %d then %d, differing texels %ld%s%s\n", step.name,
+                            seen.ready ? "yes" : "no", first, second, differ, bad ? "  FAIL" : "", what.c_str());
+                switchFailures += bad;
+            }
+            failures += switchFailures;
+
+            // 3. Two rects, the second slid across the viewport and off both
+            // ends (steps of 100 px, x from -420 to 880, y moving too): with
+            // several rects each instance's own buffer is a window of the
+            // viewport grid, so every step moves its origin and, past an edge,
+            // its size - the buffer is re-laid out, reallocated, and its clear
+            // has to forget the old window. Each step is compared with a fresh
+            // effect (no history), and must draw the combine on the change and
+            // not on the held frame that follows it.
+            std::printf("\nmoving rect 1 across the viewport and off both ends (buffer against a fresh effect's):\n");
+            int moveFailures = 0;
+            int moveSteps = 0;
+            for (int step = 0; step < 14; ++step)
+            {
+                // Large enough that its glow quad has an interior hole: a stale texel of the
+                // window's old place lands in it and nothing redraws it.
+                ShapedRect moving = B;
+                moving.shape.geometry.width = 900.0f;
+                moving.shape.geometry.height = 480.0f;
+                moving.glowRadius = 4.0f; // a thin ring round a big hole
+                moving.shape.geometry.position = glm::vec2(-420.0f + 100.0f * float(step), 60.0f + 15.0f * float(step));
+                const Config config = GroupConfig({A, moving}, 0.5f);
+                int first = 0;
+                int second = 0;
+                ChangeAndHold(effect, config, first, second);
+                const Seen seen = reader->Last();
+                EdgeLightingEffect fresh;
+                CreateEffect(fresh);
+                const std::shared_ptr<SharedBufferProbe> freshReader = std::make_shared<SharedBufferProbe>();
+                fresh.AddRenderer(freshReader);
+                int f1 = 0;
+                int f2 = 0;
+                ChangeAndHold(fresh, config, f1, f2);
+                const long differ = seen.ready ? CountDifferingTexels(seen, freshReader->Last()) : -1;
+                const bool bad = !seen.ready || differ != 0 || second != 0 || first < 2;
+                std::printf("  x %5.0f   ready %-3s combine draws %d then %d, differing texels %ld%s\n",
+                            moving.shape.geometry.position.x, seen.ready ? "yes" : "no", first, second, differ,
+                            bad ? "  FAIL" : "");
+                moveFailures += bad;
+                ++moveSteps;
+            }
+            std::printf("%d moves, %d failed\n", moveSteps, moveFailures);
+            failures += moveFailures;
+
+            // 4. A rect removed and added back, moved, with NO frame between
+            // the two changes: the instance behind it is destroyed and a new
+            // one made, whose buffer can land at the freed one's address and
+            // carry the same version after its first draw. A combine keyed on
+            // the buffer's address and version took the two for one and
+            // skipped, so the shared buffer kept the old rect's place for as
+            // long as nothing moved. Each case is held a frame at the first
+            // config (nothing pending), then compared with a fresh effect.
+            const ShapedRect C = SceneRect(0, glm::vec2(60.0f, 470.0f), 360.0f, 180.0f);
+            ShapedRect movedC = C;
+            movedC.shape.geometry.position = glm::vec2(840.0f, 470.0f);
+            ShapedRect movedB = B;
+            movedB.shape.geometry.position = glm::vec2(80.0f, 400.0f);
+            struct Readd
+            {
+                const char *name;
+                std::vector<ShapedRect> before;
+                std::vector<ShapedRect> between;
+                std::vector<ShapedRect> after;
+            };
+            const Readd READDS[] = {
+                {"3 -> 2 -> 3, rect 2 moved", {A, B, C}, {A, B}, {A, B, movedC}},
+                {"2 -> 1 -> 2, rect 1 moved", {A, B}, {A}, {A, movedB}},
+                {"3 -> 1 -> 3, rects 1, 2 moved", {A, B, C}, {A}, {A, movedB, movedC}},
+            };
+            std::printf("\na rect removed and added back with no frame between (buffer against a fresh effect's):\n");
+            int readdFailures = 0;
+            for (const Readd &r : READDS)
+            {
+                EdgeLightingEffect readd;
+                CreateEffect(readd);
+                const std::shared_ptr<SharedBufferProbe> readdReader = std::make_shared<SharedBufferProbe>();
+                readd.AddRenderer(readdReader);
+                int first = 0;
+                int second = 0;
+                ChangeAndHold(readd, GroupConfig(r.before, 0.5f), first, second);
+                readd.SetConfig(GroupConfig(r.between, 0.5f));
+                readd.Update(0.0f);
+                ChangeAndHold(readd, GroupConfig(r.after, 0.5f), first, second);
+                const Seen seen = readdReader->Last();
+                EdgeLightingEffect fresh;
+                CreateEffect(fresh);
+                const std::shared_ptr<SharedBufferProbe> freshReader = std::make_shared<SharedBufferProbe>();
+                fresh.AddRenderer(freshReader);
+                int f1 = 0;
+                int f2 = 0;
+                ChangeAndHold(fresh, GroupConfig(r.after, 0.5f), f1, f2);
+                const long differ = seen.ready ? CountDifferingTexels(seen, freshReader->Last()) : -1;
+                const bool bad = !seen.ready || differ != 0 || second != 0 || first < 2;
+                std::printf("  %-30s ready %-3s combine draws %d then %d, differing texels %ld%s\n", r.name,
+                            seen.ready ? "yes" : "no", first, second, differ, bad ? "  FAIL" : "");
+                readdFailures += bad;
+            }
+            failures += readdFailures;
+
+            // 5. Past four drawing rects the shared buffer is another buffer
+            // (the four's sum with the rest over it). Steps across that line,
+            // each against a fresh effect, on one effect's history.
+            std::vector<ShapedRect> many;
+            for (int i = 0; i < std::min(16, int(MAX_NEON_RECTS)); ++i)
+            {
+                many.push_back(SceneRect(i % 2 == 0 ? 0 : 9,
+                                         glm::vec2(40.0f + 190.0f * float(i % 5), 40.0f + 150.0f * float(i % 4)),
+                                         300.0f + 8.0f * float(i), 190.0f));
+            }
+            auto firstOf = [&many](int n)
+            {
+                return std::vector<ShapedRect>(many.begin(), many.begin() + std::min(n, int(many.size())));
+            };
+            std::vector<ShapedRect> backOff = firstOf(5);
+            backOff[0].enable = false;
+            std::vector<ShapedRect> movedLast = firstOf(8);
+            movedLast.back().shape.geometry.position += glm::vec2(130.0f, 45.0f);
+            std::vector<ShapedRect> movedFirst = movedLast;
+            movedFirst.front().shape.geometry.position += glm::vec2(70.0f, 25.0f);
+            struct Past
+            {
+                const char *name;
+                std::vector<ShapedRect> rects;
+            };
+            const Past PASTS[] = {
+                {"4 rects", firstOf(4)},           {"5 rects", firstOf(5)},
+                {"back to 4", firstOf(4)},         {"8 rects", firstOf(8)},
+                {"rect 7 moved", movedLast},      {"rect 0 moved too", movedFirst},
+                {"rect 0 of 5 off", backOff},     {"16 rects", firstOf(16)},
+                {"2 rects", firstOf(2)},           {"5 rects again", firstOf(5)},
+                {"1 rect", firstOf(1)},            {"16 rects again", firstOf(16)},
+            };
+            std::printf("\nacross four drawing rects (buffer against a fresh effect's, differing texels):\n");
+            int pastFailures = 0;
+            EdgeLightingEffect pastEffect;
+            CreateEffect(pastEffect);
+            const std::shared_ptr<SharedBufferProbe> pastReader = std::make_shared<SharedBufferProbe>();
+            pastEffect.AddRenderer(pastReader);
+            for (const Past &step : PASTS)
+            {
+                const Config config = GroupConfig(step.rects, 0.5f);
+                int first = 0;
+                int second = 0;
+                ChangeAndHold(pastEffect, config, first, second);
+                const Seen seen = pastReader->Last();
+                EdgeLightingEffect fresh;
+                CreateEffect(fresh);
+                const std::shared_ptr<SharedBufferProbe> freshReader = std::make_shared<SharedBufferProbe>();
+                fresh.AddRenderer(freshReader);
+                int f1 = 0;
+                int f2 = 0;
+                ChangeAndHold(fresh, config, f1, f2);
+                const long differ = seen.ready ? CountDifferingTexels(seen, freshReader->Last()) : -1;
+                const bool bad = !seen.ready || differ != 0 || second != 0;
+                std::printf("  %-18s ready %-3s combine draws %2d then %d, differing texels %ld%s\n", step.name,
+                            seen.ready ? "yes" : "no", first, second, differ, bad ? "  FAIL" : "");
+                pastFailures += bad;
+            }
+            failures += pastFailures;
+            NeonTools::PassRecorder::Release();
+            return failures;
+        }
     }
 
+    /// `neon-scale-check shared-buffer [--images DIR]`: the neon's shared
+    /// buffer (SharedBufferId::NEON), read the way an internal renderer reads
+    /// it - by a probe renderer registered after the neon and one moved
+    /// before it, each taking the buffer in its Render. For every scene at
+    /// every scale, still and with the hue rotating (so the field's composite
+    /// fills the buffer), it renders the steady frame and fails if:
+    ///   - the probe is handed no ready buffer, or one that is not the whole
+    ///     frame's viewport at the scale;
+    ///   - the probe before the neon sees another image (ready, version) than
+    ///     the one after it - the effect runs every layer's offscreen phase
+    ///     before any composites;
+    ///   - a still frame drawn with nothing changed moves the version;
+    ///   - on a scene with no cut, cutoff or fill, the buffer blitted back the
+    ///     way the neon's blit reads it carries under SHARED_MIN_LINE_ENERGY
+    ///     of the frame's light on the line - what a buffer without the
+    ///     filament does;
+    ///   - the hue variant never reaches the field's composite, or the buffer
+    ///     is ready while the neon is off or not ready once it is on again;
+    ///   - after a rect that moves and shrinks at one scale - the buffer kept,
+    ///     so only the windowed clear keeps the old glow out of it - the buffer
+    ///     differs by a single texel from the moved rect's on a fresh effect.
+    /// It does not compare frames: that sharing the buffer moves no pixel is
+    /// `generate` and `diff --max 0` against a build from before.
+    /// With --images, writes each buffer over black, top row first, as
+    /// DIR/<scene>_<variant>_<scale>.png. Returns the process exit code.
     int SharedBufferCheck(int argc, char **argv)
     {
         std::string imagesDir;
@@ -315,7 +793,7 @@ namespace NeonScaleCheck
                     Config config = BaseConfig();
                     scene.apply(config);
                     config.neon.resolutionScale = SCALES[s];
-                    config.neon.hueRotationRate = variant.hueRotationRate;
+                    config.neon.rects[0].hueRotationRate = variant.hueRotationRate;
 
                     // The steady frame. Under the hue the clock moves across the
                     // config change, as a host's frame loop moves it: with the
@@ -449,6 +927,8 @@ namespace NeonScaleCheck
         }
         std::printf("\n");
         failures += movingMisses;
+
+        failures += MultiRectChecks(probe, imagesDir);
 
         if (failures)
         {

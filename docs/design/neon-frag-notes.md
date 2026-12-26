@@ -1,6 +1,6 @@
 # neon.frag: the commentary behind its lines
 
-Moved verbatim out of `lib/shaders/neon.frag` in step 6 of
+Moved verbatim out of `lib/shaders/neon/neon.frag` in step 6 of
 [`neon-shader-cleanup-plan.md`](neon-shader-cleanup-plan.md), on 2026-10-07. The shader
 keeps what a reader needs at the line - the invariant, the CPU mirror, the warning -
 and these are the measurements and the history behind it, in the order the blocks sit
@@ -323,7 +323,7 @@ both paths - see softFloor below.
 Computed HERE, above every discard in this function, because a
 derivative downstream of control flow the compiler cannot prove uniform
 is undefined, and these discards are per-fragment rather than uniform.
-Same rule black-rect.frag's main() documents at length. This is the only
+Same rule neon-fill.frag's main() documents at length. This is the only
 derivative in this shader - keep it at the top if a second one is ever
 needed.
 ```
@@ -371,7 +371,7 @@ TOTAL feather width of the one-sided cut, floored at that pixel. The
 floor is what antialiases the cut: uGlowSideSoftness 0 used to leave
 softEdge at a near-zero floor, which is a hard step, so the glow's edge
 stair-stepped along every rounded corner while the opaque fill's own
-d == 0 edge - box-filtered through fwidth in black-rect.frag - stayed
+d == 0 edge - box-filtered through fwidth in neon-fill.frag - stayed
 clean right beside it.
 
 The floor only does that work because the ramp it sizes is applied BELOW
@@ -388,7 +388,7 @@ floor - the measurements are at the application site, after the grade.
 How far the ramp may reach back across the line, and the ONLY part of it
 that lands on the side an OpaqueMode fill does not cover. Half a pixel
 at full res, because that is exactly how far the fill's own box filter
-reaches back too (black-rect.frag's edgeIn / edgeOut span d in
+reaches back too (neon-fill.frag's edgeIn / edgeOut span d in
 [-sideAA/2, +sideAA/2]) - so the two share one ramp and neither shows
 past the other.
 
@@ -486,7 +486,7 @@ TOTAL widths, halved here because each ramp is centred on the midpoint
 of its fade (inMid / outMid, below).
 
 smoothstep(-w, w, x) spans 2w, so a softness of S px used to feather over
-2S - the identical bug black-rect.frag found in its own two ramps and
+2S - the identical bug neon-fill.frag found in its own two ramps and
 documents at length, still live here afterwards. Two consequences, and
 they are its two as well: at the floor the ramp covered a pixel either
 side of the boundary, so the outermost and innermost pixel of the band
@@ -1150,7 +1150,7 @@ on a rounded contour that ate the corners early:
     setupGeometry clamps uQuadMargin to cutoff + softness + 1. On the
     stock 800x600 rect at cutoff 12 the band ran out to d = 16.97 but the
     d-keyed ramp was already zero by d = 14, erasing the outer ~30% of
-    every corner - while black-rect.frag, drawn on a fullscreen quad with
+    every corner - while neon-fill.frag, drawn on a fullscreen quad with
     no fade at all, kept its square corner. That is exactly the black
     bulge past the glow the r == 0 branch exists to prevent.
   - With the cutoff disabled the same rounding chopped the bloom at
@@ -1218,7 +1218,7 @@ fully covered one and hands back most of what the mask took.
 
 Measured on the identical sub-pixel sweep - the rect edge walked across
 one pixel in 1/8 px steps, reading the single pixel that straddles it,
-with black-rect.frag's own d == 0 edge rendered beside it for reference:
+with neon-fill.frag's own d == 0 edge rendered beside it for reference:
 
   d(straddle)   +0.500  +0.375  +0.250  +0.125   0.000  -0.250  -0.375
   cut, above       239     238     236     233     225     180     104
@@ -1229,7 +1229,7 @@ with black-rect.frag's own d == 0 edge rendered beside it for reference:
 The last row is the exact analytic coverage, for scale. The shipped cut
 is a smoothstep, so it meets the box filter at the ends and at half
 coverage and rides up to ~0.08 coverage away from it in the shoulders -
-the same difference black-rect.frag prices as "not resolvable" where it
+the same difference neon-fill.frag prices as "not resolvable" where it
 chose a linear ramp for its own d == 0 edge and a smoothstep for its
 wider ones. What matters is that it tracks the FILL row, which is the
 edge it has to register with, rather than the row above it.

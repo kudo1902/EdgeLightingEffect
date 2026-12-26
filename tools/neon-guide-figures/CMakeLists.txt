@@ -4,7 +4,7 @@
 #     cmake -S . -B build -G Ninja -DEDGE_LIGHTING_BUILD_TOOLS=ON
 # and run build/tools/neon-guide-figures/neon-guide-figures. It links the
 # STATIC library on purpose: the pass figures watch the renderer through the
-# glad function pointers that library calls, which the C ABI dylib keeps
+# glad function pointers that library calls, which a shared build would keep
 # private. See README.md.
 
 add_executable(neon-guide-figures
@@ -15,7 +15,8 @@ add_executable(neon-guide-figures
 )
 
 # The pass recorder is shared with neon-scale-check.
-target_include_directories(neon-guide-figures PRIVATE ../common)
+# It needs the generated shaders.h.
+target_include_directories(neon-guide-figures PRIVATE ../common ${EDGE_LIGHTING_GENERATED_DIR})
 
 # Where the figures go by default: this checkout's docs.
 target_compile_definitions(neon-guide-figures PRIVATE
@@ -24,5 +25,9 @@ target_compile_definitions(neon-guide-figures PRIVATE
 
 target_link_libraries(neon-guide-figures PRIVATE
     edge-lighting
+    glad # the tool is a host: it owns glad
     glfw
 )
+
+# First-party warnings (I129): cmake/edge-lighting-warnings.cmake.
+edge_lighting_set_warnings(neon-guide-figures)

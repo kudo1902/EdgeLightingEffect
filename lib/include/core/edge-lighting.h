@@ -1,77 +1,52 @@
 #ifndef _EDGE_LIGHTING_EDGE_LIGHTING_H_
 #define _EDGE_LIGHTING_EDGE_LIGHTING_H_
 
-#include "core/config.h"
+#include "config/config.h"
 #include "animation/clock.h"
 #include "animation/animation.h"
 #include "renderer/base-renderer.h"
-#include "core/shared-buffer-registry.h"
+#include "buffer/shared-buffer-registry.h"
+#include "core/gl-context.h"
 #include <vector>
 #include <memory>
 
 namespace EdgeLighting
 {
     class AnimationManager;
+    class GLState;
 
-    /// @brief Top-level orchestrator for the edge-lighting effect.
+    /// @brief The effect: the host's one object.
     ///
-    /// Owns:
-    /// - a base @ref Config (authored - what @ref SetConfig writes),
-    /// - an active @ref Config (base + animation overlays - what renderers see),
-    /// - a time @ref Clock, and
-    /// - an internal @ref AnimationManager plus a vector of renderers.
-    ///
-    /// ## Config split
-    ///
-    /// Callers write to the base config via @ref SetConfig / @ref GetConfig -
-    /// this is the authored / slider-driven value. Each @ref Update ticks
-    /// the clock, advances every attached animation by the clock delta,
-    /// then rebuilds the active config as base + overlay and hands it to
-    /// the renderers. Read the composited value with @ref GetActiveConfig
-    /// (useful for UI slider hints that follow animated values).
-    ///
-    /// ## Animation policy
-    ///
-    /// Attach animations to the effect via @ref Attach - the manager owns
-    /// the run loop, states, and end-action dispatch. Modulator composition
-    /// (oscillators / easing / sequences) still lives outside in the
-    /// @ref Modulator family; the animation subclasses (@ref IntensityPulse,
-    /// @ref ArcWipe, @ref FieldBoundAnimation, ...) wrap those into @ref Config
-    /// writes.
-    ///
-    /// ## Shared buffers
-    ///
-    /// Layers composite by blending onto the caller's framebuffer, and that
-    /// is all most of them see of each other. A layer that already draws an
-    /// offscreen buffer can also SHARE it with the other renderers - the
-    /// neon's reduced buffer, @ref SharedBufferId::NEON - through the effect's
-    /// @ref SharedBufferRegistry, which every registered renderer holds
-    /// (@ref BaseRenderer::GetSharedBufferRegistry). Nothing is drawn for a reader:
-    /// the producer's @ref SharedBuffer is the buffer it renders anyway, ready
-    /// once its offscreen phase has run - and @ref Render runs every layer's
-    /// offscreen phase before any layer composites, so a reader sees this
-    /// frame's image wherever it sits in the order. Internal to the renderers
-    /// - the host neither sees nor needs it.
+    /// Owns a base @ref Config (what @ref SetConfig writes), an active one (base
+    /// plus animation overlays, what the renderers see - @ref GetActiveConfig),
+    /// the @ref Clock, an @ref AnimationManager and the renderers. Each frame:
+    /// @ref Update ticks the clock, advances the attached animations, rebuilds
+    /// the active config and notifies the renderers when it changed; @ref Render
+    /// runs every layer's offscreen phase, then every layer's composite, so a
+    /// renderer reading another's shared buffer sees this frame's whatever its
+    /// place in the order. See docs/pages/cpp-design.html, section 04.
     class EdgeLightingEffect
     {
     public:
         EdgeLightingEffect();
         ~EdgeLightingEffect();
 
-        /// @brief Initialise all registered renderers.
-        ///
-        /// A renderer that fails is logged and dropped from the list, so the
-        /// rest of the effect still runs.
-        ///
-        /// Call this ONCE. There is no per-renderer guard, so a second call
-        /// re-initialises every renderer already in the list: recompiling its
-        /// shaders and reallocating every GL object it owns. Nothing leaks
-        /// (the wrappers are RAII), but nothing is saved either. Renderers
-        /// registered after this point do not need a second call - @ref
-        /// AddRenderer initialises them on the spot.
-        ///
+        /// @brief Initialise every registered renderer. One that fails is logged,
+        ///        dropped and listed in @ref GetFailedLayers; the rest still run.
+        /// Call it once: a second call re-initialises every renderer (nothing leaks,
+        /// nothing is saved). A renderer added later is initialised by
+        /// @ref AddRenderer itself. Refused, before any GL call, if the host has not
+        /// loaded glad.
         /// @returns false if any renderer failed to initialise.
         bool Initialize();
+
+        /// @brief The layers whose @ref BaseRenderer::Initialize returned false,
+        ///        in attempt order: @ref Initialize clears the list and refills
+        ///        it, and an @ref AddRenderer after Initialize appends to it.
+        ///        Refusals (unregistered or duplicate id) are not failures of a
+        ///        layer and are not listed; neither is a lazily built shader
+        ///        that fails at its first draw (that one is only logged).
+        const std::vector<RendererId> &GetFailedLayers() const;
 
         /// @brief Advance animation time and propagate updates to renderers.
         /// @param deltaTime Seconds since the last frame.
@@ -83,19 +58,78 @@ namespace EdgeLighting
         ///        composite (BaseRenderer::Render).
         /// @param viewportWidth  Current framebuffer width in pixels.
         /// @param viewportHeight Current framebuffer height in pixels.
+        ///
+        /// Draws into the framebuffer currently bound, with the effect's
+        /// frame at that target's origin: it queries the bound framebuffer
+        /// ONCE and forwards to the overload below. It also SETS the viewport
+        /// to (0, 0, @p viewportWidth, @p viewportHeight), so a host that kept
+        /// another viewport sees it replaced.
         void Render(int viewportWidth, int viewportHeight);
 
-        /// @brief Replace the base configuration and notify all renderers.
-        ///
-        /// Writes the BASE config, then recomposes and notifies through the
-        /// same path @ref Update uses. With animations attached that composite
-        /// carries the overlays at their CURRENT values - this frame's advance
-        /// happens in the next @ref Update, which recomposes and notifies
-        /// again. Callers following the documented Update-then-Render contract
-        /// therefore see one notification per frame from Update, and one extra
-        /// on frames where they also changed the base mid-animation.
-        ///
-        /// @param config New base configuration to apply.
+        /// @brief As @ref Render(int, int), into the rectangle @p size px at
+        ///        @p origin (window px, y up) of framebuffer @p targetFbo - a panel
+        ///        of a larger target.
+        /// Binds @p targetFbo, sets the viewport to the rectangle and leaves both
+        /// bound. The frame is the one a whole target at origin 0 draws, pixel for
+        /// pixel (every shader reading a window position subtracts @p origin); the
+        /// viewport clips it, and composites are clipped by the host's scissor too.
+        /// @param targetFbo GL framebuffer name (0 = the default framebuffer).
+        /// @param origin    Bottom-left of the effect's frame in the target, px.
+        /// @param size      The effect's frame size, px.
+        void Render(uint32_t targetFbo, const glm::ivec2 &origin, const glm::ivec2 &size);
+
+        /// @brief The host's GL context was lost, or destroyed and replaced. Call
+        ///        it with no context current, or a dead one.
+        /// Makes no GL call: it declares every name of the library stale
+        /// (@ref GLContext::Lost), so no wrapper ever deletes one - a delete would
+        /// land on a live object of the next context that reuses the number - and
+        /// tells every renderer to forget what it built. Until
+        /// @ref OnContextRestored the effect is inert: @ref Update and @ref Render
+        /// return at once and the clock stops. @ref SetConfig, @ref Attach,
+        /// @ref Detach and @ref SetLayerOrder still work; @ref Initialize and
+        /// @ref AddRenderer are refused, since they make GL objects. Repeating it is
+        /// harmless.
+        /// @par Ordering
+        /// Call it before any GL object is made in the new context: an object made
+        /// first is declared stale with the rest, and leaked.
+        /// @par Process-global
+        /// The generation is one per binary, so a host with several effects calls
+        /// this on each. An effect not told notices the moved generation at its next
+        /// @ref Update, @ref Render, @ref SetConfig or @ref AddRenderer and rebuilds
+        /// itself.
+        void OnContextLost();
+
+        /// @brief A new context is current: every renderer remakes its GL objects
+        ///        and is handed the active config with every rebuild gate open, so
+        ///        the frames after it are a fresh effect's at the same config and
+        ///        clock time.
+        /// A layer that cannot be rebuilt is dropped and listed in
+        /// @ref GetFailedLayers (cleared first). An effect never initialised only
+        /// leaves the lost state.
+        /// @return false if any layer failed; true, doing nothing, with no loss
+        ///         before it.
+        bool OnContextRestored();
+
+        /// @brief Whether @ref Render gives the host's fixed-function state back
+        ///        (default true).
+        /// Every draw applies the whole @ref PipelineState it needs, so the host's
+        /// state is never a precondition and the frame is the same either way. On,
+        /// @ref Render reads that state once (about 16 queries) and restores it on
+        /// exit. Off, nothing is read or restored, and the host must set its own
+        /// state every frame - a frame may leave the scissor off, for one. The
+        /// host's scissor is read either way: it clips every composite. The
+        /// program, vertex array, texture and array-buffer bindings are never
+        /// restored.
+        void SetRestoreHostState(bool restore);
+        bool GetRestoreHostState() const { return mRestoreHostState; }
+
+        /// @brief Replace the base configuration and notify the renderers if the
+        ///        active one changed.
+        /// The copy is sanitised (NaN to the default, out-of-range values clamped,
+        /// dangling shape ids repointed to 0, duplicate shape ids renumbered) and
+        /// @ref GetConfig returns it. Attached animations compose at their current
+        /// values; the next @ref Update advances them and notifies again.
+        /// @param config New base configuration.
         void SetConfig(const Config &config);
 
         /// @brief The base (authored) configuration.
@@ -116,19 +150,14 @@ namespace EdgeLighting
         AnimationManager &GetAnimationManager();
         const AnimationManager &GetAnimationManager() const;
 
-        /// @brief Register a renderer to be updated and rendered each frame.
-        ///
-        /// Renderers registered AFTER @ref Initialize are initialised on the
-        /// spot, so a late registration is not left with no shaders and a
-        /// @c Render that draws with program 0. One that fails to initialise is
-        /// not added. Before @ref Initialize this just records the renderer, as
-        /// it always did.
-        ///
-        /// Either way the renderer is handed the current active config
-        /// immediately, so its first frame is not a blank one.
-        ///
-        /// @param renderer Shared pointer to a @ref BaseRenderer subclass.
-        void AddRenderer(std::shared_ptr<BaseRenderer> renderer);
+        /// @brief Register a renderer. Added after @ref Initialize, it is
+        ///        initialised on the spot (and not added if that fails); either way it
+        ///        is handed the active config at once.
+        /// Refused, logged, if its id is NONE or unregistered or already held, if it
+        /// already belongs to an effect (free again once that one is destroyed), or
+        /// from inside a renderer callback of this effect.
+        /// @return true if the renderer was added.
+        bool AddRenderer(std::shared_ptr<BaseRenderer> renderer);
 
         /// @brief The registered renderers, in compositing order (first drawn
         ///        first, so the last one sits on top).
@@ -137,69 +166,54 @@ namespace EdgeLighting
         /// initialise has already been dropped from this list.
         const std::vector<std::shared_ptr<BaseRenderer>> &GetRenderers() const;
 
-        /// @brief Re-order the registered renderers without re-initialising any
-        ///        of them.
-        ///
-        /// @p order must be a PERMUTATION of @ref GetRenderers - every
-        /// registered renderer exactly once, nothing else. Anything else is
-        /// refused and leaves the current order untouched, so this can only
-        /// move layers, never add or drop one (use @ref AddRenderer for that).
-        ///
-        /// Takes effect on the next @ref Render. Nothing else depends on the
-        /// order: @ref Update and the config notifications reach every renderer
-        /// regardless, and a renderer reads another's output only through the
-        /// framebuffer, which is exactly what the order decides - or through a
-        /// shared buffer (@ref SharedBufferRegistry), which every layer's offscreen
-        /// phase fills before any layer composites, so the order does not
-        /// decide which frame a reader sees.
-        ///
-        /// @returns false (and changes nothing) if @p order is not a
-        ///          permutation of the registered renderers.
+        /// @brief Re-order the renderers without re-initialising any. @p order must
+        ///        be a permutation of @ref GetRenderers; anything else is refused and
+        ///        changes nothing.
+        /// Takes effect on the next @ref Render. Only compositing depends on the
+        /// order: updates, config notifications and shared buffers (filled before
+        /// any composite) do not.
+        /// @returns false if @p order is not a permutation.
         bool SetRendererOrder(const std::vector<std::shared_ptr<BaseRenderer>> &order);
 
         /// @name Layers
         ///
-        /// The same list addressed by @ref RendererLayer instead of by
-        /// pointer, so a host can build and reorder the stack without holding
-        /// on to the renderers. Every order here is BOTTOM FIRST.
-        ///
-        /// These calls see only the library's own layers. A renderer whose
-        /// @ref BaseRenderer::GetLayer is @ref RendererLayer::CUSTOM is left
-        /// out of @ref GetLayerOrder and keeps its position through every
-        /// reorder; the named layers move around it, within the slots they
-        /// already occupy. Use @ref SetRendererOrder to move a custom one.
+        /// The same list addressed by @ref RendererId instead of by pointer,
+        /// so a host can build and reorder the stack without holding on to the
+        /// renderers. Every order here is BOTTOM FIRST. The ids are the ones
+        /// of @ref RendererRegistry "RendererRegistry": a built-in's is its @ref RendererLayer
+        /// bit, a host's own renderer has one from @c Register / @c AllocateId.
+        /// The layer calls cover every registered renderer, customs included,
+        /// as ONE permutation.
         ///@{
 
-        /// The renderer for @p layer, or nullptr for @ref RendererLayer::CUSTOM
-        /// or a value that names no layer.
-        static std::shared_ptr<BaseRenderer> CreateRenderer(RendererLayer layer);
-
         /// The default compositing order, bottom first: neon, droplets, lens
-        /// flare, spotlight, debug. The debug overlays go last because they
-        /// annotate the layers under them.
-        static const std::vector<RendererLayer> &GetDefaultLayerOrder();
+        /// flare, spotlight, debug (the registry's built-in order). The debug
+        /// overlays go last because they annotate the layers under them.
+        static std::vector<RendererId> GetDefaultLayerOrder();
 
-        /// Whether @p order is a well-formed layer list: every entry a named
-        /// layer (not CUSTOM, not an unknown value), none repeated. Logs the
-        /// first problem.
-        static bool IsValidLayerList(const std::vector<RendererLayer> &order);
+        /// Whether @p order is a well-formed layer list: every entry a
+        /// registered id, none repeated. Logs the first problem.
+        static bool IsValidLayerList(const std::vector<RendererId> &order);
 
-        /// Creates the renderer for @p layer and registers it through
-        /// @ref AddRenderer, with the same initialise-if-late contract.
-        /// @returns false if @p layer names no renderer, is already
-        ///          registered, or failed to initialise.
-        bool AddRenderer(RendererLayer layer);
+        /// Creates the renderer for @p id from @ref RendererRegistry and
+        /// registers it through @ref AddRenderer, with the same
+        /// initialise-if-late contract.
+        /// @returns false if @p id names no renderer with a factory, is
+        ///          already registered, or failed to initialise.
+        bool AddRenderer(RendererId id);
 
-        /// The named layers, bottom first. Custom renderers are skipped, and a
-        /// layer whose renderer failed to initialise is absent - this is what
-        /// @ref Render draws.
-        std::vector<RendererLayer> GetLayerOrder() const;
+        /// Convenience for a built-in layer.
+        bool AddRenderer(RendererLayer layer) { return AddRenderer(ToId(layer)); }
 
-        /// Re-orders the named layers. @p order must name every layer in
+        /// Every registered renderer's id, bottom first - what @ref Render
+        /// draws (a renderer that failed to initialise is absent).
+        std::vector<RendererId> GetLayerOrder() const;
+
+        /// Re-orders the renderers. @p order must name every id in
         /// @ref GetLayerOrder exactly once and nothing else; anything else is
         /// refused and changes nothing. Same cost and timing as
         /// @ref SetRendererOrder.
-        bool SetLayerOrder(const std::vector<RendererLayer> &order);
+        bool SetLayerOrder(const std::vector<RendererId> &order);
 
         ///@}
 
@@ -208,35 +222,68 @@ namespace EdgeLighting
         const Clock &GetClock() const;
 
     private:
+        /// True (and logs an error) while the effect is walking its renderers:
+        /// a call from inside a renderer's Update / Render / OnConfigChanged /
+        /// Initialize / context callback would change the list or the config
+        /// under that walk, so it is refused.
+        bool refuseWhileDispatching(const char *call);
+
+        /// True (and logs once per loss) while the context is lost.
+        bool refuseWhileLost(const char *call);
+
         void refreshActiveConfig();
+
+        /// The loss itself, without the generation bump: every renderer
+        /// forgets, the GL state cache forgets, the effect goes inert.
+        void loseRenderers();
+
+        /// The restore itself: each renderer remakes its GL objects (an
+        /// uninitialised effect has none to make), then every renderer is
+        /// handed the latest active config with its rebuild gates open.
+        bool restoreRenderers();
+
+        /// A context is current (called from Update, the three-argument Render, SetConfig and
+        /// AddRenderer): if the process-global generation moved and this
+        /// effect was not told, rebuild as OnContextLost + OnContextRestored.
+        void healIfStale();
+
+        /// SetConfig's tail, once the overlay is stripped from the host's copy.
+        void setBaseConfig(const Config &config);
+
+        /// What the effect remembers of one neon rect's base colour ring, to
+        /// decide whether a stop change starts a cross-fade and from where.
+        /// One per rect INDEX, as the renderers' instances are.
+        typedef struct RectFade
+        {
+            std::vector<ColorStop> stops;
+            BlendSpace space = BlendSpace::RGB;
+            int size = 0;            ///< The clamped ring width the target was baked at.
+            std::vector<float> to;   ///< The ring of @c stops: the fade's target.
+            ColorTransition overlay; ///< Stamped into the active config until the stops change.
+            bool valid = false;      ///< False until a ring has been seen: the first one snaps.
+        } RectFade;
+
+        /// Stamp each rect's @c colorTransition into @p config (the composite
+        /// about to become active): the one place a cross-fade is started, so
+        /// it follows the clock. See @ref ColorTransition.
+        void stampColorTransitions(Config &config);
 
     private:
         Config mBaseConfig;   ///< Authored config - what SetConfig sets.
         Config mActiveConfig; ///< Base + animation overlays - forwarded to renderers.
-        /// Scratch the animated composite is built in, held as a member so the
-        /// per-frame path does no heap allocation.
-        ///
-        /// A local `Config active = mBaseConfig;` copy-CONSTRUCTS, which
-        /// allocates fresh storage for every vector the config owns - the base
-        /// colour stops, both segment pools, the arcs, and each of their own
-        /// stop lists. Measured with a global operator new counter and one
-        /// animation attached, that was 3 allocations and 3 frees per frame on
-        /// the default config and 19 of each at the segment / arc caps, every
-        /// frame, forever. Copy-ASSIGNING into a warm member instead reuses the
-        /// capacity already there: 0 allocations.
-        ///
-        /// Not a throughput win - it measured ~1 microsecond a frame on a
-        /// desktop allocator, which is nothing next to the GPU frame. It is
-        /// here for the targets this library is actually aimed at, where ~1100
-        /// malloc/free pairs a second is a fragmentation and jitter source
-        /// rather than a cost in cycles.
-        ///
-        /// @ref refreshActiveConfig SWAPS this with @c mActiveConfig rather
-        /// than assigning, which is what keeps the capacity: the scratch comes
-        /// back owning the buffers the previous active config held, already the
-        /// right size for the next frame's copy.
+        /// Scratch the animated composite is built in: copy-assigning into it and
+        /// swapping with @c mActiveConfig reuses every vector's capacity, so the
+        /// per-frame path allocates nothing (a local copy allocated 3 to 19 times a
+        /// frame).
         Config mScratchConfig;
         Clock mClock;
+        float mLastWallDelta = 0.0f; ///< The last Update's raw step, carried in Render's FrameContext.
+        /// Clock time the renderers last displayed (the last Update's), the
+        /// instant a cross-fade started now begins from: the ring on screen is
+        /// the one at this time.
+        double mLastUpdateClock = 0.0;
+        std::vector<float> mFadeScratch; ///< EvaluateRing's output when only "has it landed" is wanted.
+        std::vector<RectFade> mFades; ///< Per rect index; see @ref stampColorTransitions.
         std::unique_ptr<AnimationManager> mAnimationManager;
         /// The layers' shared buffers, handed to every renderer AddRenderer
         /// registers. Shared ownership, because a renderer may outlive the
@@ -244,10 +291,20 @@ namespace EdgeLighting
         /// one.
         std::shared_ptr<SharedBufferRegistry> mSharedBufferRegistry;
         std::vector<std::shared_ptr<BaseRenderer>> mRenderers;
+        /// What the library believes the GL fixed-function state is, refreshed
+        /// by every Render and handed to the renderers in their FrameContext.
+        /// Held by pointer so this header needs no GL loader.
+        std::unique_ptr<GLState> mGLState;
+        bool mRestoreHostState = true; ///< See @ref SetRestoreHostState.
         /// Set once @ref Initialize has run, so @ref AddRenderer knows whether
         /// a newly registered renderer still has an Initialize coming or has
         /// missed it and must be initialised immediately.
         bool mInitialized = false;
+        int mDispatchDepth = 0;          ///< Open calls into renderers; see @ref refuseWhileDispatching.
+        bool mContextLost = false;       ///< Between OnContextLost and OnContextRestored: Update and Render do nothing.
+        bool mLostRefusalLogged = false; ///< The refusal is logged once per loss.
+        uint64_t mSeenGeneration = 0;    ///< GLContext::Generation() this effect last knew of: told, healed or initialised.
+        std::vector<RendererId> mFailedLayers; ///< See @ref GetFailedLayers.
     };
 
 } // namespace EdgeLighting
