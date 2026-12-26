@@ -8,6 +8,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <limits>
 #include <memory>
 
 using namespace EdgeLighting;
@@ -110,4 +112,31 @@ TEST(AnimationGroupSettingsTest, GroupOfZeroLengthChildrenIsNotCompletedByTheRul
     group.Update(0.5f);
     EXPECT_TRUE(group.IsPlaying());
     EXPECT_EQ(completed, 0);
+}
+
+// I135: an infinite speed made the elapsed time NaN on the next Update, and no
+// later speed brought it back.
+TEST(AnimationGroupSettingsTest, ANonFiniteSpeedIsRefusedAndChangesNothing)
+{
+    ProbeAnimation a(2.0f);
+    ASSERT_TRUE(a.SetSpeed(2.0f));
+
+    EXPECT_FALSE(a.SetSpeed(std::numeric_limits<float>::infinity()));
+    EXPECT_FALSE(a.SetSpeed(-std::numeric_limits<float>::infinity()));
+    EXPECT_FALSE(a.SetSpeed(std::numeric_limits<float>::quiet_NaN()));
+
+    EXPECT_FLOAT_EQ(a.GetSpeed(), 2.0f);
+    a.Play();
+    a.Update(0.25f);
+    EXPECT_NEAR(a.GetElapsed(), 0.5, 1e-6);
+}
+
+TEST(AnimationGroupSettingsTest, TheLargestSpeedKeepsElapsedFinite)
+{
+    ProbeAnimation a;
+    ASSERT_TRUE(a.SetSpeed(std::numeric_limits<float>::max()));
+    a.Play();
+    a.Update(10.0f);
+    a.Update(10.0f);
+    EXPECT_TRUE(std::isfinite(a.GetElapsed()));
 }

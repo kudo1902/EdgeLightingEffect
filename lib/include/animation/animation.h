@@ -441,12 +441,21 @@ namespace EdgeLighting
         ///          Setting it to 0 keeps the animation Playing but freezes
         ///          elapsed accumulation - semantically equivalent to Pause
         ///          for the value, but the state stays Playing. Use
-        ///          @ref Pause when you want the state to reflect it.
-        /// @return false, changing nothing, where @ref OwnsPlaybackSettings is false.
+        ///          @ref Pause when you want the state to reflect it. A
+        ///          negative speed counts as 0.
+        /// @return false, changing nothing, where @ref OwnsPlaybackSettings is
+        ///         false or @p speed is not finite (logged): an infinite one would
+        ///         leave the elapsed time NaN for good.
         bool SetSpeed(float speed)
         {
             if (!acceptsPlaybackSetting("SetSpeed"))
             {
+                return false;
+            }
+            if (!std::isfinite(speed))
+            {
+                LOG_E("Animation::SetSpeed: %f is refused (it must be finite); speed kept at %f",
+                      static_cast<double>(speed), static_cast<double>(mSpeed));
                 return false;
             }
             mSpeed = std::max(0.0f, speed);
