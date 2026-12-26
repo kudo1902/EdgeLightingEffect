@@ -5,6 +5,23 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-26 - Positions wrap, and a time that is not finite is refused
+
+An audit of `8262c0e8` found four faults that every gate had passed. Three are fixed
+(V42, V43, I145) and the fourth, a group's play state, is left as it is by the owner's
+decision (I146):
+[`review-findings.md`](review-findings.md#items-i145-i146-v42-and-v43-the-second-2026-12-26-audit).
+What a host sees is in
+[upgrade notes section 30](../guides/upgrade-notes.md#30-positions-outside-one-lap-wrap-2026-12-26).
+
+- **New gate, `wrap`**: a light moved by whole laps draws the same frame. It failed 58
+  times on the tree before. No other gate moved a light outside one lap.
+- **In range nothing moved**: the 306 images of the cover set are byte-identical to a
+  build of `8262c0e8`, and so are 132 of the 133 presets. The other,
+  `rv.arcwipe.restore.0arc`, sets an arc's start to 4, which used to be dark.
+
+ctest passes 687/687 and the GL gates that read these paths pass.
+
 ## 2026-12-26 - The second audit's findings fixed
 
 A read-only audit of the merged tree (`7c3ff81a`) found seven faults; all are fixed

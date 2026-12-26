@@ -190,7 +190,7 @@ Expected as coverage on shaded output, not folded into shading.
 
 | Field | Unit | Range | Meaning |
 |---|---|---|---|
-| `position` | `[0, 1)` | wraps | Perimeter fraction (base ring) or head-to-tail span position (arc/segment row) |
+| `position` | `[0, 1]` | see right | Base ring: a perimeter fraction, which wraps (`1.25` is `0.25`; `1` stays the ring's end). Arc or segment row: a head-to-tail span position, which does **not** wrap - a stop outside the span only sets the slope toward it |
 | `color` | linear `vec4` | `.a` is `[0, 1]` | `.rgb` color, `.a` emission scale at this stop. Alpha saturates at `1` - `1.5` and `4.0` render identically to `1.0`, so it cannot overdrive |
 
 `a = 1` full brightness, `a = 0` dark with background showing through
@@ -219,7 +219,7 @@ Lit slice of the perimeter. Overlap resolves winner-take-all
 
 | Field | Unit | Range | Meaning |
 |---|---|---|---|
-| `start` | `[0, 1)` | wraps | Arc start. Wraps over `0/1` |
+| `start` | `[0, 1)` | wraps | Arc start. Any value is taken modulo 1, so `-0.1` is `0.9` |
 | `length` | perimeter fraction | `[0, 1]` | `0` = off, `1` (default) = full ring. Saturates at `1` - `1.5` and `2.0` are identical, they do not wrap a second lap |
 | `intensity` | multiplier | `>= 0`, no cap | Per-arc brightness, independent of `NeonConfig.intensity`. Negatives render as `0` (the slice goes dark) |
 | `colorStops` | head-to-tail stops | - | Across the arc span. Empty = inherit base gradient |

@@ -131,6 +131,46 @@ TEST(AnimationGroupSettingsTest, ANonFiniteSpeedIsRefusedAndChangesNothing)
     EXPECT_NEAR(a.GetElapsed(), 0.5, 1e-6);
 }
 
+// I145: a NaN progress left a one-shot playing for good, and an infinite elapsed
+// time turned a looping one's into NaN.
+TEST(AnimationGroupSettingsTest, ANonFinitePlaybackPositionIsRefusedAndChangesNothing)
+{
+    ProbeAnimation a(2.0f);
+    a.Play();
+    ASSERT_TRUE(a.SetElapsed(0.5));
+
+    EXPECT_FALSE(a.SetElapsed(std::numeric_limits<double>::quiet_NaN()));
+    EXPECT_FALSE(a.SetElapsed(std::numeric_limits<double>::infinity()));
+    EXPECT_FALSE(a.SetElapsed(-std::numeric_limits<double>::infinity()));
+    EXPECT_FALSE(a.SetProgress(std::numeric_limits<float>::quiet_NaN()));
+
+    EXPECT_EQ(a.GetElapsed(), 0.5);
+    a.Update(2.0f);
+    EXPECT_TRUE(a.IsStopped()) << "the one-shot still completes";
+}
+
+TEST(AnimationGroupSettingsTest, AFinitePlaybackPositionOutOfRangeIsPulledIn)
+{
+    ProbeAnimation a(2.0f);
+
+    EXPECT_TRUE(a.SetElapsed(-1.0));
+    EXPECT_EQ(a.GetElapsed(), 0.0);
+    EXPECT_TRUE(a.SetProgress(3.0f));
+    EXPECT_FLOAT_EQ(a.GetProgress(), 1.0f);
+    EXPECT_TRUE(a.SetProgress(-std::numeric_limits<float>::infinity())) << "clamped, like any value below 0";
+    EXPECT_FLOAT_EQ(a.GetProgress(), 0.0f);
+}
+
+TEST(AnimationGroupSettingsTest, ProgressMeansNothingWithoutADuration)
+{
+    ProbeAnimation a;
+    ASSERT_TRUE(a.SetElapsed(1.5));
+
+    EXPECT_FALSE(a.SetProgress(0.5f));
+
+    EXPECT_EQ(a.GetElapsed(), 1.5);
+}
+
 TEST(AnimationGroupSettingsTest, TheLargestSpeedKeepsElapsedFinite)
 {
     ProbeAnimation a;

@@ -38,6 +38,7 @@ add_executable(neon-scale-check
     src/state-calls.cpp
     src/time.cpp
     src/uniforms-check.cpp
+    src/wrap-check.cpp
     ../common/pass-recorder.cpp
 )
 

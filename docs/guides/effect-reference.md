@@ -318,7 +318,8 @@ the box: the single default arc covers everything.
 
 **`Arc::start`** (default 0.0)
 Where the arc starts on the perimeter, in `[0, 1)`. Wrapping is automatic:
-`start = 0.8, length = 0.4` lights `[0.8, 1.0] + [0.0, 0.2]`.
+`start = 0.8, length = 0.4` lights `[0.8, 1.0] + [0.0, 0.2]`, and so does
+`start = -0.2`.
 
 **`Arc::length`** (default 1.0)
 Fraction of the perimeter the arc covers. `0` = arc contributes nothing;

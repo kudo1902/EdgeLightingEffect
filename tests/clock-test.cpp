@@ -98,6 +98,20 @@ TEST(ClockTest, ResetZeroesTimeWithoutChangingPlayState)
     EXPECT_EQ(clock.GetTime(), 0.0);
 }
 
+TEST(ClockTest, SetTimeRefusesANonFiniteTimeAndKeepsTheOldOne)
+{
+    // Arrange
+    Clock clock;
+    ASSERT_TRUE(clock.SetTime(3.0));
+
+    // Act / Assert
+    EXPECT_FALSE(clock.SetTime(std::numeric_limits<double>::quiet_NaN()));
+    EXPECT_FALSE(clock.SetTime(std::numeric_limits<double>::infinity()));
+    EXPECT_FALSE(clock.SetTime(-std::numeric_limits<double>::infinity()));
+    EXPECT_EQ(clock.GetTime(), 3.0);
+    EXPECT_TRUE(clock.SetTime(-1.0)) << "a negative time is finite, and allowed";
+}
+
 TEST(ClockTest, AdvancesByEveryFrameDeltaAtTenDaysIn)
 {
     // Arrange: a float accumulator froze or stepped wrongly this far in.

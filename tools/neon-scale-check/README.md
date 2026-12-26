@@ -938,6 +938,20 @@ and `animation-target`'s shape case; the rule that no source outside the neon
 reads neon config is ctest `neon-isolation` (`tools/check-neon-isolation.py`,
 plus `--self-test`).
 
+## `wrap`
+
+```bash
+./build/tools/neon-scale-check/neon-scale-check wrap
+```
+
+Every position on the perimeter is cyclic, so a light moved by whole laps must draw
+the same frame. Six cases (an arc, one over the origin, the same with its own stops,
+two abutting arcs, a segment, the base ring's colour stops), each -3 to +5 laps away
+at scales 1.0 and 0.5, against the light in range: within 2 levels (1 measured on an
+Apple M2 Pro, float rounding). Each case also fails if a quarter lap changes nothing.
+Before V42 and V43 it failed 58 times, by up to 244 levels; nothing else here moves a
+light outside one lap. Exit code is non-zero on any failure.
+
 ## `presets`
 
 ```bash
