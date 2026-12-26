@@ -142,8 +142,11 @@ namespace EdgeLighting
         const Config &GetActiveConfig() const;
 
         /// @brief Attach a standalone animation to be advanced and composited
-        ///        each @ref Update. Ignores null and duplicates.
-        void Attach(const AnimationPtr &animation);
+        ///        each @ref Update.
+        /// @return true if it was added. An animation belongs to one effect at a
+        ///         time: false, logged, for one attached to another
+        ///         (@ref AnimationManager::Attach).
+        bool Attach(const AnimationPtr &animation);
 
         /// @brief Detach a previously attached animation (by identity).
         /// @return true if it was attached and removed.

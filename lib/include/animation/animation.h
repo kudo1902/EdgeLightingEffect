@@ -15,6 +15,7 @@
 namespace EdgeLighting
 {
     class ChannelComposer; // animation/channel-compose.h
+    class AnimationManager; // animation/animation-manager.h
 
     /// @defgroup animations Animations
     /// @brief What maps modulator output onto @ref Config fields.
@@ -618,6 +619,19 @@ namespace EdgeLighting
         }
 
     private:
+        friend class AnimationManager; // sets mOwner
+
+        /// The manager an animation is attached to. It stays with the object: a copy
+        /// is attached to nothing, and an assignment moves no attachment.
+        typedef struct OwnerRef
+        {
+            const AnimationManager *manager = nullptr;
+            OwnerRef() = default;
+            OwnerRef(const OwnerRef &) {}
+            OwnerRef &operator=(const OwnerRef &) { return *this; }
+        } OwnerRef;
+
+        OwnerRef mOwner;
         int mNeonTarget = 0; ///< see SetNeonTarget
 
         // Default state is STOPPED - a newly-constructed animation does

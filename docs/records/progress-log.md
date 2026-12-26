@@ -5,6 +5,22 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-26 - Sampler precision on ES, and one effect per animation
+
+V39 and I92 are fixed and I13 is closed as already fixed
+([`review-findings.md`](review-findings.md#v39-i92-and-i13-closed-on-2026-12-26)); what a
+host sees is in
+[upgrade notes section 31](../guides/upgrade-notes.md#31-an-animation-belongs-to-one-effect-2026-12-26).
+
+- **V39 is set in the generator, not in the shaders**: GLSL 3.30 has no precision
+  statement for a sampler, and a new shader could forget it. Desktop sources are
+  byte-identical, so no desktop pixel can move; the 30 ES programs compile under
+  WebGL2. **Open: the look and the cost on a device**, which the owner checks.
+- **New checks**: ctest `shader-preprocessor` holds the ES prologue, `shader-rules`
+  refuses a sampler type it does not cover, `animation-owner-test` the attachment.
+
+ctest passes 694/694, and all 133 presets match the build before.
+
 ## 2026-12-26 - Positions wrap, and a time that is not finite is refused
 
 An audit of `8262c0e8` found four faults that every gate had passed. Three are fixed

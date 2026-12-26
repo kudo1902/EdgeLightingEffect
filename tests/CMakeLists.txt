@@ -35,6 +35,7 @@ add_executable(edge-lighting-tests
     animation-restore-test.cpp
     animation-group-settings-test.cpp
     animation-group-cycle-test.cpp
+    animation-owner-test.cpp
     modulator-cycle-test.cpp
     gl-free-construction-test.cpp
     clock-test.cpp

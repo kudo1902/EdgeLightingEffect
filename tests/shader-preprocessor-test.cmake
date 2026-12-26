@@ -4,6 +4,8 @@
 #   cmake -DGENERATOR=... -DWORK_DIR=... -P shader-preprocessor-test.cmake
 cmake_minimum_required(VERSION 3.15)
 
+set(GLSL_VERSION "#version 330 core")
+
 function(run_case name shader_text chunk_text expect_ok expect_text)
     set(dir "${WORK_DIR}/${name}")
     file(REMOVE_RECURSE "${dir}")
@@ -12,7 +14,7 @@ function(run_case name shader_text chunk_text expect_ok expect_text)
     file(WRITE "${dir}/shaders/chunk.glsl" "${chunk_text}")
     file(WRITE "${dir}/list.cmake" "set(EDGE_LIGHTING_SHADERS a.frag)\n")
     execute_process(
-        COMMAND ${CMAKE_COMMAND} "-DGLSL_VERSION=#version 330 core"
+        COMMAND ${CMAKE_COMMAND} "-DGLSL_VERSION=${GLSL_VERSION}"
             -DSHADER_DIR=${dir}/shaders -DINCLUDE_DIR=${dir}/include
             -DSHADER_LIST=${dir}/list.cmake -DOUTPUT=${dir}/out.h
             -DDEPFILE=${dir}/out.h.d -P "${GENERATOR}"
@@ -62,7 +64,7 @@ function(run_folder_case name list expect_ok expect_text)
     file(WRITE "${dir}/shaders/two/a.frag" "float d;\n")
     file(WRITE "${dir}/list.cmake" "set(EDGE_LIGHTING_SHADERS ${list})\n")
     execute_process(
-        COMMAND ${CMAKE_COMMAND} "-DGLSL_VERSION=#version 330 core"
+        COMMAND ${CMAKE_COMMAND} "-DGLSL_VERSION=${GLSL_VERSION}"
             -DSHADER_DIR=${dir}/shaders -DINCLUDE_DIR=${dir}/include
             -DSHADER_LIST=${dir}/list.cmake -DOUTPUT=${dir}/out.h -P "${GENERATOR}"
         RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE text)
@@ -81,3 +83,10 @@ function(run_folder_case name list expect_ok expect_text)
 endfunction()
 run_folder_case(folder "one/a.frag" TRUE "A_FRAG_SRC = R\"shadersrc(#version 330 core\nfloat c;\n")
 run_folder_case(folder_same_name "one/a.frag two/a.frag" FALSE "already named A_FRAG_SRC")
+
+# GLSL ES fetches a sampler2D at lowp unless told otherwise, which is too coarse for
+# the half-float tables (V39): the ES prologue sets it for every program. The good
+# case above holds the desktop one, where the statement is not legal in 3.30.
+set(GLSL_VERSION "#version 300 es")
+run_case(es_sampler_precision "#include \"chunk.glsl\"\nvoid main() {}\n" "float c;\n" TRUE
+    "R\"shadersrc(#version 300 es\nprecision highp sampler2D;\nfloat c;\n\nvoid main() {}\n\n)shadersrc\"")

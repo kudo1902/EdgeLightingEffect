@@ -1156,3 +1156,16 @@ and arguments. What changes:
   `bool`**: false, logged, for a time that is not finite (for `SetProgress`, a NaN),
   and the old one is kept. `SetProgress` also returns false, without a log, where the
   duration is 0. A negative elapsed and a progress outside [0, 1] are still pulled in.
+
+## 31. An animation belongs to one effect (2026-12-26)
+
+**Nothing to do** for a host that attaches each animation to one effect. What changes:
+
+- **`EdgeLightingEffect::Attach` and `AnimationManager::Attach` return `bool`.** One
+  that is attached to another effect is refused, with an error: it was advanced by
+  both and ran at double speed. Detach it there first, or give each effect its own (a
+  copy of an animation is attached to nothing). Destroying an effect detaches all.
+- **`AnimationManager` can no longer be copied.**
+- **On GLSL ES, every program sets `precision highp sampler2D`.** Nothing changes on
+  desktop. Check the glow and the frame time on your device: the tables were read at
+  whatever `lowp` means there.

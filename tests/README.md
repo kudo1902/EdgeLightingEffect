@@ -97,6 +97,8 @@ means the test was seen to fail with that piece of the fix taken out.
   and restores once when applied standalone (I93)
 - `animation-group-settings-test` - a group refuses its own speed, mode, end action and
   duration; a ONE_SHOT of duration 0 completes on its first `Update` (I122)
+- `animation-owner-test` - an animation is attached to one manager at a time, and a copy
+  of it to none (I92)
 - `animation-light-ids-test` - animations follow a light by its id across a reorder, an
   erase and a re-append
 
@@ -182,7 +184,8 @@ every rule passing) so a checker that stopped checking fails too:
   array (desktop GL accepts one, the restricted targets do not; block members are
   fine), ASCII only, `invariant gl_Position` in `quad.vert` (the blit and the edge
   ring tile the frame only if their positions agree), no derivative inside the
-  flare's `circle()` (its gates make the control flow non-uniform), and no
+  flare's `circle()` (its gates make the control flow non-uniform), no sampler type but
+  `sampler2D` (the only one the ES prologue gives a precision), and no
   absolute-time uniform (`uTime`, or any `...Time` name outside the allow-list in
   the script, each entry with its reason). Comments are stripped first. It fails
   if it finds fewer than 30 files. `neon-scale-check uniforms` is the runtime

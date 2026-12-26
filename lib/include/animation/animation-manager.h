@@ -31,20 +31,31 @@ namespace EdgeLighting
     {
     public:
         AnimationManager() = default;
+        ~AnimationManager() { DetachAll(); }
+
+        // Not copied: an animation is attached to one manager.
+        AnimationManager(const AnimationManager &) = delete;
+        AnimationManager &operator=(const AnimationManager &) = delete;
 
         // --- Attach / detach ---------------------------------------------
 
-        /// @brief Attach a standalone animation. Ignores null and duplicates.
+        /// @brief Attach a standalone animation.
         /// @details The animation keeps whatever play state it carries - call
         ///          @c anim->Play() to start it.
-        void Attach(const AnimationPtr &animation);
+        /// @return true if it was added. False for null and for one already attached
+        ///         here, both ignored, and for one attached to another manager (so to
+        ///         another effect), which is logged: each would advance it, and it
+        ///         would run at double speed. Detach it there first.
+        /// @note Only what is attached is checked: a child of an attached group may
+        ///       still be attached on its own, and then advances twice.
+        bool Attach(const AnimationPtr &animation);
 
         /// @brief Detach by shared_ptr identity.
         /// @return true if it was attached and removed.
         bool Detach(const AnimationPtr &animation);
 
         /// @brief Detach every animation.
-        void DetachAll() { mAnimations.clear(); }
+        void DetachAll();
 
         /// @brief True if @p animation is currently attached.
         bool Contains(const AnimationPtr &animation) const;

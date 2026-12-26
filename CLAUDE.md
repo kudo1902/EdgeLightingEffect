@@ -82,6 +82,7 @@ cmake --build build
 - `#include "path"` alone on a line is resolved from `lib/shaders/` then `lib/include/`, never relative to the file. Code two shaders need goes in a `.glsl` chunk, never copied; a chunk declares its own `precision`. A define a program needs is a `#define` line above the include.
 - Constants shared with C++ live in the four `*-tuning.h` headers as plain `#define`s: no `f` suffix, no `constexpr`.
 - **Never declare a bare uniform array** (`uniform vec4 uFoo[N]`): the restricted GL targets refuse it and desktop GL does not tell you. Per-index data goes in a `layout(std140)` block through `UniformBuffer`, on its own binding point. No sampler arrays either.
+- Sample through `sampler2D` only: the generator sets its precision on GLSL ES, for every program, and no other sampler type's.
 - ASCII only. No absolute-time uniform. Keep `invariant gl_Position` in `quad.vert`: the blit and the ring tile the frame by it.
 - Size an edge's ramp from `sdRoundBoxFwidth`, never `fwidth(d)`, which reads 2 on a sharp corner's pixel.
 - Write a falling ramp as `1.0 - smoothstep(lo, hi, x)`, never `smoothstep(hi, lo, x)`: reversed or equal edges are undefined, as is `pow` of a negative.
@@ -176,6 +177,7 @@ There are no forked renderers: a layer's look changes in one place.
 [Internals](docs/guides/internals.md#animation). A `Modulator` is a pure `time -> float`; an `Animation` owns modulators and play state and writes into a config; the `AnimationManager` applies them in attach order. The ready-made ones are functions in `animation-recipes.h` that return a `FieldBoundAnimation`.
 
 - Bind through `Bind(FieldId, FieldIndex, component, modulator, ComposeMode)`. `OVERRIDE` applies in attach order; `ADD` and `MULTIPLY` are summed and multiplied per channel at the end, so order cannot matter.
+- An animation belongs to one manager, so to one effect: `Attach` refuses a second, which would advance it twice a frame.
 - Take the rect from `GetNeonTarget()`, never rect 0, and do nothing when it is null. Arcs and segments are bound by id; `RequireLight` appends one, `RequireElements` grows stops and lamps.
 - Under the manager the target is rebuilt from the base each frame, so a stopped `RESTORE` writes nothing. With no composer the target persists, and the stop restores once.
 - Time is a `double`. A duration of 0 is refused where a recipe's rebuild hook would divide by it. An `AnimationGroup` refuses its own speed, mode, end action and duration: set them on the children.

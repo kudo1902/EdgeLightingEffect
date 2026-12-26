@@ -15,6 +15,8 @@ Over lib/shaders/**/*.{vert,frag,glsl} and the four lib/include/renderer/*/*-tun
 5. No absolute-time uniform: no `uTime`, and no uniform whose name ends in
    `Time` except the phases ALLOWED_TIME_UNIFORMS lists, each reduced on the CPU
    to a bounded value before the shader sees it.
+6. No sampler type but sampler2D: the generator's GLSL ES prologue gives that one
+   its precision (V39), and ES has no default at all for most of the others.
 
 `--self-test` runs every rule on crafted snippets, failing and passing, and is
 registered as its own ctest. Comments are stripped first (`//`, `/* */`), without
@@ -113,12 +115,19 @@ def rule_time_uniform(code):
                 yield line_of(code, match.start()), f"absolute-time uniform {name}"
 
 
+def rule_sampler_type(code):
+    for match in re.finditer(r"\b(?!sampler2D\b)[iu]?sampler[1-9C]\w*", code):
+        yield line_of(code, match.start()), (
+            f"{match.group(0)}: only sampler2D has a precision on GLSL ES (generate-shaders.cmake sets it)")
+
+
 def check_text(rel, raw):
     """All problems of one file as (line, message)."""
     problems = list(rule_ascii(raw))
     code = strip_comments(raw.decode("utf-8", errors="replace"))
     problems += rule_uniform_arrays(code)
     problems += rule_time_uniform(code)
+    problems += rule_sampler_type(code)
     if rel.endswith("quad.vert"):
         problems += rule_invariant(code)
     if rel.endswith("lens-flare.frag"):
@@ -151,6 +160,10 @@ def self_test():
         ("uTime", "a.frag", "uniform float uTime;\n", True),
         ("other Time uniform", "a.frag", "uniform highp float uElapsedTime;\n", True),
         ("allowed Time uniform", "a.frag", "uniform float uDropTime;\n", False),
+        ("sampler2D", "a.frag", "uniform sampler2D uTex;\n", False),
+        ("sampler2DArray", "a.frag", "uniform sampler2DArray uTex;\n", True),
+        ("integer sampler", "a.frag", "uniform usampler2D uTex;\n", True),
+        ("sampler1D in a comment", "a.frag", "// no sampler1D here\nint x;\n", False),
         ("Time in a comment", "a.frag", "// uniform float uTime;\n", False),
     ]
     bad = 0

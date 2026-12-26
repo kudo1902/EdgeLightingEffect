@@ -79,7 +79,7 @@ namespace EdgeLighting
     const Config &EdgeLightingEffect::GetConfig() const { return mBaseConfig; }
     const Config &EdgeLightingEffect::GetActiveConfig() const { return mActiveConfig; }
 
-    void EdgeLightingEffect::Attach(const AnimationPtr &a) { mAnimationManager->Attach(a); }
+    bool EdgeLightingEffect::Attach(const AnimationPtr &a) { return mAnimationManager->Attach(a); }
     bool EdgeLightingEffect::Detach(const AnimationPtr &a) { return mAnimationManager->Detach(a); }
     AnimationManager &EdgeLightingEffect::GetAnimationManager() { return *mAnimationManager; }
     const AnimationManager &EdgeLightingEffect::GetAnimationManager() const { return *mAnimationManager; }
