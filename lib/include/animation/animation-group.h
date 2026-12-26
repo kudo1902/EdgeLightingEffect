@@ -51,8 +51,12 @@ namespace EdgeLighting
         ///        already carry (typically Stopped - call @c child->Play() or
         ///        @ref Play on the group to start them).
         /// @return false, adding nothing and logging an error, for a null
-        ///         @p animation or one that holds this group (itself, or a group
+        ///         @p animation, a child this group already has (it would advance
+        ///         twice a frame) or one that holds this group (itself, or a group
         ///         further down): every walk of the children would never end.
+        /// @note Only this group's own children are checked. An animation reached
+        ///       twice some other way - under two groups, or attached to a manager
+        ///       as well - is accepted, and still advances once per path.
         bool Add(AnimationPtr animation)
         {
             if (!animation)
@@ -63,6 +67,11 @@ namespace EdgeLighting
             if (animation->Reaches(this))
             {
                 LOG_E("AnimationGroup::Add: animation refused, it contains this group (a loop would never finish updating)");
+                return false;
+            }
+            if (std::find(mAnimations.begin(), mAnimations.end(), animation) != mAnimations.end())
+            {
+                LOG_E("AnimationGroup::Add: animation refused, it is already a child of this group (it would run at double speed)");
                 return false;
             }
             mAnimations.push_back(std::move(animation));
