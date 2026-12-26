@@ -105,7 +105,7 @@ namespace EdgeLighting
         /// drawing into a smaller buffer reproduces the same picture rather
         /// than a differently-shaped one.
         ///
-        /// Clamped to (0, 1] at draw time. Above 1.0 is refused rather than
+        /// Clamped to [MIN_RESOLUTION_SCALE, 1] at draw time. Above 1.0 is refused rather than
         /// supersampled: the point of the knob is to shade FEWER fragments,
         /// and honouring 2.0 would quietly allocate four times the viewport.
         float resolutionScale = 1.0f;

@@ -1059,7 +1059,7 @@ Not animatable through `FieldBoundAnimation`.
 | Field | Type, default | Range | What it does | Travels to | Dirty |
 | ----- | ------------- | ----- | ------------ | ---------- | ----- |
 | `enable` | bool, `false` | | Draws nothing while false. | `Render` returns at once; `UsesScaledBuffer` releases the reduced buffers | buffer release |
-| `resolutionScale` | float, 1.0 | clamped to [0.001, 1.0] (`GetClampedResolutionScale`) | 1.0 draws at full resolution; below it the glow is shaded smaller and upscaled, except a full-res ring at the edge (Part 8). | `uResolutionScale`; multiplies every px uniform and the loop samples; picks the pass set and programs | `samplesDirty` (and so `geometryDirty`); buffer release |
+| `resolutionScale` | float, 1.0 | clamped to [0.125, 1.0] (`GetClampedResolutionScale`) | 1.0 draws at full resolution; below it the glow is shaded smaller and upscaled, except a full-res ring at the edge (Part 8). | `uResolutionScale`; multiplies every px uniform and the loop samples; picks the pass set and programs | `samplesDirty` (and so `geometryDirty`); buffer release |
 | `numSamples` | int, 128 | clamped to [1, 128] (`GetClampedNumSamples`) | Number of perimeter samples the gather averages. Fewer is cheaper and coarser: against 128, 96 differs by 1/255, 64 by 3/255, 32 by 12/255 (measured, `config-reference.md`). | `uNumSamples` (P0, the gather); `LoopSamplesBlock` | `samplesDirty` |
 | `gradientLutSize` | int, 256 | floored at 4 | Width of the colour ring texture. A change snaps (no cross-fade). | `uGradientLUT` width | ring LUT re-bake |
 

@@ -62,7 +62,7 @@ namespace NeonScaleCheck
         /// size, fractional position (off screen too), corner radius and
         /// winding, the line, the glow's reach, the glow side and both
         /// cutoffs, and the scale itself - except the configs @p forcedScale pins
-        /// (> 0), which are the two scales a random draw in [0.05, 0.99] never
+        /// (> 0), which are the two scales a random draw below 0.99 never
         /// hits: the default 0.5 and 1.0.
         Config RandomConfig(Random &generator, int &width, int &height, float forcedScale)
         {
@@ -95,7 +95,7 @@ namespace NeonScaleCheck
             // Always drawn, so the stream (and every other field of every
             // config) is the one a given seed always named; a forced scale
             // then replaces it.
-            const float randomScale = generator.Uniform(0.05f, 0.99f);
+            const float randomScale = generator.Uniform(MIN_RESOLUTION_SCALE, 0.99f);
             c.neon.resolutionScale = forcedScale > 0.0f ? forcedScale : randomScale;
             return c;
         }

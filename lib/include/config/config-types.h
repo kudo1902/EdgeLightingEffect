@@ -12,6 +12,11 @@
 
 namespace EdgeLighting
 {
+    /// The smallest @c resolutionScale the neon, the lens flare and the spotlight
+    /// draw at, and so each one's minimum in the field table. Below an eighth the
+    /// blit has so few texels to read that the light turns to blocks.
+    constexpr float MIN_RESOLUTION_SCALE = 0.125f;
+
     // -----------------------------------------------------------------------
     // Shared types
     // -----------------------------------------------------------------------

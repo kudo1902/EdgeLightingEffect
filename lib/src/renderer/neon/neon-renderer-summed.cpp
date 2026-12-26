@@ -214,7 +214,7 @@ namespace EdgeLighting
         {
             return false;
         }
-        const float scale = std::clamp(first->GetResolutionScale(), NeonGeometry::MIN_RESOLUTION_SCALE, 1.0f);
+        const float scale = std::clamp(first->GetResolutionScale(), MIN_RESOLUTION_SCALE, 1.0f);
         const glm::ivec2 grid(NeonGeometry::GetScaledExtent(viewport.x, scale),
                               NeonGeometry::GetScaledExtent(viewport.y, scale));
         const glm::ivec3 wanted(grid, mDrawingRects);

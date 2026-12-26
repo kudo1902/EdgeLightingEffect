@@ -755,6 +755,20 @@ TEST(ConfigFieldsTest, EveryHelpIsUniqueAndEndsInAFullStop)
     }
 }
 
+// I137: below this the blit has so few texels to read that the light is blocks,
+// and at the old 0.001 a 1080p glow was a 1 px buffer.
+TEST(ConfigFieldsTest, EveryResolutionScaleHasTheOneMinimumItsRendererClampsTo)
+{
+    for (const FieldId id : {FieldId::NEON_RESOLUTION_SCALE, FieldId::LENS_FLARE_RESOLUTION_SCALE,
+                             FieldId::SPOTLIGHT_RESOLUTION_SCALE})
+    {
+        const FieldDescriptor *field = FindField(id);
+        ASSERT_NE(field, nullptr);
+        EXPECT_EQ(field->min, 0.125) << field->path;
+        EXPECT_EQ(field->min, static_cast<double>(MIN_RESOLUTION_SCALE)) << field->path;
+    }
+}
+
 TEST(ConfigFieldsTest, TheSoftRangesTheDemosDecided)
 {
     EXPECT_EQ(FindField(FieldId::NEON_RESOLUTION_SCALE)->softMin, 0.125);

@@ -15,10 +15,6 @@ namespace EdgeLighting
     {
         using namespace SpotlightStrips;
 
-        /// Floor under SpotlightConfig::resolutionScale: below it the blit reads so
-        /// few texels that the light turns to blocks.
-        constexpr float MIN_RESOLUTION_SCALE = 0.125f;
-
         /// @c mScaled is half float with an RGBA8 fallback (the shared list,
         /// ScaledTarget::DefaultFormats). The spotlight's tail crosses one 8-bit
         /// level every 13 to 50 px, so an RGBA8 buffer rounds it to plateaus the

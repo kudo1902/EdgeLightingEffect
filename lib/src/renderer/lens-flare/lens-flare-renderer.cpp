@@ -14,10 +14,6 @@ namespace EdgeLighting
 {
     namespace
     {
-        /// Smallest scale that still yields a sane buffer. Mirrors the neon
-        /// renderer's own floor.
-        constexpr float MIN_FLARE_RESOLUTION_SCALE = 1.0e-3f;
-
         /// std140 binding point for GhostBlock. Binding points are context state
         /// rather than per-program, so it is one no other renderer uses.
         constexpr GLuint GHOST_BLOCK_BINDING = 3;
@@ -41,12 +37,13 @@ namespace EdgeLighting
         static_assert(sizeof(GhostBlockData) == FLARE_GHOST_COUNT * 16,
                       "GhostBlockData must match the shader's std140 layout");
 
-        /// @c LensFlareConfig::resolutionScale clamped to (0, 1]. Above 1.0 is
+        /// @c LensFlareConfig::resolutionScale clamped to
+        /// [MIN_RESOLUTION_SCALE, 1]. Above 1.0 is
         /// refused: the knob exists to shade FEWER fragments, and 2.0 would
         /// allocate a buffer four times the viewport.
         inline float GetClampedFlareScale(const LensFlareConfig &flare)
         {
-            return std::clamp(flare.resolutionScale, MIN_FLARE_RESOLUTION_SCALE, 1.0f);
+            return std::clamp(flare.resolutionScale, MIN_RESOLUTION_SCALE, 1.0f);
         }
 
         /// Whether this config gives @c mScaled anything to do.

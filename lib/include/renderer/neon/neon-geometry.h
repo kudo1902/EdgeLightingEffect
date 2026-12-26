@@ -87,14 +87,10 @@ namespace EdgeLighting
                     !neon.opaqueInsideCutoff.enable && !neon.opaqueOutsideCutoff.enable);
         }
 
-        /// Smallest resolution scale the passes honour: keeps the shader's
-        /// `constant * uResolutionScale` conversions away from zero, where its feather
-        /// and gate divisions would blow up.
-        inline constexpr float MIN_RESOLUTION_SCALE = 1.0e-3f;
-
-        /// @c NeonConfig::resolutionScale clamped to what the passes honour. Read the
-        /// scale through this, never off the config. Above 1.0 is refused, not
-        /// supersampled.
+        /// @c NeonConfig::resolutionScale clamped to [MIN_RESOLUTION_SCALE, 1]. Read
+        /// the scale through this, never off the config: the shader divides by its
+        /// `constant * uResolutionScale` conversions, which must stay away from
+        /// zero. Above 1.0 is refused, not supersampled.
         inline float GetClampedResolutionScale(const InstanceConfig &config)
         {
             return std::clamp(config.neon.resolutionScale, MIN_RESOLUTION_SCALE, 1.0f);
