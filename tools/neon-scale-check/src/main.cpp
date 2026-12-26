@@ -63,6 +63,7 @@ namespace
         {"notch", NeonScaleCheck::NotchCheck},
         {"batch-reference", NeonScaleCheck::BatchReferenceCheck},
         {"shapes", NeonScaleCheck::ShapesCheck},
+        {"wrap", NeonScaleCheck::WrapCheck},
         {"animation-target", NeonScaleCheck::AnimationTargetCheck},
         {"presets", NeonScaleCheck::PresetsCheck},
         {"host", NeonScaleCheck::HostCheck},
@@ -117,6 +118,7 @@ int main(int argc, char **argv)
                  "  neon-scale-check spotlight-reuse [--digest] [--force-8bit] [--dump DIR] [--verbose]\n"
                  "  neon-scale-check animation-target [--verbose]\n"
                  "  neon-scale-check shapes [--verbose]\n"
+                 "  neon-scale-check wrap\n"
                  "  neon-scale-check presets generate DIR [--only SUBSTRING] | presets diff DIR_A DIR_B [--ignore SUBSTRING]...\n");
     return 2;
 }

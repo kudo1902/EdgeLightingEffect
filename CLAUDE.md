@@ -65,6 +65,7 @@ cmake --build build
 | a GL wrapper or an "already built" flag | `context-loss` |
 | an animation, `Config::GetNeonRect` | `animation-target`, `presets` |
 | shapes | `shapes` |
+| how a shader or `BakeRing` places an arc, a segment or a colour stop | `wrap` |
 | the spotlight's or flare's scaled path | `spotlight-reuse`, `flare-reuse`, their `--digest` diffed against the build before |
 | pixels, on purpose | `generate DIR --set cover` before and after, then `diff A B` |
 

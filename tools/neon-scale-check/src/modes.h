@@ -26,6 +26,7 @@ namespace NeonScaleCheck
     int RenderPassesReport(int argc, char **argv);
     int SequenceCheck(int argc, char **argv);
     int ShapesCheck(int argc, char **argv);
+    int WrapCheck(int argc, char **argv);
     int SharedBufferCheck(int argc, char **argv);
     int SpotlightReuseCheck(int argc, char **argv);
     int StateCallsCheck(int argc, char **argv);

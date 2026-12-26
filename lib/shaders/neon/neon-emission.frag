@@ -65,6 +65,8 @@ float arcInside(float si, float start, float length, float invNumSamples) {
     if (length <= 1e-6)       return 0.0;   // empty
     float fHead = invNumSamples;
     float fTail = 0.25 * invNumSamples;
+    // Into [0, 1): the two tests below reach one lap ahead and no further.
+    start -= floor(start);
     float end = start + length;
     float g1a = smoothstep(start - fTail, start, si);
     float g2a = 1.0 - smoothstep(end, end + fHead, si);

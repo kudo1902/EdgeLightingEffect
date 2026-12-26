@@ -133,8 +133,8 @@ namespace EdgeLighting
             {
                 return arcLength;
             }
-            // The raw start must live in [0, 1); the shader's arcInside handles
-            // the wrap at start + length.
+            // Kept in [0, 1), the field's documented range; the shaders take the
+            // wrap at start + length.
             return arcStart - std::floor(arcStart);
         }
 
