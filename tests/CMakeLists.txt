@@ -66,6 +66,7 @@ add_executable(edge-lighting-tests
     uniform-test.cpp
     pipeline-state-test.cpp
     gl-state-test.cpp
+    pixel-store-scope-test.cpp
     neon-shade-uniforms-test.cpp
     neon-rect-block-test.cpp
     neon-batch-cells-test.cpp

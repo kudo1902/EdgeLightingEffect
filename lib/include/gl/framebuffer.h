@@ -4,6 +4,7 @@
 #include "core/gl-context.h"
 #include "gl/gl-header.h"
 #include "gl/gl-state.h"
+#include "gl/pixel-store-scope.h"
 #include "gl/version-stamp.h"
 #include "renderer/frame-context.h"
 #include "util/log-util.h"
@@ -173,6 +174,9 @@ namespace EdgeLighting
 
             mGeneration = GLContext::Generation();
             glGenTextures(colorAttachments, mTextures);
+            // With a host's unpack buffer bound the null pointer below would be an
+            // offset into it, and the allocation would fail or copy from it.
+            const PixelStoreScope pixelStore(PixelStoreScope::Direction::UNPACK);
             for (int i = 0; i < colorAttachments; ++i)
             {
                 glBindTexture(GL_TEXTURE_2D, mTextures[i]);
@@ -346,11 +350,13 @@ namespace EdgeLighting
         /// Binds colour attachment @p attachment (default 0) to texture unit
         /// @p unit (default GL_TEXTURE0) for sampling in a subsequent pass. An
         /// attachment this framebuffer does not have binds texture 0, so a
-        /// bad index samples black rather than another attachment.
+        /// bad index samples black rather than another attachment. A sampler
+        /// object on the unit is unbound, as by @ref Texture2D::Bind.
         void BindTexture(GLuint unit = 0, int attachment = 0) const
         {
             glActiveTexture(GL_TEXTURE0 + unit);
             glBindTexture(GL_TEXTURE_2D, GetTextureId(attachment));
+            glBindSampler(unit, 0);
         }
 
         bool IsValid() const

@@ -3,6 +3,7 @@
 
 #include "core/gl-context.h"
 #include "gl/gl-header.h"
+#include "gl/pixel-store-scope.h"
 #include "gl/version-stamp.h"
 #include "gl/stb-image.h"
 
@@ -83,10 +84,14 @@ namespace EdgeLighting
     public:
         Texture2D() = default;
 
+        /// Bind to texture unit @p unit for sampling, with this texture's own
+        /// filter and wrap: a sampler object left on the unit would override them,
+        /// so it is unbound (and, like the texture before it, not given back).
         void Bind(int unit = 0) const
         {
             glActiveTexture(GL_TEXTURE0 + unit);
             glBindTexture(GL_TEXTURE_2D, ensureName());
+            glBindSampler(static_cast<GLuint>(unit), 0);
         }
 
         void Unbind(int unit = 0) const
@@ -99,7 +104,8 @@ namespace EdgeLighting
                      GLint internalFormat = GL_RGBA8, GLenum format = GL_RGBA,
                      GLenum type = GL_UNSIGNED_BYTE)
         {
-            Bind();
+            bindForEdit();
+            const PixelStoreScope pixelStore(PixelStoreScope::Direction::UNPACK);
             glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, width, height, 0, format, type, data);
             mStamp.Bump();
         }
@@ -120,7 +126,8 @@ namespace EdgeLighting
         void SetSubData(const void *data, GLsizei width, GLsizei height,
                         GLenum format = GL_RGBA, GLenum type = GL_UNSIGNED_BYTE)
         {
-            Bind();
+            bindForEdit();
+            const PixelStoreScope pixelStore(PixelStoreScope::Direction::UNPACK);
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, format, type, data);
             mStamp.Bump();
         }
@@ -128,7 +135,7 @@ namespace EdgeLighting
         void SetParams(GLint minFilter = GL_LINEAR, GLint magFilter = GL_LINEAR,
                        GLint wrapS = GL_CLAMP_TO_EDGE, GLint wrapT = GL_CLAMP_TO_EDGE)
         {
-            Bind();
+            bindForEdit();
             // Sampling is part of what a pass reads: a parameter that really
             // changes moves the stamp, one that is set again does not.
             const bool changed = !mParamsSet || mMinFilter != minFilter || mMagFilter != magFilter ||
@@ -173,6 +180,14 @@ namespace EdgeLighting
         }
 
     private:
+        /// Bind to unit 0 to write the image or its parameters: nothing is sampled,
+        /// so the unit's sampler object is left alone.
+        void bindForEdit()
+        {
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, ensureName());
+        }
+
         Stamp mStamp;
         bool mParamsSet = false;
         GLint mMinFilter = 0;

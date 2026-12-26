@@ -119,7 +119,9 @@ namespace EdgeLighting
         /// state every frame - a frame may leave the scissor off, for one. The
         /// host's scissor is read either way: it clips every composite. The
         /// program, vertex array, texture and array-buffer bindings are never
-        /// restored.
+        /// restored, nor the sampler object of a texture unit a pass samples
+        /// (units 0 to 12): it is unbound, since it would override the texture's
+        /// own filter.
         void SetRestoreHostState(bool restore);
         bool GetRestoreHostState() const { return mRestoreHostState; }
 

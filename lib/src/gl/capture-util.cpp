@@ -1,5 +1,6 @@
 #include "gl/capture-util.h"
 
+#include "gl/pixel-store-scope.h"
 #include "util/log-util.h"
 #include "stb/stb_image_write.h"
 
@@ -63,19 +64,12 @@ namespace EdgeLighting
                                            static_cast<size_t>(height) *
                                            static_cast<size_t>(channels));
 
-            GLint prevAlignment = 4;
-            glGetIntegerv(GL_PACK_ALIGNMENT, &prevAlignment);
-            glPixelStorei(GL_PACK_ALIGNMENT, 1);
-
-            // A host's pixel-pack buffer would turn raw.data() into an offset
-            // into that buffer; read into client memory, and put it back.
-            GLint prevPackBuffer = 0;
-            glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &prevPackBuffer);
-            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-            glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, raw.data());
-            glBindBuffer(GL_PIXEL_PACK_BUFFER, static_cast<GLuint>(prevPackBuffer));
-
-            glPixelStorei(GL_PACK_ALIGNMENT, prevAlignment);
+            {
+                // Tight rows into client memory: a host's pack buffer would make
+                // raw.data() an offset, its row length would write past the end.
+                const PixelStoreScope pixelStore(PixelStoreScope::Direction::PACK);
+                glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, raw.data());
+            }
 
             GLenum err = glGetError();
             if (err != GL_NO_ERROR)
