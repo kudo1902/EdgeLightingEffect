@@ -1102,3 +1102,23 @@ will change:
 - **Adding the repository root works, and adds the library alone.** It no longer sets
   the build type, builds the demo or defines `glad` and `glfw` targets; a host that
   used those two brings its own.
+
+## 28. Bad input is refused where it used to crash or hang (2026-12-26)
+
+**Nothing to do** for a host whose values are in range; the calls keep their names
+and arguments. What changes:
+
+- **`AnimationGroup::Add` returns `bool`**: false, logged, for a null child or one
+  that already contains the group. A subclass of `Animation` that holds other
+  animations should override the new `Reaches`, or `Add` cannot see through it.
+- **`Animation::SetSpeed` returns false for a speed that is not finite** and keeps
+  the old one. A negative speed still counts as 0.
+- **A null input to `Multiplier`, `Adder` or `Remap`** is logged and counts as 1 in a
+  product and 0 in the others.
+- **The smallest `resolutionScale` is 0.125 for the neon and the lens flare**, as it
+  was for the spotlight. A smaller one is clamped, so a host that set one draws
+  sharper and at more cost than before.
+- **Overlapping glows add again after a failed allocation**, at the next viewport
+  size, scale or number of drawing rects, instead of only in a new context.
+- **`NeonRenderer` driven without an effect** may be given a new config between
+  `RenderOffscreen` and `Render`; `Render` then runs the offscreen phase again.

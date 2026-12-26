@@ -45,7 +45,7 @@ old fork survived.
 | open | V9, V16, V18, V29, V39, I13, I18, I82, I83, I84, I88, I92 |
 | open by decision - documented, audited or a known limit | V5, I5, I8, I25, I28, V17 |
 | closed with the C ABI (removed 2026-12-20) | I91, I114 |
-| fixed or changed | every other V, I and R item, through the thirty-ninth pass |
+| fixed or changed | every other V, I and R item, through the fortieth pass |
 
 The R items come from a re-read after the V and I fixes landed - see
 Second pass. V8 and V9 come from a later read of
@@ -682,6 +682,42 @@ a different harness, described in
 How the implementation items were verified:
 it drives the wrapper classes directly and reads GL state back, because none of
 those items changes a pixel.
+
+### Items I131 to I138 (the 2026-12-25 review)
+
+*From the fortieth pass, a read of the whole tree at `f97c8cce` with a config
+fuzzer (66 seeds, a long-lived effect against a fresh one) and the tests and gates
+under the address and undefined-behaviour sanitizers.* All are closed. The three
+marked HIGH were reproduced as a hang or a crash first. Next free ids: I139, V41.
+
+- **I131** (HIGH, reproduced) - FIXED (b0c1dca6: one `BisectFallingBound` for both
+  solves, ending when no float lies between its two ends) - `GetCornerSkip` never
+  returned once the crossing lay past about 4.2e6 px, where two neighbouring floats
+  are more than its 0.25 px tolerance apart. Settings inside the field table's
+  ranges reach it: a corner radius with `glowRadius` 80, `bloomStrength` 1000 and
+  `intensity` 330.
+- **I132** (HIGH, reproduced) - FIXED (19b3723b: `OnConfigChanged` drops the
+  offscreen phase's result) - a host driving `NeonRenderer` itself and removing a
+  rect between `RenderOffscreen` and `Render` made the latter read freed instances.
+  `EdgeLightingEffect` never does this.
+- **I133** (HIGH, reproduced) - FIXED (d88aad17: `Add` returns `bool` and refuses a
+  child that reaches the group) - an `AnimationGroup` holding itself, directly or
+  through others, overflowed the stack on the next call that walks its children.
+- **I134** - FIXED (bf970d3a: a null input counts as neutral and is logged) -
+  `Multiplier`, `Adder` and `Remap` dereferenced a null input.
+- **I135** - FIXED (c6f5dfd6) - `SetSpeed` accepted infinity, after which the elapsed
+  time was NaN and no later speed undid it.
+- **I136** - FIXED (40c616a2: the sum's buffers are allocated before the rects are
+  shaded, and a refusal is tried again when the grid or the number of drawing rects
+  changes) - one failed allocation of the sum's buffer left overlapping glows
+  composited over each other until the context was replaced, and the frame it
+  happened on had no glow.
+- **I137** (LOW) - FIXED (a5e5dbe7: one `MIN_RESOLUTION_SCALE`, 0.125, for all three
+  layers) - the neon and the flare accepted a `resolutionScale` of 0.001, a 1 px
+  buffer at 1080p.
+- **I138** (LOW, tools only) - FIXED (2df8cd1a) - the pass recorder asked the summed
+  blit for two uniforms it does not have, and the GL error was reported as the
+  library's.
 
 ### Items I111 to I130 and V40 (the 2026-12-20 audit)
 

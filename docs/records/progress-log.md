@@ -5,6 +5,31 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-26 - The deep review's findings fixed
+
+A read of the whole tree, a config fuzzer and the sanitizers (2026-12-25) found
+three ways a host could hang or crash the library and five smaller faults. All eight
+are fixed (owner: "fix them all"), each in its own commit: I131 to I138 in
+[`review-findings.md`](review-findings.md#items-i131-to-i138-the-2026-12-25-review),
+and what a host sees in
+[upgrade notes section 28](../guides/upgrade-notes.md#28-bad-input-is-refused-where-it-used-to-crash-or-hang-2026-12-26).
+
+- **The three serious ones** needed unusual input, not a broken host: very bright
+  settings that the field table allows (a freeze), a config change between the two
+  render phases by a host that drives `NeonRenderer` itself (freed memory), and an
+  animation group added to itself (stack overflow).
+- **The sum's buffers are allocated before the rects are shaded.** The first plan was
+  only to retry a refused allocation. That would have dropped the glow for a frame at
+  every retry, since a rect shaded in linear light that nothing can add is not
+  drawable. Asking first removes that frame for the original failure too.
+- **New gate section**: `instances --recovery-only`, about two seconds. It crashes on
+  the tree before I132 and fails when I136's retry is taken out.
+
+Nothing in range moved: the 306 images of the cover set and all 133 presets are
+byte-identical to a build of `f97c8cce`. ctest and all the GL gates pass, the
+inputs that hung or crashed return, and nine fuzzer seeds with extreme values
+(seed 5 is the one that hung) stay within 2 levels of a fresh effect.
+
 ## 2026-12-25 - One header root
 
 `lib/internal/` folded into `lib/include/` at the same relative paths and the

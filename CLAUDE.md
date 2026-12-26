@@ -177,7 +177,7 @@ There are no forked renderers: a layer's look changes in one place.
 - Take the rect from `GetNeonTarget()`, never rect 0, and do nothing when it is null. Arcs and segments are bound by id; `RequireLight` appends one, `RequireElements` grows stops and lamps.
 - Under the manager the target is rebuilt from the base each frame, so a stopped `RESTORE` writes nothing. With no composer the target persists, and the stop restores once.
 - Time is a `double`. A duration of 0 is refused where a recipe's rebuild hook would divide by it. An `AnimationGroup` refuses its own speed, mode, end action and duration: set them on the children.
-- A modulator that holds others overrides `Reaches`, or `Sequence::Append` cannot refuse a cycle, which would hang.
+- A modulator or an animation that holds others overrides `Reaches`, or `Sequence::Append` and `AnimationGroup::Add` cannot refuse a cycle, which would hang or overflow the stack.
 
 ## Host surface
 
