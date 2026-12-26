@@ -298,6 +298,14 @@ namespace EdgeLighting
         virtual void SetNeonTarget(int index) { mNeonTarget = index; }
         int GetNeonTarget() const { return mNeonTarget; }
 
+        // --- Composition -------------------------------------------------
+
+        /// @brief Whether this animation is @p target or holds it, at any depth.
+        /// @details Lets @ref AnimationGroup::Add refuse a child that would close
+        ///          a loop. The default is right for an animation that holds no
+        ///          other; one that does overrides it to ask each of them.
+        virtual bool Reaches(const Animation *target) const { return this == target; }
+
         // --- Introspection -----------------------------------------------
 
         AnimationState GetState() const { return mState; }

@@ -4,6 +4,8 @@
 // AnimationGroup: an Animation that holds others and forwards to them.
 
 #include "animation/animation.h"
+#include "util/log-util.h"
+#include <algorithm>
 #include <memory>
 #include <vector>
 
@@ -48,12 +50,23 @@ namespace EdgeLighting
         /// @brief Append a child. Added children start in whatever state they
         ///        already carry (typically Stopped - call @c child->Play() or
         ///        @ref Play on the group to start them).
-        void Add(AnimationPtr animation)
+        /// @return false, adding nothing and logging an error, for a null
+        ///         @p animation or one that holds this group (itself, or a group
+        ///         further down): every walk of the children would never end.
+        bool Add(AnimationPtr animation)
         {
-            if (animation)
+            if (!animation)
             {
-                mAnimations.push_back(std::move(animation));
+                LOG_E("AnimationGroup::Add: null animation refused");
+                return false;
             }
+            if (animation->Reaches(this))
+            {
+                LOG_E("AnimationGroup::Add: animation refused, it contains this group (a loop would never finish updating)");
+                return false;
+            }
+            mAnimations.push_back(std::move(animation));
+            return true;
         }
 
         /// @brief Detach a child (by shared_ptr identity). The child keeps
@@ -74,6 +87,12 @@ namespace EdgeLighting
         bool IsEmpty() const { return mAnimations.empty(); }
         size_t GetSize() const { return mAnimations.size(); }
         const std::vector<AnimationPtr> &GetChildren() const { return mAnimations; }
+
+        bool Reaches(const Animation *target) const override
+        {
+            return this == target || std::any_of(mAnimations.begin(), mAnimations.end(),
+                                                 [target](const AnimationPtr &a) { return a->Reaches(target); });
+        }
 
         // --- Broadcast control ------------------------------------------
         //
