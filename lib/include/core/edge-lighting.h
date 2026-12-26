@@ -121,7 +121,8 @@ namespace EdgeLighting
         /// program, vertex array, texture and array-buffer bindings are never
         /// restored, nor the sampler object of a texture unit a pass samples
         /// (units 0 to 12): it is unbound, since it would override the texture's
-        /// own filter.
+        /// own filter. The active texture unit and the uniform-buffer binding
+        /// points 0 to 5 are left as the last pass set them.
         void SetRestoreHostState(bool restore);
         bool GetRestoreHostState() const { return mRestoreHostState; }
 

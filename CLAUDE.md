@@ -83,6 +83,7 @@ cmake --build build
 - **Never declare a bare uniform array** (`uniform vec4 uFoo[N]`): the restricted GL targets refuse it and desktop GL does not tell you. Per-index data goes in a `layout(std140)` block through `UniformBuffer`, on its own binding point. No sampler arrays either.
 - ASCII only. No absolute-time uniform. Keep `invariant gl_Position` in `quad.vert`: the blit and the ring tile the frame by it.
 - Size an edge's ramp from `sdRoundBoxFwidth`, never `fwidth(d)`, which reads 2 on a sharp corner's pixel.
+- Write a falling ramp as `1.0 - smoothstep(lo, hi, x)`, never `smoothstep(hi, lo, x)`: reversed or equal edges are undefined, as is `pow` of a negative.
 - Avoid float textures where RGBA8 does: LUTs are RGBA8 for edge devices, and a half-float target has an 8-bit fallback or a path without it.
 
 ## The effect
@@ -105,7 +106,7 @@ cmake --build build
 - The caller may hand the effect a sub-rectangle. A shader that reads `gl_FragCoord` on the **caller's** target subtracts `uViewportOrigin` and gets a case in `host`; one drawing its own buffer does not. Offscreen caches are keyed by size, never origin.
 - Every layer writes a coverage alpha, not 0: an embedded compositor blends the surface by alpha.
 - A renderer belongs to one effect. While renderers are being called, structural calls (`AddRenderer`, `SetConfig`, `Render`, the order and context calls) are refused; attaching animations is allowed.
-- No constructor touches GL, so renderers can be made before glad is loaded.
+- No constructor touches GL, nor do `OnConfigChanged` and `Update` before `Initialize`: a host may register, configure and tick an effect before glad is loaded.
 
 **Shared buffers.** A reader calls `GetSharedBufferRegistry()->Find(id)` in its `Render` every frame and samples while `IsReady()`, at `gl_FragCoord.xy / GetViewport()`. Only a built-in produces one.
 
@@ -189,6 +190,7 @@ C++ only ([internals](docs/guides/internals.md#the-host-surface)). The C ABI was
 
 - **Headers** ([internals](docs/guides/internals.md#headers-and-glad)). One root, `lib/include/`; `lib/src/` holds definitions only. `core/`, `config/`, `animation/`, `util/`, `renderer/`'s own headers and `buffer/`'s view and registry stay GL-free, since a host includes them beside its own GL. A header that needs GL goes in `gl/` or a layer's folder. The library ships no glad: the host links its own. Split a header only when some file then includes less, and name only the headers a source uses.
 - **State** ([internals](docs/guides/internals.md#pipeline-state)). A draw applies its whole `PipelineState` through the frame's `GLState`; never a raw state call, which leaves the cache wrong. Rely on nothing another pass or the host left. Composites onto the caller go through `GLState::OnCaller` for the host's scissor. Take the cache with `EnterGLState(ctx)`.
+- **Host leftovers** ([internals](docs/guides/internals.md#what-a-host-leaves-bound)). Bind a texture for sampling through its wrapper, which also unbinds the unit's sampler object. Every upload, texture allocation and readback goes inside a `PixelStoreScope`.
 - **Versions** ([internals](docs/guides/internals.md#versions)). A resource a pass reads carries a `Stamp`, moved whenever its contents may have changed. Name a resource in a key by stamp, never by address.
 - **Pass keys** ([internals](docs/guides/internals.md#pass-keys)). A `PassKey` holds every input, compared byte for byte and never hashed.
 - **Scaled buffers** ([internals](docs/guides/internals.md#scaledtarget)). Use `ScaledTarget` with `DefaultFormats()`, never a format list of its own. A pass writes undithered only while `HoldsSubLevels()`: noise in a buffer read back filtered turns to blotches.

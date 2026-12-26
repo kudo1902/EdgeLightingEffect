@@ -71,6 +71,9 @@ namespace EdgeLighting
         /// when the renderer is registered. The ONLY way settings reach a
         /// renderer: it keeps what it needs. A renderer driven without an
         /// @ref EdgeLightingEffect must call this before its first @ref Update.
+        /// Like @ref Update, it may come before @ref Initialize, with no GL loaded
+        /// or no context current: record the settings then, and build and upload in
+        /// @ref Initialize.
         /// @param config  The new configuration to adapt to.
         virtual void OnConfigChanged(const Config &config) = 0;
 
