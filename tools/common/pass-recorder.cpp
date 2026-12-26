@@ -294,10 +294,18 @@ void main() { fragColor = uColor; }
             }
             if (record.kind == PassKind::P2B)
             {
-                glGetUniformfv(GLuint(program), glGetUniformLocation(GLuint(program), "uUVScale"),
-                               glm::value_ptr(record.uvScale));
-                glGetUniformfv(GLuint(program), glGetUniformLocation(GLuint(program), "uUVOffset"),
-                               glm::value_ptr(record.uvOffset));
+                // The summed blit has neither: asking for one a program lacks is
+                // a GL error, which the library would then log as its own.
+                const auto read = [program](const char *name, glm::vec2 &value)
+                {
+                    const GLint location = glGetUniformLocation(GLuint(program), name);
+                    if (location >= 0)
+                    {
+                        glGetUniformfv(GLuint(program), location, glm::value_ptr(value));
+                    }
+                };
+                read("uUVScale", record.uvScale);
+                read("uUVOffset", record.uvOffset);
             }
             if (gReadback && (gReadbackKinds & (1u << uint32_t(record.kind))) != 0)
             {
