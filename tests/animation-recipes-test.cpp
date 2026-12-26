@@ -145,6 +145,7 @@ TEST(RequireLightTest, TwoLightsRequiredInAManagerNeverClobberEachOther)
     aFirst.Attach(b);
     Config c1 = Empty();
     aFirst.Apply(c1);
+    aFirst.DetachAll(); // an animation is attached to one manager at a time
     AnimationManager bFirst;
     bFirst.Attach(b);
     bFirst.Attach(a);

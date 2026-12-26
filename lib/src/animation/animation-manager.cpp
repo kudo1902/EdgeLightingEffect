@@ -3,13 +3,21 @@
 
 namespace EdgeLighting
 {
-    void AnimationManager::Attach(const AnimationPtr &animation)
+    bool AnimationManager::Attach(const AnimationPtr &animation)
     {
         if (!animation || Contains(animation))
         {
-            return;
+            return false;
+        }
+        if (animation->mOwner.manager)
+        {
+            LOG_E("AnimationManager::Attach: '%s' is refused, it is attached to another effect or manager (it would run at double speed); detach it there first",
+                  animation->GetName().c_str());
+            return false;
         }
         mAnimations.push_back(animation);
+        animation->mOwner.manager = this;
+        return true;
     }
 
     bool AnimationManager::Detach(const AnimationPtr &animation)
@@ -19,8 +27,18 @@ namespace EdgeLighting
         {
             return false;
         }
+        animation->mOwner.manager = nullptr;
         mAnimations.erase(it);
         return true;
+    }
+
+    void AnimationManager::DetachAll()
+    {
+        for (const AnimationPtr &animation : mAnimations)
+        {
+            animation->mOwner.manager = nullptr;
+        }
+        mAnimations.clear();
     }
 
     bool AnimationManager::Contains(const AnimationPtr &animation) const

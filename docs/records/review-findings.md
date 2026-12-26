@@ -42,10 +42,10 @@ old fork survived.
 
 | state | items |
 | ----- | ----- |
-| open | V9, V16, V18, V29, V39, I13, I18, I82, I83, I84, I88, I92 |
+| open | V9, V16, V18, V29, I18, I82, I83, I84, I88 |
 | open by decision - documented, audited or a known limit | V5, I5, I8, I25, I28, V17, I146 |
 | closed with the C ABI (removed 2026-12-20) | I91, I114 |
-| fixed or changed | every other V, I and R item, through the forty-second pass |
+| fixed or changed | every other V, I and R item, through the forty-second pass. V39 still wants a look on a device |
 
 The R items come from a re-read after the V and I fixes landed - see
 Second pass. V8 and V9 come from a later read of
@@ -112,7 +112,7 @@ I80 and I81 from the passes before it, I86 since (C4), and I88 is open.
 I90 to I92 come from a third read the same day, over the orchestrator, the
 shared buffer, the GL wrappers, the modulators and the C ABI's lifecycle - see
 Thirty-sixth pass. All three were reproduced. I90 is fixed since, I91 went with the
-C ABI, and I92 is open. It also re-found I13, and added a measurement to it.
+C ABI, and I92 has since been fixed. It also re-found I13, and added a measurement to it.
 
 V35 comes from `neon-scale-check sequence` on the shared-buffer branch, after
 a shader refactor that moved no pixel failed it on the same three frames as
@@ -362,63 +362,6 @@ segment-table path (pass 0s / 0f, `segDirect`); not pinned down. Only 1 level, b
 the split is documented exact and verified byte for byte against a full bake,
 so this is a hole in that verification, not a tolerance.
 
-### V39. Half-float tables are fetched through a `lowp` sampler on GLSL ES - OPEN
-
-*From the thirty-ninth pass, the [2026-12-20 deep audit](audit-2026-12-20.md),
-which has the evidence and the proposed fix.*
-
-**Not observed**, found by reading: no fragment shader declares
-`precision highp sampler2D`, so on GLSL ES every half-float table is fetched
-through the default `lowp` sampler. Desktop GL ignores precision, so no gate here
-can show it. Needs a device.
-
-### I13. `pow()` takes a negative base in the ghost ring term - OPEN
-
-*From the Fourth pass.*
-
-`circle()` in `lens-flare.frag` evaluates
-
-```glsl
-c1 = max(FLARE_RING_BIAS - pow(l - FLARE_RING_SHIFT, FLARE_RING_EXP) + sl, 0.0) * 3.0;
-```
-
-where `l = length(...) + size * FLARE_RING_L_BIAS` and `size` is
-`LensFlareConfig::ghostSize`. With `FLARE_RING_L_BIAS` 0.5 and
-`FLARE_RING_SHIFT` 0.3, any `ghostSize` below 0.6 lets `l - FLARE_RING_SHIFT`
-go negative near the ghost centre, and `pow` of a negative base is **undefined
-in GLSL** - not merely inaccurate. What comes back is a driver's choice: a NaN
-that then propagates through the accumulated `color`, or a silently wrong
-finite value.
-
-Not reachable from either demo: both `SliderWithInput("Ghost Size##Lens", ...)`
-in `DebugUI` and its `demo-capi` twin start at 1.0. It is reachable from the C
-ABI, where `el_effect_set_lens_flare_ghost_size` stores the float it is given
-with no clamp, as does `LensFlareConfig` itself.
-
-Captured at `ghostSize` 0.5 and 0.0 on this machine's GPU, the frames are
-well-formed - so this driver returns something finite - which is exactly why it
-is recorded rather than assumed benign. The CPU side is already guarded:
-`GetGhostRingFloor` clamps its own `pow` base to zero, so the gate it derives
-stays correct in that range and simply stays open. The shader expression is
-untouched.
-
-Closing it means either clamping in the shader (`max(l - FLARE_RING_SHIFT,
-0.0)`, which is exact wherever the current expression is defined and makes the
-term defined everywhere else) or clamping `ghostSize` at the config boundary,
-which changes what the C ABI accepts. The first is the smaller change; the
-second is the one that also protects the bloom term's `pow` exponent. Neither
-was taken, because both are behaviour decisions rather than repairs.
-
-**Re-found on 2026-10-20** by the
-Thirty-sixth pass, which first
-recorded it again as a new item before finding this one. It adds one
-measurement: a one-texel shader evaluating `pow(x - 0.3, 1.0 / 40.0)` on an
-Intel UHD Graphics 630 returns 0.961 at x = 0.1 and 0.891 at x = 0.29 - the
-result for the absolute value of the base - and no NaN. So that driver draws a
-ring term near a small ghost's centre where another may draw nothing or a NaN:
-the per-GPU difference `BakeGhostTable` was built to remove. The decision above
-still stands; the shader clamp moves no pixel at any `ghostSize` of 0.6 or more.
-
 ### I18. The visibility floor is divided by a lamp count the blend path cannot honour - OPEN
 
 *From the Sixth pass.*
@@ -549,25 +492,6 @@ runs, that is the stall the neon avoided. **Not measured.** The two layers
 should follow one rule, chosen by a measurement on the target: orphan with
 `glBufferData` (the ceiling is 34 KB), or round-robin two stores.
 
-### I92. An animation attached to two effects advances twice a frame - OPEN
-
-*From the Thirty-sixth pass.*
-
-**Found** by reading `AnimationManager::Attach`, which refuses a duplicate in
-its own list but cannot know about another effect's, and
-`EdgeLightingEffect::Update`, which advances every attached animation by its
-own clock's delta. An animation is shared by `shared_ptr`, so attaching one to
-two effects is legal in both APIs.
-
-**Measured** with two effects and no renderers: one `IntensityPulse` attached
-to both and 60 frames of `Update(1 / 60)` on each read an elapsed time of
-2.000 s. A host with two windows driving one preset would see it run at double
-speed, and its two effects would also disagree about where it is whenever their
-clocks differ, since each one's delta moves it. Nothing in `edge-lighting.h`,
-`animation.h` or `el-effect.h` mentions it. **The fix** is either to document
-that an animation belongs to one effect, or to refuse the second attach - which
-needs the animation to record its owner.
-
 ## What is left
 
 The second pass's R1 to R6 have all landed, and so have the third pass's V8,
@@ -597,7 +521,7 @@ with the 2026-10-09 docs cleanup), I13 from the fourth, and I18 from the sixth:
 | R7 | fixed | the dark tail's one-level plateaus drew contour rings; the three writes to the caller's framebuffer now add a +/- half-level dither, and the reduced buffer is half float so the blit has something left to dither. Widest plateau 17 -> 7 px outside, 32 -> 10 inside. +0.01 ms a still frame at 1080p (likely lost framebuffer compression), the reduced buffer's memory doubled |
 | [V9](#v9-an-arcs-own-gradient-quantises-to-the-gather-grid-and-a-reduced-sample-count-makes-it-visible---open) | open | the honest fix is a design decision (interpolate the arc colour between adjacent samples in the consumer), not a patch; the three options are ranked in the section |
 | I12 | fixed | the live shader comment was corrected first; the two design documents that still named the removed LUT functions were removed on 2026-10-09 |
-| [I13](#i13-pow-takes-a-negative-base-in-the-ghost-ring-term---open) | open | undefined `pow` reachable only through the C ABI; both cures change what the boundary accepts or what the term computes below `ghostSize` 0.6, so it is a behaviour decision rather than a repair |
+| I13 | fixed | undefined `pow` of a negative base below `ghostSize` 0.6; the ring term is skipped there since V41 (2146534c), which is the same fault found again |
 | [I18](#i18-the-visibility-floor-is-divided-by-a-lamp-count-the-blend-path-cannot-honour---open) | open | the division guarantees something the 8-bit blend discards, and the three ways out - drop it, document its limit, or accumulate at higher precision - are a design call, not a fix |
 | V12a | fixed | per-lamp shouldering cannot bound a SUM, so the blend does: the lamps screen instead of adding. Putting the shoulder on the sum was built and measured 2.5x to 9.3x slower, with a crease where differently coloured beams cross |
 | V15 | fixed | the reduced-resolution neon drew every edge near the line into a buffer that cannot hold one; the cutoffs moved into the blit and the line into a full-resolution edge ring |
@@ -666,7 +590,7 @@ with the 2026-10-09 docs cleanup), I13 from the fourth, and I18 from the sixth:
 | I90 | fixed (be1c69d, 722ac1b) | `Sequence::Append` (and `el_modulator_sequence_append`) accepted a stage that reaches the sequence; self and mutual cycles both return success and then `el_modulator_evaluate` never returns (killed after 5 s), and the cycle leaks |
 | I91 | closed by removal (the C ABI is gone) | a second `el_effect_init*` builds a new effect and returns success, silently dropping the attached animations and the clock state (attached 1 -> 0, paused -> playing); undocumented |
 | I93 | fixed | a stopped RESTORE animation wrote its capture-time snapshot into the active config every frame until detached, wiping a host edit made after the capture; now it writes nothing under an `AnimationManager` (overlay rebuilt from the base) and restores once per stop when applied standalone |
-| [I92](#i92-an-animation-attached-to-two-effects-advances-twice-a-frame---open) | open | an animation attached to two effects is advanced by both (60 frames at 1/60 on each read 2.000 s elapsed); undocumented and unguarded |
+| I92 | fixed | an animation attached to two effects was advanced by both (60 frames at 1/60 on each read 2.000 s elapsed); the second attach is refused |
 | V36 | fixed | each ray slot's hashed length jumped at the slot boundary, which is where the sub needle peaks, so every needle was cut down its middle - up to 1.84 levels at 1080p, 0.64 at 1000 px from the sun where the haze moves 0.002 a pixel; a straight radial line the V32 dither did not hide (AMD 5300M). Each needle now takes the mean of the two slots it straddles, constant across it and changing only at the slot centres, where it is exactly 0 - boundaries stepping over twice the local gradient 27 / 21 / 18 / 6 per scene -> 0, the far step 0.64 -> 0.000; the flare moves by at most 1.1 levels, by more than half a level on under 0.85% of pixels; the primary rays untouched. A linear blend between slot centres was built too: within 0.1 level of the mean, slightly dearer. 1.03x the flare at 1.0 for the second hash |
 | V35 | fixed | the glow field's bake (pass 1f) made pass 1b's culls itself, through its own region's projection, so its `vPos` differed from pass 1b's in the last bits: on a texel right on a cull's boundary it culled where pass 1b kept, and pass 1c - which repeats the culls from pass 1b's own `vPos` (I76) - composited its 0, a shared-buffer texel 200 levels under pass 1b's guard band on a rounded corner's outside cutoff, the frame within 1 (`sequence` seed 1, sequence 13, frames 69-71); the bake now culls nothing and the composites make every cull on the frame's own grid - `sequence` 3 failing frames -> 0 (on 100 x 150, `normal`'s only failures in 15,000 frames -> none), the `cover` set and the 210 page images byte-identical |
 
@@ -727,7 +651,7 @@ at `a39c30a`.*
 
 Each item has its scenario, its evidence and the proposed fix in the report, under
 its own anchor. All are closed: fixed in the commits named here, but for I114, which
-went with the C ABI. V39, from the same pass, is open and stands above.
+went with the C ABI. V39, from the same pass, was closed later, below.
 
 - **I111** (HIGH, reproduced) - FIXED (ee7573e, a8b074e: `SetDuration` returns `bool` and a hooked recipe refuses 0; a recipe built with a duration <= 0 takes its default; an OVERRIDE binding drops a non-finite value; `AlternatingSign` takes its parity without an int cast; `el_animation_set_duration` refuses what the C++ refuses) - `SetDuration(0)` on a looping recipe makes
   `Oscillator(1 / 0)` and writes NaN into the config through an OVERRIDE
@@ -791,6 +715,21 @@ went with the C ABI. V39, from the same pass, is open and stands above.
   though it says so, no warning flags on first-party targets.
 - **I130** (LOW) - FIXED (504f275..3823727, C++ only: 64-bit versions, `Mesh::Upload` and `SetParams` bump only on a change, the segment table released on a failed fill, capture checks the context generation, `localtime_r`, `FormatString` never throws, the spotlight's latch, `textureLod` in the emission pass, no `atan(0, 0)` at the sun, an overflowing composed channel dropped, a NaN fade time shows the target, a fade dropped when the clock is sought before its start - the real V34 defect, the seed itself was right - duplicate shape ids renumbered, the equality derivation keyed by offset. Already fixed: the moved-from texture, `AlternatingSign`, the `neon-blit.frag` comment. Skipped: the C-only items, since the C ABI is deprecated) - twenty small items, listed in the report so they are not
   found again.
+
+### V39, I92 and I13, closed on 2026-12-26
+
+- **V39** (HIGH, never observed) - FIXED, **not yet seen on a device** - GLSL ES
+  fetches a `sampler2D` at `lowp` unless told otherwise, too coarse for the half-float
+  tables. The generator now starts every ES program with
+  `precision highp sampler2D;`, so no shader can forget it; the desktop sources are
+  unchanged. The 30 ES programs compile under WebGL2. A device still has to show that
+  the glow is as smooth as here and what the fetches cost: the owner's check.
+- **I92** (measured) - FIXED - an animation attached to two effects ran at double
+  speed. It now belongs to one manager: `Attach` returns `bool` and refuses, logged,
+  one that another holds, until that one detaches it or is destroyed. A child of an
+  attached group attached on its own as well still advances twice, as documented.
+- **I13** - ALREADY FIXED (2146534c, as V41) - the ghost ring's `pow` of a negative
+  base; the entry had been left open.
 
 ### Items I145, I146, V42 and V43 (the second 2026-12-26 audit)
 

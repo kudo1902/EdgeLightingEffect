@@ -190,12 +190,20 @@ namespace EdgeLighting
         {
 ")
 
+# What every program starts with. GLSL ES fetches a sampler2D at lowp unless told
+# otherwise, too coarse for the half-float tables; desktop 3.30 has no such
+# statement, and ignores precision.
+set(prologue "${GLSL_VERSION}\n")
+if(GLSL_VERSION MATCHES " es$")
+    string(APPEND prologue "precision highp sampler2D;\n")
+endif()
+
 foreach(file IN LISTS EDGE_LIGHTING_SHADERS)
     if(NOT EXISTS "${SHADER_DIR}/${file}")
         message(FATAL_ERROR "generate-shaders: ${SHADER_LIST} names ${file}, which is not in ${SHADER_DIR}")
     endif()
     expand(body "${SHADER_DIR}/${file}" "")
-    set(source "${GLSL_VERSION}\n${body}\n")
+    set(source "${prologue}${body}\n")
     check_generated("${file}" "${source}")
     variable_for(variable "${file}")
     if(variable IN_LIST VARIABLES)

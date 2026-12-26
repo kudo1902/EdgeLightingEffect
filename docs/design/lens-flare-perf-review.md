@@ -256,7 +256,7 @@ produce. Section 5 measures that price.
   in GLSL. `GetGhostRingFloor` clamps the CPU-side bound so the gate stays
   correct there, but the shader expression itself is untouched. Closing it
   means clamping in the shader or in `LensFlareConfig`, which is a behaviour
-  decision. Tracked as **I13** in `review-findings.md`.
+  decision. Tracked as **I13** in `review-findings.md`, fixed since.
 - **Gating the hex sprite.** Done on 2026-10-20, with the closed-form edge
   width this item proposed and a disc gate on all three ghost terms: 1.6x on
   the frame at 1080p and 4K on an Apple M2 Pro, at most one level on a few
