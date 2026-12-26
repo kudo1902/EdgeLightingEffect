@@ -24,7 +24,7 @@
 
 // The host's GL state (D4 of docs/design/render-kit-plan.md): the effect draws
 // the same frame whatever fixed-function state the host had set, and gives that
-// state back. Four families, each against the SAME effect drawn under GL's
+// state back. Five families, each against the SAME effect drawn under GL's
 // defaults:
 //   hostile  - blend, colour mask, culling, depth, stencil and scissor set the
 //              way a host's own pass might have left them;
@@ -32,7 +32,10 @@
 //   switch   - SetRestoreHostState(false): the frame is still right, and
 //              nothing is given back;
 //   custom   - a host renderer between built-ins changes state behind the
-//              library's cache and the layers after it still draw.
+//              library's cache and the layers after it still draw;
+//   left     - a sampler object on every texture unit, an unpack or pack buffer,
+//              a row length or a skip, from before the effect is built: the same
+//              frames, the same readback, the transfer state given back.
 namespace NeonScaleCheck
 {
     namespace
@@ -503,6 +506,167 @@ namespace NeonScaleCheck
             return allOk;
         }
 
+        /// Something a host can leave bound or set that is no draw's state: what a
+        /// texture unit samples with, and how pixels are transferred.
+        typedef struct Leftover
+        {
+            const char *name;
+            void (*set)(GLuint sampler, GLuint buffer);
+        } Leftover;
+
+        const GLuint SAMPLER_UNITS = 16;
+        const GLint LEFT_ROW_LENGTH = 2048;
+        const GLint LEFT_SKIP = 8;
+
+        const Leftover LEFTOVERS[] = {
+            {"none", [](GLuint, GLuint) {}},
+            {"samplers",
+             [](GLuint sampler, GLuint)
+             {
+                 for (GLuint unit = 0; unit < SAMPLER_UNITS; ++unit)
+                 {
+                     glBindSampler(unit, sampler);
+                 }
+             }},
+            {"unpack-buffer", [](GLuint, GLuint buffer) { glBindBuffer(GL_PIXEL_UNPACK_BUFFER, buffer); }},
+            {"unpack-skips",
+             [](GLuint, GLuint)
+             {
+                 glPixelStorei(GL_UNPACK_SKIP_PIXELS, LEFT_SKIP);
+                 glPixelStorei(GL_UNPACK_SKIP_ROWS, LEFT_SKIP);
+             }},
+            {"unpack-rows",
+             [](GLuint, GLuint)
+             {
+                 glPixelStorei(GL_UNPACK_ROW_LENGTH, LEFT_ROW_LENGTH);
+                 glPixelStorei(GL_UNPACK_ALIGNMENT, 8);
+             }},
+            {"pack-buffer", [](GLuint, GLuint buffer) { glBindBuffer(GL_PIXEL_PACK_BUFFER, buffer); }},
+            {"pack-rows-skips",
+             [](GLuint, GLuint)
+             {
+                 glPixelStorei(GL_PACK_ROW_LENGTH, LEFT_ROW_LENGTH);
+                 glPixelStorei(GL_PACK_SKIP_PIXELS, LEFT_SKIP);
+                 glPixelStorei(GL_PACK_SKIP_ROWS, LEFT_SKIP);
+                 glPixelStorei(GL_PACK_ALIGNMENT, 8);
+             }},
+        };
+
+        /// The pixel-transfer state GL holds now.
+        std::vector<GLint> ReadTransferState()
+        {
+            std::vector<GLint> values;
+            for (const GLenum name :
+                 {GL_PIXEL_UNPACK_BUFFER_BINDING, GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH, GL_UNPACK_SKIP_ROWS,
+                  GL_UNPACK_SKIP_PIXELS, GL_PIXEL_PACK_BUFFER_BINDING, GL_PACK_ALIGNMENT, GL_PACK_ROW_LENGTH,
+                  GL_PACK_SKIP_ROWS, GL_PACK_SKIP_PIXELS})
+            {
+                GLint value = 0;
+                glGetIntegerv(name, &value);
+                values.push_back(value);
+            }
+            return values;
+        }
+
+        void ClearLeftovers()
+        {
+            for (GLuint unit = 0; unit < SAMPLER_UNITS; ++unit)
+            {
+                glBindSampler(unit, 0);
+            }
+            glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            for (const GLenum name : {GL_UNPACK_ROW_LENGTH, GL_UNPACK_SKIP_ROWS, GL_UNPACK_SKIP_PIXELS,
+                                      GL_PACK_ROW_LENGTH, GL_PACK_SKIP_ROWS, GL_PACK_SKIP_PIXELS})
+            {
+                glPixelStorei(name, 0);
+            }
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+            glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        }
+
+        /// A fresh effect built, drawn, recoloured and drawn again with @p left in
+        /// force, then read back through CaptureUtil with it still in force: every
+        /// allocation, upload, sample and readback the library makes sees it.
+        bool DrawLeft(const StateScene &scene, const Leftover &left, HostTarget &target, const glm::ivec2 &origin,
+                      const std::vector<unsigned char> &prefill, CaptureUtil::Image &out, Tally &tally)
+        {
+            const glm::ivec2 size(FRAME_WIDTH, FRAME_HEIGHT);
+            GLuint sampler = 0;
+            GLuint buffer = 0;
+            glGenSamplers(1, &sampler);
+            glSamplerParameteri(sampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            glSamplerParameteri(sampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            // Too small for any image the library makes.
+            glGenBuffers(1, &buffer);
+            glBindBuffer(GL_PIXEL_UNPACK_BUFFER, buffer);
+            glBufferData(GL_PIXEL_UNPACK_BUFFER, 64, nullptr, GL_STREAM_DRAW);
+            glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+
+            SetGLDefaults();
+            ClearLeftovers();
+            left.set(sampler, buffer);
+            const std::vector<GLint> host = ReadTransferState();
+            std::unique_ptr<EdgeLightingEffect> effect = MakeEffect(scene, false);
+            effect->Render(target.GetId(), origin, size);
+            // The second ring overwrites the first in place, the other upload path.
+            Config recoloured = scene.config;
+            recoloured.neon.rects[0].colorStops = {Stop(0.0f, 1.0f, 0.8f, 0.1f), Stop(0.5f, 0.1f, 0.4f, 1.0f)};
+            effect->SetConfig(recoloured);
+            effect->Update(STEP);
+
+            // Cleared again after the upload, which leaves its own alignment set.
+            ClearLeftovers();
+            target.Upload(prefill);
+            ClearLeftovers();
+            left.set(sampler, buffer);
+            effect->Render(target.GetId(), origin, size);
+            const bool read = target.Read(out);
+            if (ReadTransferState() != host)
+            {
+                ++tally.stateFailures;
+                tally.note = "the host's pixel-transfer state was not given back";
+            }
+            ClearLeftovers();
+            glDeleteSamplers(1, &sampler);
+            glDeleteBuffers(1, &buffer);
+            return read;
+        }
+
+        /// Every leftover against the same frames drawn with none.
+        bool RunLeftovers(const StateScene &scene, const std::string &dumpDir, bool verbose)
+        {
+            HostTarget target;
+            const glm::ivec2 origin = ORIGIN_ALIGNED;
+            const std::vector<unsigned char> prefill = HostTarget::MakePrefill(origin);
+            CaptureUtil::Image owed;
+            bool allOk = true;
+            for (const Leftover &left : LEFTOVERS)
+            {
+                Tally tally;
+                CaptureUtil::Image got;
+                if (!DrawLeft(scene, left, target, origin, prefill, got, tally))
+                {
+                    std::fprintf(stderr, "neon-scale-check host: the host target failed to read back\n");
+                    ClearLeftovers();
+                    return false;
+                }
+                if (owed.pixels.empty())
+                {
+                    owed = got;
+                }
+                CompareToFrame(got, owed, prefill, origin, false, tally);
+                if (!dumpDir.empty() && tally.inside + tally.outside > 0)
+                {
+                    const std::string stem = dumpDir + "/state-" + scene.name + "-left-" + left.name;
+                    CaptureUtil::WritePNG(stem + "-host.png", got);
+                    CaptureUtil::WritePNG(stem + "-owed.png", owed);
+                }
+                Report(scene.name, (std::string("left ") + left.name).c_str(), tally, verbose, allOk);
+            }
+            return allOk;
+        }
+
         /// One renderer driven with NO effect - the host's scissor on and a
         /// hostile blend - against the same renderer in an effect under the
         /// same state: the frame must match and the host's state must come back.
@@ -578,7 +742,8 @@ namespace NeonScaleCheck
                 continue;
             }
             ++run;
-            const bool ok = RunScene(scene, dumpDir, verbose);
+            const bool drawState = RunScene(scene, dumpDir, verbose);
+            const bool ok = RunLeftovers(scene, dumpDir, verbose) && drawState;
             if (!ok)
             {
                 ++failed;
