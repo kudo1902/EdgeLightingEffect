@@ -67,3 +67,34 @@ TEST(ModulatorCycleTest, AcceptedSequenceEvaluatesAsBefore)
     EXPECT_FLOAT_EQ(seq.Evaluate(0.75), 3.0f);
     EXPECT_FLOAT_EQ(seq.Evaluate(1.25), 1.0f); // loops
 }
+
+// I134: a composite built over nothing evaluates as if the missing input were
+// neutral, instead of dereferencing null on the first frame.
+
+TEST(ModulatorNullInputTest, AMissingFactorCountsAsOne)
+{
+    auto two = std::make_shared<Constant>(2.0f);
+    EXPECT_FLOAT_EQ(Multiplier(two, nullptr).Evaluate(0.5), 2.0f);
+    EXPECT_FLOAT_EQ(Multiplier(nullptr, two).Evaluate(0.5), 2.0f);
+}
+
+TEST(ModulatorNullInputTest, AMissingTermCountsAsZero)
+{
+    auto two = std::make_shared<Constant>(2.0f);
+    EXPECT_FLOAT_EQ(Adder(two, nullptr).Evaluate(0.5), 2.0f);
+    EXPECT_FLOAT_EQ(Adder(nullptr, two).Evaluate(0.5), 2.0f);
+}
+
+TEST(ModulatorNullInputTest, ARemapOfNothingHoldsItsMinimum)
+{
+    EXPECT_FLOAT_EQ(Remap(nullptr, 3.0f, 7.0f).Evaluate(0.5), 3.0f);
+}
+
+TEST(ModulatorNullInputTest, ACompositeWithAMissingInputIsStillWalked)
+{
+    auto seq = std::make_shared<Sequence>();
+    auto m = std::make_shared<Multiplier>(nullptr, seq);
+    EXPECT_FALSE(m->Reaches(nullptr));
+    EXPECT_FALSE(seq->Append(m, 1.0f));
+    EXPECT_TRUE(seq->Append(std::make_shared<Adder>(nullptr, nullptr), 1.0f));
+}

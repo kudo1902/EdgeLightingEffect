@@ -65,6 +65,21 @@ namespace EdgeLighting
         float mValue;
     };
 
+    /// @brief @p input, or a @ref Constant of @p neutral in place of a null one,
+    ///        logged as an error under @p owner's name.
+    /// @details For a composite's constructor, which cannot refuse: a missing
+    ///          input then leaves the other one's value as it is, rather than
+    ///          being dereferenced on the first frame.
+    inline ModulatorPtr RequireInput(ModulatorPtr input, float neutral, const char *owner)
+    {
+        if (input)
+        {
+            return input;
+        }
+        LOG_E("%s: null input, a constant %g is used in its place", owner, static_cast<double>(neutral));
+        return std::make_shared<Constant>(neutral);
+    }
+
     /// @brief Periodic waveform shapes for @ref Oscillator.
     typedef enum class Waveform
     {
@@ -293,9 +308,10 @@ namespace EdgeLighting
     class Multiplier : public Modulator
     {
     public:
-        /// @param a First modulator.
-        /// @param b Second modulator.
-        Multiplier(ModulatorPtr a, ModulatorPtr b) : mA(std::move(a)), mB(std::move(b)) {}
+        /// @param a First modulator; null counts as 1 (@ref RequireInput).
+        /// @param b Second modulator, likewise.
+        Multiplier(ModulatorPtr a, ModulatorPtr b)
+            : mA(RequireInput(std::move(a), 1.0f, "Multiplier")), mB(RequireInput(std::move(b), 1.0f, "Multiplier")) {}
         float Evaluate(double time) const override { return mA->Evaluate(time) * mB->Evaluate(time); }
         bool Reaches(const Modulator *target) const override { return this == target || mA->Reaches(target) || mB->Reaches(target); }
 
@@ -308,9 +324,10 @@ namespace EdgeLighting
     class Adder : public Modulator
     {
     public:
-        /// @param a First modulator.
-        /// @param b Second modulator.
-        Adder(ModulatorPtr a, ModulatorPtr b) : mA(std::move(a)), mB(std::move(b)) {}
+        /// @param a First modulator; null counts as 0 (@ref RequireInput).
+        /// @param b Second modulator, likewise.
+        Adder(ModulatorPtr a, ModulatorPtr b)
+            : mA(RequireInput(std::move(a), 0.0f, "Adder")), mB(RequireInput(std::move(b), 0.0f, "Adder")) {}
         float Evaluate(double time) const override { return mA->Evaluate(time) + mB->Evaluate(time); }
         bool Reaches(const Modulator *target) const override { return this == target || mA->Reaches(target) || mB->Reaches(target); }
 
@@ -324,11 +341,12 @@ namespace EdgeLighting
     class Remap : public Modulator
     {
     public:
-        /// @param inner  Modulator whose [0,1]-ish output to rescale.
+        /// @param inner  Modulator whose [0,1]-ish output to rescale; null counts
+        ///               as 0, so the result holds @p outMin (@ref RequireInput).
         /// @param outMin Lower bound of the output range.
         /// @param outMax Upper bound of the output range.
         Remap(ModulatorPtr inner, float outMin, float outMax)
-            : mInner(std::move(inner)), mMin(outMin), mMax(outMax) {}
+            : mInner(RequireInput(std::move(inner), 0.0f, "Remap")), mMin(outMin), mMax(outMax) {}
         float Evaluate(double time) const override
         {
             float v = mInner->Evaluate(time);
