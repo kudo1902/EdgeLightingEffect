@@ -43,9 +43,9 @@ old fork survived.
 | state | items |
 | ----- | ----- |
 | open | V9, V16, V18, V29, V39, I13, I18, I82, I83, I84, I88, I92 |
-| open by decision - documented, audited or a known limit | V5, I5, I8, I25, I28, V17 |
+| open by decision - documented, audited or a known limit | V5, I5, I8, I25, I28, V17, I146 |
 | closed with the C ABI (removed 2026-12-20) | I91, I114 |
-| fixed or changed | every other V, I and R item, through the forty-first pass |
+| fixed or changed | every other V, I and R item, through the forty-second pass |
 
 The R items come from a re-read after the V and I fixes landed - see
 Second pass. V8 and V9 come from a later read of
@@ -792,12 +792,35 @@ went with the C ABI. V39, from the same pass, is open and stands above.
 - **I130** (LOW) - FIXED (504f275..3823727, C++ only: 64-bit versions, `Mesh::Upload` and `SetParams` bump only on a change, the segment table released on a failed fill, capture checks the context generation, `localtime_r`, `FormatString` never throws, the spotlight's latch, `textureLod` in the emission pass, no `atan(0, 0)` at the sun, an overflowing composed channel dropped, a NaN fade time shows the target, a fade dropped when the clock is sought before its start - the real V34 defect, the seed itself was right - duplicate shape ids renumbered, the equality derivation keyed by offset. Already fixed: the moved-from texture, `AlternatingSign`, the `neon-blit.frag` comment. Skipped: the C-only items, since the C ABI is deprecated) - twenty small items, listed in the report so they are not
   found again.
 
+### Items I145, I146, V42 and V43 (the second 2026-12-26 audit)
+
+*From the forty-second pass, a read of `8262c0e8` with a sanitizer fuzzer (410 seeds)
+and every GL gate, all of which passed.* All were reproduced; I146 is open by
+decision. Next free ids: I147, V44.
+
+- **V42** (HIGH) - FIXED (23c438b9) - an arc whose `start` was negative, or whose
+  `start + length` passed 2, went partly or wholly dark: `arcInside` in the emission
+  pre-pass looks one lap ahead only, where the filament and the coverage table wrap.
+  At `start` 2 nothing was drawn. The start is now reduced to [0, 1) there.
+- **V43** (MEDIUM) - FIXED (ed8e4a62) - a base-ring colour stop outside [0, 1] did not wrap,
+  though documented to: its ramp became a hard edge. An infinite position, which
+  `SetConfig` turns into the largest float, made NaN colours and an undefined cast to
+  a byte. `BakeRing` now moves such a stop in by whole laps (`SortRingStops`).
+- **I145** (LOW) - FIXED (d7e6be8a) - `Clock::SetTime` and `Animation::SetElapsed` stored a
+  value that is not finite, and `SetProgress` a NaN: a one-shot then never completed
+  and a loop's elapsed time stayed NaN. All three refuse it, log it and return false.
+- **I146** (LOW) - OPEN BY DECISION (owner, 2026-12-26: leave it) -
+  `AnimationGroup::IsPlaying` stays true after every child has finished, its
+  `GetProgress` passes 1 and its own `OnComplete` never fires. The class comment
+  says the state is derived from the children, a later one that it is the last
+  command broadcast; the code does the second.
+
 ### Items I139 to I144 and V41 (the 2026-12-26 audit)
 
 *From the forty-first pass, a second read of the merged tree (`7c3ff81a`) with a
 fuzzer that also drives animations, layer order, clock jumps, lost contexts and
 failing allocations (140 seeds, no crash and no stale frame).* All are closed; I139
-and I140 were reproduced first. Next free ids: I145, V42.
+and I140 were reproduced first.
 
 - **I139** (HIGH, reproduced) - FIXED (f1876b03) - `DropletsRenderer` uploaded its band
   from `OnConfigChanged`, and the neon and the debug strip their colour ring from

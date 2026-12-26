@@ -1142,3 +1142,17 @@ and arguments. What changes:
   refused: make the call after `Update` returns.
 - **Droplets may move by one level on a handful of pixels** (3 bytes of
   44 million over 18 frames).
+
+## 30. Positions outside one lap wrap (2026-12-26)
+
+**Nothing to do** for a host whose positions are in [0, 1]. What changes:
+
+- **An arc's `start` may be any value.** A negative one, or one past a lap, drew the
+  arc partly or wholly dark. A host that wrapped it by hand may stop.
+- **A base-ring colour stop outside [0, 1] wraps**, except that 1 stays the ring's end.
+  It used to stretch the ramp toward it. The stops of an arc or a segment do not wrap,
+  as before.
+- **`Clock::SetTime`, `Animation::SetElapsed` and `Animation::SetProgress` return
+  `bool`**: false, logged, for a time that is not finite (for `SetProgress`, a NaN),
+  and the old one is kept. `SetProgress` also returns false, without a log, where the
+  duration is 0. A negative elapsed and a progress outside [0, 1] are still pulled in.
