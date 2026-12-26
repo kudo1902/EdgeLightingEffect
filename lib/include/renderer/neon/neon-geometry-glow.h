@@ -222,6 +222,25 @@ namespace EdgeLighting
             return t.haloScale * halo + t.bloomScale * bloom;
         }
 
+        /// The crossing of a bound that falls with distance, to 0.25 px and on the
+        /// dark side: @p isDark is false at @p lo and true at the returned value.
+        /// Past about 4.2e6 px two neighbouring floats are further apart than that,
+        /// so it also ends when no float is left between the two.
+        template <typename IsDark>
+        inline float BisectFallingBound(float lo, float hi, const IsDark &isDark)
+        {
+            while (hi - lo > 0.25f)
+            {
+                const float mid = 0.5f * (lo + hi);
+                if (mid <= lo || mid >= hi)
+                {
+                    break;
+                }
+                (isDark(mid) ? hi : lo) = mid;
+            }
+            return hi;
+        }
+
         /// How deep inside the rect edge, in full-res px, the glow can still write a
         /// non-zero pixel, for an emission of at most @p emission
         /// (@ref GetGlowEmissionBound): where the glow quad's interior hole is cut.
@@ -275,21 +294,7 @@ namespace EdgeLighting
             {
                 return CUTOFF_DISABLED_SIZE;
             }
-            float lo = reach;
-            float hi = halfMin;
-            while (hi - lo > 0.25f)
-            {
-                const float mid = 0.5f * (lo + hi);
-                if (bound(mid) <= level)
-                {
-                    hi = mid;
-                }
-                else
-                {
-                    lo = mid;
-                }
-            }
-            return hi;
+            return BisectFallingBound(reach, halfMin, [&](float depth) { return bound(depth) <= level; });
         }
 
         /// How far outside a corner arc's circle, in the px space of @p scale,
@@ -319,19 +324,8 @@ namespace EdgeLighting
                     return CUTOFF_DISABLED_SIZE * scale;
                 }
             }
-            while (hi - lo > 0.25f)
-            {
-                const float mid = 0.5f * (lo + hi);
-                if (GetCornerArcBound(terms, mid) <= budget)
-                {
-                    hi = mid;
-                }
-                else
-                {
-                    lo = mid;
-                }
-            }
-            return hi * scale;
+            return scale * BisectFallingBound(lo, hi, [&](float distance)
+                                              { return GetCornerArcBound(terms, distance) <= budget; });
         }
     } // namespace NeonGeometry
 } // namespace EdgeLighting

@@ -198,6 +198,41 @@ TEST(NeonGeometryLimitsTest, ScaledExtentIsAtLeastOneAndNeverOverflows)
 }
 
 // ---------------------------------------------------------------------------
+// I131: the solve for the corner skip ends where floats are a pixel apart
+// ---------------------------------------------------------------------------
+
+TEST(NeonGeometryLimitsTest, CornerSkipSolveEndsWhereFloatsAreCoarserThanItsTolerance)
+{
+    // Arrange: legal settings whose crossing lies past 4.2M px, where two
+    // neighbouring floats are more than the solve's 0.25 px apart. A
+    // regression here does not fail, it hangs until ctest's timeout.
+    const float glowRadii[] = {80.0f, 2000.0f, kPixelLimit};
+    for (const float glowRadius : glowRadii)
+    {
+        for (const float emission : {330.0f, 1000.0f, 1.0e6f})
+        {
+            InstanceConfig config = MakeConfig(600, 400, 24, 1.0f);
+            config.neon.glowRadius = glowRadius;
+            config.neon.bloomStrength = kGainLimit;
+
+            // Act
+            const float skip = GetCornerSkip(config, 1.0f, emission);
+            const float inner = GetGlowInnerReach(config, 1.0f, emission);
+
+            // Assert: where the arc is cut its light is under the budget, unless
+            // the solve gave up on cutting it
+            EXPECT_TRUE(std::isfinite(skip) && std::isfinite(inner));
+            EXPECT_GT(skip, 0.0f);
+            if (skip != CUTOFF_DISABLED_SIZE)
+            {
+                const GlowBoundTerms terms = GetGlowBoundTerms(config, 1.0f, emission);
+                EXPECT_LE(GetCornerArcBound(terms, skip), 0.25f * GetGlowInvisibleLevel());
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // V40: the filament's CPU extent against the shader's expression
 // ---------------------------------------------------------------------------
 
