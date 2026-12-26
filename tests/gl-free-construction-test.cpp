@@ -157,6 +157,39 @@ TEST(GlFreeConstructionTest, AddingEveryBuiltInRendererGeneratesNoGlObject)
     EXPECT_EQ(gDeletes, 0);
 }
 
+// The order a host with its GL on another thread uses: the layers, its real
+// config and a tick, all before Initialize. A default config would prove
+// nothing - the rebuilds run only for a shape that moved.
+TEST(GlFreeConstructionTest, SettingAConfigAndUpdatingBeforeInitializeGeneratesNoGlObject)
+{
+    StubScope stubs;
+    {
+        EdgeLightingEffect effect;
+        for (RendererId id : EdgeLightingEffect::GetDefaultLayerOrder())
+        {
+            EXPECT_TRUE(effect.AddRenderer(id));
+        }
+        Config config;
+        config.shapes[0].geometry.position = {5.0f, 5.0f};
+        config.shapes[0].geometry.width = 777.0f;
+        config.neon.enable = true;
+        config.droplets.enable = true;
+        config.droplets.bandWidth = 33.0f;
+        config.lensFlare.enable = true;
+        config.spotlight.enable = true;
+        config.spotlight.lamps.resize(2);
+        config.debug.enable = true;
+        config.debug.showGradientLUT = true;
+        effect.SetConfig(config);
+        effect.Update(0.016f);
+        effect.Update(0.016f);
+        EXPECT_EQ(gGenVertexArrays, 0);
+        EXPECT_EQ(gGenBuffers, 0);
+        EXPECT_EQ(gGenTextures, 0);
+    }
+    EXPECT_EQ(gDeletes, 0);
+}
+
 TEST(GlFreeConstructionTest, EffectBuildsEveryBuiltInRendererAndInitializeRefusesWithoutGlad)
 {
     if (glad_glGetString != nullptr)

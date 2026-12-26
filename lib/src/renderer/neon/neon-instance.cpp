@@ -186,8 +186,14 @@ namespace EdgeLighting
         // The fade is the config's overlay evaluated at the CLOCK's time. A frame
         // of it re-uploads the ring, which moves the version the emission table's
         // key names; a ring that did not move uploads nothing.
+        //
+        // Not before Initialize, which uploads it at mClockTime: with no context the
+        // upload goes nowhere, and the ring would still count as shown.
         mClockTime = time;
-        NeonInputs::ShowGradientRing(*this, config);
+        if (mInitialized)
+        {
+            NeonInputs::ShowGradientRing(*this, config);
+        }
 
         // Give the glow coverage table back once nothing has read it for
         // GLOW_COVER_RELEASE_SECONDS. Here and not in Render, which must not delete
