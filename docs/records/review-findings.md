@@ -45,7 +45,7 @@ old fork survived.
 | open | V9, V16, V18, V29, V39, I13, I18, I82, I83, I84, I88, I92 |
 | open by decision - documented, audited or a known limit | V5, I5, I8, I25, I28, V17 |
 | closed with the C ABI (removed 2026-12-20) | I91, I114 |
-| fixed or changed | every other V, I and R item, through the fortieth pass |
+| fixed or changed | every other V, I and R item, through the forty-first pass |
 
 The R items come from a re-read after the V and I fixes landed - see
 Second pass. V8 and V9 come from a later read of
@@ -492,7 +492,7 @@ the colour, as the spotlight's blit gates on an empty texel); the third is a
 statement in `glow-inner-reach.md` that the bound is "within the dither"
 rather than "no pixel".
 
-### I83. What the library leaves changed in the host's GL state is not documented - OPEN
+### I83. The bindings a frame leaves changed are not given back - OPEN
 
 *From the Thirty-fourth pass, narrowed by D4 (2026-12-17).*
 
@@ -501,19 +501,20 @@ colour mask, culling, depth, stencil and scissor and puts them back
 (`SetRestoreHostState`), so the library neither assumes them nor leaves them
 changed. What `PipelineState` does not capture is listed in `pipeline-state.h`.
 
-What is left is not listed anywhere a host would look:
+**Narrowed again (2026-12-26, I141's commit).** Both lists it asked for are settled:
 
-- **Left changed by a frame:** the vertex array, `GL_ARRAY_BUFFER` and program
-  bindings, the textures on the units the library uses and which unit is active,
-  and the uniform-buffer binding points.
-- **Assumed:** no `GL_PIXEL_UNPACK_BUFFER` bound and default unpack state, since
-  `BaseLUT::Upload` hands GL a client pointer, which a bound unpack buffer turns
-  into an offset.
+- **Left changed by a frame** is on `SetRestoreHostState`: the program, vertex array,
+  array buffer and texture bindings, the sampler objects of units 0 to 12, the active
+  unit, and uniform-buffer binding points 0 to 5.
+- **Assumed** is now nothing: `PixelStoreScope` holds the transfer state round every
+  upload, allocation and readback. This half was worse than recorded here: a small
+  unpack buffer made framebuffer allocations fail, and a pack row length wrote out of
+  bounds in a capture.
 
-A host whose GL layer caches bindings, as DALi's does, draws its next frame on
-stale assumptions. The fix is both lists in the documentation of
-`EdgeLightingEffect::Render`; whether to restore the bindings too is a measurement
-on the target.
+What is left is the one question that needs a device: whether to restore the bindings
+too. A host whose GL layer caches them, as DALi's does, draws its next frame on stale
+assumptions unless it resets its cache, and the cost of reading them back each frame
+has to be measured on the target.
 
 ### I84. The embedded shader text is 85% comments - OPEN
 
@@ -653,7 +654,7 @@ with the 2026-10-09 docs cleanup), I13 from the fourth, and I18 from the sixth:
 | I80 | fixed | the C ABI refuses non-finite float arguments and non-positive preset durations |
 | I81 | fixed | uniform lookups key on a string_view into names stored once; no allocation per call |
 | [I82](#i82-the-output-dither-is-added-where-the-glow-is-0---open) | open | the output dither is added where the glow is an exact 0: noise over the host's pixels on a non-8-bit target, no blend skip, and the "changes no pixel" proofs of the interior hole and the corner skip predate it |
-| [I83](#i83-what-the-library-leaves-changed-in-the-hosts-gl-state-is-not-documented---open) | open | the GL state a frame leaves changed (VAO and array buffer, program 0, texture units 0-7, uniform-buffer bindings 0-3, blending on) is undocumented, and unpack state and the read framebuffer are assumed without being listed |
+| [I83](#i83-the-bindings-a-frame-leaves-changed-are-not-given-back---open) | open | a frame leaves its program, vertex array, buffer, texture, sampler and uniform-buffer bindings; they are documented since 2026-12-26 and the transfer state is handled, so what is left is whether to restore them, a measurement on a device |
 | [I84](#i84-the-embedded-shader-text-is-85-comments---open) | open | 692 KB of embedded shader source is 85% comments (`neon-tuning.h`'s ~50 KB of prose in each of seven neon sources); a configure-time strip would cut library size and driver lexing, and clear MSVC's 16 KB literal limit |
 | V33 | fixed | an HSV or HSL blend toward an achromatic stop took its hue as 0 and swept toward red; an achromatic endpoint (saturation 0, or HSV value 0) now takes the other stop's hue - blue -> white HSV mid (1.0, 0.5, 1.0) -> (0.5, 0.5, 1.0); RGB unchanged |
 | V34 | fixed | the colour cross-fade restarted on every bake, so a stop edited each frame lagged (23% of a one-second drag shown at its end); a fade retargeted in flight now chases the new target exponentially at a time constant of a third of the duration - lag 0.77 -> 0.09; a change from rest keeps the smoothstep |
@@ -688,7 +689,7 @@ those items changes a pixel.
 *From the fortieth pass, a read of the whole tree at `f97c8cce` with a config
 fuzzer (66 seeds, a long-lived effect against a fresh one) and the tests and gates
 under the address and undefined-behaviour sanitizers.* All are closed. The three
-marked HIGH were reproduced as a hang or a crash first. Next free ids: I139, V41.
+marked HIGH were reproduced as a hang or a crash first.
 
 - **I131** (HIGH, reproduced) - FIXED (b0c1dca6: one `BisectFallingBound` for both
   solves, ending when no float lies between its two ends) - `GetCornerSkip` never
@@ -790,3 +791,31 @@ went with the C ABI. V39, from the same pass, is open and stands above.
   though it says so, no warning flags on first-party targets.
 - **I130** (LOW) - FIXED (504f275..3823727, C++ only: 64-bit versions, `Mesh::Upload` and `SetParams` bump only on a change, the segment table released on a failed fill, capture checks the context generation, `localtime_r`, `FormatString` never throws, the spotlight's latch, `textureLod` in the emission pass, no `atan(0, 0)` at the sun, an overflowing composed channel dropped, a NaN fade time shows the target, a fade dropped when the clock is sought before its start - the real V34 defect, the seed itself was right - duplicate shape ids renumbered, the equality derivation keyed by offset. Already fixed: the moved-from texture, `AlternatingSign`, the `neon-blit.frag` comment. Skipped: the C-only items, since the C ABI is deprecated) - twenty small items, listed in the report so they are not
   found again.
+
+### Items I139 to I144 and V41 (the 2026-12-26 audit)
+
+*From the forty-first pass, a second read of the merged tree (`7c3ff81a`) with a
+fuzzer that also drives animations, layer order, clock jumps, lost contexts and
+failing allocations (140 seeds, no crash and no stale frame).* All are closed; I139
+and I140 were reproduced first. Next free ids: I145, V42.
+
+- **I139** (HIGH, reproduced) - FIXED (f1876b03) - `DropletsRenderer` uploaded its band
+  from `OnConfigChanged`, and the neon and the debug strip their colour ring from
+  `Update`, before `Initialize`: a call through null when glad is not loaded. I115's
+  test used a default config, for which none of them has anything to build.
+- **I140** (HIGH, reproduced) - FIXED (f1876b03, the same guard) - with glad loaded and
+  no context current, that upload went nowhere and the ring counted as shown: the
+  frame's summed light was 39.7M against 71.5M, with no error, for good.
+- **I141** (MEDIUM, reproduced) - FIXED (114e5f42) - a host's sampler object on a unit
+  the library samples replaced the texture's own filter; most of the frame changed.
+  The same commit closed I83's transfer-state half.
+- **I142** (LOW, reproduced) - FIXED (855d3502) - a buffer that kept failing to
+  allocate wrote three error lines a frame.
+- **V41** (LOW, read, never seen) - FIXED (2146534c) - `droplets.frag` used
+  `smoothstep` with reversed edges, and equal ones past a trail's tip, and the flare's
+  ring took `pow` of a negative base for a `ghostSize` under 0.6; GLSL defines
+  neither. The ring is 0 there, which is what the M2 drew.
+- **I143** (LOW) - FIXED (154e01d9) - the refusal of a structural call from an
+  animation's callback blamed a renderer's.
+- **I144** (LOW, reproduced) - FIXED (e20e13a0) - `AnimationGroup::Add` took the same
+  child twice, which then ran at double speed.

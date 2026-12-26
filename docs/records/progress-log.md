@@ -5,6 +5,32 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-26 - The second audit's findings fixed
+
+A read-only audit of the merged tree (`7c3ff81a`) found seven faults; all are fixed
+(owner: "fix all seven"), one commit each but the first two, which share a guard:
+I139 to I144 and V41 in
+[`review-findings.md`](review-findings.md#items-i139-to-i144-and-v41-the-2026-12-26-audit).
+What a host sees is in
+[upgrade notes section 29](../guides/upgrade-notes.md#29-a-host-may-set-up-before-gl-and-leave-gl-state-set-2026-12-26).
+
+- **The two serious ones** were GL calls before `Initialize`, from `OnConfigChanged`
+  and `Update`: a crash with glad not loaded, and a neon without its colours, with no
+  error, when it was loaded and no context was current.
+- **The host's leftovers are cleared rather than documented**: a sampler object where
+  a texture is bound, the pixel-transfer state round every upload, allocation and
+  readback ([why](../guides/internals.md#what-a-host-leaves-bound)). I83 keeps only
+  the question of restoring bindings, which needs a device.
+- **New in the `host` gate**: the `left ...` cases, whole frames under each leftover.
+  They fail on the tree before.
+
+The 306 images of the cover set and all 133 presets are byte-identical to a build of
+`7c3ff81a`; the droplets, compared apart, moved 3 bytes of 44 million by one level.
+ctest passes 680/680, every GL gate passes, the 654 unit tests are clean under the
+address and undefined-behaviour sanitizers, and 30 new fuzzer seeds, 10 with failing
+allocations, show no stale frame. Not timed: the one extra GL call per texture bind.
+V41 has no automatic check, since no GPU here shows it.
+
 ## 2026-12-26 - The deep review's findings fixed
 
 A read of the whole tree, a config fuzzer and the sanitizers (2026-12-25) found
