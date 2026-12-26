@@ -323,7 +323,19 @@ namespace EdgeLighting
         ///          NOT change state or trigger @ref OnComplete on its own -
         ///          the next @ref Update tick will complete a one-shot whose
         ///          elapsed has crossed @ref GetDuration.
-        void SetElapsed(double elapsed) { mElapsed = std::max(0.0, elapsed); }
+        /// @param elapsed Seconds; a negative value counts as 0.
+        /// @return false, changing nothing and logging, for an @p elapsed that is
+        ///         not finite: a looping animation would stay at NaN.
+        bool SetElapsed(double elapsed)
+        {
+            if (!std::isfinite(elapsed))
+            {
+                LOG_E("Animation::SetElapsed: %f is refused (it must be finite); elapsed kept at %f", elapsed, mElapsed);
+                return false;
+            }
+            mElapsed = std::max(0.0, elapsed);
+            return true;
+        }
 
         /// @brief Normalised playback position in @c [0, 1].
         /// @details @c elapsed / @c duration - the reciprocal of a duration
@@ -349,14 +361,22 @@ namespace EdgeLighting
         ///          a @c ONE_SHOT animation set past its end still needs an
         ///          @ref Update tick to fire @ref OnComplete. No-op when
         ///          @ref GetDuration is 0 (modulator owns its periodicity).
-        void SetProgress(float progress)
+        /// @return false, changing nothing, where @ref GetDuration is 0 or
+        ///         @p progress is NaN (logged): a one-shot would never complete.
+        bool SetProgress(float progress)
         {
             const float d = GetDuration();
             if (d <= 0.0f)
             {
-                return;
+                return false;
+            }
+            if (std::isnan(progress))
+            {
+                LOG_E("Animation::SetProgress: NaN is refused; elapsed kept at %f", mElapsed);
+                return false;
             }
             mElapsed = static_cast<double>(std::clamp(progress, 0.0f, 1.0f)) * static_cast<double>(d);
+            return true;
         }
 
         // --- Identity ----------------------------------------------------

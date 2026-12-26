@@ -80,7 +80,18 @@ namespace EdgeLighting
 
         /// @brief Jump to an explicit time value.
         /// @param time New clock time in seconds (useful for scrubbing/testing).
-        void SetTime(double time) { mTime = time; }
+        /// @return false, keeping the old time and logging, for a @p time that is not
+        ///         finite: no later @ref Update would bring the clock back.
+        bool SetTime(double time)
+        {
+            if (!std::isfinite(time))
+            {
+                LOG_E("Clock::SetTime: %f is refused (it must be finite); time kept at %f", time, mTime);
+                return false;
+            }
+            mTime = time;
+            return true;
+        }
 
         /// @brief Current accumulated time in seconds.
         double GetTime() const { return mTime; }
