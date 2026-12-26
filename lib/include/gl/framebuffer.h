@@ -4,11 +4,14 @@
 #include "core/gl-context.h"
 #include "gl/gl-header.h"
 #include "gl/gl-state.h"
+#include "gl/pixel-store-scope.h"
 #include "gl/version-stamp.h"
 #include "renderer/frame-context.h"
 #include "util/log-util.h"
+#include <algorithm>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace EdgeLighting
 {
@@ -54,7 +57,9 @@ namespace EdgeLighting
               mInternalFormat(other.mInternalFormat),
               mFilter(other.mFilter),
               mName(std::move(other.mName)),
-              mStamp(std::move(other.mStamp))
+              mStamp(std::move(other.mStamp)),
+              mLoggedFailures(std::move(other.mLoggedFailures)),
+              mLoggedFailuresGeneration(other.mLoggedFailuresGeneration)
         {
             for (int i = 0; i < MAX_COLOR_ATTACHMENTS; ++i)
             {
@@ -86,6 +91,8 @@ namespace EdgeLighting
                 mFilter = other.mFilter;
                 mName = std::move(other.mName);
                 mStamp = std::move(other.mStamp);
+                mLoggedFailures = std::move(other.mLoggedFailures);
+                mLoggedFailuresGeneration = other.mLoggedFailuresGeneration;
                 other.mFbo = 0;
                 other.mAttachmentCount = 1;
                 other.mWidth = 0;
@@ -96,8 +103,9 @@ namespace EdgeLighting
 
         /// Allocates or resizes the attachment(s) to @p width x @p height; a no-op
         /// when the size, format, filter and attachment count all match, so it is
-        /// safe every frame. A change of any of them reallocates. Logs a warning
-        /// with the FBO's name if the result is incomplete.
+        /// safe every frame. A change of any of them reallocates. A failure is
+        /// logged once per format, with the FBO's name, until an allocation
+        /// succeeds: a caller may ask again every frame.
         ///
         /// @p colorAttachments (1 to @ref MAX_COLOR_ATTACHMENTS) are attached at
         /// @c GL_COLOR_ATTACHMENT0 + i, with @c glDrawBuffers set once at creation
@@ -149,8 +157,11 @@ namespace EdgeLighting
                 glGetIntegerv(GL_MAX_DRAW_BUFFERS, &maxDrawBuffers);
                 if (colorAttachments > maxAttachments || colorAttachments > maxDrawBuffers)
                 {
-                    LOG_E("Framebuffer[%s]: %d attachments requested, driver allows %d attachments / %d draw buffers.",
-                          mName.c_str(), colorAttachments, maxAttachments, maxDrawBuffers);
+                    if (isNewFailure(internalFormat))
+                    {
+                        LOG_E("Framebuffer[%s]: %d attachments requested, driver allows %d attachments / %d draw buffers.",
+                              mName.c_str(), colorAttachments, maxAttachments, maxDrawBuffers);
+                    }
                     return false;
                 }
             }
@@ -173,6 +184,9 @@ namespace EdgeLighting
 
             mGeneration = GLContext::Generation();
             glGenTextures(colorAttachments, mTextures);
+            // With a host's unpack buffer bound the null pointer below would be an
+            // offset into it, and the allocation would fail or copy from it.
+            const PixelStoreScope pixelStore(PixelStoreScope::Direction::UNPACK);
             for (int i = 0; i < colorAttachments; ++i)
             {
                 glBindTexture(GL_TEXTURE_2D, mTextures[i]);
@@ -205,8 +219,12 @@ namespace EdgeLighting
 
             if (status != GL_FRAMEBUFFER_COMPLETE)
             {
-                LOG_E("Framebuffer[%s] incomplete after resize to %dx%d (status=0x%x).",
-                      mName.c_str(), width, height, status);
+                if (isNewFailure(internalFormat))
+                {
+                    LOG_E("Framebuffer[%s] incomplete after resize to %dx%d (format=0x%x, status=0x%x); "
+                          "not logged again until an allocation succeeds.",
+                          mName.c_str(), width, height, static_cast<unsigned>(internalFormat), status);
+                }
                 destroy();
                 return false;
             }
@@ -216,6 +234,7 @@ namespace EdgeLighting
             mInternalFormat = internalFormat;
             mFilter = filter;
             mAttachmentCount = colorAttachments;
+            mLoggedFailures.clear();
             mStamp.Bump();
             LOG_I("Framebuffer[%s] sized to %dx%d (id=%u, tex=%u, attachments=%d).",
                   mName.c_str(), mWidth, mHeight, mFbo, mTextures[0], mAttachmentCount);
@@ -346,11 +365,13 @@ namespace EdgeLighting
         /// Binds colour attachment @p attachment (default 0) to texture unit
         /// @p unit (default GL_TEXTURE0) for sampling in a subsequent pass. An
         /// attachment this framebuffer does not have binds texture 0, so a
-        /// bad index samples black rather than another attachment.
+        /// bad index samples black rather than another attachment. A sampler
+        /// object on the unit is unbound, as by @ref Texture2D::Bind.
         void BindTexture(GLuint unit = 0, int attachment = 0) const
         {
             glActiveTexture(GL_TEXTURE0 + unit);
             glBindTexture(GL_TEXTURE_2D, GetTextureId(attachment));
+            glBindSampler(unit, 0);
         }
 
         bool IsValid() const
@@ -413,6 +434,23 @@ namespace EdgeLighting
         void SetName(const char *name) { mName = name ? name : "unnamed"; }
 
     private:
+        /// Whether a failure to allocate @p internalFormat has not been logged since
+        /// the last success or in this context; it counts as logged from here on.
+        bool isNewFailure(GLint internalFormat)
+        {
+            if (mLoggedFailuresGeneration != GLContext::Generation())
+            {
+                mLoggedFailures.clear();
+                mLoggedFailuresGeneration = GLContext::Generation();
+            }
+            if (std::find(mLoggedFailures.begin(), mLoggedFailures.end(), internalFormat) != mLoggedFailures.end())
+            {
+                return false;
+            }
+            mLoggedFailures.push_back(internalFormat);
+            return true;
+        }
+
         /// Names from a lost context are forgotten, never deleted, and the
         /// object goes back to the state of one never allocated.
         void forgetIfStale() const
@@ -476,6 +514,8 @@ namespace EdgeLighting
         mutable GLint mFilter = GL_LINEAR;        ///< Tracked for the same reason.
         std::string mName = "unnamed";
         Stamp mStamp; ///< See @ref GetStamp.
+        std::vector<GLint> mLoggedFailures; ///< Formats whose failure is logged; see @ref isNewFailure.
+        uint64_t mLoggedFailuresGeneration = 0;
     };
 
     /// Put the caller's target back: the framebuffer AND the viewport box the

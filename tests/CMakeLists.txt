@@ -66,6 +66,7 @@ add_executable(edge-lighting-tests
     uniform-test.cpp
     pipeline-state-test.cpp
     gl-state-test.cpp
+    pixel-store-scope-test.cpp
     neon-shade-uniforms-test.cpp
     neon-rect-block-test.cpp
     neon-batch-cells-test.cpp
@@ -73,6 +74,7 @@ add_executable(edge-lighting-tests
     effect-reentry-test.cpp
     shape-reference-test.cpp
     format-tier-walk-test.cpp
+    framebuffer-failure-log-test.cpp
     debug-hue-phase-test.cpp
     neon-instance-retry-test.cpp
     neon-registry-claim-test.cpp

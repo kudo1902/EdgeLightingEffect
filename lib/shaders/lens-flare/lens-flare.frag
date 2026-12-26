@@ -135,7 +135,9 @@ vec3 circle(vec2 p, float size, float dist, vec2 sunUV, vec3 color)
     {
         float l  = sqrt(lr2) + size * FLARE_RING_L_BIAS;
         float sl = sin(l * 30.0);
-        if (sl > uRingFloor)
+        // No ring at or below the shift: a uGhostSize under 0.6 puts l there near
+        // the centre, where pow would take a negative base, which is undefined.
+        if (sl > uRingFloor && l > FLARE_RING_SHIFT)
         {
             c1 = max(FLARE_RING_BIAS - pow(l - FLARE_RING_SHIFT, FLARE_RING_EXP) + sl, 0.0) * 3.0;
         }

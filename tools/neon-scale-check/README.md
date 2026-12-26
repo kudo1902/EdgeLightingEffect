@@ -1114,6 +1114,16 @@ phases. `direct-neon`, `direct-lens-flare`, `direct-spotlight` and
 effect, and the host's state must come back. Before D4 every one of these
 cases failed (81 FAIL lines on the parent, `9c3ed7b`).
 
+The `left ...` cases cover what a host can leave that is no draw's state: a
+nearest-filter sampler object on units 0 to 15, a 64-byte buffer on the unpack or
+the pack binding, and a row length, an alignment of 8 or skips in either
+direction. Each is set before the effect is built and stays set to the readback,
+over two frames whose colours differ, so every allocation, both upload paths,
+every sampled texture and `CaptureUtil` run under it. The frame must equal the
+one drawn with nothing left, and the transfer state must read back as it was set.
+A sampler object is not given back (`SetRestoreHostState` says so), so that is
+not checked.
+
 ### Where `gl_FragCoord` is read (the C1 note)
 
 A shader that draws the caller's target reads window coordinates, which a host

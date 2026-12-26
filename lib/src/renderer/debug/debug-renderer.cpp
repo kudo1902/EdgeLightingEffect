@@ -140,8 +140,9 @@ namespace EdgeLighting
         // This renderer's own copy of the ring at the clock's time: a pure function
         // of (stops, overlay, time), the same one the neon evaluates. Only while
         // the strip is on screen, since nothing else samples it.
+        // Not before Initialize, which uploads it: there may be no GL yet.
         mClockTime = ctx.clockTime;
-        if (IsStripVisible(config))
+        if (IsStripVisible(config) && mLUTDebugShader.IsValid())
         {
             showRing(config);
         }

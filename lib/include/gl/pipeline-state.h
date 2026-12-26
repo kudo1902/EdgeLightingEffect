@@ -26,7 +26,9 @@ namespace EdgeLighting
     /// offset, @c GL_RASTERIZER_DISCARD, alpha-to-coverage and sample coverage,
     /// dither, indexed per-draw-buffer blend and masks (polygon mode and sRGB
     /// framebuffers are not in GLES 3.0). The viewport and framebuffer are the
-    /// effect's own; the program, vertex array and bindings are bound per draw.
+    /// effect's own; the program, vertex array and bindings are bound per draw,
+    /// a unit's sampler object is unbound where a texture is bound, and the
+    /// pixel-transfer state is held by @ref PixelStoreScope.
     typedef struct PipelineState
     {
         // Blend (GL_BLEND factors and equations are two pairs: colour and alpha).

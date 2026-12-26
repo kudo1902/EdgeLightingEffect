@@ -85,7 +85,15 @@ vec2  gHalfSize;    ///< Rect half-extents in px.
 vec2  gRectLocal;   ///< This fragment's position in rect-local px.
 float gRuns;        ///< 1 where the band runs vertically, 0 where horizontal.
 
+/// Rising ramp. Needs a < b: GLSL leaves smoothstep undefined for reversed or
+/// equal edges, so a falling one is @ref Fall.
 #define S(a, b, t) smoothstep(a, b, t)
+
+/// Falling ramp: 1 at or below @p lo, 0 at or above @p hi, for lo < hi.
+float Fall(float lo, float hi, float t) {
+    float k = clamp((hi - t) / (hi - lo), 0.0, 1.0);
+    return k * k * (3.0 - 2.0 * k);
+}
 
 // ---------------------------------------------------------------------------
 // Hash helpers
@@ -102,7 +110,7 @@ float N(float t) {
 }
 
 float Saw(float b, float t) {
-    return S(0.0, b, t) * S(1.0, b, t);
+    return S(0.0, b, t) * Fall(b, 1.0, t);
 }
 
 float sdRoundBox(vec2 p, vec2 b, float r) {
@@ -153,7 +161,7 @@ float BandAcross(vec2 localPx) {
 float BandFade(vec2 offsetPx, float radiusPx) {
     float aC = BandAcross(gRectLocal - offsetPx);
     float r = clamp(radiusPx / gBandWidth, 0.02, 0.45);
-    return S(-r, r, aC) * S(1.0 + r, 1.0 - r, aC);
+    return S(-r, r, aC) * Fall(1.0 - r, 1.0 + r, aC);
 }
 
 // ---------------------------------------------------------------------------
@@ -200,7 +208,7 @@ vec2 DropLayer(vec2 uv, float t, float uvToPx) {
     // it yields the HEAD's fade. The trail reuses it, so a tail does not outlive
     // its drop.
     float headFade = BandFade((st - p) * a.yx * cellWidthPx, 0.4 * cellWidthPx);
-    float mainDrop = S(0.4, 0.0, d) * headFade;
+    float mainDrop = Fall(0.0, 0.4, d) * headFade;
 
     // Trail length: to the top of the cell on a vertical run, TRAIL_FLAT_SPAN of
     // the band's thickness on a horizontal one, in pixels, so it is the same for
@@ -209,18 +217,21 @@ vec2 DropLayer(vec2 uv, float t, float uvToPx) {
     float flatPx = min(TRAIL_FLAT_SPAN * gBandWidth, TRAIL_FLAT_DROPS * 0.8 * cellWidthPx);
     float flatLen = min(flatPx / (6.0 * cellWidthPx), 1.0 - y);
     float trailLen = max(mix(flatLen, 1.0 - y, gRuns), 0.02);
-    float r = sqrt(S(y + trailLen, y, st.y));
+    float r = sqrt(Fall(y, y + trailLen, st.y));
+    // The tail's width, kept off 0 so its ramps never have equal edges; past the
+    // tip, where `r` is 0, the terms are multiplied by `r` and stay 0.
+    float width = max(r, 1.0e-4);
     float cd = abs(st.x - x);
-    float trail = S(0.23 * r, 0.15 * r * r, cd);
+    float trail = Fall(0.15 * width * width, 0.23 * width, cd);
     float trailFront = S(-0.02, 0.02, st.y - y);
     trail *= trailFront * r * r * headFade;
 
     // Beads shed along the trail.
     y = baseUV.y;
-    float trail2 = S(0.2 * r, 0.0, cd);
+    float trail2 = Fall(0.0, 0.2 * width, cd);
     y = fract(y * 10.0) + (st.y - 0.5);
     float dd = length(st - vec2(x, y));
-    float droplets = S(0.3, 0.0, dd) * trail2;
+    float droplets = Fall(0.0, 0.3, dd) * trail2;
 
     float m = mainDrop + droplets * r * trailFront * headFade;
     return vec2(m, trail);
@@ -239,7 +250,7 @@ float StaticDrops(vec2 uv, float t, float uvToPx) {
     vec2 p = (n.xy - 0.5) * 0.7;
     float d = length(uv - p);
     float fade = Saw(0.025, fract(t + n.z));
-    return S(0.3, 0.0, d) * fract(n.z * 10.0) * fade *
+    return Fall(0.0, 0.3, d) * fract(n.z * 10.0) * fade *
            BandFade((uv - p) * cellSizePx, 0.3 * cellSizePx);
 }
 
@@ -284,7 +295,7 @@ void main() {
     // Band boundary feather, in the same normalised units. Floored at a quarter of
     // the band, so whatever still overhangs after the per-drop fade vignettes out.
     float soft = clamp(max(uGlowSideSoftness, bandWidth * 0.25) / bandWidth, 0.02, 0.5);
-    float bandMask = S(0.0, soft, across) * S(1.0, 1.0 - soft, across);
+    float bandMask = S(0.0, soft, across) * Fall(1.0 - soft, 1.0, across);
     if (bandMask <= 0.0)
     {
         discard;

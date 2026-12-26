@@ -92,3 +92,20 @@ TEST(AnimationGroupCycleTest, ARemovedChildNoLongerCounts)
 
     EXPECT_TRUE(b->Add(a));
 }
+
+TEST(AnimationGroupCycleTest, AChildTheGroupAlreadyHasIsRefusedAndRunsAtItsOwnSpeed)
+{
+    AnimationGroup group;
+    auto child = std::make_shared<CountingAnimation>();
+    EXPECT_TRUE(group.Add(child));
+    EXPECT_FALSE(group.Add(child));
+    EXPECT_EQ(group.GetSize(), 1u);
+
+    group.Play();
+    group.Update(0.1f);
+    EXPECT_NEAR(child->GetElapsed(), 0.1, 1.0e-6);
+
+    // Removed, it may come back.
+    EXPECT_TRUE(group.Remove(child));
+    EXPECT_TRUE(group.Add(child));
+}

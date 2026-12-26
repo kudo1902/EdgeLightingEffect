@@ -25,7 +25,8 @@
 
 /// Ring term: the bias it is added to, the shift inside its pow, and that
 /// pow's exponent.
-/// `max(FLARE_RING_BIAS - pow(l - FLARE_RING_SHIFT, FLARE_RING_EXP) + sin(l * 30), 0)`.
+/// `max(FLARE_RING_BIAS - pow(l - FLARE_RING_SHIFT, FLARE_RING_EXP) + sin(l * 30), 0)`,
+/// and 0 where `l` is not above the shift.
 #define FLARE_RING_BIAS     0.001
 #define FLARE_RING_SHIFT    0.3
 #define FLARE_RING_EXP      (1.0 / 40.0)

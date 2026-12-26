@@ -122,7 +122,9 @@ namespace EdgeLighting
 
         mCurrentConfig = config;
 
-        if (geometryDirty)
+        // Before Initialize there may be no GL: record the config only, and
+        // Initialize builds the band from it. No program means not initialised.
+        if (geometryDirty && mShaderProgram.IsValid())
         {
             setupGeometry(config);
         }

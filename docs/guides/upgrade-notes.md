@@ -1122,3 +1122,23 @@ and arguments. What changes:
   size, scale or number of drawing rects, instead of only in a new context.
 - **`NeonRenderer` driven without an effect** may be given a new config between
   `RenderOffscreen` and `Render`; `Render` then runs the offscreen phase again.
+
+## 29. A host may set up before GL, and leave GL state set (2026-12-26)
+
+**Nothing to do** for most hosts. What changes:
+
+- **`AddRenderer`, `SetConfig` and `Update` work before `Initialize`**, with no GL
+  loaded or no context current. They crashed, or left the neon without its colours.
+- **A sampler object on texture units 0 to 12 is unbound by a frame** and not given
+  back, like the texture bindings. A host that binds a sampler once at startup must
+  bind it again after `Render`. A shared-buffer reader that wants its own sampler
+  binds it after `BindSharedBuffer`.
+- **Unpack and pack state no longer matter**, and are given back.
+- **A failing buffer allocation is logged once**, not every frame. A host that counted
+  error lines sees fewer; `GetLastError()` is set at the first one.
+- **`AnimationGroup::Add` returns false for a child the group already has.** It was
+  added twice and ran at double speed; a host that relied on that sets the speed.
+- **The refusal of `SetConfig` inside `OnComplete` has a new message.** It is still
+  refused: make the call after `Update` returns.
+- **Droplets may move by one level on a handful of pixels** (3 bytes of
+  44 million over 18 frames).

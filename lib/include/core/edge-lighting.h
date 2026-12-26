@@ -119,7 +119,10 @@ namespace EdgeLighting
         /// state every frame - a frame may leave the scissor off, for one. The
         /// host's scissor is read either way: it clips every composite. The
         /// program, vertex array, texture and array-buffer bindings are never
-        /// restored.
+        /// restored, nor the sampler object of a texture unit a pass samples
+        /// (units 0 to 12): it is unbound, since it would override the texture's
+        /// own filter. The active texture unit and the uniform-buffer binding
+        /// points 0 to 5 are left as the last pass set them.
         void SetRestoreHostState(bool restore);
         bool GetRestoreHostState() const { return mRestoreHostState; }
 
@@ -222,9 +225,10 @@ namespace EdgeLighting
         const Clock &GetClock() const;
 
     private:
-        /// True (and logs an error) while the effect is walking its renderers:
-        /// a call from inside a renderer's Update / Render / OnConfigChanged /
-        /// Initialize / context callback would change the list or the config
+        /// True (and logs an error) while the effect is walking its animations or
+        /// its renderers: a call from inside an animation's OnComplete /
+        /// OnStateChanged, or a renderer's Update / Render / OnConfigChanged /
+        /// Initialize / context callback, would change the list or the config
         /// under that walk, so it is refused.
         bool refuseWhileDispatching(const char *call);
 
