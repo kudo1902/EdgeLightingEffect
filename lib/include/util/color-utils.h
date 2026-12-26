@@ -5,6 +5,7 @@
 #include <glm/glm.hpp>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace EdgeLighting
@@ -234,6 +235,21 @@ namespace EdgeLighting
             return stops;
         }
 
+        /// @ref SortStops for a cyclic ring: a position outside [0, 1] is first moved
+        /// in by whole laps. 1 stays 1, the ring's end: at 0 it would tie with a stop
+        /// there and turn a ramp into a hard edge.
+        inline std::vector<ColorStop> SortRingStops(std::vector<ColorStop> stops)
+        {
+            for (ColorStop &stop : stops)
+            {
+                if (stop.position < 0.0f || stop.position > 1.0f)
+                {
+                    stop.position -= std::floor(stop.position);
+                }
+            }
+            return SortStops(std::move(stops));
+        }
+
         /// Sample a cyclic stop ring at perimeter position @p pos: past the last stop
         /// it wraps to the first. For @c NeonRectConfig::colorStops. The rows of an arc
         /// or a segment are spans, not rings: @ref SampleSpan. Using the wrong one is
@@ -242,7 +258,7 @@ namespace EdgeLighting
         /// Returns straight RGBA; do not premultiply. Alpha scales the emission, and
         /// the shader normalises the gathered colour, which would divide it back out.
         ///
-        /// @pre @p stops sorted (@ref SortStops).
+        /// @pre @p stops sorted and in [0, 1] (@ref SortRingStops).
         inline glm::vec4 SampleRing(float pos,
                                     const std::vector<ColorStop> &stops,
                                     BlendSpace blendSpace)
@@ -341,7 +357,7 @@ namespace EdgeLighting
         {
             size = ClampRingSize(size);
             // Sorted once here, not per texel.
-            const std::vector<ColorStop> sorted = SortStops(stops);
+            const std::vector<ColorStop> sorted = SortRingStops(stops);
             std::vector<float> ring(static_cast<size_t>(size) * 4);
             for (int i = 0; i < size; ++i)
             {

@@ -2,6 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <limits>
+#include <vector>
+
 using namespace EdgeLighting;
 using namespace EdgeLighting::ColorUtils;
 
@@ -182,6 +186,54 @@ TEST(ColorUtilsTest, SampleRingBlendsAcrossTheWrapWhereSampleSpanHolds)
     EXPECT_NE(ring, span);
     EXPECT_NEAR(ring.r, 0.5f, 1e-4f);
     EXPECT_NEAR(ring.b, 0.5f, 1e-4f);
+}
+
+TEST(ColorUtilsTest, BakeRingWrapsAStopWholeLapsAway)
+{
+    // Arrange: binary fractions, so a lap adds no rounding.
+    const std::vector<ColorStop> inRange = {{0.125f, {1, 0, 0, 1}}, {0.5f, {0, 0, 1, 1}}, {0.75f, {0, 1, 0, 1}}};
+    const std::vector<float> expected = BakeRing(inRange, BlendSpace::RGB, 64);
+
+    for (const float laps : {-3.0f, -1.0f, 1.0f, 2.0f})
+    {
+        // Act: only the middle stop moves, so the order in the list changes too.
+        std::vector<ColorStop> moved = inRange;
+        moved[1].position += laps;
+
+        // Assert
+        EXPECT_EQ(BakeRing(moved, BlendSpace::RGB, 64), expected) << laps << " laps";
+    }
+}
+
+TEST(ColorUtilsTest, BakeRingKeepsAStopAtOneAfterTheOthers)
+{
+    // Arrange: 1 is the ring's end, not its start: moved to 0 it would tie with the
+    // first stop and turn the ramp into a hard edge.
+    const std::vector<ColorStop> stops = {{0.0f, {1, 0, 0, 1}}, {1.0f, {0, 0, 1, 1}}};
+
+    // Act
+    const std::vector<float> ring = BakeRing(stops, BlendSpace::RGB, 4);
+
+    // Assert: red at 0, halfway to blue at 0.5.
+    EXPECT_NEAR(ring[0], 1.0f, EPS);
+    EXPECT_NEAR(ring[2 * 4 + 0], 0.5f, EPS);
+    EXPECT_NEAR(ring[2 * 4 + 2], 0.5f, EPS);
+}
+
+TEST(ColorUtilsTest, BakeRingIsFiniteForTheLargestPositions)
+{
+    // Arrange: what SetConfig turns an infinite position into.
+    const float huge = std::numeric_limits<float>::max();
+    for (const float position : {huge, -huge})
+    {
+        const std::vector<ColorStop> stops = {{position, {1, 0, 0, 1}}, {0.5f, {0, 0, 1, 1}}};
+
+        // Act / Assert
+        for (const float channel : BakeRing(stops, BlendSpace::RGB, 64))
+        {
+            ASSERT_TRUE(std::isfinite(channel)) << position;
+        }
+    }
 }
 
 TEST(ColorUtilsTest, BlendStopsHslRedToGreenMidpointIsYellow)
