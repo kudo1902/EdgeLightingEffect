@@ -74,6 +74,7 @@ add_executable(edge-lighting-tests
     effect-reentry-test.cpp
     shape-reference-test.cpp
     format-tier-walk-test.cpp
+    framebuffer-failure-log-test.cpp
     debug-hue-phase-test.cpp
     neon-instance-retry-test.cpp
     neon-registry-claim-test.cpp

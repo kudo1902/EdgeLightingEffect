@@ -66,6 +66,23 @@ TEST(FormatTierWalkTest, ATotalFailureIsNotLatched)
     EXPECT_EQ(tier, 0u);
 }
 
+TEST(FormatTierWalkTest, ATotalFailureReportsNoFallbackHoweverOftenItRepeats)
+{
+    // A failing buffer is asked for again every frame; a line a frame would
+    // bury the log.
+    size_t tier = 0;
+    std::vector<size_t> fellBack;
+    for (int frame = 0; frame < 3; ++frame)
+    {
+        EXPECT_FALSE(Walk(3, tier, {false, false, false}, nullptr, &fellBack));
+    }
+    EXPECT_TRUE(fellBack.empty());
+
+    EXPECT_TRUE(Walk(3, tier, {false, false, true}, nullptr, &fellBack));
+    EXPECT_TRUE(Walk(3, tier, {false, false, true}, nullptr, &fellBack));
+    EXPECT_EQ(fellBack, std::vector<size_t>({0, 1}));
+}
+
 TEST(FormatTierWalkTest, ATotalFailureFromALatchedTierRetriesFromTheTop)
 {
     size_t tier = 1;
