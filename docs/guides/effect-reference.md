@@ -13,14 +13,13 @@ tuning constants from
 [`lib/include/renderer/neon/neon-tuning.h`](../../lib/include/renderer/neon/neon-tuning.h).
 When a doc value drifts from those headers, the headers win.
 
-> **Config paths (2026-12-03, step 2b of the several-rects plan).** `NeonConfig`
-> is a group now: a field this guide writes as `cfg.neon.X` or `NeonConfig::X`
-> is a per-rect field and lives at `cfg.neon.rects[0].X` (`NeonRectConfig::X`);
-> `Config::geometry` is `cfg.neon.rects[0].geometry`. `enable` and
-> `resolutionScale` are the layer's and stay on `cfg.neon` (and a rect has its
-> own `enable`, default true). The tables and examples below keep the short
-> names - read them with that mapping. See
-> [`upgrade-notes.md`](upgrade-notes.md) section 9.
+> **Config paths.** Paths below are written as the field table writes them:
+> `neon.rects[].X` is a field of each `NeonRectConfig` in `Config::neon.rects`,
+> `shapes[].X` a field of each `Shape` in `Config::shapes`. In code, index them:
+> `cfg.neon.rects[0].lineWidth`, `cfg.shapes[0].geometry.width`. Only `enable` and
+> `resolutionScale` are the layer's own and sit on `cfg.neon` (a rect also has its
+> own `enable`, default true). New to the library? Start with
+> [`getting-started.md`](getting-started.md).
 
 ---
 
@@ -78,28 +77,28 @@ comes out. Every value is the compiler-visible default from `config.h`.
 
 | Group | Field | Default |
 |---|---|---|
-| Geometry | width x height | 800 x 600 pixels |
-| Geometry | position | (0, 0) - top-left of the framebuffer |
-| Geometry | cornerRadius | 40 px |
-| Geometry | winding | CCW (top-left -> left -> bottom -> right -> top) |
-| Neon | enable | **false** - the renderer is off by default; the host opts in |
-| Neon | opaque | false (premultiplied blend onto the framebuffer) |
-| Neon | lineWidth | 4 px |
-| Neon | filamentFalloff | 1.0 (pure Gaussian) |
-| Neon | intensity | 1.0 |
-| Neon | glowRadius | 5 px |
-| Neon | bloomStrength | 0.3 |
+| Shape | geometry.width x geometry.height | 800 x 600 pixels |
+| Shape | geometry.position | (0, 0) - top-left of the framebuffer |
+| Shape | geometry.cornerRadius | 40 px |
+| Shape | geometry.winding | CCW (top-left -> left -> bottom -> right -> top) |
+| Neon layer | enable | **false** - the renderer is off by default; the host opts in |
+| Neon layer | resolutionScale | 0.5 |
+| Neon rect | opaqueMode | NONE (no fill; premultiplied blend onto the framebuffer) |
+| Neon rect | lineWidth | 4 px |
+| Neon rect | filamentFalloff | 1.0 (pure Gaussian) |
+| Neon rect | intensity | 1.0 |
+| Neon rect | glowRadius | 5 px |
+| Neon rect | bloomStrength | 0.3 |
 | Shape | glowSide | BOTH |
 | Shape | glowSideSoftness | 0 (only used when glowSide != BOTH) |
-| Neon | blendSpace | RGB |
-| Neon | colorStops | red(0.00), green(0.25), blue(0.50), yellow(0.75) |
-| Neon | hueRotationRate | 0.5 revolutions / second |
-| Neon | arcs | one arc {start=0, length=1, intensity=1, no stops} - full perimeter lit |
-| Neon | segmentBoosts | empty - no travelling lights |
-| Neon | colorTransitionDuration | 0.3 s |
-| Optimized | enable | false |
-| Wireframe | enable | true |
-| Wireframe | color | opaque green |
+| Neon rect | blendSpace | RGB |
+| Neon rect | colorStops | red(0.00), green(0.25), blue(0.50), yellow(0.75) |
+| Neon rect | hueRotationRate | 0.5 revolutions / second |
+| Neon rect | arcs | one arc {start=0, length=1, intensity=1, no stops} - full perimeter lit |
+| Neon rect | segmentBoosts | empty - no travelling lights |
+| Neon rect | colorTransitionDuration | 0.3 s |
+| Debug | showWireframe | true (drawn only when the debug layer is registered) |
+| Debug | wireframeColor | opaque green |
 
 Turning `neon.enable = true` on top of these defaults gives you a full-loop
 rainbow (red -> green -> blue -> yellow, blending back to red) marching slowly
@@ -117,21 +116,21 @@ that's called out.
 
 ### 3.1 Geometry
 
-**`geometry.width`, `geometry.height`** (default 800 x 600 px)
+**`shapes[].geometry.width`, `shapes[].geometry.height`** (default 800 x 600 px)
 Rectangle bounding size in framebuffer pixels. Directly sets the perimeter
 length used for arc / segment / colour-stop positions. Doubling one axis
 stretches the neon over a longer path but does not change its brightness
 per-pixel.
 
-**`geometry.position`** (default (0, 0))
+**`shapes[].geometry.position`** (default (0, 0))
 Top-left corner of the rectangle in framebuffer pixels. y grows downward.
 
-**`geometry.cornerRadius`** (default 40 px)
+**`shapes[].geometry.cornerRadius`** (default 40 px)
 Radius of the four rounded corners. `0` = sharp corners; large radii round
 the rectangle toward a stadium / pill shape. Constrained by the shader to
 at most half the shorter axis (values above are clamped internally).
 
-**`geometry.winding`** (default `COUNTER_CLOCKWISE`)
+**`shapes[].geometry.winding`** (default `COUNTER_CLOCKWISE`)
 Direction the perimeter is traversed to build the parameter `s in [0, 1)`
 used for colour stops, arcs, segments, and hue rotation.
 - `COUNTER_CLOCKWISE`: `s=0` at top-left, then left -> bottom -> right -> top.
@@ -148,25 +147,27 @@ Master switch for the single-pass neon renderer. Nothing renders when
 The host must set this to `true` to see any neon at all; the demo does this
 in its startup code.
 
-**`neon.opaque`** (default `false`)
-- `false`: premultiplied "over" blend - dark surround is transparent, the
-  effect composites onto whatever was in the framebuffer.
-- `true`: the surround is filled with `neon.opaqueColor` first (occluding
-  the background), and the neon glow is composited on top. Useful when you
-  want the effect to *replace* the background inside its draw region.
+**`neon.rects[].opaqueMode`** (default `NONE`)
+Where an opaque fill is drawn behind the glow, occluding the background.
+- `NONE`: no fill. Premultiplied "over" blend - the dark surround is
+  transparent and the effect composites onto whatever was in the framebuffer.
+- `INSIDE` / `OUTSIDE` / `BOTH`: fill that side of the line, or both, out to
+  `neon.rects[].opaqueInsideCutoff` / `opaqueOutsideCutoff` where those are on.
+- `ALL`: fill the whole viewport. Useful when you want the effect to *replace*
+  the background. Only the backmost enabled rect may use it.
 
-**`neon.opaqueColor`** (default black `(0, 0, 0, 1)`)
-RGBA colour used to fill the surround when `neon.opaque = true`. Only the
-`.rgb` is used today; `.a` is reserved.
+**`neon.rects[].opaqueColor`** (default black `(0, 0, 0, 1)`)
+RGBA colour of the fill when `opaqueMode` is not `NONE`. Only the `.rgb` is
+used today; `.a` is reserved.
 
 ### 3.3 Filament (the bright line)
 
-**`neon.lineWidth`** (default 4 px)
+**`neon.rects[].lineWidth`** (default 4 px)
 Width of the bright filament in pixels. Peak brightness on the axis stays
 **exactly 1.0 regardless of lineWidth** - only the width changes, so a wider
 line reads as "more bright pixels" rather than "a hotter line".
 
-**`neon.filamentFalloff`** (default 1.0)
+**`neon.rects[].filamentFalloff`** (default 1.0)
 Shape of the brightness falloff perpendicular to the axis. The shader uses
 `exp(-ln(2) * (ad/sigma)^N)` where `N = 2 * filamentFalloff`.
 
@@ -182,7 +183,7 @@ feel. Peak brightness stays 1.0 for every value.
 
 ### 3.4 Halo + Bloom + Intensity
 
-**`neon.intensity`** (default 1.0)
+**`neon.rects[].intensity`** (default 1.0)
 Master multiplier applied to the arc emission (filament + halo + bloom
 together). Uniform across the whole effect. To dim one slice of the
 perimeter without affecting the others, use `Arc::intensity` instead - those
@@ -192,7 +193,7 @@ a segment stays lit even when the master goes to 0.
 `0` = arcs go black (segments still visible if any). `2 - 3` = HDR overdrive
 that pushes even the mid-gradient colours toward the tone-map knee.
 
-**`neon.glowRadius`** (default 5 px)
+**`neon.rects[].glowRadius`** (default 5 px)
 Reach of the sharp coloured halo around the filament, in pixels. Also seeds
 the wider bloom kernel (`bloomReach = glowRadius * BLOOM_REACH_TO_GLOW`,
 tuning constant = 6). Larger radii bleed more colour into the surround;
@@ -200,7 +201,7 @@ small radii keep the effect a tight ring around the line.
 
 Ranges: 1 - 10 = subtle, 10 - 30 = classic neon, 30 - 80 = heavy wash.
 
-**`neon.bloomStrength`** (default 0.3)
+**`neon.rects[].bloomStrength`** (default 0.3)
 How much of the wide background spill is layered on top of the halo.
 - `0` = halo only, no ambient bleed
 - `0.3` = subtle atmospheric wash (default)
@@ -238,7 +239,7 @@ the first lit pixel reads 37 / 37 / 36 at softness 4 across scales 1.0 / 0.5 /
 
 ### 3.5 Colour and hue rotation
 
-**`neon.blendSpace`** (default `RGB`)
+**`neon.rects[].blendSpace`** (default `RGB`)
 How the shader interpolates *between* consecutive colour stops.
 - `RGB`: linear per-channel blend. Two complementary colours pass through a
   muddy mid-grey (red-cyan -> muddy grey mid-point).
@@ -254,7 +255,7 @@ sweeping round the circle toward red (V33).
 The debug UI exposes this per-arc and per-segment too (each of those
 inherits the base if empty).
 
-**`neon.colorStops`** (default the R/G/B/Y quartet at 0, 0.25, 0.5, 0.75)
+**`neon.rects[].colorStops`** (default the R/G/B/Y quartet at 0, 0.25, 0.5, 0.75)
 Ordered list of `{position, RGBA}` stops laid around the perimeter, where
 `position in [0, 1)` maps to the perimeter parameter `s`. The renderer bakes
 these into a 256-texel LUT (REPEAT-wrapped, so the gradient loops seamlessly
@@ -264,7 +265,7 @@ at `s=1 -> 0`) and the shader reads the LUT once per gather-loop sample.
 - 2 stops = linear gradient (subject to `blendSpace`).
 - 3 or more = multi-stop circular gradient.
 
-Cap: `MAX_COLOR_STOPS = 128` (see `neon-renderer.h`). The debug UI caps its
+Cap: `MAX_COLOR_STOPS = 128` (see `config/config-fields.h`). The debug UI caps its
 adder at the same value.
 
 **Alpha is an emission scale, not a blend opacity.** A stop's `color.a`
@@ -284,7 +285,7 @@ slider dragged past its neighbour, or a bound `NEON_RECT_SEGMENT_STOP_POSITION` 
 driving two stops through each other) renders correctly rather than silently
 distorting. Stops sharing a position keep their authored order.
 
-**`neon.hueRotationRate`** (default 0.5 rev / s)
+**`neon.rects[].hueRotationRate`** (default 0.5 rev / s)
 How fast the whole gradient scrolls around the perimeter, in revolutions per
 second. Positive values scroll *with* the winding; negative values scroll
 against.
@@ -298,7 +299,7 @@ used to slide the gradient off one end and seam it mid-edge (V3 in
 [`review-findings.md`](../records/review-findings.md)). An arc's gradient moves by moving
 the arc, or by animating its stops.
 
-**`neon.colorTransitionDuration`** (default 0.3 s)
+**`neon.rects[].colorTransitionDuration`** (default 0.3 s)
 Seconds to cross-fade the *baked LUT* when the colour stops or blend space
 change. Because the fade blends the whole 256-texel LUT rather than pairing
 individual stops, it works even when the two stop sets differ in count or
@@ -325,7 +326,7 @@ Fraction of the perimeter the arc covers. `0` = arc contributes nothing;
 
 **`Arc::intensity`** (default 1.0)
 Per-arc brightness multiplier, applied *inside* the arc's mask and
-*independent* of `neon.intensity`. Two arcs at intensities 1.0 and 0.5 render
+*independent* of `neon.rects[].intensity`. Two arcs at intensities 1.0 and 0.5 render
 one bright and one dim slice; winner-take-all in overlap regions picks the
 larger `mask * intensity`.
 
@@ -346,7 +347,7 @@ perimeter.
 Interpolation space for the arc's own `colorStops`. Ignored when stops are
 empty (the base gradient's blend space applies then).
 
-**`NeonConfig::MAX_ARCS_CAP`** (constant = 8)
+**`NeonRectConfig::MAX_ARCS_CAP`** (constant = 8)
 Hard ceiling on the number of concurrent arcs, matching the shader UBO layout.
 
 **Overlap resolution** - winner-take-all: for each perimeter sample, the arc
@@ -419,7 +420,7 @@ rendered halo.
 
 **`debug.showWireframe`** (default `true`)
 Draws a 1px `GL_LINE_LOOP` around the rectangle - deliberately sharp even when
-`geometry.cornerRadius` is set, so the configured extent can be compared
+`shapes[].geometry.cornerRadius` is set, so the configured extent can be compared
 against the rounded outline the neon actually traces. This was
 `wireframe.enable` on its own renderer; it keeps that default, so a host that
 had the box still has it. It now draws **over** the glow rather than under it,
@@ -447,8 +448,8 @@ buffer is simply full size (the separate direct path at `1.0` was removed in
 I57). The scale changes how the glow looks only within a couple of levels.
 
 (Before the unification these fields lived on a second renderer,
-`NeonOptimizedRenderer`, under `Config::optimizedNeon`. These fields are
-now on `Config::neon`.)
+`NeonOptimizedRenderer`, under `Config::optimizedNeon`. The scale is
+now `neon.resolutionScale`; the rest are per rect, on `neon.rects[]`.)
 
 **What a frame costs depends on what moved in it, more than on any knob.**
 Measured between 2026-10-02 and 2026-10-09 on an Apple M2 Pro and an AMD
@@ -480,7 +481,7 @@ cutoff band, a one-sided glow - can render slower below it, and a soft filament
 (`filamentFalloff` below ~0.3) makes the ring wide. Measure on the target before
 lowering it.
 
-**`neon.numSamples`** (default 128)
+**`neon.rects[].numSamples`** (default 128)
 Number of perimeter samples the gather loop walks, capped at
 `NEON_MAX_LOOP_SAMPLES` (128), which sizes both the UBO and the shader's array.
 The loop runs only in the gather pass, on a grid of a few thousand texels at
@@ -490,13 +491,13 @@ perimeter, so fewer samples widen the gap between lit samples rather than
 truncating the walk: the halo can develop visible "beading" at low counts (V9
 in `review-findings.md`).
 
-**`neon.glowRadius`** and the cost of the glow quad
+**`neon.rects[].glowRadius`** and the cost of the glow quad
 The shading pass draws the glow quad - the rect grown by the glow's reach, with
 an interior hole where the output is provably under half a level
 (`GetGlowInnerReach`) - so a wider glow shades more fragments, and once the quad
 is clipped by the viewport a wider glow costs nothing more.
 
-**`neon.gradientLutSize`** (default 256)
+**`neon.rects[].gradientLutSize`** (default 256)
 Width of the precomputed gradient LUT (32 - 256). At the default 256 the
 gradient is smooth enough that dithering hides all seams; below ~64 you can
 see quantisation on smooth pans. A change to this **snaps** rather than
@@ -510,7 +511,9 @@ cross-fading - two rings of different length cannot be blended element-wise.
 
 Quick config sketches for looks that come up a lot. Each starts from the
 default `Config()` and only sets the fields listed - everything else stays at
-its default.
+its default. `effect` is the `EdgeLightingEffect`; where a recipe does not show it,
+finish with `effect.SetConfig(cfg)`. The `Make...` functions are in
+[`animation-recipes.h`](../../lib/include/animation/animation-recipes.h).
 
 ### 4.1 The default "hello neon"
 
@@ -525,8 +528,8 @@ This is the effect's out-of-box preset.
 
 ```cpp
 cfg.neon.enable = true;
-cfg.neon.colorStops = { {0.0f, glm::vec4(0.0f, 0.8f, 1.0f, 1.0f)} };
-cfg.neon.hueRotationRate = 0.0f;
+cfg.neon.rects[0].colorStops = { {0.0f, glm::vec4(0.0f, 0.8f, 1.0f, 1.0f)} };
+cfg.neon.rects[0].hueRotationRate = 0.0f;
 ```
 
 Static cyan neon ring. One stop = solid colour; hue rotation off since
@@ -538,8 +541,8 @@ there's nothing to rotate.
 cfg.neon.enable = true;
 cfg.shapes[0].glowSide = EdgeLighting::GlowSide::INSIDE;
 cfg.shapes[0].glowSideSoftness = 2.0f;
-cfg.neon.glowRadius = 40.0f;
-cfg.neon.bloomStrength = 0.6f;
+cfg.neon.rects[0].glowRadius = 40.0f;
+cfg.neon.rects[0].bloomStrength = 0.6f;
 ```
 
 Interior fills with a soft glow; exterior stays clean. Reads like a
@@ -549,9 +552,9 @@ back-illuminated sign.
 
 ```cpp
 cfg.neon.enable = true;
-cfg.neon.glowRadius = 40.0f;
-cfg.neon.bloomStrength = 1.2f;
-cfg.neon.intensity = 0.9f;
+cfg.neon.rects[0].glowRadius = 40.0f;
+cfg.neon.rects[0].bloomStrength = 1.2f;
+cfg.neon.rects[0].intensity = 0.9f;
 ```
 
 Long spill, gentle master intensity - the neon reads as a diffuse ambient
@@ -561,11 +564,11 @@ light rather than a hard line. Pair with a dark background.
 
 ```cpp
 cfg.neon.enable = true;
-cfg.neon.arcs = {
+cfg.neon.rects[0].arcs = {
     { 0.00f, 0.25f, 1.0f },
     { 0.50f, 0.25f, 1.0f },
 };
-cfg.neon.hueRotationRate = 1.5f;
+cfg.neon.rects[0].hueRotationRate = 1.5f;
 ```
 
 Two lit quarters on opposite sides of the perimeter, with the base gradient
@@ -576,9 +579,11 @@ chase pattern.
 
 ```cpp
 cfg.neon.enable = true;
-cfg.neon.segmentBoosts = { { 0.0f, 0.06f, 6.0f } };  // pos will be animated
-// then attach a SegmentTravel animation to drive segmentBoosts[0].position:
-manager.Attach(MakeSegmentTravel(1.5f, 0.06f, 6.0f));
+effect.SetConfig(cfg);
+// Drives the position of the segment with id 1, and adds that segment if missing.
+auto comet = MakeSegmentTravel(1.5f, 0.06f, 6.0f);
+effect.Attach(comet);
+comet->Play();
 ```
 
 A tight bright comet running around the perimeter every 1.5 seconds on top
@@ -589,19 +594,23 @@ if the arc intensity is dropped low.
 
 ```cpp
 cfg.neon.enable = true;
-cfg.neon.arcs = { { 0.0f, 0.0f, 1.0f } };  // start empty
-manager.Attach(MakeOutlineTracer(2.0f));
+effect.SetConfig(cfg);
+auto tracer = MakeOutlineTracer(2.0f);  // drives the arc with id 1, the default one
+effect.Attach(tracer);
+tracer->Play();
 ```
 
-`arcs[0].length` animates from `0 -> 1` over 2 s; the rectangle "draws
+That arc's `length` animates from `0 -> 1` over 2 s; the rectangle "draws
 itself on" from the top-left corner, ends fully lit. Great for reveal moments.
 
 ### 4.8 Arc wipe (chase around and off)
 
 ```cpp
 cfg.neon.enable = true;
-manager.Attach(MakeArcWipe(3.0f, /*startPos=*/0.1f,
-                                          /*endPos=*/0.1f, /*maxLength=*/0.5f));
+effect.SetConfig(cfg);
+auto wipe = MakeArcWipe(3.0f, /*startPos=*/0.1f, /*endPos=*/0.1f, /*maxLength=*/0.5f);
+effect.Attach(wipe);
+wipe->Play();
 ```
 
 A 0.5-long arc races around the perimeter from `0.1` back to `0.1` (full
@@ -616,19 +625,19 @@ Which control affects which pixels:
 
 | To change... | ...touch this |
 |---|---|
-| How wide the bright line is | `neon.lineWidth` |
-| How hard vs soft the line reads | `neon.filamentFalloff` |
-| How far the coloured glow reaches | `neon.glowRadius` |
-| How much soft background wash | `neon.bloomStrength` |
-| Overall brightness | `neon.intensity` (arcs), segment `boost` (segments) |
+| How wide the bright line is | `neon.rects[].lineWidth` |
+| How hard vs soft the line reads | `neon.rects[].filamentFalloff` |
+| How far the coloured glow reaches | `neon.rects[].glowRadius` |
+| How much soft background wash | `neon.rects[].bloomStrength` |
+| Overall brightness | `neon.rects[].intensity` (arcs), segment `boost` (segments) |
 | Which side the glow spills to | `shapes[].glowSide` (+ `glowSideSoftness`) |
-| The colours around the perimeter | `neon.colorStops` (+ `neon.blendSpace`) |
-| How fast colours move | `neon.hueRotationRate` |
-| Which slices of the perimeter are on | `neon.arcs` |
+| The colours around the perimeter | `neon.rects[].colorStops` (+ `neon.rects[].blendSpace`) |
+| How fast colours move | `neon.rects[].hueRotationRate` |
+| Which slices of the perimeter are on | `neon.rects[].arcs` |
 | Per-slice colour override | `Arc::colorStops` (+ `Arc::blendSpace`) |
 | Per-slice intensity | `Arc::intensity` |
-| A moving highlight on top | `neon.segmentBoosts` (+ `SegmentTravel` / `SegmentBounce`) |
-| Cross-fade when swapping palettes | `neon.colorTransitionDuration` |
+| A moving highlight on top | `neon.rects[].segmentBoosts` (+ `MakeSegmentTravel` / `MakeSegmentBounce`) |
+| Cross-fade when swapping palettes | `neon.rects[].colorTransitionDuration` |
 
 If you need to *animate* one of these fields rather than set it, the
 `FieldBoundAnimation` + `Modulator` family lets you plug an oscillator, an

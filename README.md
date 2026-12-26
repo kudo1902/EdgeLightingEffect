@@ -41,6 +41,9 @@ The target brings its include paths, C++17 and its compile-time log level. It
 brings no glad, no GLFW and no demo, and leaves your build type alone, so set one:
 an empty `CMAKE_BUILD_TYPE` builds the library without optimisation.
 
+[`docs/guides/getting-started.md`](docs/guides/getting-started.md) goes on from
+here: a complete first program, then shapes, looks and animation.
+
 ## Renderers
 
 Five visual layers, independent and additive. Enable any subset via `Config`.
