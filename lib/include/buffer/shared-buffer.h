@@ -114,6 +114,14 @@ namespace EdgeLighting
 
         // --- Write: the producer alone ---------------------------------------
 
+        /// Allocate a grid-wide buffer of @p texels in the best format left, or keep
+        /// the one that is that already: how a producer learns, before it draws
+        /// what the buffer is for, whether there will be one. A new allocation is
+        /// not ready and moves the version. Binds nothing; costs no GL call when
+        /// nothing changed.
+        /// @return false if no format allocates.
+        bool Reserve(const glm::ivec2 &texels);
+
         /// Size the buffer to @p texels in the best format left, bind it, and clear
         /// what may be non-zero: @p window, where this write draws, and the last
         /// write's window, or everything when the texels are undefined. Moves the
@@ -166,6 +174,10 @@ namespace EdgeLighting
         void ForgetFormatTier() { mTier = 0; }
 
     private:
+        /// Size @c mBuffer, walking the formats. A reallocation or a failure
+        /// leaves the contents undefined and the buffer not ready.
+        bool allocate(const glm::ivec2 &texels);
+
         Framebuffer mBuffer;          ///< The image: one attachment.
         std::vector<Format> mFormats; ///< Candidate formats, best first.
         size_t mTier = 0;             ///< Index of the format last allocated; see WalkFormatTiers.

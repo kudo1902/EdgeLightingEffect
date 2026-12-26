@@ -813,7 +813,13 @@ table of the total MiB per count at 1080p and 4K, still and hue. Without
 `Render`: the frame must be the new config's, against a renderer that never
 held the old one, within the 1 level a baked field may differ from the first
 frame's direct shading. Before I132 the summed frame kept pointers to the rects
-the change had removed, and this section crashed.
+the change had removed, and this section crashed. The other cases refuse half float
+through `SharedBuffer::SetFormatRefuser`: once, for the sum's buffer alone, where
+that same frame must be the rects composited over each other (each one's own
+effect drawn in turn) and the glows must add again at a new viewport size and
+with a third rect; and always, as a driver without half float, where no frame
+may lack the glow. They first check that the added and the over-composited frame
+differ, or they would prove nothing.
 
 **More than four rects.** After the 2-4 rect cases, `instances` runs 5, 8 and
 16 overlapping rects (scales 0.5 and 0.35, the four motions, two variants;

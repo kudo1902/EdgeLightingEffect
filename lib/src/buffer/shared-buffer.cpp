@@ -32,11 +32,10 @@ namespace EdgeLighting
     {
     }
 
-    bool SharedBuffer::BeginWrite(GLState &gl, const glm::ivec2 &texels, const glm::ivec4 &window,
-                                  const glm::ivec2 &origin, const glm::ivec2 &grid)
+    bool SharedBuffer::allocate(const glm::ivec2 &texels)
     {
         // What the buffer is before the resize: a reallocation leaves its
-        // texels undefined, so the clear below has to be whole.
+        // texels undefined, so the next clear has to be whole.
         const bool wasValid = mBuffer.IsValid();
         const glm::ivec2 wasSize = GetTexels();
         const GLint wasFormat = mBuffer.GetInternalFormat();
@@ -58,17 +57,39 @@ namespace EdgeLighting
             });
         if (!allocated)
         {
-            // A failed Resize leaves no attachment, and Bind would bind the
-            // CALLER's framebuffer, which the clear would then erase. Bail before
-            // either. The tier is back at 0 (WalkFormatTiers): a total failure is
-            // not latched.
+            // The tier is back at 0 (WalkFormatTiers): a total failure is not
+            // latched.
             mDirtyKnown = false;
             mReady = false;
             return false;
         }
+        if (!wasValid || wasSize != GetTexels() || wasFormat != mBuffer.GetInternalFormat())
+        {
+            // A new image, holding nothing a reader's key could name.
+            mDirtyKnown = false;
+            mReady = false;
+            ++mVersion;
+        }
+        return true;
+    }
+
+    bool SharedBuffer::Reserve(const glm::ivec2 &texels)
+    {
+        return allocate(texels);
+    }
+
+    bool SharedBuffer::BeginWrite(GLState &gl, const glm::ivec2 &texels, const glm::ivec4 &window,
+                                  const glm::ivec2 &origin, const glm::ivec2 &grid)
+    {
+        // A failed Resize leaves no attachment, and Bind would bind the CALLER's
+        // framebuffer, which the clear would then erase. Bail before either.
+        if (!allocate(texels))
+        {
+            return false;
+        }
         // A buffer drawn at another origin holds another window's texels, in
         // other places: undefined as far as this write's clear is concerned.
-        if (!wasValid || wasSize != GetTexels() || wasFormat != mBuffer.GetInternalFormat() || origin != mOrigin)
+        if (origin != mOrigin)
         {
             mDirtyKnown = false;
         }

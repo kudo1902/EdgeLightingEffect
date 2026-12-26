@@ -58,6 +58,7 @@ namespace EdgeLighting
             {
                 mFrameMode = FrameMode::SUMMED;
                 mSummed = summed;
+                mLoggedNotAdded = false;
                 if (over.empty())
                 {
                     registerShared(mCombined);
@@ -70,10 +71,12 @@ namespace EdgeLighting
                 }
                 return;
             }
+            // A rect's buffer fell back to 8 bits while the others' hold linear
+            // light, which nothing can add now: the next frame's prepareSum sees
+            // the format and composites them over each other.
             registerShared(mCombined);
             releaseWithOver();
-            refuseSum(linear == summed.size() ? "the sum of the rects' glows could not be allocated"
-                                              : "a rect's buffer fell back to 8 bits");
+            logNotAdded("a rect's buffer fell back to 8 bits");
             mCombined->MarkNotReady();
             mCombineCache.Invalidate();
             mFrameMode = FrameMode::NO_GLOW;
@@ -98,7 +101,9 @@ namespace EdgeLighting
         // One rect, or none: no combine. The one rect's own buffer is the shared
         // buffer; with none the placeholder (instance 0's, not ready) stays
         // registered.
-        if (mCombinedLive)
+        // While several rects want to draw the buffers stay: prepareSum would
+        // allocate them again next frame.
+        if (mCombinedLive && mDrawingRects < 2)
         {
             mCombined->Release();
             mSum->Release();

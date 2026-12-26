@@ -100,7 +100,8 @@ namespace EdgeLighting
         mCombineCache.Invalidate();
         mSum->MarkNotReady();
         mSum->ForgetFormatTier();
-        mSumRefused = false;
+        mSumRefusedFor = glm::ivec3(0);
+        mLoggedNotAdded = false;
         mSummedImage.valid = false;
         mWithOver->MarkNotReady();
         mWithOver->ForgetFormatTier();
@@ -135,10 +136,9 @@ namespace EdgeLighting
         const FrameContext &ctx = glScope.Context();
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
-        // Whether this frame sums the rects' glows. The programs are built on
-        // the first such frame; a failure composites them over each other.
-        const bool linear = mDrawingRects >= 2 && !mSumRefused && mPrograms.EnsureCombineProgram() &&
-                            mPrograms.EnsureBatchPrograms();
+        // Whether this frame sums the rects' glows, or composites them over each
+        // other.
+        const bool linear = prepareSum(ctx.viewportSize);
         // The sum reads NEON_BATCH_RECTS windows, so it takes the backmost
         // that many drawing rects; each later one stays tone-mapped and goes
         // over them, leaving how the first ones look unchanged.

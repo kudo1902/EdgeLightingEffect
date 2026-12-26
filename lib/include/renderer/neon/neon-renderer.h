@@ -242,12 +242,21 @@ namespace EdgeLighting
         bool mWithOverLive = false;
         /// Two or more rects draw (OnConfigChanged), so a sum is wanted.
         int mDrawingRects = 0;
-        /// The driver could not hold linear light (no half float): over
-        /// compositing until the context is replaced. Logged once.
-        bool mSumRefused = false;
+        /// The grid (x, y) and count of drawing rects (z) the sum's buffers could
+        /// not be allocated for, 0 for none: not tried again until one of them
+        /// changes, since it would fail again on every frame.
+        glm::ivec3 mSumRefusedFor{0};
+        /// The glows are composited over each other and the log says so: once,
+        /// until they add again.
+        bool mLoggedNotAdded = false;
 
-        /// Refuse the summed glow from the next frame on, saying why.
-        void refuseSum(const char *why);
+        /// Whether this frame's glows add: two or more rects drawing, the programs,
+        /// half float in every summed rect's buffer, and the sum's own buffers,
+        /// allocated here, before a rect is shaded in linear light nothing could
+        /// then add.
+        bool prepareSum(const glm::ivec2 &viewport);
+        /// Log, once, that the glows do not add, and why.
+        void logNotAdded(const char *why);
         /// Fill @c mBatch from the summed rects and draw its crossing tiles
         /// into @c mTileAtlas. Without an atlas the block carries no tiles and
         /// the rings read the windows there.

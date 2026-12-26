@@ -2,6 +2,7 @@
 #include "renderer/neon/neon-passes.h"
 #include "renderer/neon/neon-batch-cells.h"
 #include "renderer/neon/neon-batch-tiles.h"
+#include "renderer/neon/neon-geometry-regions.h"
 #include "gl/gl-state-scope.h"
 #include "gl/framebuffer.h"
 #include "util/log-util.h"
@@ -177,12 +178,68 @@ namespace EdgeLighting
         }
     }
 
-    void NeonRenderer::refuseSum(const char *why)
+    bool NeonRenderer::prepareSum(const glm::ivec2 &viewport)
     {
-        if (!mSumRefused)
+        if (mDrawingRects < 2)
+        {
+            mSumRefusedFor = glm::ivec3(0);
+            return false;
+        }
+        // Built on the first frame that sums; a failure is recorded by
+        // NeonPrograms and not tried again.
+        if (!mPrograms.EnsureCombineProgram() || !mPrograms.EnsureBatchPrograms())
+        {
+            return false;
+        }
+        // Linear light needs half float. A rect whose buffer fell back to 8 bits
+        // keeps that format until the context is replaced or the rect is gone.
+        const NeonInstance *first = nullptr;
+        int slot = 0;
+        for (const std::unique_ptr<NeonInstance> &instance : mInstances)
+        {
+            if (!instance->WillDraw() || slot == NEON_BATCH_RECTS)
+            {
+                continue;
+            }
+            first = first ? first : instance.get();
+            ++slot;
+            if (!instance->GetScaledBuffer()->HoldsSubLevels())
+            {
+                logNotAdded("a rect's buffer fell back to 8 bits");
+                mSum->Release();
+                return false;
+            }
+        }
+        if (!first)
+        {
+            return false;
+        }
+        const float scale = std::clamp(first->GetResolutionScale(), NeonGeometry::MIN_RESOLUTION_SCALE, 1.0f);
+        const glm::ivec2 grid(NeonGeometry::GetScaledExtent(viewport.x, scale),
+                              NeonGeometry::GetScaledExtent(viewport.y, scale));
+        const glm::ivec3 wanted(grid, mDrawingRects);
+        if (mSumRefusedFor == wanted)
+        {
+            return false;
+        }
+        mCombinedLive = true;
+        if (!mSum->Reserve(grid) || !mCombined->Reserve(grid))
+        {
+            mSumRefusedFor = wanted;
+            mSum->Release();
+            logNotAdded("the sum of the rects' glows could not be allocated");
+            return false;
+        }
+        mSumRefusedFor = glm::ivec3(0);
+        return true;
+    }
+
+    void NeonRenderer::logNotAdded(const char *why)
+    {
+        if (!mLoggedNotAdded)
         {
             LOG_W("NeonRenderer: %s - the rects' glows are composited over each other rather than added.", why);
         }
-        mSumRefused = true;
+        mLoggedNotAdded = true;
     }
 }

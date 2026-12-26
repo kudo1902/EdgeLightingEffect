@@ -1,6 +1,7 @@
 #include "instances-recovery.h"
 
 #include "instances-common.h"
+#include "buffer/shared-buffer.h"
 #include "gl/capture-util.h"
 #include "gl/framebuffer.h"
 #include "renderer/frame-context.h"
@@ -8,6 +9,7 @@
 
 #include <cstdio>
 #include <functional>
+#include <memory>
 #include <vector>
 
 namespace NeonScaleCheck
@@ -80,11 +82,127 @@ namespace NeonScaleCheck
             std::fflush(stdout);
             return worst <= FIELD_LEVELS;
         }
+        /// How many RGBA16F allocations the refuser below still refuses; -1 for
+        /// every one.
+        int gRefusals = 0;
+
+        bool RefuseHalfFloat(GLint internalFormat)
+        {
+            if (internalFormat != GL_RGBA16F || gRefusals == 0)
+            {
+                return false;
+            }
+            gRefusals -= gRefusals > 0 ? 1 : 0;
+            return true;
+        }
+
+        /// The several-rects frame of one viewport, two ways: the glows added (an
+        /// effect that never saw a refusal) and composited over each other (each
+        /// rect's own effect drawn in turn).
+        typedef struct Expected
+        {
+            RGBA added;
+            RGBA over;
+        } Expected;
+
+        Expected ExpectedFrames(const std::vector<RectSpec> &rects, const glm::ivec2 &size)
+        {
+            Expected e;
+            EdgeLightingEffect sum;
+            CreateWithBypass(sum, 0);
+            sum.SetConfig(MultiConfig(rects));
+            sum.Update(DT);
+            e.added = RenderInTurn({&sum}, size.x, size.y);
+            std::vector<std::unique_ptr<EdgeLightingEffect>> singles;
+            std::vector<EdgeLightingEffect *> inTurn;
+            for (size_t i = 0; i < rects.size(); ++i)
+            {
+                singles.emplace_back(new EdgeLightingEffect());
+                CreateWithBypass(*singles.back(), 0);
+                singles.back()->SetConfig(SingleConfig(rects, i));
+                singles.back()->Update(DT);
+                inTurn.push_back(singles.back().get());
+            }
+            e.over = RenderInTurn(inTurn, size.x, size.y);
+            return e;
+        }
+
+        /// One frame of @p effect at @p size, judged against @p owed.
+        bool ExpectFrame(EdgeLightingEffect &effect, const glm::ivec2 &size, const RGBA &owed, const char *what)
+        {
+            effect.Update(DT);
+            long differing = 0;
+            const int worst = FrameDifference(RenderInTurn({&effect}, size.x, size.y), owed, differing);
+            const bool ok = worst <= FIELD_LEVELS;
+            std::printf("%s %s: max %d, %ld px\n", ok ? "  ok  " : "  FAIL", what, worst, differing);
+            std::fflush(stdout);
+            return ok;
+        }
+
+        /// The sum's buffer is refused once, for a moment (out of memory): that
+        /// very frame composites the glows over each other, whole, and they add
+        /// again as soon as the size or the number of rects changes.
+        int SumRefusedOnce()
+        {
+            const glm::ivec2 size(FRAME_WIDTH, FRAME_HEIGHT);
+            const glm::ivec2 smaller(FRAME_WIDTH - 160, FRAME_HEIGHT - 80);
+            const std::vector<RectSpec> two = BuildRects(2, 1, RECOVERY_SCALE);
+            const std::vector<RectSpec> three = BuildRects(3, 1, RECOVERY_SCALE);
+            const Expected at = ExpectedFrames(two, size);
+            const Expected resized = ExpectedFrames(two, smaller);
+            const Expected more = ExpectedFrames(three, size);
+            long differing = 0;
+            int failed = 0;
+            if (FrameDifference(at.added, at.over, differing) <= FIELD_LEVELS)
+            {
+                std::printf("  FAIL the added and the over-composited frame are the same: the cases below prove nothing\n");
+                ++failed;
+            }
+
+            EdgeLightingEffect effect;
+            CreateWithBypass(effect, 0);
+            effect.SetConfig(MultiConfig(two));
+            SharedBuffer::SetFormatRefuser(RefuseHalfFloat);
+            gRefusals = 1;
+            failed += ExpectFrame(effect, size, at.over, "the sum refused: composited over, in the same frame") ? 0 : 1;
+            failed += gRefusals == 0 ? 0 : 1;
+            failed += ExpectFrame(effect, size, at.over, "nothing changed: not tried again") ? 0 : 1;
+            failed += ExpectFrame(effect, smaller, resized.added, "a new viewport size: they add") ? 0 : 1;
+
+            gRefusals = 1;
+            failed += ExpectFrame(effect, size, at.over, "refused again at the first size") ? 0 : 1;
+            effect.SetConfig(MultiConfig(three));
+            failed += ExpectFrame(effect, size, more.added, "a third rect: they add") ? 0 : 1;
+            SharedBuffer::SetFormatRefuser(nullptr);
+            return failed;
+        }
+
+        /// A driver with no half float at all: composited over from the first
+        /// frame, with no frame in between that lacks the glow.
+        int NoHalfFloat()
+        {
+            const glm::ivec2 size(FRAME_WIDTH, FRAME_HEIGHT);
+            const std::vector<RectSpec> two = BuildRects(2, 1, RECOVERY_SCALE);
+            SharedBuffer::SetFormatRefuser(RefuseHalfFloat);
+            gRefusals = -1;
+            int failed = 0;
+            {
+                const Expected at = ExpectedFrames(two, size);
+                EdgeLightingEffect effect;
+                CreateWithBypass(effect, 0);
+                effect.SetConfig(MultiConfig(two));
+                failed += ExpectFrame(effect, size, at.over, "no half float: the first frame") ? 0 : 1;
+                failed += ExpectFrame(effect, size, at.over, "no half float: the second") ? 0 : 1;
+            }
+            SharedBuffer::SetFormatRefuser(nullptr);
+            gRefusals = 0;
+            return failed;
+        }
     } // namespace
 
     int RecoveryCases()
     {
-        int failed = 0;
+        int failed = SumRefusedOnce() + NoHalfFloat();
         const int counts[][2] = {{6, 2}, {4, 1}, {2, 1}, {2, 4}, {3, 3}, {1, 2}};
         for (const auto &count : counts)
         {
