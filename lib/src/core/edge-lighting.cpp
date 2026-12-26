@@ -44,8 +44,8 @@ namespace EdgeLighting
         {
             return false;
         }
-        LOG_E("EdgeLightingEffect: %s refused - called from inside a renderer callback "
-              "(Update, Render, OnConfigChanged or a context call); the effect is walking its renderers.",
+        LOG_E("EdgeLightingEffect: %s refused - called from inside a callback of this effect: an animation's "
+              "(OnComplete, OnStateChanged) or a renderer's. Make the call after Update or Render returns.",
               call);
         return true;
     }

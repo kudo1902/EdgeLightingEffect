@@ -499,6 +499,11 @@ namespace EdgeLighting
         virtual void CaptureBaseline(const Config & /*cfg*/) {}
 
         // --- Callbacks (public data) -------------------------------------
+        //
+        // Fired while the effect updates, for an animation attached to one: attach,
+        // detach, play or stop animations from here, but not SetConfig, Render or
+        // another structural call on the effect, which it refuses until Update
+        // returns. Set a flag and make that call after Update.
 
         /// @brief Fired exactly once when a @c ONE_SHOT completes its cycle.
         /// @note Never fires for @c LOOP animations. Prefer for the

@@ -224,9 +224,10 @@ namespace EdgeLighting
         const Clock &GetClock() const;
 
     private:
-        /// True (and logs an error) while the effect is walking its renderers:
-        /// a call from inside a renderer's Update / Render / OnConfigChanged /
-        /// Initialize / context callback would change the list or the config
+        /// True (and logs an error) while the effect is walking its animations or
+        /// its renderers: a call from inside an animation's OnComplete /
+        /// OnStateChanged, or a renderer's Update / Render / OnConfigChanged /
+        /// Initialize / context callback, would change the list or the config
         /// under that walk, so it is refused.
         bool refuseWhileDispatching(const char *call);
 

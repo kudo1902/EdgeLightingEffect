@@ -8,6 +8,7 @@
 // unchanged - never by exercising what the unfixed code would do (a vector
 // reallocated mid-loop is undefined behaviour).
 
+#include "animation/animation-recipes.h"
 #include "core/edge-lighting.h"
 #include "core/gl-context.h"
 #include "gl/gl-header.h"
@@ -223,6 +224,25 @@ TEST(EffectReentryTest, SetConfigFromUpdateAndRenderIsRefused)
     rig.a->onRender = [&] { rig.effect.SetConfig(inner); };
     rig.effect.Render(0, glm::ivec2(0), glm::ivec2(64, 64));
     EXPECT_EQ(rig.effect.GetConfig().droplets.enable, Config().droplets.enable);
+}
+
+TEST(EffectReentryTest, SetConfigFromAnAnimationsOnCompleteIsRefusedAndTheMessageNamesIt)
+{
+    Rig rig;
+    auto pulse = MakeIntensityPulse(0.5f);
+    ASSERT_TRUE(pulse->SetPlaybackMode(PlaybackMode::ONE_SHOT));
+    Config inner;
+    inner.droplets.enable = !inner.droplets.enable;
+    pulse->OnComplete = [&] { rig.effect.SetConfig(inner); };
+    rig.effect.Attach(pulse);
+    pulse->Play();
+    rig.effect.Update(1.0f);
+    EXPECT_EQ(rig.effect.GetConfig().droplets.enable, Config().droplets.enable);
+    ASSERT_EQ(rig.capture.messages.size(), 1u);
+    EXPECT_NE(rig.capture.messages[0].find("OnComplete"), std::string::npos);
+    // The way out it names: the same call once Update has returned.
+    rig.effect.SetConfig(inner);
+    EXPECT_EQ(rig.effect.GetConfig().droplets.enable, inner.droplets.enable);
 }
 
 TEST(EffectReentryTest, ContextCallsFromACallbackAreRefused)
