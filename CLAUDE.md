@@ -108,6 +108,7 @@ cmake --build build
 - The caller may hand the effect a sub-rectangle. A shader that reads `gl_FragCoord` on the **caller's** target subtracts `uViewportOrigin` and gets a case in `host`; one drawing its own buffer does not. Offscreen caches are keyed by size, never origin.
 - Every layer writes a coverage alpha, not 0: an embedded compositor blends the surface by alpha.
 - A renderer belongs to one effect. While renderers are being called, structural calls (`AddRenderer`, `SetConfig`, `Render`, the order and context calls) are refused; attaching animations is allowed.
+- An effect belongs to one thread, the GL one from `Initialize` on, and nothing in it is locked. A config from another thread goes through `PendingConfig`, never a lock in the effect ([threads](docs/guides/internals.md#threads)).
 - No constructor touches GL, nor do `OnConfigChanged` and `Update` before `Initialize`: a host may register, configure and tick an effect before glad is loaded.
 
 **Shared buffers.** A reader calls `GetSharedBufferRegistry()->Find(id)` in its `Render` every frame and samples while `IsReady()`, at `gl_FragCoord.xy / GetViewport()`. Only a built-in produces one.

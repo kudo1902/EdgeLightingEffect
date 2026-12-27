@@ -149,6 +149,117 @@ What happens to it then:
   values into your base.
 - `SetConfig` is refused inside an animation's callback. Call it after `Update`.
 
+### Changing it from another thread
+
+Every call on an effect is made from one thread, the one that renders. If your
+settings live on another thread, such as a UI thread, do not call `SetConfig` from
+there. Post the config to a `PendingConfig` (`core/pending-config.h`) and let the
+render thread pick it up:
+
+```cpp
+EdgeLighting::PendingConfig pendingConfig; // shared by both threads
+
+// UI thread: keep your own copy, edit it, post all of it.
+settings.droplets.amount = 0.9f;
+pendingConfig.Post(settings);
+
+// Render thread, once a frame:
+if (auto config = pendingConfig.Take())
+{
+    effect.SetConfig(*config);
+}
+effect.Update(deltaTime);
+```
+
+- **It keeps only the newest config.** One that was replaced before the render thread
+  took it is never shown.
+- **Let one thread own the config.** A posted config replaces everything, including
+  what the render thread set itself.
+- **It carries configs only.** Attach and control animations on the render thread.
+
+"Shared" means one object that both threads can reach. The simplest place for it is
+the class that owns the render thread. The three functions at the end of this one are
+yours to write, for your window system:
+
+```cpp
+#include "core/edge-lighting.h"
+#include "core/pending-config.h"
+#include <atomic>
+#include <chrono>
+#include <thread>
+
+class NeonView
+{
+public:
+    NeonView()
+    {
+        mSettings.droplets.enable = true; // off by default
+        mPendingConfig.Post(mSettings);
+        mThread = std::thread([this]() { renderLoop(); }); // after the rest is ready
+    }
+
+    ~NeonView()
+    {
+        mRunning = false;
+        mThread.join(); // before any member it uses is destroyed
+    }
+
+    // UI thread.
+    void SetDropletsAmount(float amount)
+    {
+        mSettings.droplets.amount = amount;
+        mPendingConfig.Post(mSettings); // posts a copy
+    }
+
+private:
+    // Render thread. The effect lives and dies here, while the context is current.
+    void renderLoop()
+    {
+        makeContextCurrent();
+        EdgeLighting::EdgeLightingEffect effect;
+        effect.AddRenderer(EdgeLighting::RendererLayer::DROPLETS);
+        if (!effect.Initialize())
+        {
+            return;
+        }
+        auto last = std::chrono::steady_clock::now();
+        while (mRunning)
+        {
+            if (auto config = mPendingConfig.Take())
+            {
+                effect.SetConfig(*config);
+            }
+            const auto now = std::chrono::steady_clock::now();
+            effect.Update(std::chrono::duration<float>(now - last).count()); // seconds
+            last = now;
+
+            int width = 0;
+            int height = 0;
+            beginFrame(width, height);
+            effect.Render(width, height);
+            swapBuffers();
+        }
+    }
+
+    void makeContextCurrent();                // and load glad
+    void beginFrame(int &width, int &height); // the framebuffer's size; clear it
+    void swapBuffers();
+
+private:
+    EdgeLighting::Config mSettings;             // UI thread only
+    EdgeLighting::PendingConfig mPendingConfig; // both threads
+    std::atomic<bool> mRunning{true};           // both threads
+    std::thread mThread;
+};
+```
+
+- **Only `mPendingConfig` and `mRunning` are touched by both threads.** `mSettings` and
+  the effect have no lock.
+- **If your framework already has a render thread**, do not start another: call `Take`
+  at the start of its draw callback.
+- **To pass it to a thread as an argument**, use `std::ref(pendingConfig)`: it cannot be
+  copied.
+
 ## 4. Place shapes
 
 A shape is an outline: its rectangle, corner radius, and which side glows.

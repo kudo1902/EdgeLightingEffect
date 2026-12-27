@@ -56,6 +56,7 @@ add_executable(edge-lighting-tests
     config-fields-test.cpp
     config-equality-test.cpp
     config-sanitize-test.cpp
+    pending-config-test.cpp
     renderer-registry-test.cpp
     log-util-test.cpp
     log-util-compiled-out-test.cpp
@@ -91,6 +92,38 @@ gtest_discover_tests(edge-lighting-tests)
 add_executable(pass-key-alloc-test pass-key-alloc-test.cpp)
 target_link_libraries(pass-key-alloc-test PRIVATE edge-lighting glad GTest::gtest_main)
 gtest_discover_tests(pass-key-alloc-test)
+
+# PendingConfig between threads, under ThreadSanitizer. One file of its own: the
+# flag has to be on everything that touches the shared config, and the class is
+# header-only. PENDING_CONFIG_TSAN_BUILDS is false for a compiler without the
+# sanitizer, and for a build already under another one, which excludes it.
+include(CheckCXXSourceCompiles)
+find_package(Threads REQUIRED)
+set(_saved_required_flags "${CMAKE_REQUIRED_FLAGS}")
+set(CMAKE_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS} -fsanitize=thread")
+check_cxx_source_compiles("int main() { return 0; }" PENDING_CONFIG_TSAN_BUILDS)
+set(CMAKE_REQUIRED_FLAGS "${_saved_required_flags}")
+if(PENDING_CONFIG_TSAN_BUILDS)
+    add_executable(pending-config-thread-test pending-config-thread-test.cpp)
+    target_compile_options(pending-config-thread-test PRIVATE -fsanitize=thread -g)
+    target_link_options(pending-config-thread-test PRIVATE -fsanitize=thread)
+    target_link_libraries(pending-config-thread-test PRIVATE edge-lighting Threads::Threads)
+    edge_lighting_set_warnings(pending-config-thread-test)
+    add_test(NAME pending-config-tsan COMMAND pending-config-thread-test)
+    # A sanitizer that reports nothing would pass the gate above: this one passes
+    # only on the report of a race made on purpose.
+    add_test(NAME pending-config-tsan-self-test COMMAND pending-config-thread-test --race)
+    set_tests_properties(pending-config-tsan-self-test PROPERTIES
+        PASS_REGULAR_EXPRESSION "WARNING: ThreadSanitizer: data race")
+    # macOS aborts after a report by default, which ctest fails whatever was
+    # printed; with it off a report is still a failing exit code.
+    set_tests_properties(pending-config-tsan pending-config-tsan-self-test PROPERTIES
+        ENVIRONMENT "TSAN_OPTIONS=abort_on_error=0"
+        TIMEOUT 120)
+else()
+    set_property(GLOBAL APPEND PROPERTY EL_SKIPPED_GATES
+        "pending-config-tsan (needs -fsanitize=thread, and no other sanitizer in the build)")
+endif()
 
 # The completeness check of the Config field table: clang's record layouts of
 # config.h against the table (tools/check-config-fields.py). Needs Python 3 and

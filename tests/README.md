@@ -66,6 +66,14 @@ means the test was seen to fail with that piece of the fix taken out.
   callback are refused and work again after the frame; a renderer belongs to one effect
   (I120, I121). It asserts the refusals only, since what the unfixed code did was
   undefined. Mutations: five
+- `pending-config-test` - what a `PendingConfig` hands over: each config once, the
+  newest only, moved and never copied, and into an effect
+- `pending-config-tsan` / `pending-config-tsan-self-test` - the hand-off between
+  threads, one writer and four, in an executable built with `-fsanitize=thread`
+  (`pending-config-thread-test.cpp`, no GoogleTest). The self-test passes only when the
+  sanitizer reports a race made on purpose. A compiler without the sanitizer, or a
+  build already under another one, counts as a skipped gate. Mutations: the lock
+  dropped from `Post`, then from `Take`
 - `renderer-registry-test` - custom ids, refused registrations, the built-ins and their
   default order, adding and permuting layers by id
 - `neon-registry-claim-test` - a neon kept after its first effect died claims the shared
