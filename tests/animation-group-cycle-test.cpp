@@ -1,6 +1,6 @@
-// I133: AnimationGroup::Add refuses a child that holds the group, which every
-// walk of the children (Update, Apply, Play, GetDuration) would recurse into
-// until the stack ran out. CPU only.
+// AnimationGroup::Add refuses a child that holds the group, which every walk of the
+// children (Update, Apply, Play, GetDuration) would recurse into until the stack
+// ran out. CPU only.
 
 #include "animation/animation-group.h"
 

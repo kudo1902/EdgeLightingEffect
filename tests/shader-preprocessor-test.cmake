@@ -1,6 +1,6 @@
-# ctest for lib/shaders/generate-shaders.cmake (E3): the build must fail, naming
-# the problem, on an include it cannot find, a cycle, a malformed directive and
-# a leftover placeholder - and succeed, byte for byte, on a good tree. Run with
+# ctest for lib/shaders/generate-shaders.cmake: the build must fail, naming the
+# problem, on an include it cannot find, a cycle, a malformed directive and a
+# leftover placeholder - and succeed, byte for byte, on a good tree. Run with
 #   cmake -DGENERATOR=... -DWORK_DIR=... -P shader-preprocessor-test.cmake
 cmake_minimum_required(VERSION 3.15)
 
@@ -85,8 +85,8 @@ run_folder_case(folder "one/a.frag" TRUE "A_FRAG_SRC = R\"shadersrc(#version 330
 run_folder_case(folder_same_name "one/a.frag two/a.frag" FALSE "already named A_FRAG_SRC")
 
 # GLSL ES fetches a sampler2D at lowp unless told otherwise, which is too coarse for
-# the half-float tables (V39): the ES prologue sets it for every program. The good
-# case above holds the desktop one, where the statement is not legal in 3.30.
+# the half-float tables: the ES prologue sets it for every program. The good case
+# above holds the desktop one, where the statement is not legal in 3.30.
 set(GLSL_VERSION "#version 300 es")
 run_case(es_sampler_precision "#include \"chunk.glsl\"\nvoid main() {}\n" "float c;\n" TRUE
     "R\"shadersrc(#version 300 es\nprecision highp sampler2D;\nfloat c;\n\nvoid main() {}\n\n)shadersrc\"")

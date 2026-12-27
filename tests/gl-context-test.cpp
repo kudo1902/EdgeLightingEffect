@@ -1,5 +1,5 @@
-// CPU tests for the context generation (D6): the counter, the GLName holder and the
-// Stamp renewal that every wrapper relies on. No GL call: a GLName holds a plain integer.
+// CPU tests for the context generation: the counter, the GLName holder and the Stamp
+// renewal that every wrapper relies on. No GL call: a GLName holds a plain integer.
 #include "core/gl-context.h"
 #include "gl/version-stamp.h"
 
@@ -42,7 +42,7 @@ TEST(GLNameTest, ANameFromBeforeALossReadsZeroAndIsNeverHandedOutToDelete)
     EXPECT_FALSE(name.IsLive());
     EXPECT_TRUE(name.IsStale());
     EXPECT_EQ(name.Get(), 0u);
-    // The point of the whole step: the number is not returned, so no glDelete can be made on it.
+    // The number is not returned, so no glDelete can be made on it.
     EXPECT_EQ(name.Take(), 0u);
     EXPECT_FALSE(name.IsStale());
 }

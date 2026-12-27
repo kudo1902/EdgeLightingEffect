@@ -1,4 +1,4 @@
-// I122: an AnimationGroup refuses its own speed, playback mode, end action and
+// An AnimationGroup refuses its own speed, playback mode, end action and
 // duration (they are its children's), forwards CaptureBaseline, and a ONE_SHOT
 // of duration 0 completes on its first Update. CPU only, no GL.
 
@@ -114,8 +114,8 @@ TEST(AnimationGroupSettingsTest, GroupOfZeroLengthChildrenIsNotCompletedByTheRul
     EXPECT_EQ(completed, 0);
 }
 
-// I135: an infinite speed made the elapsed time NaN on the next Update, and no
-// later speed brought it back.
+// An infinite speed would make the elapsed time NaN on the next Update, with no
+// later speed bringing it back.
 TEST(AnimationGroupSettingsTest, ANonFiniteSpeedIsRefusedAndChangesNothing)
 {
     ProbeAnimation a(2.0f);
@@ -131,8 +131,8 @@ TEST(AnimationGroupSettingsTest, ANonFiniteSpeedIsRefusedAndChangesNothing)
     EXPECT_NEAR(a.GetElapsed(), 0.5, 1e-6);
 }
 
-// I145: a NaN progress left a one-shot playing for good, and an infinite elapsed
-// time turned a looping one's into NaN.
+// A NaN progress would leave a one-shot playing for good, and an infinite elapsed
+// time would turn a looping one's into NaN.
 TEST(AnimationGroupSettingsTest, ANonFinitePlaybackPositionIsRefusedAndChangesNothing)
 {
     ProbeAnimation a(2.0f);

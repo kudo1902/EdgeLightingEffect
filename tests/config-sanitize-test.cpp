@@ -1,6 +1,6 @@
-// I118: SanitizeConfig replaces NaN, maps infinity to the row's bound and
-// clamps everything else to [min, max], over every numeric leaf of every
-// collection; the effect applies it to what a host sets. CPU only, no GL.
+// SanitizeConfig replaces NaN, maps infinity to the row's bound and clamps
+// everything else to [min, max], over every numeric leaf of every collection;
+// the effect applies it to what a host sets. CPU only, no GL.
 
 #include "config/config-fields.h"
 #include "animation/field-bound-animation.h"

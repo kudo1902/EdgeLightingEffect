@@ -15,8 +15,7 @@
 using namespace EdgeLighting;
 
 // ---------------------------------------------------------------------------
-// First line of defence against R2's accepted gap (a member added without a
-// descriptor).
+// A first line of defence against a member added without a descriptor.
 //
 // C++17 cannot enumerate a struct's members, so nothing proves the field table
 // covers them. These sizes catch MOST additions: adding or removing a member of
@@ -755,8 +754,8 @@ TEST(ConfigFieldsTest, EveryHelpIsUniqueAndEndsInAFullStop)
     }
 }
 
-// I137: below this the blit has so few texels to read that the light is blocks,
-// and at the old 0.001 a 1080p glow was a 1 px buffer.
+// Below this the blit has so few texels to read that the light is blocks (at 0.001
+// a 1080p glow would be a 1 px buffer).
 TEST(ConfigFieldsTest, EveryResolutionScaleHasTheOneMinimumItsRendererClampsTo)
 {
     for (const FieldId id : {FieldId::NEON_RESOLUTION_SCALE, FieldId::LENS_FLARE_RESOLUTION_SCALE,
@@ -779,9 +778,8 @@ TEST(ConfigFieldsTest, TheSoftRangesTheDemosDecided)
 
 TEST(ConfigFieldsTest, IntAndIdBoundsAreExact)
 {
-    // Doubles, so an int's and the uint32 id's bounds are exact (A4).
-    // The ids are identity: 1 .. INT32_MAX, read-only, and the only such leaves
-    // (an arc's and a segment's, since B6a).
+    // Doubles, so an int's and the uint32 id's bounds are exact.
+    // The ids are identity: 1 .. INT32_MAX, read-only, and the only such leaves.
     for (const FieldId id : {FieldId::NEON_RECT_ARC_ID, FieldId::NEON_RECT_SEGMENT_ID, FieldId::SHAPE_ID})
     {
         EXPECT_EQ(FindField(id)->min, 1.0);
@@ -797,7 +795,7 @@ TEST(ConfigFieldsTest, IntAndIdBoundsAreExact)
     // Unbounded is exactly +/- FLT_MAX: every finite float is inside.
     EXPECT_EQ(FIELD_UNBOUNDED, static_cast<double>(std::numeric_limits<float>::max()));
     EXPECT_EQ(FindField(FieldId::SHAPE_GEOMETRY_POSITION)->max, static_cast<double>(std::numeric_limits<float>::max()));
-    // Sizes and multipliers carry finite maxima since I112 / I119 (input-limits-test.cpp).
+    // Sizes and multipliers carry finite maxima (input-limits-test.cpp).
     EXPECT_EQ(FindField(FieldId::NEON_RECT_INTENSITY)->max, 1000.0);
     EXPECT_EQ(FindField(FieldId::SHAPE_GEOMETRY_POSITION)->min, -static_cast<double>(std::numeric_limits<float>::max()));
     EXPECT_EQ(FindField(FieldId::DROPLETS_LANES)->max, 64.0);
@@ -820,13 +818,10 @@ TEST(ConfigFieldsTest, AFieldChangedThroughTheTableHasRoomToChange)
 
 TEST(ConfigFieldsTest, TheTableHoldsOneDescriptorPerLeafOfConfig)
 {
-    // Counted by hand from config.h (see the B1 entry of the redesign plan):
-    // shapes 9 (id, enable, geometry 5, glow side + softness), neon 2, rect 21 (the
-    // geometry and the side moved to the shape, the shape id came), debug 10,
-    // droplets 8, lens flare 17, spotlight 4 + clip area 6 + lamp 14 - the old
-    // count: neon 2, rect geometry 5, rect 27, rect stops 2, arcs 4 + 1 id + 2,
-    // segments 4 + 1 id + 2, debug 8, droplets 7, lens flare
-    // 16, spotlight 2 + clip area 6 + lamp 14.
+    // Counted by hand from config.h: shapes 9 (id, enable, geometry 5, glow side +
+    // softness), neon 2, rect 26 (cutoffs included), rect stops 2, arcs 5 + 2 stop,
+    // segments 5 + 2 stop, debug 10, droplets 8, lens flare 17, spotlight 4 + clip
+    // area 6 + lamp 14.
     size_t count = 0;
     GetFieldDescriptors(count);
     EXPECT_EQ(count, 112u);
@@ -1047,7 +1042,7 @@ TEST(ConfigFieldsTest, AnIndexOutOfRangeLocatesNothing)
 
 TEST(ConfigFieldsTest, AnEmptyNeonGroupLocatesNoRectField)
 {
-    // Arrange: D10, an empty group is legal.
+    // Arrange: an empty group is legal.
     Config config;
     config.neon.rects.clear();
 
@@ -1064,7 +1059,7 @@ TEST(ConfigFieldsTest, AnEmptyNeonGroupLocatesNoRectField)
     }
 }
 
-// --- Review additions: addresses, cross-talk, path agreement, owners ---------
+// --- Addresses, cross-talk, path agreement, owners ---------------------------
 
 namespace
 {
@@ -1203,7 +1198,7 @@ TEST(ConfigFieldsTest, AddressDependsOnExactlyTheIndicesTheCollectionUses)
 }
 
 // ---------------------------------------------------------------------------
-// Collections: the sizes and caps the generic C surface (B3) is built on.
+// Collections: counts, caps, resize, erase and find-by-id.
 // ---------------------------------------------------------------------------
 namespace
 {
@@ -1275,8 +1270,8 @@ TEST(ConfigFieldsCollectionsTest, ResizeGrowsAndShrinksEveryCollectionToItsCap)
 }
 
 // Growing a light list to exactly its cap hands every light an id: a new light's
-// id is chosen with room for the last one (an off-by-one at the cap left it 0,
-// which names no light).
+// id is chosen with room for the last one (an off-by-one at the cap would leave it
+// 0, which names no light).
 TEST(ConfigFieldsCollectionsTest, GrowingLightsToTheCapGivesEveryLightAUniqueNonZeroId)
 {
     for (const FieldCollection collection : {FieldCollection::ARCS, FieldCollection::SEGMENTS})
@@ -1460,7 +1455,7 @@ TEST(ConfigFieldsCollectionsTest, CountMatchesTheVectorTheFieldsLocateInto)
     }
 }
 
-// --- B6a: ids on the lights, erase and find-by-id ---------------------------
+// --- Ids on the lights, erase and find-by-id --------------------------------
 
 TEST(ConfigFieldsLightIdsTest, AGrowGivesEveryNewLightAFreshIdAndKeepsTheOthers)
 {

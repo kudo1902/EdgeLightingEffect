@@ -114,7 +114,7 @@ TEST(ClockTest, SetTimeRefusesANonFiniteTimeAndKeepsTheOldOne)
 
 TEST(ClockTest, AdvancesByEveryFrameDeltaAtTenDaysIn)
 {
-    // Arrange: a float accumulator froze or stepped wrongly this far in.
+    // Arrange: a float accumulator freezes or steps wrongly this far in.
     Clock clock;
     clock.SetTime(TEN_DAYS);
     const int frames = 600;
@@ -126,7 +126,7 @@ TEST(ClockTest, AdvancesByEveryFrameDeltaAtTenDaysIn)
     }
 
     // Assert: 10 s of 60 fps frames advanced by 10 s (to float-delta precision).
-    EXPECT_NEAR(clock.GetTime() - TEN_DAYS, frames * static_cast<double>(FRAME_DT), 1e-6); // a float accumulator errs by seconds here
+    EXPECT_NEAR(clock.GetTime() - TEN_DAYS, frames * static_cast<double>(FRAME_DT), 1e-6);
 }
 
 TEST(WrapPeriodTest, WrapsPositiveAndNegativeValuesIntoThePeriod)

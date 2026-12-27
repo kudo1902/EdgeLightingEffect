@@ -20,9 +20,9 @@ namespace
     } SweepCase;
 
     // Rings from the cases the packing is easiest to get wrong: half-integer
-    // and quarter centres, holes whose edges land exactly on a pixel centre
-    // (V24), odd viewports, holes of about a pixel, a ring clipped by each
-    // viewport edge, and a ring off screen.
+    // and quarter centres, holes whose edges land exactly on a pixel centre,
+    // odd viewports, holes of about a pixel, a ring clipped by each viewport
+    // edge, and a ring off screen.
     std::vector<SweepCase> MakeSweep()
     {
         std::vector<SweepCase> cases;
@@ -130,8 +130,8 @@ TEST(RingFieldLayoutTest, HoleOfAPixelOrLessOnEitherAxisIsNoHoleAtAHalfIntegerCe
 TEST(RingFieldLayoutTest, AtlasIsAsWideAsTheHoleIsTallWhenTheBoxIsNarrow)
 {
     // Arrange: a tall thin ring. Box: floor(190, 100) - 1 = (189, 99) to
-    // ceil(210, 700) + 1 = (211, 701): 22 x 602. Hole y: 100 + 20.5 .. : the
-    // side strips are 558 texels long, so the atlas must be 558 wide.
+    // ceil(210, 700) + 1 = (211, 701): 22 x 602. Hole y: box px 22..580, so the
+    // side strips are 558 texels long and the atlas must be 558 wide.
     const Annulus ring{glm::vec2(10.0f, 300.0f), glm::vec2(5.0f, 280.0f)};
 
     // Act
@@ -353,9 +353,8 @@ TEST(RingFieldLayoutTest, EveryRingPixelFallsOutsideTheStoredHole)
 
 TEST(RingFieldLayoutTest, StoredHolePixelsAreAllWellInsideTheRingsHole)
 {
-    // The other half of the contract: nothing the ring could draw is dropped,
-    // and the hole is not needlessly small - every stored hole pixel centre is
-    // within the hole, so skipping it loses nothing.
+    // Every stored hole pixel centre lies within the ring's hole, so skipping it
+    // loses nothing.
     for (const SweepCase &c : MakeSweep())
     {
         // Arrange

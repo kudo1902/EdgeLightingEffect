@@ -1095,10 +1095,10 @@ TEST(NeonGeometryTest, PackedBlocksAreCappedAtTheShaderArraySizes)
     EXPECT_EQ(segBlock.count, int(MAX_SEGMENT_BOOSTS));
 }
 
-// B6a: a light's id is never packed. An id-only change makes the config unequal
-// (so OnConfigChanged's arc / segment gates open) but every block the renderer
-// compares or uploads is byte-equal, so no coverage piece is dirtied and no table
-// is re-baked; the dirty-piece masks below are what the renderer ORs in.
+// A light's id is never packed. An id-only change makes the config unequal (so
+// OnConfigChanged's arc / segment gates open) but every block the renderer compares or
+// uploads is byte-equal, so no coverage piece is dirtied and no table is re-baked; the
+// dirty-piece masks below are what the renderer ORs in.
 TEST(NeonGeometryTest, AnIdOnlyChangeLeavesThePackedBlocksAndTheDirtyMasksUntouched)
 {
     // Arrange

@@ -1,7 +1,7 @@
-// Animation recipes (B5c) and what they are built from: the collection
-// requirement of FieldBoundAnimation, the explicit composer, the modulators the
-// recipes needed. Expected values are worked out by hand in the comments, not
-// computed with the code's own formulas. CPU only, no GL.
+// Animation recipes and what they are built from: the collection requirement of
+// FieldBoundAnimation, the explicit composer, the modulators the recipes need.
+// Expected values are worked out by hand in the comments, not computed with the
+// code's own formulas. CPU only, no GL.
 
 #include "animation/animation-group.h"
 #include "animation/animation-manager.h"
@@ -114,7 +114,7 @@ TEST(RequireLightTest, AnExistingLightIsNeverTouchedOrDuplicated)
 
 TEST(RequireLightTest, NeverShrinksALongerVectorOrTouchesItsElements)
 {
-    // Arrange: five arcs, each with its own length (stops: a count of 2)
+    // Arrange: five arcs, each with its own length
     Config base = Empty();
     for (int i = 0; i < 5; ++i)
     {
@@ -581,10 +581,9 @@ TEST(RecipesTest, ArcRecipesDriveTheArcOfTheGivenId)
     EXPECT_TRUE(Applied(At(MakeOutlineCollapse(1.0f, EasingFunction::Linear, 0), 0.5f), base) == base);
 }
 
-// I111: a duration the recipe divides by is refused, so the config never sees NaN.
 TEST(RecipeDurationTest, SetDurationZeroOnALoopingRecipeIsRefusedAndKeepsTheOldValue)
 {
-    // Arrange: the audit's repro
+    // Arrange
     auto pulse = MakeIntensityPulse(2.0f);
     pulse->Play();
     pulse->Update(0.4f);
@@ -656,7 +655,7 @@ TEST(AlternatingSignTest, AHalfPeriodOfZeroOrLessHoldsTheFirstValue)
 
 TEST(AlternatingSignTest, AnEnormousTimeIsFiniteAndOneOfTheTwoValues)
 {
-    // 1e300 / 1 s is far past INT_MAX half periods; the old int cast was undefined there.
+    // 1e300 / 1 s is far past INT_MAX half periods: an int cast would be undefined there.
     const float value = AlternatingSign(0.5f, 1.0f).Evaluate(1e300);
     EXPECT_TRUE(value == 0.5f || value == -0.5f);
 }
@@ -689,7 +688,6 @@ TEST(AnimationUpdateTest, ANonFiniteOrNegativeDeltaLeavesTheElapsedTimeUnchanged
     EXPECT_DOUBLE_EQ(a->GetElapsed(), 0.5);
 }
 
-// I111: a fresh recipe is never built with a duration it divides by.
 TEST(RecipeDurationTest, ARecipeBuiltWithANonPositiveOrNonFiniteDurationTakesItsDefault)
 {
     // Arrange: each recipe with each bad duration, against the same recipe built with its default.
@@ -718,7 +716,7 @@ TEST(RecipeDurationTest, ARecipeBuiltWithANonPositiveOrNonFiniteDurationTakesIts
 
 TEST(RecipeDurationTest, AnIntensityPulseBuiltWithZeroWritesAFiniteIntensity)
 {
-    // Arrange: before the fix its oscillator had frequency 1 / 0.
+    // Arrange: unguarded, the oscillator's frequency would be 1 / 0.
     auto pulse = MakeIntensityPulse(0.0f);
     pulse->Play();
     pulse->Update(0.3f);

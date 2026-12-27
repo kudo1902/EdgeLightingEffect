@@ -148,9 +148,8 @@ TEST(StampTest, VersionIsSixtyFourBits)
 
 TEST(StampTest, EveryVersionGetterIsSixtyFourBits)
 {
-    // I130: the shared buffer's (public) version, the Texture2D and Framebuffer
-    // getters were 32 bits against the Stamp's rationale, and a key narrower
-    // than its source would compare a truncated lap.
+    // A key narrower than its source would compare a truncated lap, so the public
+    // getters are as wide as the Stamp's version.
     static_assert(sizeof(std::declval<const SharedBufferView &>().GetVersion()) == 8, "SharedBufferView");
     static_assert(sizeof(std::declval<const Texture2D &>().GetVersion()) == 8, "Texture2D");
     static_assert(sizeof(std::declval<const Framebuffer &>().GetVersion()) == 8, "Framebuffer");

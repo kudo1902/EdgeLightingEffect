@@ -1,4 +1,4 @@
-// C3: EdgeLightingEffect is the one owner of a colour cross-fade. It stamps
+// EdgeLightingEffect is the one owner of a colour cross-fade. It stamps
 // NeonRectConfig::colorTransition into the ACTIVE config when a rect's stops
 // change, against the clock, and the base never holds it. Touches no GL: the
 // effect carries one counting renderer and is never initialised. CPU only.
@@ -279,7 +279,7 @@ TEST(ColorTransitionEffectTest, AFarClockKeepsTheStartTimeExact)
 
 namespace
 {
-    // Runs a fade from ring 1.0 to 0.5 to its landing, and returns the frames spent.
+    // Runs a fade from ring 1.0 to 0.5 to its landing.
     void LandAFade(EdgeLightingEffect &effect)
     {
         effect.SetConfig(WithStops(1.0f));

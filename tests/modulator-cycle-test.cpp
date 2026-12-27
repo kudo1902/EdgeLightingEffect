@@ -1,5 +1,5 @@
-// I90: Sequence::Append refuses a stage that reaches the sequence. Never
-// evaluates a refused (cyclic) sequence: that would not return. CPU only.
+// Sequence::Append refuses a stage that reaches the sequence. Never evaluates a
+// refused (cyclic) sequence: that would not return. CPU only.
 
 #include "animation/modulator.h"
 
@@ -68,8 +68,8 @@ TEST(ModulatorCycleTest, AcceptedSequenceEvaluatesAsBefore)
     EXPECT_FLOAT_EQ(seq.Evaluate(1.25), 1.0f); // loops
 }
 
-// I134: a composite built over nothing evaluates as if the missing input were
-// neutral, instead of dereferencing null on the first frame.
+// A composite built over nothing evaluates as if the missing input were neutral,
+// instead of dereferencing null on the first frame.
 
 TEST(ModulatorNullInputTest, AMissingFactorCountsAsOne)
 {

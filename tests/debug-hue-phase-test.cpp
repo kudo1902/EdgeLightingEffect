@@ -1,6 +1,6 @@
-// I124: the debug strip's hue phase is the one the annotated rect's neon
-// instance has. The renderer keeps one accumulator per rect index, all
-// advanced every Update, so switching debug.rect shows that rect's own history.
+// The debug strip's hue phase is the one the annotated rect's neon instance has.
+// The renderer keeps one accumulator per rect index, all advanced every Update,
+// so switching debug.rect shows that rect's own history.
 // CPU only: Update draws nothing while the strip is hidden.
 #include "renderer/debug/debug-renderer.h"
 #include "animation/clock.h"

@@ -158,19 +158,19 @@ add_subdirectory(public-headers)
 # builtin-renderers.cpp and a sub-config, never the effect.
 el_add_python_gate(core-renderer-free check-core-renderer-free.py)
 el_add_python_gate(core-renderer-free-self-test check-core-renderer-free.py --self-test)
-# Only the neon and the debug annotations read neon config (E1): the droplets,
-# the lens flare and the spotlight follow a Shape by id.
+# Only the neon and the debug annotations read neon config: the droplets, the lens
+# flare and the spotlight follow a Shape by id.
 el_add_python_gate(neon-isolation check-neon-isolation.py)
 el_add_python_gate(neon-isolation-self-test check-neon-isolation.py --self-test)
-# The shader rules desktop GL cannot catch (I127).
+# The shader rules desktop GL cannot catch.
 el_add_python_gate(shader-rules check-shader-rules.py)
 el_add_python_gate(shader-rules-self-test check-shader-rules.py --self-test)
 el_add_python_gate(no-emdash check-no-emdash.py)
 el_add_python_gate(no-emdash-self-test check-no-emdash.py --self-test)
 # Every relative link, anchor and docs/ path in docs/ and the code comments.
 el_add_python_gate(doc-links check-doc-links.py)
-# The library's symbol table (E2): the static library defines no glad symbol and
-# holds no glad member.
+# The library's symbol table: the static library defines no glad symbol and holds no
+# glad member.
 el_add_python_gate(exports-static check-exports.py --static $<TARGET_FILE:edge-lighting>)
 
 # Every comment in lib/include through Doxygen, any warning a
@@ -183,7 +183,7 @@ if(DOXYGEN_FOUND)
         WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 endif()
 
-# The shader preprocessor's failure modes (E3): plain CMake, no Python.
+# The shader preprocessor's failure modes: plain CMake, no Python.
 add_test(NAME shader-preprocessor
     COMMAND ${CMAKE_COMMAND}
         -DGENERATOR=${PROJECT_SOURCE_DIR}/lib/shaders/generate-shaders.cmake
@@ -217,7 +217,7 @@ target_include_directories(field-panel-test PRIVATE ${PROJECT_SOURCE_DIR}/demo/s
 target_link_libraries(field-panel-test PRIVATE edge-lighting glad imgui GTest::gtest_main)
 gtest_discover_tests(field-panel-test)
 
-# First-party warnings (I129): cmake/edge-lighting-warnings.cmake.
+# First-party warnings: cmake/edge-lighting-warnings.cmake.
 edge_lighting_set_warnings(edge-lighting-tests)
 edge_lighting_set_warnings(pass-key-alloc-test)
 edge_lighting_set_warnings(config-field-paths)

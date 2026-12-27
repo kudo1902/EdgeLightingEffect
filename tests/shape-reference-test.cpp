@@ -1,5 +1,5 @@
-// I123: SetConfig points a shape reference that names an id no shape has back to
-// 0 ("the first shape"), so a later grow that hands the id out cannot retarget
+// SetConfig points a shape reference that names an id no shape has back to 0
+// ("the first shape"), so a later grow that hands the id out cannot retarget
 // the layer. CPU only.
 
 #include "config/config-fields.h"

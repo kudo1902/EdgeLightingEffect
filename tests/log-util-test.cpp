@@ -367,9 +367,8 @@ TEST_F(LogFixture, FailedLayersNameTheRenderersWhoseInitializeReturnedFalse)
 
 TEST(FormatStringTest, AnEncodingErrorReturnsAFixedStringInsteadOfThrowing)
 {
-    // vsnprintf returns -1 when a wide argument cannot be converted in the
-    // "C" locale; std::string(-1, ...) used to throw std::length_error out of
-    // a log call (I130).
+    // vsnprintf returns -1 when a wide argument cannot be converted in the "C"
+    // locale; std::string(-1, ...) would throw std::length_error out of a log call.
     const wchar_t wide[] = {static_cast<wchar_t>(0x4e2d), 0};
     std::string text;
     EXPECT_NO_THROW(text = Util::FormatString("%ls", wide));

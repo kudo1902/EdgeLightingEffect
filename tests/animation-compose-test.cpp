@@ -1,4 +1,4 @@
-// Binding by FieldId and composition per channel (B5b): FieldBoundAnimation::Bind,
+// Binding by FieldId and composition per channel: FieldBoundAnimation::Bind,
 // AnimationManager's OVERRIDE / ADD / MULTIPLY. CPU only, no GL.
 
 #include "animation/animation-group.h"
@@ -50,7 +50,7 @@ namespace
         return Started(a);
     }
 
-    // A subclass-style writer: sets intensity directly, as the preset subclasses did before B5c.
+    // A subclass-style writer: sets intensity directly, without a binding.
     class DirectIntensity : public Animation
     {
     public:
@@ -417,7 +417,7 @@ TEST(AnimationComposeTest, RestoreUnderAManagerWritesNothingOnAnyChannel)
     later.neon.rects[0].glowRadius = 12.0f;
     manager.Apply(later);
 
-    // Assert: under a manager RESTORE writes nothing (I93): the OVERRIDE channel
+    // Assert: under a manager RESTORE writes nothing: the OVERRIDE channel
     // shows the host's edit, and the ADD and MULTIPLY channels contribute nothing
     EXPECT_EQ(later.neon.rects[0].glowRadius, 12.0f);
     EXPECT_EQ(later.neon.rects[0].intensity, 1.25f);
@@ -445,7 +445,7 @@ namespace
 {
     // An animation that blends through a scratch Config of its own: it applies a
     // field-bound child to a copy of the config and publishes the scratch value
-    // on another channel (the shape of the review's repro).
+    // on another channel.
     class ScratchPreview : public Animation
     {
     public:

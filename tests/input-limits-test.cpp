@@ -1,5 +1,5 @@
-// I112 and I119: the finite maxima of the field table, and the ring width's
-// clamp where the colour ring is baked and where the effect compares widths.
+// The finite maxima of the field table, and the ring width's clamp where the colour
+// ring is baked and where the effect compares widths.
 // CPU only; the effect is never initialised.
 
 #include "config/capacities.h"

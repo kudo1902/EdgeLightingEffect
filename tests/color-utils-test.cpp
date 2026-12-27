@@ -105,7 +105,7 @@ TEST(ColorUtilsTest, BlendStopsHsvTakesTheShortWayRoundTheHueWheel)
 
 TEST(ColorUtilsTest, BlendStopsHsvTowardWhiteKeepsTheChromaticHue)
 {
-    // Arrange: V33 - blue to white must not sweep through pink.
+    // Arrange: blue to white must not sweep through pink.
     const glm::vec4 blue(0, 0, 1, 1);
     const glm::vec4 white(1, 1, 1, 1);
 
@@ -159,7 +159,7 @@ TEST(ColorUtilsTest, SampleRingWrapsPastTheLastStopBackToTheFirst)
 
 TEST(ColorUtilsTest, SampleSpanHoldsTheEndColoursOutsideTheStops)
 {
-    // Arrange: the documented regression - stops at 0.2 and 0.8.
+    // Arrange: stops at 0.2 and 0.8, inside both ends.
     const std::vector<ColorStop> stops = {{0.2f, {1, 0, 0, 1}}, {0.8f, {0, 0, 1, 1}}};
 
     // Act

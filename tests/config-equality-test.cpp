@@ -1,7 +1,7 @@
-// B2: the per-struct operator== is derived from the field table
-// (lib/src/config/config-equality.cpp). This file holds it to the hand-written
-// operators it replaced, which are frozen below, with a differential test over
-// seeded random configs and a handful of explicit cases. No GL.
+// The per-struct operator== is derived from the field table
+// (lib/src/config/config-equality.cpp). This file holds it to hand-written
+// operators, frozen below, with a differential test over seeded random configs
+// and a handful of explicit cases. No GL.
 #include "config/config-fields.h"
 
 #include <gtest/gtest.h>
@@ -19,18 +19,14 @@ using namespace EdgeLighting;
 namespace
 {
     // ---------------------------------------------------------------------
-    // The frozen reference. These are the operator== bodies of
-    // lib/include/config/config.h at 5166b2c, the commit before B2
-    // (`git show 5166b2c:lib/include/config/config.h`), copied with `member == o.member` turned into
-    // `a.member == b.member`, a struct member into LegacyEqual and a vector into
-    // LegacyEqualVector (std::vector::operator== is size, then each element).
-    // FROZEN: never update this block, whatever Config grows - with ONE deliberate
-    // exception, B6a: Arc and SegmentBoost gained an `id` (a stable identity the
-    // table derives into operator==), so their two bodies below compare it too,
-    // marked "B6a". An id-only difference must count as unequal; every other leaf
-    // is as it was. The differential
-    // test below is the proof that the derived operators behave as these did
-    // on every field that existed then.
+    // The frozen reference: a hand-written operator== per struct, as config.h had
+    // them before the field table (`git show 5166b2c:lib/include/config/config.h`),
+    // copied with `member == o.member` turned into `a.member == b.member`, a struct
+    // member into LegacyEqual and a vector into LegacyEqualVector (size, then each
+    // element). FROZEN: never update this block, whatever Config grows, with one
+    // exception: Arc and SegmentBoost compare their `id`, because an id-only
+    // difference must count as unequal. The differential test below is the proof
+    // that the derived operators behave as these do on every field they name.
     // ---------------------------------------------------------------------
     bool LegacyEqual(const Cutoff &a, const Cutoff &b);
     bool LegacyEqual(const ClipArea &a, const ClipArea &b);
@@ -92,7 +88,7 @@ namespace
                a.boost == b.boost &&
                LegacyEqualVector(a.colorStops, b.colorStops) &&
                a.blendSpace == b.blendSpace &&
-               a.id == b.id; // B6a
+               a.id == b.id;
     }
 
     bool LegacyEqual(const Arc &a, const Arc &b)
@@ -102,7 +98,7 @@ namespace
                a.intensity == b.intensity &&
                LegacyEqualVector(a.colorStops, b.colorStops) &&
                a.blendSpace == b.blendSpace &&
-               a.id == b.id; // B6a
+               a.id == b.id;
     }
 
     bool LegacyEqual(const RectGeometry &a, const RectGeometry &b)
@@ -649,8 +645,8 @@ TEST(ConfigEqualityTest, AThreeDeepLeafCounts)
     EXPECT_EQ(a == b, LegacyEqual(a, b));
 }
 
-// B6a: an arc's and a segment's id is part of their equality (the table derives it),
-// so an id-only difference is a difference - the change checks fire once and the
+// An arc's and a segment's id is part of their equality (the table derives it), so
+// an id-only difference is a difference - the change checks fire once and the
 // renderer, which never reads the id, re-bakes nothing (neon-geometry-test).
 TEST(ConfigEqualityTest, AnArcsAndASegmentsIdCounts)
 {
@@ -666,7 +662,7 @@ TEST(ConfigEqualityTest, AnArcsAndASegmentsIdCounts)
     EXPECT_FALSE(a.neon.rects[0].segmentBoosts[0] == b.neon.rects[0].segmentBoosts[0]);
 }
 
-// C3: the derived cross-fade is the one member outside the field table, so the
+// The derived cross-fade is the one member outside the field table, so the
 // derived operator== alone would miss it; the hand-written wrapper must see it.
 TEST(ConfigEqualityTest, TheColorTransitionOverlayIsComparedAlthoughItIsNoTableField)
 {
@@ -691,9 +687,9 @@ TEST(ConfigEqualityTest, TheColorTransitionOverlayIsComparedAlthoughItIsNoTableF
     EXPECT_TRUE(configA != configB) << "and the whole config's, which is what reaches OnConfigChanged";
 }
 
-// I130: a leaf is listed by its offset in its owner, not by its member name, so
-// no leaf can be merged into another's row. Every leaf the table names, changed
-// ALONE in an otherwise equal config, must make the two unequal.
+// A leaf is listed by its offset in its owner, not by its member name, so no leaf
+// can be merged into another's row. Every leaf the table names, changed ALONE in
+// an otherwise equal config, must make the two unequal.
 TEST(ConfigEqualityTest, EveryTableLeafAloneMakesTwoConfigsUnequal)
 {
     // Arrange: a config with two elements in every vector

@@ -7,8 +7,8 @@
 #include <climits>
 #include <cmath>
 
-// I119 and V40: the region and ring-field math at the table's new maxima, and
-// the filament's CPU extent against the shader's own expression.
+// The region and ring-field math at the table's maxima, and the filament's CPU
+// extent against the shader's own expression.
 
 using namespace EdgeLighting;
 using namespace EdgeLighting::NeonGeometry;
@@ -198,7 +198,7 @@ TEST(NeonGeometryLimitsTest, ScaledExtentIsAtLeastOneAndNeverOverflows)
 }
 
 // ---------------------------------------------------------------------------
-// I131: the solve for the corner skip ends where floats are a pixel apart
+// The solve for the corner skip ends where floats are a pixel apart
 // ---------------------------------------------------------------------------
 
 TEST(NeonGeometryLimitsTest, CornerSkipSolveEndsWhereFloatsAreCoarserThanItsTolerance)
@@ -233,7 +233,7 @@ TEST(NeonGeometryLimitsTest, CornerSkipSolveEndsWhereFloatsAreCoarserThanItsTole
 }
 
 // ---------------------------------------------------------------------------
-// V40: the filament's CPU extent against the shader's expression
+// The filament's CPU extent against the shader's expression
 // ---------------------------------------------------------------------------
 
 TEST(NeonGeometryLimitsTest, FilamentExtentCoversTheShadersReachAcrossItsRanges)

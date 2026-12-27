@@ -1,7 +1,7 @@
-// I115: nothing the host can build before it loads glad calls GL. This binary
-// never calls gladLoadGLLoader, so every glad pointer is null; a GL call here
-// would be a jump through null. The counting-stub tests prove the same thing
-// without that risk: they install a counting function and require 0 calls.
+// Nothing the host can build before it loads glad calls GL. This binary never
+// calls gladLoadGLLoader, so every glad pointer is null; a GL call here would be a
+// jump through null. The counting-stub tests prove the same thing without that
+// risk: they install a counting function and require 0 calls.
 
 #include "core/edge-lighting.h"
 #include "gl/gl-header.h"

@@ -1,4 +1,4 @@
-# Header-surface gates (E2). None of them runs GL. "GL-free" is every header
+# Header-surface gates. None of them runs GL. "GL-free" is every header
 # under lib/include that EDGE_LIGHTING_GL_HEADERS_REGEX (lib/CMakeLists.txt) does
 # not match; the rest are the GL kit, the built-in layers and two buffers.
 #
@@ -67,7 +67,7 @@ if(CMAKE_OSX_SYSROOT)
 endif()
 el_add_python_gate(public-headers-closure check-public-headers-closure.py ${_closure_args})
 
-# First-party warnings (I129): cmake/edge-lighting-warnings.cmake.
+# First-party warnings: cmake/edge-lighting-warnings.cmake.
 edge_lighting_set_warnings(public-headers-host-objects)
 edge_lighting_set_warnings(public-headers-host)
 edge_lighting_set_warnings(gl-kit-host)

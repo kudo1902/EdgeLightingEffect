@@ -1,7 +1,7 @@
-// I121 follow-up: a neon the host keeps after its first effect died, and adds
-// to a second effect, claims SharedBufferId::NEON in the SECOND effect's
-// registry. CPU only: the claim is NeonRenderer::ClaimSharedSlot, the registry
-// step of Initialize, called directly (the rest of Initialize compiles shaders).
+// A neon the host keeps after its first effect died, and adds to a second effect,
+// claims SharedBufferId::NEON in the SECOND effect's registry. CPU only: the claim
+// is NeonRenderer::ClaimSharedSlot, the registry step of Initialize, called
+// directly (the rest of Initialize compiles shaders).
 #include "core/edge-lighting.h"
 #include "buffer/shared-buffer-registry.h"
 #include "renderer/base-renderer.h"

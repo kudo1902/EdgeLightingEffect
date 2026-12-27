@@ -1,6 +1,6 @@
-// I125: a PassKey that is cleared and rebuilt to the same length allocates
-// nothing. Its own executable, because it replaces the global operator new to
-// count allocations - which would count every other test's too.
+// A PassKey that is cleared and rebuilt to the same length allocates nothing. Its
+// own executable, because it replaces the global operator new to count
+// allocations - which would count every other test's too.
 #include "gl/pass-key.h"
 
 #include <gtest/gtest.h>

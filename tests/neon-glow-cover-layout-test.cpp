@@ -52,7 +52,6 @@ namespace
         return config;
     }
 
-    // Piece bits as a mask: P(0, 6) is pieces 0 and 6.
     uint32_t Pieces(std::initializer_list<int> pieces)
     {
         uint32_t mask = 0;
@@ -224,7 +223,7 @@ TEST(NeonGlowCoverLayoutTest, TableWidthMatchesTheDocumentedExamples)
 
 TEST(NeonGlowCoverLayoutTest, ANarrowGlowOnALargeRectStillGetsTheWholeMaximumWidth)
 {
-    // Arrange (V21: a thin glow on a 4K rect needs every column)
+    // Arrange: a thin glow on a 4K rect needs every column
     InstanceConfig config = MakeConfig(3840.0f, 2160.0f, 40.0f);
     config.neon.glowRadius = 1.0f;
 
@@ -384,7 +383,7 @@ TEST(NeonGlowCoverLayoutTest, PieceSpansTileThePerimeterExactlyOnce)
             }
         }
 
-        // Act: order the pieces round the ring, zero-length ones first on a tie
+        // Act: order the pieces round the ring
         std::sort(sorted.begin(), sorted.end(), [](const GlowCoverPieceSpan &a, const GlowCoverPieceSpan &b)
                   { return LowerEnd(a) < LowerEnd(b); });
 
@@ -989,7 +988,7 @@ TEST(NeonGlowCoverLayoutTest, DimmingTheBrightestArcDirtiesEveryPiece)
 
 TEST(NeonGlowCoverLayoutTest, ARoundedRectsMovedArcDirtiesBetweenItsEndPiecesAndItsSupports)
 {
-    // Arrange: sandwich (an exact mask is not worth deriving through the arcs' ramps): an arc
+    // Arrange: bounds only, an exact mask is not worth deriving through the arcs' ramps. An arc
     // that jumps from near 0.125 to near 0.575 on a counter-clockwise 800 x 600 r 40 rect must
     // dirty the piece holding each end's position and no piece outside the two supports.
     InstanceConfig config = MakeConfig(800, 600, 40);

@@ -1,5 +1,5 @@
-// I92: an animation belongs to one manager at a time. Attached to two effects it
-// advanced once per effect, so it ran at double speed. CPU only, no GL.
+// An animation belongs to one manager at a time: attached to two effects it would
+// advance once per effect, at double speed. CPU only, no GL.
 
 #include "animation/animation-group.h"
 #include "animation/animation-manager.h"

@@ -1,6 +1,6 @@
-// I117: a neon instance count whose build failed is not retried until the
-// wanted count changes or the context is restored. The decision is a pure
-// function; the renderer keeps the failed count and clears it on context loss.
+// A neon instance count whose build failed is not retried until the wanted count
+// changes or the context is restored. The decision is a pure function; the renderer
+// keeps the failed count and clears it on context loss.
 #include "renderer/neon/neon-renderer.h"
 
 #include <gtest/gtest.h>

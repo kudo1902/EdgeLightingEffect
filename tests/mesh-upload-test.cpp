@@ -1,4 +1,4 @@
-// CPU test for the neon mesh's identical-upload skip (I130).
+// CPU test for the neon mesh's identical-upload skip.
 #include "renderer/neon/neon-rect-targets.h"
 
 #include <gtest/gtest.h>

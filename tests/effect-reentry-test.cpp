@@ -1,11 +1,11 @@
-// I120 and I121: the effect heals a stale context in the three-argument Render,
-// refuses structural calls made from inside a renderer's callback, and a
-// renderer belongs to one effect at a time.
+// The effect heals a stale context in the three-argument Render, refuses structural
+// calls made from inside a renderer's callback, and a renderer belongs to one effect
+// at a time.
 //
 // CPU only. The effect's Render needs a handful of GL entry points; they are
 // stubbed with functions that do nothing (this binary never has a context).
 // A refused call is asserted by its return value and by the state it leaves
-// unchanged - never by exercising what the unfixed code would do (a vector
+// unchanged - never by exercising what letting it through would do (a vector
 // reallocated mid-loop is undefined behaviour).
 
 #include "animation/animation-recipes.h"
@@ -58,8 +58,8 @@ namespace
         int initialized = 0, lost = 0, restored = 0;
 
     private:
-        /// Runs a hook once: a hook that itself triggers the callback again
-        /// (the unfixed code) must not recurse.
+        /// Runs a hook once: a hook that itself triggers the callback again must
+        /// not recurse.
         void run(std::function<void()> &hook)
         {
             if (!hook)
@@ -93,10 +93,9 @@ namespace
         bool restoreSwitchChanged = false;
     };
 
-    /// Calls every structural entry point of @p effect with arguments that
-    /// would succeed outside a callback (the SetLayerOrder arguments are the
-    /// CURRENT order, so even an unfixed effect only reassigns equal elements)
-    /// and records which were accepted.
+    /// Calls every structural entry point of @p effect with arguments that would
+    /// succeed outside a callback and records which were accepted. The SetLayerOrder
+    /// arguments are the CURRENT order, so an accepted call only reassigns equal elements.
     Observed TryStructuralCalls(EdgeLightingEffect &effect, const std::shared_ptr<ProbeRenderer> &extra)
     {
         Observed seen;
@@ -118,9 +117,8 @@ namespace
         EXPECT_FALSE(seen.restoreSwitchChanged);
     }
 
-    /// Three renderers so the vector (capacity 4 after three push_backs) has
-    /// room for a fourth: an unfixed AddRenderer would not reallocate under
-    /// the loop in these tests.
+    /// Three renderers so the vector (capacity 4 after three push_backs) has room
+    /// for a fourth: an accepted AddRenderer does not reallocate under the loop.
     struct Rig
     {
         TestHelpers::GladStubs stubs;
@@ -147,7 +145,7 @@ namespace
     };
 } // namespace
 
-// ---- I120 ----------------------------------------------------------------
+// ---- Healing a stale context ----------------------------------------------
 
 TEST(EffectHealTest, ThreeArgumentRenderHealsAContextTheEffectWasNotToldAbout)
 {
@@ -169,7 +167,7 @@ TEST(EffectHealTest, TwoArgumentRenderHealsOnce)
     EXPECT_EQ(rig.a->lost, 1);
 }
 
-// ---- I121: callbacks ------------------------------------------------------
+// ---- Calls from callbacks -------------------------------------------------
 
 TEST(EffectReentryTest, StructuralCallsFromUpdateAreRefusedAndTheFrameCompletes)
 {
@@ -268,7 +266,7 @@ TEST(EffectReentryTest, AddRendererFromAnAddedRenderersInitializeIsRefused)
     EXPECT_EQ(rig.effect.GetRenderers().size(), 4u);
 }
 
-// ---- I121: one renderer, one effect ----------------------------------------
+// ---- One renderer, one effect ---------------------------------------------
 
 TEST(EffectOwnershipTest, ARendererOfOneEffectIsRefusedByAnother)
 {

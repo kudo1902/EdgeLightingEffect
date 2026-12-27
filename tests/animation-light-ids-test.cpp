@@ -1,8 +1,8 @@
-// Animations address arcs and segments by their stable id (B6b): two
-// animations on different ids never clobber each other, and a binding, a
-// requirement, an ADD / MULTIPLY term or a RESTORE follows its light across a
-// reorder, an erase and a re-append instead of landing on whatever sits at the
-// old slot. Expected values are worked out by hand. CPU only, no GL.
+// Animations address arcs and segments by their stable id: two animations on
+// different ids never clobber each other, and a binding, a requirement, an
+// ADD / MULTIPLY term or a RESTORE follows its light across a reorder, an erase
+// and a re-append instead of landing on whatever sits at the old slot. Expected
+// values are worked out by hand. CPU only, no GL.
 
 #include "animation/animation-manager.h"
 #include "animation/animation-recipes.h"

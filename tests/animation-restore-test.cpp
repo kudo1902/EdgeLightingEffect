@@ -1,4 +1,4 @@
-// EndAction::RESTORE (I93): under an AnimationManager (a target rebuilt from the
+// EndAction::RESTORE: under an AnimationManager (a target rebuilt from the
 // base every frame) a stopped RESTORE animation writes nothing, so the base and
 // earlier animations show through; standalone (a persistent target) the stop is
 // a one-time restore event. Expected values are worked out by hand. CPU only,
@@ -327,7 +327,7 @@ TEST(RestoreStandaloneTest, HoldEndStillHoldsOnEveryApply)
     auto a = IntensityAnim(HELD_VALUE, EndAction::HOLD_END, cfg, false);
     RunAndStop(*a);
 
-    // Act + Assert: HOLD_* is unchanged - it holds, so a host edit is overwritten
+    // Act + Assert: HOLD_END holds, so a host edit is overwritten
     a->Apply(cfg);
     cfg.neon.rects[0].intensity = HOST_EDIT;
     a->Apply(cfg);

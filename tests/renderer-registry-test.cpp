@@ -101,9 +101,9 @@ TEST(RendererRegistryTest, InstanceHoldsTheFiveBuiltinsInDefaultOrder)
         seen |= bits;
         EXPECT_TRUE(IsBuiltin(id));
 
-        // Every id is registered and named. (Creating one is GL-free since
-        // I115 - gl-free-construction-test.cpp - but drawing with it is not,
-        // so `neon-scale-check host` covers the frame.)
+        // Every id is registered and named. (Creating one is GL-free, see
+        // gl-free-construction-test.cpp, but drawing with it is not, so
+        // `neon-scale-check host` covers the frame.)
         EXPECT_TRUE(registry.IsKnown(id));
         EXPECT_FALSE(registry.GetName(id).empty());
     }

@@ -1,9 +1,9 @@
-// The table-driven demo panel (demo/src/field-panel.cpp), run headless: an
-// ImGui context with a fixed display size and a font atlas, no GL. Every
-// collection holds two elements with two stops each, every header and tree node is forced open and every layer's enable
-// is on, then the test asserts the panel DREW a widget for every field id of the
-// table. The panel's own self-check is static (tree and descriptors); this is
-// the runtime record, which catches a type the dispatcher dropped or a
+// The table-driven demo panel (demo/src/field-panel.cpp), run headless: an ImGui
+// context with a fixed display size and a font atlas, no GL. Every collection holds
+// two elements with two stops each, every header and tree node is forced open and
+// every layer's enable is on, then the test asserts the panel DREW a widget for every
+// field id of the table. The panel's own self-check is static (tree and descriptors);
+// this is the runtime record, which catches a type the dispatcher dropped or a
 // collection node that lost its collection id.
 
 #include "config-field-backend.h"
@@ -145,8 +145,8 @@ namespace
     }
 
     // The panel's per-element Remove goes through the backend's Erase: an arc's and a
-    // segment's id is read-only, so the old "copy later elements down, then shrink"
-    // would have left each id at its slot instead of with its light.
+    // segment's id is read-only, so copying later elements down and shrinking would
+    // leave each id at its slot instead of with its light.
     TEST_F(FieldPanelTest, RemoveErasesTheElementAndTheIdsStayWithTheirLights)
     {
         EdgeLighting::Config config;

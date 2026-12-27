@@ -1,6 +1,5 @@
-// The colour cross-fade as data (C3): EvaluateRing is a pure function of
-// (transition, target ring, clock time). Expected values are worked out by
-// hand. CPU only, no GL.
+// The colour cross-fade as data: EvaluateRing is a pure function of (transition,
+// target ring, clock time). Expected values are worked out by hand. CPU only, no GL.
 
 #include "config/color-transition.h"
 #include "util/color-utils.h"
