@@ -121,12 +121,6 @@ namespace NeonScaleCheck
         }
     }
 
-    void RecreateContext()
-    {
-        DestroyContext();
-        CreateContext();
-    }
-
     void ShutdownGL()
     {
         glfwTerminate();

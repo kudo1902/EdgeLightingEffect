@@ -30,7 +30,6 @@ namespace NeonGuideFigures
         {
         }
 
-        bool IsValid() const { return width > 0 && height > 0; }
         glm::vec3 &At(int x, int y) { return pixels[size_t(y) * size_t(width) + size_t(x)]; }
         const glm::vec3 &At(int x, int y) const { return pixels[size_t(y) * size_t(width) + size_t(x)]; }
 

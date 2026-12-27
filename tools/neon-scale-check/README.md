@@ -1165,7 +1165,7 @@ no origin. A new shader that draws the caller's target and reads
 
 The gate for D6. Each scene draws a few frames, reports
 `OnContextLost()`, destroys the GL context and makes a new one
-(`Harness::RecreateContext`), reports `OnContextRestored()`, and then compares
+(`Harness::DestroyContext`, `CreateContext`), reports `OnContextRestored()`, and then compares
 every frame - and the neon's shared buffer - byte for byte against a FRESH
 effect made in the new context with the same config and clock time, before and
 after a config change (intensity up, a segment appearing), a viewport resize
