@@ -266,7 +266,7 @@ TEST(NeonGlowCoverLayoutTest, SegmentTableWantsMoreColumnsForANarrowerBell)
     const SegmentBlockData narrow = PackSegmentBlock({MakeSegment(0.3f, 0.01f)});
 
     // Act / Assert
-    EXPECT_GE(GetGlowCoverSegmentWidth(narrow, config, 1024), GetGlowCoverSegmentWidth(wide, config, 1024));
+    EXPECT_GT(GetGlowCoverSegmentWidth(narrow, config, 1024), GetGlowCoverSegmentWidth(wide, config, 1024));
 }
 
 // ---------------------------------------------------------------------------
@@ -846,9 +846,9 @@ TEST(NeonGlowCoverLayoutTest, AddingAnArcDirtiesThePiecesItReaches)
     // Act
     const uint32_t mask = GetGlowCoverDirtyArcPieces(before, after, config);
 
-    // Assert
-    EXPECT_NE(mask, 0u);
-    EXPECT_EQ(mask & ~GLOW_COVER_ALL_PIECES, 0u);
+    // Assert: counter-clockwise, 0.6 to 0.65 lies inside the right side, 0.5 to 0.69
+    // of the way round, which is band 1's straight
+    EXPECT_EQ(mask, Pieces({2}));
 }
 
 TEST(NeonGlowCoverLayoutTest, MovingADarkArcDirtiesNothing)

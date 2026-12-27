@@ -64,15 +64,21 @@ TEST(DebugHuePhaseTest, SwitchingRectShowsThatRectsOwnPhase)
 TEST(DebugHuePhaseTest, AMissingRectStartsFreshWhenItAppears)
 {
     DebugRenderer renderer;
-    Config config = TwoRects(0.1, 0.4);
-    config.neon.rects.resize(1);
-    config.debug.rect = 1; // clamped to the one drawn rect
+    // Rect 1 runs at another rate first, so a history kept while it is gone would show.
+    Config config = TwoRects(0.1, 0.25);
     renderer.OnConfigChanged(config);
-    for (double t = 0.0; t <= 10.0; t += 0.5)
+    for (double t = 0.0; t <= 5.0; t += 0.5)
     {
         Step(renderer, t);
     }
-    // Rect 1 appears at t = 10.5: the neon creates its instance then, at phase 0.
+    config.neon.rects.resize(1);
+    config.debug.rect = 1; // clamped to the one drawn rect
+    renderer.OnConfigChanged(config);
+    for (double t = 5.5; t <= 10.0; t += 0.5)
+    {
+        Step(renderer, t);
+    }
+    // Rect 1 appears at t = 10.5: the neon creates its instance then, with a fresh accumulator.
     config = TwoRects(0.1, 0.4);
     config.debug.rect = 1;
     renderer.OnConfigChanged(config);

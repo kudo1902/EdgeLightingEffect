@@ -231,7 +231,7 @@ TEST(PhaseAccumulatorTest, RateZeroHoldsThePhaseWhereItStopped)
     EXPECT_DOUBLE_EQ(stillHeld, 0.5);
 }
 
-TEST(PhaseAccumulatorTest, NonFiniteRateCountsAsZeroAndNonFiniteTimeMovesNothing)
+TEST(PhaseAccumulatorTest, NonFiniteRateCountsAsZero)
 {
     // Arrange
     PhaseAccumulator acc;
@@ -240,9 +240,12 @@ TEST(PhaseAccumulatorTest, NonFiniteRateCountsAsZeroAndNonFiniteTimeMovesNothing
 
     // Act
     const double nanRate = acc.Advance(2.0, std::nan(""), 1.0);
+    const double later = acc.Advance(5.0, std::nan(""), 1.0);
 
-    // Assert
+    // Assert: 0.5 reached, and held for the 3 s the rate is not a number
+    EXPECT_DOUBLE_EQ(reached, 0.5);
     EXPECT_DOUBLE_EQ(nanRate, reached);
+    EXPECT_DOUBLE_EQ(later, reached);
 }
 
 TEST(PhaseAccumulatorTest, NonFiniteTimeLeavesThePhaseWhereItWas)

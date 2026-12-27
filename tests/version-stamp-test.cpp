@@ -404,7 +404,7 @@ TEST(PassCacheTest, InvalidateEndsReuse)
     EXPECT_FALSE(cache.Hit(key, false));
 }
 
-TEST(PassCacheTest, CommittingASecondKeyDoesNotReallocateTheStoredOne)
+TEST(PassCacheTest, CommittingASecondKeyReplacesTheStoredOne)
 {
     PassCache cache;
     PassKey key;

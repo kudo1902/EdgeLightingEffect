@@ -317,9 +317,9 @@ TEST(ConfigSanitizeEffectTest, ANonFiniteFrameDeltaLeavesTheClockFinite)
     EXPECT_DOUBLE_EQ(effect.GetClock().GetTime(), 0.5);
 }
 
-TEST(ConfigSanitizeEffectTest, AFiniteAnimatedOvershootPassesThroughButNonFiniteDoesNot)
+TEST(ConfigSanitizeEffectTest, AFiniteAnimatedOvershootPassesThrough)
 {
-    // Arrange: a finite ADD of 1e30 on the intensity, and a NaN OVERRIDE on the glow radius via ADD of inf.
+    // Arrange: a finite ADD of 1e30 on the intensity, and a MULTIPLY by 1e30 on the bloom strength.
     EdgeLightingEffect effect;
     effect.SetConfig(Config());
     auto animation = std::make_shared<FieldBoundAnimation>();
@@ -334,13 +334,13 @@ TEST(ConfigSanitizeEffectTest, AFiniteAnimatedOvershootPassesThroughButNonFinite
     // Assert
     const NeonRectConfig &active = effect.GetActiveConfig().neon.rects[0];
     EXPECT_GT(active.intensity, 1e29f) << "a finite value past the row is not clamped";
-    EXPECT_TRUE(std::isfinite(active.bloomStrength));
+    EXPECT_GT(active.bloomStrength, 1e29f) << "a finite value past the row is not clamped";
     EXPECT_EQ(effect.GetConfig().neon.rects[0].intensity, NeonRectConfig().intensity);
 }
 
 TEST(ConfigSanitizeEffectTest, ANonFiniteAnimatedValueNeverReachesTheActiveConfig)
 {
-    // Arrange: ADD of 1e30 then MULTIPLY by 1e30 overflows float to infinity in the composer.
+    // Arrange: two MULTIPLYs by 3e38 overflow float to infinity in the composer.
     EdgeLightingEffect effect;
     effect.SetConfig(Config());
     auto animation = std::make_shared<FieldBoundAnimation>();

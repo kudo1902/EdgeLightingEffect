@@ -180,15 +180,21 @@ TEST(AnimationLightIdsTest, RequireLightAppendsOnceAndSurvivesAReorder)
     travel->Update(1.0f);
     manager.Attach(travel);
 
-    // Act: two frames; the second after the first light is moved behind
-    Config first = Frame(manager, base);
-    Config again = Frame(manager, first);
+    // Act: two frames; between them the added light moves to slot 0 and loses its position
+    const Config first = Frame(manager, base);
+    Config reordered = first;
+    std::swap(reordered.neon.rects[0].segmentBoosts[0], reordered.neon.rects[0].segmentBoosts[1]);
+    reordered.neon.rects[0].segmentBoosts[0].position = 0.9f;
+    const Config again = Frame(manager, reordered);
 
     // Assert: exactly one light was added, with id 2, and it is driven
     ASSERT_EQ(first.neon.rects[0].segmentBoosts.size(), 2u);
     EXPECT_EQ(again.neon.rects[0].segmentBoosts.size(), 2u);
     EXPECT_NEAR(SegmentById(first, 2)->position, 1.0f / 3.0f, 1e-5f);
     EXPECT_EQ(SegmentById(first, 1)->position, 0.0f);
+    EXPECT_EQ(again.neon.rects[0].segmentBoosts[0].id, 2u);
+    EXPECT_NEAR(SegmentById(again, 2)->position, 1.0f / 3.0f, 1e-5f);
+    EXPECT_EQ(SegmentById(again, 1)->position, 0.0f);
 }
 
 TEST(AnimationLightIdsTest, StandaloneRestoreWritesTheCapturedCollectionOnce)

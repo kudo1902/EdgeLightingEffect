@@ -650,19 +650,26 @@ TEST(AnimationComposeTest, AShapeBindingWithItemZeroFollowsTheTargetRectsShape)
     base.shapes[1].id = 2;
     base.neon.rects.resize(2);
     base.neon.rects[1].shapeId = 2;
-    auto a = std::make_shared<FieldBoundAnimation>();
-    ASSERT_TRUE(a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 0, 0}, K(77.0f)));
 
-    // Act: target 0 is on the first shape, target 1 on the second
-    Config first = base;
-    a->SetNeonTarget(0);
-    AnimationManager managerFirst;
-    managerFirst.Attach(Started(a));
-    managerFirst.Apply(first);
+    // Rect 0 is on the first shape and rect 1 on the second.
+    for (int target : {0, 1})
+    {
+        SCOPED_TRACE(target);
+        auto a = std::make_shared<FieldBoundAnimation>();
+        ASSERT_TRUE(a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 0, 0}, K(77.0f)));
+        a->SetNeonTarget(target);
+        AnimationManager manager;
+        manager.Attach(Started(a));
 
-    // Assert
-    EXPECT_FLOAT_EQ(first.shapes[0].geometry.width, 77.0f);
-    EXPECT_EQ(first.shapes[1], base.shapes[1]);
+        // Act
+        Config c = base;
+        manager.Apply(c);
+
+        // Assert
+        const size_t followed = static_cast<size_t>(target);
+        EXPECT_FLOAT_EQ(c.shapes[followed].geometry.width, 77.0f);
+        EXPECT_EQ(c.shapes[1 - followed], base.shapes[1 - followed]);
+    }
 }
 
 TEST(AnimationComposeTest, AShapeBindingFollowingNoRectWritesNothing)

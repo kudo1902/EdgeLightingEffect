@@ -419,6 +419,7 @@ TEST(RecipesTest, SegmentBounceIsATriangle)
     // Act / Assert
     EXPECT_NEAR(Applied(At(MakeSegmentBounce(4.0f, 0.2f, 3.5f), 1.0f), Empty()).neon.rects[0].segmentBoosts[0].position, 0.5f, 1e-5f);
     EXPECT_NEAR(Applied(At(MakeSegmentBounce(4.0f, 0.2f, 3.5f), 2.0f), Empty()).neon.rects[0].segmentBoosts[0].position, 1.0f, 1e-5f);
+    EXPECT_NEAR(Applied(At(MakeSegmentBounce(4.0f, 0.2f, 3.5f), 3.0f), Empty()).neon.rects[0].segmentBoosts[0].position, 0.5f, 1e-5f);
 }
 
 TEST(RecipesTest, OutlineTracerAndCollapseSweepTheFirstArcsLength)
@@ -482,7 +483,7 @@ TEST(RecipesTest, ArcWipeFromMoreThanALapPastItsEndGoesForward)
 
 TEST(RecipesTest, ACurveRecipeDrivesItsOneField)
 {
-    // Arrange / Act / Assert: each of the four writes only its own field
+    // Arrange / Act / Assert: each curve recipe writes its field
     Config c = Applied(At(MakeBloomStrengthCurve(K(0.33f)), 0.1f), Empty());
     EXPECT_EQ(c.neon.rects[0].bloomStrength, 0.33f);
     c = Applied(At(MakeHueRotationRateCurve(K(-0.4f)), 0.1f), Empty());

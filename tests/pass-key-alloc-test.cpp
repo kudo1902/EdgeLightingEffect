@@ -64,6 +64,15 @@ namespace
             Build(gScratch, frame);
         }
     }
+    PassCache gCache;
+    PassKey gKeys[2];
+    void CommitAlternately100Times()
+    {
+        for (int frame = 0; frame < 100; ++frame)
+        {
+            gCache.Commit(gKeys[frame % 2], true);
+        }
+    }
     void BuildFresh100Times()
     {
         for (int frame = 0; frame < 100; ++frame)
@@ -78,6 +87,16 @@ TEST(PassKeyAllocationTest, ARetainedKeyRebuiltToTheSameLengthAllocatesNothing)
 {
     Build(gScratch, 0); // the first build grows it
     EXPECT_EQ(CountDuring(&RebuildScratch100Times), 0);
+}
+
+TEST(PassKeyAllocationTest, CommittingAKeyOfTheSameLengthAllocatesNothing)
+{
+    Build(gKeys[0], 0);
+    Build(gKeys[1], 1);
+    gCache.Commit(gKeys[1], true); // the first commit grows the stored key
+    EXPECT_EQ(CountDuring(&CommitAlternately100Times), 0);
+    EXPECT_TRUE(gCache.Hit(gKeys[1], false));
+    EXPECT_FALSE(gCache.Hit(gKeys[0], false));
 }
 
 TEST(PassKeyAllocationTest, AFreshKeyAllocatesOnEveryBuild)
