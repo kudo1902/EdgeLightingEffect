@@ -460,6 +460,26 @@ TEST(RecipesTest, ArcWipeGrowsChasesAndShrinks)
     EXPECT_NEAR(shrink.neon.rects[0].arcs[0].length, 0.25f, 1e-5f);
 }
 
+TEST(RecipesTest, ArcWipeFromMoreThanALapPastItsEndGoesForward)
+{
+    // Arrange: 1.5 to 0.2 goes forward to 2.2, so totalDist is 0.7. Arc 0.3 long over
+    // 1 s: speed 1, so grow takes 0.3 s.
+    // Act / Assert: grow at 0.15 s: the tail at 1.5, which is 0.5, length 0.15
+    const Config grow = Applied(At(MakeArcWipe(1.0f, 1.5f, 0.2f, 0.3f, EasingFunction::Linear), 0.15f), Empty());
+    EXPECT_NEAR(grow.neon.rects[0].arcs[0].start, 0.5f, 1e-5f);
+    EXPECT_NEAR(grow.neon.rects[0].arcs[0].length, 0.15f, 1e-5f);
+
+    // chase at 0.5 s: 0.2 s into it, half of (0.7 - 0.3)
+    const Config chase = Applied(At(MakeArcWipe(1.0f, 1.5f, 0.2f, 0.3f, EasingFunction::Linear), 0.5f), Empty());
+    EXPECT_NEAR(chase.neon.rects[0].arcs[0].start, 0.7f, 1e-5f);
+    EXPECT_NEAR(chase.neon.rects[0].arcs[0].length, 0.3f, 1e-5f);
+
+    // Exactly a lap apart is one full loop, as equal positions are
+    const Config lap = Applied(At(MakeArcWipe(3.0f, 1.25f, 0.25f, 0.5f, EasingFunction::Linear), 1.5f), Empty());
+    EXPECT_NEAR(lap.neon.rects[0].arcs[0].start, 0.5f, 1e-5f);
+    EXPECT_NEAR(lap.neon.rects[0].arcs[0].length, 0.5f, 1e-5f);
+}
+
 TEST(RecipesTest, ACurveRecipeDrivesItsOneField)
 {
     // Arrange / Act / Assert: each of the four writes only its own field

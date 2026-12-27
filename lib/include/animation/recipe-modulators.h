@@ -49,9 +49,9 @@ namespace EdgeLighting
         } Output;
 
         /// @param duration  Total wipe time in seconds.
-        /// @param startPos  Where the tail begins [0, 1).
-        /// @param endPos    Where both ends meet at the end; <= startPos means
-        ///                  "around through 0", so equal is a full loop.
+        /// @param startPos  Where the tail begins, in laps; outside [0, 1) it wraps.
+        /// @param endPos    Where both ends meet at the end; <= startPos means "around through
+        ///                  0", by as many laps as it takes, so equal is a full loop.
         /// @param maxLength Arc length during the chase.
         ArcWipeProfile(Output output, float duration, float startPos, float endPos,
                        float maxLength, EasingFunction::Curve curve)
@@ -61,7 +61,7 @@ namespace EdgeLighting
             float endUnwrapped = endPos;
             if (endUnwrapped <= startPos)
             {
-                endUnwrapped += 1.0f;
+                endUnwrapped += 1.0f + std::floor(startPos - endPos);
             }
             mTotalDist = endUnwrapped - startPos;
             // Clamp to totalDist so the wipe does not overshoot endPos; at the clamp the
