@@ -133,3 +133,42 @@ TEST(ShapeReferenceTest, ACopiedShapeGetsAFreshIdAndNothingIsRepointedToIt)
     EXPECT_FALSE(HasDuplicateShapeIds(stored));
     EXPECT_EQ(capture.messages.size(), 1u) << "logged once per change";
 }
+
+namespace
+{
+    // Shape 2 copied by hand, as a host may before SetConfig gives the copy its own id.
+    Config WithACopyOfShapeTwo()
+    {
+        Config config = TwoShapes();
+        config.shapes.push_back(config.shapes[1]);
+        config.neon.rects[0].shapeId = 2;
+        config.debug.shape = 2;
+        return config;
+    }
+} // namespace
+
+TEST(ShapeReferenceTest, ErasingACopyKeepsReferencesToTheIdThatIsLeft)
+{
+    Config config = WithACopyOfShapeTwo();
+    const CollectionInfo *shapes = GetCollectionInfo(FieldCollection::SHAPES);
+
+    ASSERT_TRUE(shapes->erase(config, FieldIndex{}, 2));
+    EXPECT_EQ(config.neon.rects[0].shapeId, 2u);
+    EXPECT_EQ(config.debug.shape, 2u);
+
+    // The last shape of that id takes the references with it.
+    ASSERT_TRUE(shapes->erase(config, FieldIndex{}, 1));
+    EXPECT_EQ(config.neon.rects[0].shapeId, 0u);
+    EXPECT_EQ(config.debug.shape, 0u);
+}
+
+TEST(ShapeReferenceTest, ShrinkingAwayACopyKeepsReferencesToTheIdThatIsLeft)
+{
+    Config config = WithACopyOfShapeTwo();
+
+    GrowShapes(config, 2);
+    EXPECT_EQ(config.neon.rects[0].shapeId, 2u);
+
+    GrowShapes(config, 1);
+    EXPECT_EQ(config.neon.rects[0].shapeId, 0u);
+}

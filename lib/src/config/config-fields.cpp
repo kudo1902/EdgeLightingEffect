@@ -491,15 +491,23 @@ namespace EdgeLighting
         void AfterGrow(std::vector<SegmentBoost> &v, size_t oldSize) { AssignNewIds(v, oldSize, MAX_SEGMENT_BOOSTS); }
         void AfterGrow(std::vector<Shape> &v, size_t oldSize) { AssignNewIds(v, oldSize, MAX_SHAPES); }
 
-        /// Points every reference to shape @p id back to 0 (the first shape): a
-        /// rect's shapeId, both followShape fields, debug.shape and clipShape.
+        /// Points every reference to shape @p id back to 0 (the first shape), unless one
+        /// of the first @p kept shapes still has it (a hand-made copy shares its id until
+        /// SetConfig): a rect's shapeId, both followShape fields, debug.shape and clipShape.
         /// Run whenever a shape leaves the list, or a later grow would hand its
         /// id to a NEW shape and silently retarget whatever still named it.
-        void RepointShapeReferences(Config &c, uint32_t id)
+        void RepointShapeReferences(Config &c, uint32_t id, size_t kept)
         {
             if (id == 0)
             {
                 return;
+            }
+            for (size_t i = 0; i < kept; ++i)
+            {
+                if (c.shapes[i].id == id)
+                {
+                    return;
+                }
             }
             const auto repoint = [id](uint32_t &ref)
             {
@@ -518,9 +526,9 @@ namespace EdgeLighting
             repoint(c.spotlight.clipShape);
         }
 
-        /// Erases shape @p index and repoints every reference to its id to 0. The
-        /// ids of the later shapes are untouched. Erasing the FIRST shape moves
-        /// every 0-reference to the new first shape.
+        /// Erases shape @p index and repoints every reference to its id to 0, unless a
+        /// copy with that id is left. The ids of the later shapes are untouched. Erasing
+        /// the FIRST shape moves every 0-reference to the new first shape.
         bool EraseShape(Config &c, const FieldIndex &, int index)
         {
             if (index < 0 || static_cast<size_t>(index) >= c.shapes.size())
@@ -529,7 +537,7 @@ namespace EdgeLighting
             }
             const uint32_t id = c.shapes[static_cast<size_t>(index)].id;
             c.shapes.erase(c.shapes.begin() + index);
-            RepointShapeReferences(c, id);
+            RepointShapeReferences(c, id, c.shapes.size());
             return true;
         }
 
@@ -543,7 +551,7 @@ namespace EdgeLighting
         {
             for (size_t i = n; i < v.size(); ++i)
             {
-                RepointShapeReferences(c, v[i].id);
+                RepointShapeReferences(c, v[i].id, n);
             }
         }
 
