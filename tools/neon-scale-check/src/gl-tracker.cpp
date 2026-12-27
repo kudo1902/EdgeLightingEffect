@@ -230,8 +230,8 @@ namespace NeonScaleCheck
         /// (`grep -rhoE '\bgl[A-Z][A-Za-z0-9]*\(' lib/src lib/include`, minus the gen / create /
         /// delete family above), plus glClear, glClearColor, glFlush and glFinish.
 #define GL_TRACKED_GENERIC(X)                                                                                          \
-    X(glActiveTexture) X(glAttachShader) X(glBindBuffer) X(glBindBufferBase) X(glBindFramebuffer) X(glBindTexture)    \
-    X(glBindVertexArray) X(glBlendEquationSeparate) X(glBlendFuncSeparate) X(glBufferData) X(glBufferSubData)         \
+    X(glActiveTexture) X(glAttachShader) X(glBindBuffer) X(glBindBufferBase) X(glBindFramebuffer) X(glBindSampler)    \
+    X(glBindTexture) X(glBindVertexArray) X(glBlendEquationSeparate) X(glBlendFuncSeparate) X(glBufferData) X(glBufferSubData)         \
     X(glCheckFramebufferStatus) X(glClearBufferfv) X(glColorMask) X(glCompileShader) X(glCullFace) X(glDepthMask)     \
     X(glDisable) X(glDrawArrays) X(glDrawBuffers) X(glEnable) X(glEnableVertexAttribArray) X(glFramebufferTexture2D)  \
     X(glFrontFace) X(glGetBooleanv) X(glGetError) X(glGetIntegerv) X(glGetProgramInfoLog) X(glGetProgramiv)           \
@@ -278,6 +278,11 @@ namespace NeonScaleCheck
             State &s = state();
             const Phase before = s.phase;
             s.phase = Phase::OFF;
+            // A new context starts with no names: one an earlier new context generated is stale.
+            for (std::set<GLuint> &names : s.generated)
+            {
+                names.clear();
+            }
             for (int k = 0; k < KIND_COUNT; ++k)
             {
                 // The new context's names must exceed every name the library ever made. The
