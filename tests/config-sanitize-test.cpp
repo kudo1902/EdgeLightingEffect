@@ -160,6 +160,28 @@ TEST(ConfigSanitizeTest, EveryCollectionIsWalked)
     EXPECT_EQ(static_cast<double>(config.shapes[0].geometry.width), Row("shapes[].geometry.width").min);
 }
 
+TEST(ConfigSanitizeTest, NaNInAnyColourStopBecomesTheSeededWhite)
+{
+    // Arrange: the same NaN colour in a stop of the ring, of an arc and of a segment
+    const glm::vec4 bad(NAN_F, NAN_F, NAN_F, NAN_F);
+    Config config;
+    NeonRectConfig &rect = config.neon.rects[0];
+    rect.colorStops = {{0.0f, bad}};
+    rect.arcs.resize(1);
+    rect.arcs[0].colorStops = {{0.0f, bad}};
+    rect.segmentBoosts.resize(1);
+    rect.segmentBoosts[0].colorStops = {{0.0f, bad}};
+
+    // Act
+    SanitizeConfig(config);
+
+    // Assert
+    const glm::vec4 white(1.0f);
+    EXPECT_EQ(rect.colorStops[0].color, white);
+    EXPECT_EQ(rect.arcs[0].colorStops[0].color, white);
+    EXPECT_EQ(rect.segmentBoosts[0].colorStops[0].color, white);
+}
+
 TEST(ConfigSanitizeTest, EveryRectAndEveryElementOfAListIsWalked)
 {
     // Arrange: a second rect with two arcs, a bad value in the last element of each.

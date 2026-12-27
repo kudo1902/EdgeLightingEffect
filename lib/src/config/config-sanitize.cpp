@@ -24,6 +24,8 @@ namespace EdgeLighting
             static const Config frame = []
             {
                 Config c;
+                // Emptied first: a default rect's own stops would survive the resize to 1.
+                GetCollectionInfo(FieldCollection::RECT_STOPS)->resize(c, FieldIndex{}, 0);
                 for (const CollectionInfo *info : {GetCollectionInfo(FieldCollection::ARCS), GetCollectionInfo(FieldCollection::SEGMENTS),
                                                    GetCollectionInfo(FieldCollection::RECT_STOPS), GetCollectionInfo(FieldCollection::LAMPS)})
                 {
