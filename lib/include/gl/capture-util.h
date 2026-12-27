@@ -49,8 +49,9 @@ namespace EdgeLighting
         } Image;
 
         /// Reads an RGBA8 region out of the framebuffer currently bound to
-        /// GL_READ_FRAMEBUFFER. Sets and restores GL_PACK_ALIGNMENT, and flips
-        /// the rows so @p out is top-left origin.
+        /// GL_READ_FRAMEBUFFER. The host's pixel-pack state is set aside for the
+        /// read and restored (@ref PixelStoreScope). The rows are flipped, so
+        /// @p out is top-left origin.
         ///
         /// The read framebuffer must not be multisampled - resolve it with a
         /// @c glBlitFramebuffer into a single-sample target first.

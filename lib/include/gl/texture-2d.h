@@ -156,8 +156,9 @@ namespace EdgeLighting
         }
 
         /// Which texture and which content: bumped by every @ref SetData,
-        /// @ref SetSubData and @ref SetParams that changes a parameter, so a key naming it misses exactly when the pixels
-        /// were rewritten. The stamp travels with the texture on a move, and a
+        /// @ref SetSubData and @ref SetParams that changes a parameter, so a key
+        /// naming it misses exactly when what a sampler reads may have changed.
+        /// The stamp travels with the texture on a move, and a
         /// move-assignment that deletes this texture's GL name replaces the
         /// stamp with the source's, so the old identity ends with the storage.
         /// The texture cannot be released any other way (no Release), so nothing

@@ -149,10 +149,11 @@ namespace EdgeLighting
 // expansions, which also appear in inline function bodies of public GL headers
 // (shader-program.h, framebuffer.h, uniform-buffer.h, vertex-array.h). A host
 // compiled at another level therefore sees a formally different inline body
-// (an ODR violation). It is benign today because those headers hold no LOG_D,
-// and a host that does not get CMake's definition falls back to the NDEBUG
-// default above. Keep LOG_D out of header inline bodies. OFF is deliberately
-// not a value - LOG_E also feeds Util::GetLastError.
+// (an ODR violation). It is avoided by linking the CMake target, which hands
+// the host the library's own level; without that, the fallback above guesses it
+// from NDEBUG, and the linker may keep either body - a log line more or less, such
+// as the LOG_D in ShaderProgram::locate. OFF is deliberately not a value: LOG_E
+// also feeds Util::GetLastError.
 #define EDGE_LIGHTING_LOG_COMPILED_IN(level) (static_cast<int>(level) >= EDGE_LIGHTING_LOG_LEVEL)
 
 // The `if constexpr` leaves a compiled-out line type-checked but with no code

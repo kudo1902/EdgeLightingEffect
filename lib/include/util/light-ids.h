@@ -47,7 +47,7 @@ namespace EdgeLighting
 
         /// One past the highest live id, or the lowest free id from FIRST_ID when
         /// that would exceed MAX_ID (a config carrying a huge id from elsewhere).
-        /// Never 0 and never above MAX_ID; 0 only when no id is free.
+        /// 0 only when no id is free.
         template <typename Light>
         uint32_t LowestOrNextId(const std::vector<Light> &lights)
         {
