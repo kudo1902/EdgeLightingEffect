@@ -25,6 +25,12 @@ namespace EdgeLighting
     /// runs every layer's offscreen phase, then every layer's composite, so a
     /// renderer reading another's shared buffer sees this frame's whatever its
     /// place in the order. See docs/pages/cpp-design.html, section 04.
+    ///
+    /// @par Threads
+    /// Nothing here is locked. Every call on one effect is made from one thread,
+    /// and from @ref Initialize on that is the thread its GL context is current on,
+    /// @ref SetConfig and @ref Update included. To change the config from another,
+    /// use a @c PendingConfig (core/pending-config.h).
     class EdgeLightingEffect
     {
     public:
