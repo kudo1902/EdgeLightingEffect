@@ -42,8 +42,7 @@ namespace NeonScaleCheck
         const int LIT_THRESHOLD = 24;
 
         /// The page's error heatmap: one colour per error level 0-64,
-        /// saturating at 64, with 0 and 1 drawn black. Extracted from the first
-        /// version's own *_diff.png images against recomputed errors.
+        /// saturating at 64, with 0 and 1 drawn black.
         const unsigned char RAMP[65][3] = {
             {0, 0, 0}, {0, 0, 0}, {6, 2, 13}, {9, 3, 20}, {13, 3, 26}, {16, 4, 33}, {19, 5, 39},
             {22, 6, 46}, {25, 7, 53}, {28, 8, 59}, {31, 9, 66}, {34, 9, 72}, {38, 10, 79},
@@ -229,7 +228,7 @@ namespace NeonScaleCheck
         capture.Begin(FRAME_WIDTH, FRAME_HEIGHT);
         // The STEADY frame, not the first: at scale 1.0 the frame a config
         // changes on draws pass 1 directly, and the hue-invariant field takes
-        // over from the next (NeonRenderer's pass 1f / 1c, I46). What a host
+        // over from the next (NeonRenderer's pass 1f / 1c). What a host
         // shows is the second, so that is what is measured - drawn over a
         // fresh clear, so the first frame's glow is not composited twice.
         glClearColor(CLEAR_R, CLEAR_G, CLEAR_B, 1.0f);
@@ -705,8 +704,7 @@ namespace NeonScaleCheck
     {
         // The window's FLOOR is subtracted before the centroid and the width
         // are taken, so rows entering and leaving the window as the rect moves
-        // do not drag either. (The first version of the page used no floor;
-        // its hairline wobble at 0.25, +/-0.53 px, still reproduces here.)
+        // do not drag either.
         std::vector<std::pair<double, double>> column;
         double peak = 0.0;
         double floorLuma = 1e30;

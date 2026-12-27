@@ -21,7 +21,7 @@
 
 namespace NeonScaleCheck
 {
-    /// The host-state cases of `neon-scale-check host` (D4): the effect drawn
+    /// The host-state cases of `neon-scale-check host`: the effect drawn
     /// under hostile GL fixed-function state (blend, colour mask, culling,
     /// depth, stencil, scissor) against the same effect under GL's defaults;
     /// the host's state read back exactly after the frame; the same with

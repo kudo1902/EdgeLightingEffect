@@ -11,8 +11,8 @@
 
 namespace NeonScaleCheck
 {
-    /// The neon's shared buffer as a reader's Render is handed it - as
-    /// `shared-buffer`'s probe takes it - read back as floats.
+    /// The neon's shared buffer as a reader's Render is handed it, read back
+    /// as floats.
     class BufferProbe : public EdgeLighting::BaseRenderer
     {
     public:

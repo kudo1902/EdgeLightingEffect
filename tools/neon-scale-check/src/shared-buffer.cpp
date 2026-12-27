@@ -24,12 +24,12 @@ namespace NeonScaleCheck
 {
     namespace
     {
-        /// The share of the frame's light ON THE LINE (Rec. 709 luma above the
-        /// clear, over the pixels within the filament's half-width of the
-        /// edge) the buffer has to carry, blitted back, on a scene nothing
-        /// masks. Measured on the line because the halo and the bloom carry
-        /// most of a frame's light: without the filament the whole frame still
-        /// came back at 0.93-0.995 of it, the line itself far lower.
+        /// The share of the frame's light ON THE LINE (Rec. 709 luma above the clear,
+        /// over the pixels within the filament's half-width of the edge) the buffer has
+        /// to carry, blitted back, on a scene nothing masks. Measured on the line
+        /// because the halo and the bloom carry most of a frame's light: without the
+        /// filament the whole frame still comes back above 0.9 of it, the line itself
+        /// far lower.
         const double SHARED_MIN_LINE_ENERGY = 0.9;
 
         /// The page's clear, as harness.cpp's Render draws it.
@@ -193,7 +193,7 @@ namespace NeonScaleCheck
             return out;
         }
 
-        /// A rect with the shape it is drawn on (E1: the outline is the shape's).
+        /// A rect with the shape it is drawn on (the outline is the shape's).
         typedef struct ShapedRect : public NeonRectConfig
         {
             Shape shape;
@@ -596,14 +596,13 @@ namespace NeonScaleCheck
             std::printf("%d moves, %d failed\n", moveSteps, moveFailures);
             failures += moveFailures;
 
-            // 4. A rect removed and added back, moved, with NO frame between
-            // the two changes: the instance behind it is destroyed and a new
-            // one made, whose buffer can land at the freed one's address and
-            // carry the same version after its first draw. A combine keyed on
-            // the buffer's address and version took the two for one and
-            // skipped, so the shared buffer kept the old rect's place for as
-            // long as nothing moved. Each case is held a frame at the first
-            // config (nothing pending), then compared with a fresh effect.
+            // 4. A rect removed and added back, moved, with NO frame between the two
+            // changes: the instance behind it is destroyed and a new one made, whose
+            // buffer can land at the freed one's address and carry the same version after
+            // its first draw. So a combine must name buffers by SharedBuffer::GetId, never
+            // by address, or the shared buffer keeps the old rect's place for as long as
+            // nothing moves. Each case is held a frame at the first config (nothing
+            // pending), then compared with a fresh effect.
             const ShapedRect C = SceneRect(0, glm::vec2(60.0f, 470.0f), 360.0f, 180.0f);
             ShapedRect movedC = C;
             movedC.shape.geometry.position = glm::vec2(840.0f, 470.0f);
@@ -716,31 +715,16 @@ namespace NeonScaleCheck
         }
     }
 
-    /// `neon-scale-check shared-buffer [--images DIR]`: the neon's shared
-    /// buffer (SharedBufferId::NEON), read the way an internal renderer reads
-    /// it - by a probe renderer registered after the neon and one moved
-    /// before it, each taking the buffer in its Render. For every scene at
-    /// every scale, still and with the hue rotating (so the field's composite
-    /// fills the buffer), it renders the steady frame and fails if:
-    ///   - the probe is handed no ready buffer, or one that is not the whole
-    ///     frame's viewport at the scale;
-    ///   - the probe before the neon sees another image (ready, version) than
-    ///     the one after it - the effect runs every layer's offscreen phase
-    ///     before any composites;
-    ///   - a still frame drawn with nothing changed moves the version;
-    ///   - on a scene with no cut, cutoff or fill, the buffer blitted back the
-    ///     way the neon's blit reads it carries under SHARED_MIN_LINE_ENERGY
-    ///     of the frame's light on the line - what a buffer without the
-    ///     filament does;
-    ///   - the hue variant never reaches the field's composite, or the buffer
-    ///     is ready while the neon is off or not ready once it is on again;
-    ///   - after a rect that moves and shrinks at one scale - the buffer kept,
-    ///     so only the windowed clear keeps the old glow out of it - the buffer
-    ///     differs by a single texel from the moved rect's on a fresh effect.
-    /// It does not compare frames: that sharing the buffer moves no pixel is
-    /// `generate` and `diff --max 0` against a build from before.
-    /// With --images, writes each buffer over black, top row first, as
-    /// DIR/<scene>_<variant>_<scale>.png. Returns the process exit code.
+    /// `neon-scale-check shared-buffer [--images DIR]`: the neon's shared buffer
+    /// (SharedBufferId::NEON), read by probe renderers registered after the neon
+    /// and moved before it, on every scene and scale, still and with the hue
+    /// rotating: ready and the viewport at the scale, the same image to both
+    /// readers, the version held while nothing moves, the filament's light on the
+    /// line, no stale texel after a change. It does not compare frames: that
+    /// sharing the buffer moves no pixel is `generate` and `diff --max 0` against a
+    /// build from before. With --images, writes each buffer over black, top row
+    /// first, as DIR/<scene>_<variant>_<scale>.png. See README.md. Returns the
+    /// process exit code.
     int SharedBufferCheck(int argc, char **argv)
     {
         std::string imagesDir;
@@ -824,7 +808,7 @@ namespace NeonScaleCheck
                     // config reuses the offscreen buffers, so its version must
                     // hold. Under the hue it holds where pass 1b shaded and
                     // moves where the field's composite filled the buffer,
-                    // which is redrawn every frame by design (I56) - so the
+                    // which is redrawn every frame by design - so the
                     // version also says which path ran.
                     RenderOnce(effect, FRAME_WIDTH, FRAME_HEIGHT);
                     const bool moved = probe->Last().version != seen.version;

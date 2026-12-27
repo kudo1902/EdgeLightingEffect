@@ -1,7 +1,7 @@
 #ifndef _NEON_SCALE_CHECK_GL_TRACKER_H_
 #define _NEON_SCALE_CHECK_GL_TRACKER_H_
 
-// GL call and object-name accounting for `context-loss` (D6).
+// GL call and object-name accounting for `context-loss`.
 //
 // Wraps (through glad's function pointers, as tools/common's PassRecorder wraps
 // glDrawArrays) every GL entry point the library references plus the
@@ -13,8 +13,8 @@
 //   (c) was ANY GL call made between OnContextLost and OnContextRestored.
 //
 // What (c) covers, exactly: the entry points the library's sources name -
-// the list in gl-tracker.cpp is the grep of `\bgl[A-Z]\w*\(` over lib/src and
-// lib/include, plus glClear / glClearColor / glFlush / glFinish - called
+// the list in gl-tracker.cpp must match the grep of `\bgl[A-Z]\w*\(` over lib/src
+// and lib/include, plus glClear / glClearColor / glFlush / glFinish - called
 // through glad's pointers. A call made through a pointer the tool does not
 // wrap (a function the library does not name today) is invisible to it, and so
 // is a call made behind glad's back (a dlsym of its own). While the phase is

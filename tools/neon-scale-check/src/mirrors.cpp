@@ -35,37 +35,27 @@ namespace NeonScaleCheck
         /// Failing configs listed per shortcut before the rest are only counted.
         const int MAX_LISTED = 6;
 
-        /// GLOW_COVER_UNREAD's bound, from measurement over this grid (see
-        /// tools/neon-scale-check/README.md, `mirrors`): 1 level in the frame
-        /// and the shared buffer. With the shortcut off the table is baked and
-        /// read; for a ring lit uniformly its value is the gathered one up to
-        /// the table's own encoding (c / (1 + c) in RGBA16F, one linear
-        /// fetch). Each case starts from a released table (see Draw), since a
-        /// table kept from an earlier config has a width the hysteresis
-        /// leaves up to two steps off, which moved a frame by 3 levels here.
+        /// GLOW_COVER_UNREAD's bound: 1 level in the frame and the shared buffer.
+        /// With the shortcut off the table is baked and read; for a ring lit
+        /// uniformly its value is the gathered one up to the table's own encoding
+        /// (c / (1 + c) in RGBA16F, one linear fetch). Each case starts from a
+        /// released table (see Draw), since a table kept from an earlier config has a
+        /// width the hysteresis leaves up to two steps off, which moves a frame by
+        /// more than that.
         const int COVER_UNREAD_BOUND = 1;
 
-        /// PERIMETER_UNREAD is NOT byte-identical, though I45 once said so:
-        /// skipping the filament's walk drops its float arithmetic, which
-        /// lands the occasional pixel on the other side of a rounding
-        /// boundary (1 level), and the half float shared buffer shows the same
-        /// difference as one ulp (about 4.9e-4 near 1.0). Measured over this
-        /// grid on an Apple M2 Pro: the largest frame difference 1 level, at
-        /// most 11 pixels in any one frame (138 over the 324 cases). The cap
-        /// of 32 is about three times that largest count: headroom for
-        /// another GPU's rounding, still far under the thousands of pixels a
-        /// real fault moves (a threshold drifted to 0.99 moves 1086 in one
-        /// frame).
+        /// PERIMETER_UNREAD is NOT byte-identical: skipping the filament's walk drops
+        /// its float arithmetic, which lands the occasional pixel on the other side of
+        /// a rounding boundary (1 level; one ulp, about 4.9e-4 near 1.0, in the half
+        /// float shared buffer). The pixel cap is headroom for another GPU's rounding,
+        /// still far under the thousands of pixels a real fault moves.
         const int PERIMETER_BOUND = 1;
         const long PERIMETER_MAX_PIXELS = 32;
 
-        /// A shortcut that engages for fewer than this share of its cases is
-        /// not being tested: its predicate may have gone always-false. A
-        /// quarter, chosen from what the grids measure on the M2 Pro: the
-        /// hole engages for 141 of 432 (33% - only rects past twice the
-        /// reach have an interior), the corner skip for all 576, and the
-        /// uniform-ring grid for 164 of 324 (51% - four of its eight
-        /// variants are controls that must NOT engage).
+        /// A shortcut that engages for fewer than this share of its cases is not
+        /// being tested: its predicate may have gone always-false. A quarter, since
+        /// the hole engages only for rects past twice the reach and half the
+        /// uniform-ring grid's variants are controls that must NOT engage.
         const double MIN_ACTIVE_SHARE = 0.25;
 
         typedef struct Case
@@ -128,11 +118,11 @@ namespace NeonScaleCheck
         }
 
         /// One config, the steady (second) frame, as `sequence` captures it.
-        /// First the layer is switched off for a frame, which releases the
-        /// neon's buffers and tables (I33): without it a rig carries the
-        /// previous case's glow coverage table, whose width has a hysteresis
-        /// of two steps, and the two rigs - one of which never baked it - would
-        /// differ by the history, 3 levels at worst, not by the shortcut.
+        /// First the layer is switched off for a frame, which releases the neon's
+        /// buffers and tables: without it a rig carries the previous case's glow
+        /// coverage table, whose width has a hysteresis of two steps, and the two rigs
+        /// - one of which never baked it - would differ by the history, not by the
+        /// shortcut.
         void Draw(Rig &rig, const Config &config)
         {
             Config off = config;
@@ -623,7 +613,7 @@ namespace NeonScaleCheck
             c.neon.rects[0].arcs = {a};
         }
 
-        /// An arc whose START moves while its end stays (the I54 half-ring path).
+        /// An arc whose START moves while its end stays (the half-ring path).
         void ArcStartSweep(Config &c, int step, int steps)
         {
             const float start = 0.9f * float(step) / float(steps);
@@ -730,22 +720,13 @@ namespace NeonScaleCheck
         }
     }
 
-    /// `neon-scale-check mirrors [--only SHORTCUT] [--verbose]`: the CPU
-    /// mirrors of shader terms, checked against the shader. Each mirror lets
-    /// the renderer SKIP work it has proved invisible (GetGlowInnerReach: the
-    /// quad's interior hole; GetCornerSkip: a corner arc skipped whole;
-    /// IsPerimeterUnread; IsGlowCoverUnread), and each has a bit in
-    /// NeonBypass::SHORTCUTS that turns the shortcut off. For a grid of
-    /// configs chosen to stress it (at scales 1.0, 0.5 and 0.35), `mirrors`
-    /// renders the steady frame with the bit clear and with it set, compares
-    /// the frame and the neon's shared buffer, and fails when the shortcut
-    /// moved a pixel by more than its bound: 0 levels for PERIMETER_UNREAD, 1
-    /// for GLOW_HOLE and CORNER_SKIP (under half a level before rounding),
-    /// and a measured one for GLOW_COVER_UNREAD. A last row holds the glow
-    /// coverage table's dirty-piece masks (GetGlowCoverPieceSpans) to
-    /// NeonBypass::GLOW_COVER, byte for byte, over arcs and segments swept
-    /// across corners and piece boundaries. Prints a table; returns the
-    /// process exit code.
+    /// `neon-scale-check mirrors [--only SHORTCUT] [--verbose]`: the CPU mirrors
+    /// of shader terms (GetGlowInnerReach, GetCornerSkip, IsPerimeterUnread,
+    /// IsGlowCoverUnread), which let the renderer skip work, checked against the
+    /// shader: each shortcut's NeonBypass bit clear against set, on the frame and
+    /// the shared buffer, within 1 level. A last row holds the glow coverage
+    /// table's dirty-piece masks to NeonBypass::GLOW_COVER, byte for byte. See
+    /// README.md. Returns the process exit code.
     int MirrorsCheck(int argc, char **argv)
     {
         const char *only = nullptr;

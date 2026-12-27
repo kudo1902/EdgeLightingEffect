@@ -60,9 +60,9 @@ namespace NeonScaleCheck
                             ++s.report.collisions;
                         }
                     }
-                    // Only names the LIBRARY made count toward the bound (not the ones BurnNames
-                    // makes, which run in Phase::OFF): burned names feeding back doubled every
-                    // burn, and the driver's name space is process-global, so the burns compounded
+                    // Only names the LIBRARY made count toward the bound, not the ones BurnNames
+                    // makes (in Phase::OFF): burned names feeding back would double every burn,
+                    // and the driver's name space is process-global, so the burns would compound
                     // across scenes into tens of GB.
                     if (s.phase != Phase::OFF)
                     {
@@ -226,11 +226,9 @@ namespace NeonScaleCheck
             };
         } // namespace
 
-        // The generic AfterResult for functions that return a value.
-        // (Declared after the specialisations so they may shadow it.)
-
-        /// Every GL entry point the library names: `grep -rhoE '\bgl[A-Z][A-Za-z0-9]*\(' lib/src lib/include`
-        /// (minus the gen / create / delete family above), then glClear, glClearColor, glFlush, glFinish.
+        /// Must hold every GL entry point the library names
+        /// (`grep -rhoE '\bgl[A-Z][A-Za-z0-9]*\(' lib/src lib/include`, minus the gen / create /
+        /// delete family above), plus glClear, glClearColor, glFlush and glFinish.
 #define GL_TRACKED_GENERIC(X)                                                                                          \
     X(glActiveTexture) X(glAttachShader) X(glBindBuffer) X(glBindBufferBase) X(glBindFramebuffer) X(glBindTexture)    \
     X(glBindVertexArray) X(glBlendEquationSeparate) X(glBlendFuncSeparate) X(glBufferData) X(glBufferSubData)         \

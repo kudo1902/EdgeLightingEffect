@@ -35,10 +35,9 @@ namespace NeonScaleCheck
         /// so 4 steps cover the rounding. The absolute floor, a quarter of an 8-bit level,
         /// is NOT rounding: the library's emission is not exactly linear in the
         /// intensity - 2x intensity differs from twice the emission by a small additive
-        /// term in the dark tail (measured: 0.10-0.17 levels at the worst texel of the
-        /// three scenes used here, always on texels under ~40 levels, and mostly the
-        /// same sign), so a render at 2x intensity can only confirm the reference to
-        /// that. The tone map and its inverse are checked exactly, by a round trip.
+        /// term in the dark tail (under 0.2 levels), so a render at 2x intensity can
+        /// only confirm the reference to that. The tone map and its inverse are checked
+        /// exactly, by a round trip.
         const double VALIDATE_REL = 4.0 * 0.00048828125;
         const double VALIDATE_ABS = 0.25 / 255.0;
 
@@ -300,8 +299,7 @@ namespace NeonScaleCheck
                 one.neon.resolutionScale = NOTCH_SCALE;
                 // No bloom: the glow's reach is glowRadius * (1 + bloomStrength * intensity), and the
                 // pedestals and end fade follow it, so with a bloom 2x intensity is NOT 2x the
-                // emission (measured: up to 3.3 levels off on `overdrive`). Without one every
-                // term is linear in the intensity.
+                // emission. Without one every term is linear in the intensity.
                 one.neon.rects[0].bloomStrength = 0.0f;
                 Config twice = one;
                 twice.neon.rects[0].intensity *= 2.0f;
@@ -342,17 +340,17 @@ namespace NeonScaleCheck
         }
     }
 
-    /// `neon-scale-check notch [--dump DIR] [--frames F]`: how far the
-    /// shipped blend of overlapping glows (premultiplied over, in z-order) is
-    /// from the ideal, the emission of the rects summed BEFORE the one tone
-    /// map (phase F0 of docs/design/neon-batch-plan.md).
+    /// `neon-scale-check notch [--dump DIR] [--frames F]`: how far premultiplied
+    /// over (in z-order) and screen are from the ideal blend of overlapping glows,
+    /// the rects' emission summed BEFORE the one tone map, which is what the
+    /// library draws (docs/design/neon-batch-plan.md).
     ///
     /// Four crossing scenes of two rects (same hue, red against green, two
     /// rotating rainbows, a one-sided glow with a cutoff), 1280 x 720 at
     /// scale 0.5. Each rect is rendered alone and its shared buffer
     /// (SharedBufferId::NEON: tone-mapped, premultiplied, undithered, no cut)
     /// read back; per texel it computes in double
-    ///   over   - the rects combined as the multi-rect combine does,
+    ///   over   - the rects' buffers composited premultiplied over,
     ///   screen - 1 - prod(1 - A_i),
     ///   ideal  - neonToneMap(sum_i inverse(A_i)).
     /// and prints, over the texels two rects light, how far over and screen are
@@ -363,7 +361,7 @@ namespace NeonScaleCheck
     /// The mode's own gate: the reference is checked first (two coincident
     /// rects summed through it against one rect at twice the intensity,
     /// rendered by the library), and the multi-rect effect's own shared
-    /// buffer must equal `over`. The notch numbers themselves are printed,
+    /// buffer must equal `ideal`. The notch numbers themselves are printed,
     /// never judged. Returns non-zero when a gate fails.
     int NotchCheck(int argc, char **argv)
     {
@@ -444,7 +442,7 @@ namespace NeonScaleCheck
                 long clamped = 0;
                 const std::vector<double> ideal = IdealOf(taps, clamped);
                 // The library adds the glows (on half float), so its own buffer
-                // is the ideal to rounding; `over` below is what it did before.
+                // is the ideal to rounding.
                 double libraryMax = 0.0;
                 for (size_t i = 0; i < ideal.size(); ++i)
                 {

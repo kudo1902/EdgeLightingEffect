@@ -312,9 +312,8 @@ namespace NeonScaleCheck
             return pixels ? sum / double(pixels) : 0.0;
         }
 
-        /// `--dither`: plan section 8's question. Two coincident rects against
-        /// one, and against the same two as separate rects drawn apart, on the
-        /// glow's dark tail.
+        /// `--dither`: two coincident rects against one, and against the same two as
+        /// separate rects drawn apart, on the glow's dark tail.
         void DitherProbe()
         {
             std::printf("\ndither in overlaps: noise variance of the dark tail about a 9x9 mean (levels^2)\n");
@@ -372,23 +371,19 @@ namespace NeonScaleCheck
         // each instance then keeps only a window of the reduced grid, and the
         // blit reads that smaller texture through another uv map, which the
         // GPU's bilinear fetch rounds differently in the last bits - one 8-bit
-        // level on a few pixels (step 4 of the multi-rect plan). Everything
+        // level on a few pixels. Everything
         // BEFORE the blit must still be exact, and this is where that is
         // checked: each rect's reduced buffer, as its last pass 1b or 1c left
         // it, texel for texel against its single-rect effect's, through the
         // window's origin - and every texel of the single's outside the window
         // must be 0, or the window clipped the glow.
         //
-        // Bit for bit but for two steps of the buffer's own format: the
-        // window's viewport is the grid's shifted by the origin, and the
-        // GPU's interpolation of vPos is not shift invariant in the last float
-        // bits. Snapping the origin to 32 texels hides that from pass 1b, but
-        // pass 1c (the field composite) still moved 16-3260 texels of 6 of
-        // 9360 buffers by exactly two half-float steps (about 0.1%, at most
-        // 0.001: a quarter of an 8-bit level), all of them the fourth rect
-        // while the intensity moves. The gather and the field it reads match
-        // bit for bit, and with the origin forced to 0 every buffer does.
-        // Such a buffer is counted and printed, not failed; three steps fail.
+        // Bit for bit but for two steps of the buffer's own format: the window's
+        // viewport is the grid's shifted by the origin, and the GPU's interpolation of
+        // vPos is not shift invariant in the last float bits. Snapping the origin to 32
+        // texels (REGION_ORIGIN_SNAP) hides that from pass 1b, but pass 1c (the field
+        // composite) still moves a few texels by two half-float steps. Such a buffer is
+        // counted and printed, not failed; three steps fail.
 
         /// One rect's reduced buffer as its last pass 1b / 1c wrote it, and
         /// where it sits on the viewport's reduced grid.
@@ -721,26 +716,16 @@ namespace NeonScaleCheck
         }
     }
 
-    /// `neon-scale-check instances [--variants V] [--frames F] [--bypass MASK]
-    /// [--time] [--dither] [--dump DIR] [--verbose]`: the several-rects neon against N separate renderers.
-    ///
-    /// For 2, 3 and 4 overlapping rects (varied sizes, colours, arcs, segments,
-    /// one-sided glows, cutoffs and fills, the opaque ALL on the back rect),
-    /// at resolution scales 1.0 and 0.5, still, with every hue rotating and
-    /// with every intensity pulsing (so each rect's field settles and bakes),
-    /// and with rects switched off and on part-way through, it draws the
-    /// frames of ONE effect holding all the rects (rects of NeonConfig::rects) and of N
-    /// effects each holding one rect, drawn in turn onto the same target in
-    /// z-order. Every frame must be byte-identical. Returns the process exit
-    /// code: non-zero on any difference. --bypass sets NeonRenderer::SetBypass
-    /// on every effect (0, the renderer as shipped, by default; 0xff is every
-    /// skip off): With --time, after the comparison, prints the frame time of N rects as one
-    /// effect against N effects drawn in turn, still / hue / intensity, and the
-    /// CPU time of the calls. --time-only skips the comparison and prints only the table of --time (the builds interleaved by a script). --memory prints, instead of the comparison, the neon's
-    /// live textures (size and format, MEMTEX lines to join to the library's
-    /// "Framebuffer[NAME] sized to" log lines by id) and their total for 1-4 rects at 1080p and 4K, scale
-    /// 0.5, still and under a rotating hue. --grid N (with --time, --time-only or --memory) swaps the
-    /// case layout for 1 to N cards in a grid, N up to MAX_NEON_RECTS. --bypass tells a difference of the skips from one of the rects.
+    /// `neon-scale-check instances [--variants V] [--frames F] [--recovery-only]
+    /// [--many-only] [--bypass MASK] [--time] [--time-only] [--one-rect]
+    /// [--dither] [--memory] [--grid N] [--dump DIR] [--verbose]`: the
+    /// several-rects neon (one effect holding all the rects) against N effects of
+    /// one rect each, drawn in turn onto one target in z-order. While one rect
+    /// draws the frames must be byte-identical; with two or more the glows add, so
+    /// each rect's reduced buffer and the shared buffer are compared instead.
+    /// --bypass sets NeonRenderer::SetBypass on every effect (0, as shipped, by
+    /// default; 0x181ff, NeonBypass::ALL, is every skip off). See README.md.
+    /// Returns the process exit code: non-zero on any failure.
     int InstancesCheck(int argc, char **argv)
     {
         int variants = 6;
@@ -816,7 +801,7 @@ namespace NeonScaleCheck
             std::fprintf(stderr, "--grid N applies to --time, --time-only and --memory only\n");
             return 2;
         }
-        // The timing table's counts and scales: 1-4 rects at 0.5 and 1.0 as ever; 1-N at 0.5 with --grid.
+        // The timing table's counts and scales: 1-4 rects at 0.5 and 1.0; 1-N at 0.5 with --grid.
         const int timeMax = gGridCount > 0 ? gGridCount : 4;
         const std::vector<float> timeScales = gGridCount > 0 ? std::vector<float>{0.5f} : std::vector<float>{0.5f, 1.0f};
 
@@ -871,8 +856,7 @@ namespace NeonScaleCheck
         }
 
         // 0.35 because a scale whose grid is not a whole fraction of the
-        // viewport is where the blit's rounding shows most (4204 pixels at one
-        // level in 182 of 1152 frames, against 7 pixels at 1.0 and 0.5).
+        // viewport is where the blit's rounding shows most.
         static const float CASE_SCALES[] = {1.0f, 0.5f, 0.35f};
         static const Motion MOTIONS[] = {Motion::STILL, Motion::HUE, Motion::INTENSITY, Motion::MOVE};
         int cases = 0;

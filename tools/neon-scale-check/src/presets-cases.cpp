@@ -21,8 +21,7 @@ namespace NeonScaleCheck
         typedef EasingFunction::Curve CurveFn;
 
         // ---------------------------------------------------------------
-        // Preset factories: ONE construction per function. B5c swapped the
-        // subclass for its recipe here and nowhere else.
+        // Preset factories: ONE construction per function.
         // ---------------------------------------------------------------
 
         AnimationPtr MakeIntensityPulseDefault() { return MakeIntensityPulse(); }
@@ -516,7 +515,7 @@ namespace NeonScaleCheck
         {
             std::vector<PresetCaseEntry> t;
 
-            // The 17 recipes of animation-recipes.h (once classes), default and non-default.
+            // The 17 recipes of animation-recipes.h, default and non-default.
             t.push_back({"lib.IntensityPulse.default", []() { return One<MakeIntensityPulseDefault>(StartBase()); }});
             t.push_back({"lib.IntensityPulse.custom", []() { return One<MakeIntensityPulseCustom>(StartBase()); }});
             t.push_back({"lib.IntensityStrobe.default", []() { return One<MakeIntensityStrobeDefault>(StartBase()); }});

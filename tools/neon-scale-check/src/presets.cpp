@@ -378,11 +378,11 @@ namespace NeonScaleCheck
                          config.end());
         }
 
-        /// Keys the E1 shapes added: only B (the new build) has them. A pre-E1
-        /// dump cannot show them, so --legacy-paths does not drop them blindly: it
-        /// requires each to hold the value a scene that never heard of shapes
-        /// gets (CheckNewKey), so a binding, a default or an erase that moved a
-        /// shape reference still shows. Frame hashes are never dropped.
+        /// Keys only B has against an A dumped before shapes existed. --legacy-paths
+        /// does not drop them blindly: it requires each to hold the value a scene that
+        /// never heard of shapes gets (CheckNewKey), so a binding, a default or an
+        /// erase that moved a shape reference still shows. Frame hashes are never
+        /// dropped.
         const char *const LEGACY_NEW_KEYS[] = {"shapes[].id",          "shapes[].enable",      "#shapes",
                                                "neon.rects[].shapeId", ".followShape",         "debug.shape",
                                                "debug.rect",           "clipFollowsShape",     "clipShape"};
@@ -402,7 +402,7 @@ namespace NeonScaleCheck
             return open != std::string::npos && std::sscanf(line.c_str() + open, "[%d,%d,%d]", &rect, &item, &stop) == 3;
         }
 
-        /// Whether the new-key @p line holds what an E1-unaware scene gives it:
+        /// Whether the new-key @p line holds what a scene without shapes gives it:
         /// every shape enabled and numbered by its slot (id = slot + 1), rect r
         /// on the default shape (0) or on shape r + 1 - the shape of "rect i sits
         /// on shape i" - one shape per rect (the #shapes count equals the rect
@@ -442,7 +442,7 @@ namespace NeonScaleCheck
             return value == "0" ? true : bad("a layer follows a shape");
         }
 
-        /// Rewrites one config line of a pre-E1 dump to the E1 paths: the rect
+        /// Rewrites one config line of a dump made before shapes existed: the rect
         /// geometry and the one-sided cut moved from "neon.rects[]" to
         /// "shapes[]", and the rect index of their [rect,item,stop] token
         /// became the shape's item index (every scene gave rect i shape i).
@@ -678,12 +678,9 @@ namespace NeonScaleCheck
 
         int DiffPresets(int argc, char **argv)
         {
-            // Options may come anywhere after "diff". They used to be read only
-            // after the two directories, so "--ignore .id A B" took "--ignore"
-            // and ".id" as the directories, listed no case in either and
-            // printed PASS: a gate that compared nothing. Any option is now
-            // recognised wherever it sits, an unknown one is refused, and a
-            // side with no case fails.
+            // Options may come anywhere after "diff", an unknown one is refused and a
+            // side with no case fails: otherwise an option taken as a directory lists
+            // no case and the gate passes having compared nothing.
             const char *usage = "usage: neon-scale-check presets diff DIR_A DIR_B [--legacy-paths] [--ignore SUBSTRING]...\n";
             std::vector<std::string> dirs;
             std::vector<std::string> ignore;
@@ -755,29 +752,14 @@ namespace NeonScaleCheck
         }
     }
 
-    /// `neon-scale-check presets generate DIR` and `presets diff A B`: the
-    /// gate B5 of docs/design/architecture-redesign-plan.md holds the
-    /// animation rebuild to - every preset, and every way the library composes
-    /// animations, renders the same frames as before.
-    ///
-    /// `generate` runs each case of presets-cases.cpp (a start config, a set
-    /// of animations, 120 frames at a fixed or irregular dt) and writes one
-    /// text file per case, DIR/<case>.txt. Per frame it records
-    ///   - the ACTIVE config: every leaf of every element, walked from the
-    ///     field table, as exact float bits in hex (plus the decimal for a
-    ///     reader), and every collection's size - written in full for frame
-    ///     0 and as a delta from the previous frame after that;
-    ///   - an FNV-1a 64 hash of the frame read back through CaptureUtil at
-    ///     480 x 270, neon scale 0.5, with the flare and the spotlight
-    ///     layers on.
-    /// The config dump is the primary signal (exact, independent of the GPU);
-    /// the hash is the secondary one and only compares between runs on the
-    /// same GPU and driver.
-    ///
-    /// `diff` compares two such directories and returns non-zero on any
-    /// difference, naming the case, the frame and the first differing field
-    /// path, or "frame hash". `generate` needs a GL context (the hashes);
-    /// `diff` does not.
+    /// `neon-scale-check presets generate DIR` and `presets diff A B
+    /// [--legacy-paths] [--ignore SUBSTRING]...`: every preset, and every way the
+    /// library composes animations, renders the same frames as before. `generate`
+    /// writes one text file per case of presets-cases.cpp (active config and frame
+    /// hash per frame) and needs a GL context; `diff` compares two such directories
+    /// without one and returns non-zero on any difference. The config dump is the
+    /// primary signal; hashes only compare between runs on the same GPU and driver.
+    /// See README.md.
     int PresetsCheck(int argc, char **argv)
     {
         if (argc >= 3 && std::strcmp(argv[2], "generate") == 0)

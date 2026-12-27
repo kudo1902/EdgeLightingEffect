@@ -28,8 +28,8 @@ namespace NeonScaleCheck
     {
     static const float DT = 1.0f / 60.0f;
 
-    /// Frames per timed run of --time: frames are 0.04-0.6 ms here, so many are needed
-    /// before a mean is steadier than the difference it is looking for.
+    /// Frames per timed run of --time: a frame is well under a millisecond, so many
+    /// are needed before a mean is steadier than the difference it looks for.
     static const int TIMED_FRAMES = 300;
 
     /// What moves between the frames of a case.
@@ -41,7 +41,7 @@ namespace NeonScaleCheck
         /// Every rect slides across the viewport (alternating directions, the odd ones
         /// also up and down), partly off screen at both ends, so the instances'
         /// regions move, resize against the viewport's edge and reallocate while
-        /// the frames are compared (step 4 of the multi-rect plan).
+        /// the frames are compared.
         MOVE,
     } Motion;
 
@@ -51,9 +51,8 @@ namespace NeonScaleCheck
                                   : (m == Motion::HUE ? "hue" : (m == Motion::INTENSITY ? "intensity" : "move"));
     }
 
-    /// One rect of a case: its geometry and per-rect config (kept apart so
-    /// the cases read as before; Group() folds them into a NeonRectConfig)
-    /// and the layer scale it was built with (the group takes rects[0]'s).
+    /// One rect of a case: its geometry, per-rect config and the layer scale it was
+    /// built with (MultiConfig takes rects[0]'s).
     typedef struct RectSpec
     {
         RectGeometry geometry;
@@ -90,7 +89,7 @@ namespace NeonScaleCheck
 
     /// Rect @p k alone, as the renderer draws it inside the stack: the
     /// layer's scale (the group's), and the opaque ALL only on the
-    /// backmost enabled rect (D8).
+    /// backmost enabled rect.
     inline Config SingleConfig(const std::vector<RectSpec> &rects, size_t k)
     {
         size_t firstEnabled = rects.size();
@@ -316,12 +315,11 @@ namespace NeonScaleCheck
         SetNeonBypass(effect, bypass);
     }
 
-    /// Render @p effects in turn onto one target cleared to transparent
-    /// black, as a host drawing several effects into one frame would.
-    /// @p effects drawn in turn onto one cleared target, read back. With
-    /// @p draws, every neon pass they ran is recorded into it (PassRecorder;
-    /// begun here, after the capture's framebuffer is bound, so the
-    /// recorder takes it as the caller's).
+    /// @p effects drawn in turn onto one target cleared to transparent black, as a
+    /// host drawing several effects into one frame would, then read back. With
+    /// @p draws, every neon pass they ran is recorded into it (PassRecorder; begun
+    /// here, after the capture's framebuffer is bound, so the recorder takes it as
+    /// the caller's).
     inline RGBA RenderInTurn(const std::vector<EdgeLightingEffect *> &effects, int width, int height,
                       std::vector<NeonTools::DrawRecord> *draws = nullptr)
     {

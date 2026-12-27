@@ -33,13 +33,12 @@ namespace NeonScaleCheck
             }
         }
 
-        /// Scripted cases for inputs no random sequence drives (I126):
-        /// the E1 shape inputs, which only a config with several shapes
-        /// reaches, and the glow coverage table's idle release, which needs
-        /// 300 frames of frame time (GLOW_COVER_RELEASE_SECONDS, 5 s, at the
-        /// harness's 1/60 step). Appended AFTER every other scripted case, and
-        /// only under --scripted, so the random sequences and their digests
-        /// are unchanged.
+        /// Scripted cases for inputs no random sequence drives: the shape inputs, which
+        /// only a config with several shapes reaches, and the glow coverage table's
+        /// idle release, which needs 300 frames of frame time
+        /// (GLOW_COVER_RELEASE_SECONDS, 5 s, at the harness's 1/60 step). Appended
+        /// AFTER every other scripted case, and only under --scripted, so the random
+        /// sequences and their digests are unchanged.
         void AppendE1AndReleaseCases(std::vector<ScriptedCase> &cases, const std::function<Config(int, float)> &scene,
                                      const glm::ivec2 &VP)
         {

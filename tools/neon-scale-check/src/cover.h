@@ -14,10 +14,10 @@
 // on a TV-sized rect.
 //
 // The first ten are the plan's prototype scenes verbatim, so its numbers
-// carry over; the rest add what its calibration needs (short and long
-// segments with boosts up to 2, overlapping ones, sharp and large corners,
-// the other winding, arcs with colour stops). Change one and every stored
-// `cover` directory stops describing it.
+// apply to them; the rest add short and long segments with boosts up to 2,
+// overlapping ones, sharp and large corners, the other winding and arcs with
+// colour stops. Change one and every stored `cover` directory stops
+// describing it.
 
 #include "config/config.h"
 

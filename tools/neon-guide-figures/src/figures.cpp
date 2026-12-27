@@ -150,10 +150,9 @@ namespace NeonGuideFigures
             return std::min(std::max(q.x, q.y), 0.0f) + glm::length(glm::max(q, glm::vec2(0.0f))) - r;
         }
 
-        /// The perimeter fraction of @p p's nearest outline point. @p p is
-        /// rect-local, +y up. neon.frag's perimeterPosition, line for line,
-        /// until V25 replaced that nearest-point map with a walk over the
-        /// outline's pieces; the layout it lands on is still perimeterAt's.
+        /// The perimeter fraction of @p p's nearest outline point, in
+        /// perimeterAt's layout (neon-shade.glsl). @p p is rect-local, +y up.
+        /// The neon itself walks the outline's pieces instead.
         float PerimeterPosition(const glm::vec2 &p, float w, float h, float radius, bool clockwise)
         {
             const float pi = 3.14159265358979f;
@@ -1260,7 +1259,7 @@ namespace NeonGuideFigures
 
         // P1r / P2r - the edge ring's field, below 1.0, one channel: the
         // scene without its segment at the page's scale, hue still. Its FIRST
-        // frame bakes the ring's field - mFieldBakeShader again, one draw per
+        // frame bakes the ring's field - the field-bake program again, one draw per
         // strip into the packed buffer, so the last P1F record holds all four -
         // while the ring still shades directly; its SECOND composites it in the
         // ring's place, which the recorder files as P2C (by uRingHole).

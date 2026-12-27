@@ -28,9 +28,8 @@ namespace NeonScaleCheck
         PresetCase (*build)();
     } PresetCaseEntry;
 
-    /// Every case, in the order they are generated. Where B5 swaps a preset
-    /// subclass for its recipe is the `Make*` factories at the top of
-    /// presets-cases.cpp, one per construction.
+    /// Every case, in the order they are generated. The `Make*` factories at the
+    /// top of presets-cases.cpp hold one construction per preset.
     const std::vector<PresetCaseEntry> &GetPresetCases();
 
     /// Frames each case runs.

@@ -13,8 +13,7 @@
 // Counts the fixed-function state calls (and the queries that read state) one
 // frame makes, by wrapping the glad function pointers - the way
 // tools/common's PassRecorder wraps glad_glDrawArrays, and for the same reason:
-// no library hook. It builds against any tree, so the same command gives the
-// "before" numbers on the parent and the "after" numbers here.
+// no library hook. It builds against any tree, so two builds can be compared.
 
 namespace NeonScaleCheck
 {
@@ -112,17 +111,14 @@ namespace NeonScaleCheck
             return c;
         }
 
-        // Ceilings on the fixed-function state calls of one settled frame, as measured
-        // on 2026-12-20 (Apple M2 Pro). A frame draws through GLState, which issues
-        // only the calls for fields that differ, so these are the unavoidable state
-        // TRANSITIONS: blend off for the offscreen passes and on for the composites
-        // (the effect's host-state restore included), and on a hue frame the
-        // scissor pair around the offscreen redraw. They are not 0: the "2 -> 0 for
-        // the neon alone" this mode used to print was measured with the neon layer
-        // switched off (NeonConfig::enable defaults to false), so it drew nothing.
-        // Raising a ceiling needs a reason written beside it: a draw that sets its
-        // state with a raw call instead of a PipelineState is what this catches.
-        // The queries are the host-state capture's, 16 a frame.
+        // Ceilings on the fixed-function state calls of one settled frame. A frame draws
+        // through GLState, which issues only the calls for fields that differ, so these
+        // are the unavoidable state TRANSITIONS: blend off for the offscreen passes and
+        // on for the composites (the effect's host-state restore included), and on a hue
+        // frame the scissor pair around the offscreen redraw. Raising a ceiling needs a
+        // reason written beside it: a draw that sets its state with a raw call instead
+        // of a PipelineState is what this catches. The queries are the host-state
+        // capture's, 16 a frame.
         constexpr long NEON_STILL_CEILING = 4;
         constexpr long NEON_HUE_CEILING = 8;
         constexpr long ALL_LAYERS_STILL_CEILING = 10;
@@ -189,9 +185,9 @@ namespace NeonScaleCheck
         }
     }
 
-    /// `neon-scale-check state-calls`: how many fixed-function state calls
-    /// (and state queries) one still frame and one hue frame make, per scene.
-    /// Informational; always returns 0.
+    /// `neon-scale-check state-calls`: how many fixed-function state calls (and
+    /// state queries) one still frame and one hue frame make, per scene. Returns
+    /// non-zero when a count exceeds its ceiling.
     int StateCallsCheck(int, char **)
     {
         GLSession gl;
@@ -207,7 +203,7 @@ namespace NeonScaleCheck
 
     // ===== render-passes ======================================================
     // How many times a frame changes its bound target, and whether the emission
-    // stage stays on ONE target (C2a): glBindFramebuffer and glDrawArrays are
+    // stage stays on ONE target: glBindFramebuffer and glDrawArrays are
     // wrapped the way the state calls above are, and the draws of the emission
     // program are checked for a bind between them.
 
@@ -245,8 +241,8 @@ namespace NeonScaleCheck
             GLint program = 0;
             glGetIntegerv(GL_CURRENT_PROGRAM, &program);
             // The emission program: declares uArcLUT and uNumSamples and none of the
-            // gather's or shading's inputs (so it is found in a tree without the
-            // atlas too, where it has no uSliceRow).
+            // gather's or shading's inputs (no uSliceRow test, so a build without the
+            // atlas is recognised too).
             auto has = [program](const char *name) { return glGetUniformLocation(GLuint(program), name) >= 0; };
             if (has("uArcLUT") && has("uNumSamples") && !has("uEmission") && !has("uGather") && !has("uHaloWidth"))
             {
@@ -279,10 +275,10 @@ namespace NeonScaleCheck
         }
     }
 
-    /// `neon-scale-check render-passes`: the target binds, target switches
-    /// and draws of one frame at 1, 2 and 4 rects, still and hue, and a
-    /// failure if any framebuffer bind falls between two draws of the emission
-    /// program (the emission stage is one render pass for every rect, C2a).
+    /// `neon-scale-check render-passes`: the target binds, target switches and draws
+    /// of one frame at 1, 2, 4 and 16 rects, still and hue, and a failure if any
+    /// framebuffer bind falls between two draws of the emission program (the
+    /// emission stage is one render pass for every rect).
     int RenderPassesReport(int, char **)
     {
         GLSession gl;
@@ -321,8 +317,8 @@ namespace NeonScaleCheck
                     gPass.emissionDraws > 1 ? gPass.lastEmissionBinds - gPass.firstEmissionBinds : 0;
                 std::printf("  %5d %-6s %5ld %8ld %5ld | %ld, %ld\n", rects, hue ? "hue" : "still", gPass.binds,
                             gPass.switches, gPass.draws, gPass.emissionDraws, between);
-                // Informational on the counts; a bind between two emission
-                // draws is a render pass per rect, which C2a removed.
+                // Informational on the counts; a bind between two emission draws is a
+                // render pass per rect.
                 if (between != 0)
                 {
                     std::printf("  FAIL: the emission draws are not one render pass\n");

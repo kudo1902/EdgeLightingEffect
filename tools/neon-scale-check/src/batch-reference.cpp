@@ -26,7 +26,7 @@ namespace NeonScaleCheck
 
     namespace
     {
-        // --- The bounds, in 8-bit levels (see the README for what was measured) ---
+        // --- The bounds, in 8-bit levels (measurements are in the README) ---
 
         /// The shared buffer against tonemap(sum E_i). The reference inverts each
         /// single rect's half-float texels, so it is exact only to their rounding.
@@ -43,8 +43,8 @@ namespace NeonScaleCheck
         /// may lie outside every whole-rects-in-or-out value.
         constexpr size_t SOFT_EDGE_MIN = 100;
         constexpr double SOFT_EDGE_MAX = 1.0;
-        /// The same for the scenes not built for it: `four` reads 1.2, its
-        /// frame's own distance from the CPU's bilinear sample of the windows.
+        /// The same for the scenes not built for it: their frames sit further from
+        /// the CPU's bilinear sample of the windows.
         constexpr double SOFT_EDGE_OTHER_MAX = 1.5;
 
         /// Crossing pixels (two or more rings) against tonemap(sum E_k), E_k
@@ -321,7 +321,7 @@ namespace NeonScaleCheck
                     for (int k = count - 1; k >= 0; --k)
                     {
                         RectSpec spec = rects[drawing[size_t(k)]];
-                        // ALL is honoured only on the backmost rect (D8).
+                        // ALL is honoured only on the backmost rect.
                         if (k > 0 && spec.neon.opaqueMode == OpaqueMode::ALL)
                         {
                             spec.neon.opaqueMode = OpaqueMode::NONE;
@@ -422,9 +422,9 @@ namespace NeonScaleCheck
         }
 
         /// The notch: where rect 0 is cut to nothing it must not darken the
-        /// others, so the frame there is rect 1 drawn alone (@p alone). Weighting
-        /// tonemap(sum E) by each rect's share failed this: rect 0's uncut light
-        /// divided rect 1's inside its line. Below scale 1.0 the pixels in both
+        /// others, so the frame there is rect 1 drawn alone (@p alone). (Weighting
+        /// tonemap(sum E) by each rect's share fails this: rect 0's uncut light
+        /// divides rect 1's inside its line.) Below scale 1.0 the pixels in both
         /// rings are left out, where rect 1's line is its reduced window.
         void CompareCutSide(const RectSpec &cut, const RGBA &frame, const RGBA &alone,
                             const NeonBatchBlockData &block, float scale, Stats &stats)

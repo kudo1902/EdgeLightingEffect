@@ -47,11 +47,8 @@ namespace NeonScaleCheck
     /// platform. Up to @p maxExtras rects past the first, @p initialExtras at first.
     std::vector<Step> BuildRandomSequence(uint32_t seed, int maxExtras, int initialExtras, int frames);
 
-    /// The scripted cases: five shapes of change the reuse keys have to
-    /// see - an input that moves by a path with no config change, a rect
-    /// removed and added back, a viewport change and back, an intensity
-    /// move that stops, a resolution scale change - on the arcs scene and
-    /// the segments scene, at the scales a host uses.
+    /// The scripted cases: the shapes of change the reuse keys have to see, on
+    /// chosen scenes at the scales a host uses (README.md, `sequence`).
     std::vector<ScriptedCase> BuildScriptedCases();
 
     /// See their definitions. Each prints one line and returns its failures; both

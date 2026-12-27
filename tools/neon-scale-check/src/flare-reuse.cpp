@@ -134,9 +134,7 @@ namespace NeonScaleCheck
             SetFlareBypass(effect, bypass);
         }
 
-        /// Minimum over 5 runs of the mean frame time of 40 still frames -
-        /// Update(1/60) + Render + glFinish each - after 10 warm-up frames, on
-        /// a freshly initialised flare-only effect. ms.
+        /// @ref TimeStillFrames of a freshly initialised flare-only effect, ms.
         double TimeStill(int width, int height, bool bypass)
         {
             EdgeLightingEffect effect;
@@ -154,20 +152,15 @@ namespace NeonScaleCheck
     /// reuse key, @c makeFlareKey) against a renderer that redraws it every frame
     /// (LensFlareRenderer::SetBypass).
     ///
-    /// Two effects - the neon and the flare, as the demo stacks them - draw
-    /// one scripted sequence: still frames, the sun moving round the
-    /// perimeter, the rays spinning and stopping, the clock paused with them
-    /// spinning, an intensity change, a ghost colour change, the rect moving,
-    /// a viewport change and back, the layer off and on, and the scale
-    /// through 0.25, 1.0 and back to 0.5. Every frame is read back with its
-    /// alpha and the two must match BYTE FOR BYTE. Then, unless --no-time,
-    /// times still frames - the flare alone at scale 0.5, Update + Render +
-    /// glFinish per frame - with and without the reuse at 1920x1080 and
-    /// 3840x2160. --force-8bit refuses RGBA16F through
-    /// SharedBuffer::SetFormatRefuser (see spotlight-reuse.h), which flips the
-    /// flare's uDither and puts the neon's buffer on the 8-bit tier. With --digest each frame line ends in an FNV-1a digest of the reused run's
-    /// bytes, so two builds can be diffed. With --dump DIR, writes both runs' frames of any mismatch.
-    /// Returns the process exit code: non-zero on any mismatch.
+    /// Two effects, the neon and the flare, draw one scripted sequence and every
+    /// frame, alpha included, must match BYTE FOR BYTE. Unless --no-time, still
+    /// frames of the flare alone are then timed with and without the reuse.
+    /// --force-8bit refuses RGBA16F through SharedBuffer::SetFormatRefuser, which
+    /// flips the flare's uDither and puts the neon's buffer on the 8-bit tier.
+    /// With --digest each frame line ends in an FNV-1a digest of the reused run's
+    /// bytes, so two builds can be diffed. With --dump DIR, writes both runs'
+    /// frames of any mismatch. Returns the process exit code: non-zero on any
+    /// mismatch.
     int FlareReuseCheck(int argc, char **argv)
     {
         bool time = true;

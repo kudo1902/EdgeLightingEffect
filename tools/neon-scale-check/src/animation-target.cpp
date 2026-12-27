@@ -211,7 +211,7 @@ namespace NeonScaleCheck
             }
             {
                 // Item 0 with no rect at the target: nothing to follow, so nothing
-                // is written (D10, as every neon binding).
+                // is written, as with every neon binding.
                 auto a = std::make_shared<FieldBoundAnimation>();
                 a->Bind(FieldId::SHAPE_GEOMETRY_WIDTH, FieldIndex{0, 0, 0}, std::make_shared<Constant>(77.0f));
                 a->SetNeonTarget(5);
@@ -308,21 +308,10 @@ namespace NeonScaleCheck
         }
     }
 
-    /// `neon-scale-check animation-target [--verbose]`: the animations' neon
-    /// target (`Animation::SetNeonTarget`, step 5 of the multi-rect plan).
-    /// CPU only - it needs no GL context.
-    ///
-    /// Builds a Config of three rects with distinct values and drives
-    /// animations through `Animation::Apply`, asserting which rect each one
-    /// writes: a preset (`IntensityPulse`) and a `FieldBoundAnimation`
-    /// (scalar, segment, arc bindings) targeted at rect 0,
-    /// 1 and 2 each change that rect and no other; a target past the count, a
-    /// negative one and an empty group write nothing and do not crash; the
-    /// RESTORE end action writes the baseline back into the targeted rect only;
-    /// an `AnimationGroup` forwards a set to the children it holds, while
-    /// children added later keep their own; and the default target, 0, is the
-    /// rect every animation wrote before the target existed. Returns the
-    /// process exit code: non-zero on any failed assertion.
+    /// `neon-scale-check animation-target [--verbose]`: which rect each
+    /// animation writes through its neon target (`Animation::SetNeonTarget`).
+    /// CPU only - it needs no GL context. The cases are in README.md. Returns
+    /// non-zero on any failed assertion.
     int AnimationTargetCheck(int argc, char **argv)
     {
         for (int i = 2; i < argc; ++i)

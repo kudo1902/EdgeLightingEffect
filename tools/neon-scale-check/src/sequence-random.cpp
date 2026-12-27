@@ -61,8 +61,8 @@ namespace NeonScaleCheck
         class ExtraRects
         {
         public:
-            /// An extra rect and the shape it is drawn on (E1: the outline and the
-            /// one-sided cut are the shape's), moved together.
+            /// An extra rect and the shape it is drawn on (the outline and the one-sided
+            /// cut are the shape's), moved together.
             typedef struct Extra
             {
                 NeonRectConfig rect;
@@ -189,7 +189,7 @@ namespace NeonScaleCheck
                     {
                         // A jump of hundreds of px: the rect's region on the viewport grid moves
                         // (and, past the viewport's edge, changes size), so the instance's own
-                        // reduced buffer is re-laid out and possibly reallocated (step 4).
+                        // reduced buffer is re-laid out and possibly reallocated.
                         extra.shape.geometry.position += glm::vec2(mRng.Uniform(-500.0f, 500.0f), mRng.Uniform(-300.0f, 300.0f));
                         note(events, "x-jump");
                         break;
@@ -235,7 +235,7 @@ namespace NeonScaleCheck
                     case 8:
                     {
                         // ALL on any rect: honoured only on the backmost
-                        // enabled one (D8), so toggling it moves the demotion.
+                        // enabled one, so toggling it moves the demotion.
                         r.opaqueMode = r.opaqueMode == OpaqueMode::ALL ? OpaqueMode::NONE : OpaqueMode::ALL;
                         r.opaqueColor = glm::vec4(0.05f, 0.06f, 0.1f, 1.0f);
                         note(events, "x-all");
@@ -639,11 +639,10 @@ namespace NeonScaleCheck
                 }
                 if (mRng.Chance(0.015f))
                 {
-                    // The preserved-pool event: the pool is gone (B6c), so the event
-                    // only DRAWS, the same random numbers as before, so every other
-                    // event of every sequence is unchanged and digests taken across
-                    // the B6 commits compare. mShadowPreserved stands in for the
-                    // pool's size, which decides whether the second draw is made.
+                    // The preserved-pool event: there is no pool, so the event only DRAWS random
+                    // numbers, keeping every other event of every sequence, and recorded digests,
+                    // unchanged. mShadowPreserved stands in for the pool's size, which decides
+                    // whether the second draw is made.
                     const bool add = mShadowPreserved == 0 || mRng.Chance(0.5f);
                     if (add)
                     {

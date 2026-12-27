@@ -29,5 +29,5 @@ target_link_libraries(neon-guide-figures PRIVATE
     glfw
 )
 
-# First-party warnings (I129): cmake/edge-lighting-warnings.cmake.
+# First-party warnings: cmake/edge-lighting-warnings.cmake.
 edge_lighting_set_warnings(neon-guide-figures)

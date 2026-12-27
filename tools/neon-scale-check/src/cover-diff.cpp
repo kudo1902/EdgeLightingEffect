@@ -26,18 +26,17 @@ namespace NeonScaleCheck
         }
     }
 
-    /// neon-scale-check diff <dirA> <dirB> [--max N] [--within1 PCT]
-    ///     Per PNG present in both: the largest RGB and alpha difference, p99.9,
-    ///     and the share of lit pixels off by 1, 2, 3-4, 5-8 and more levels.
-    ///     Exits non-zero when any file's max exceeds N (default 2) or fewer than
-    ///     PCT percent (default 99.9) of its lit pixels are within 1 level -
-    ///     docs/design/neon-glow-cover-resolution-plan.md section 5's criterion.
+    /// `neon-scale-check diff <dirA> <dirB> [--max N] [--within1 PCT]`
     ///
-    /// `diff <dirA> <dirB>`: the measure docs/design/neon-glow-cover-resolution-plan.md
-    /// section 5 judges a step that may move pixels by. RGB and alpha are
-    /// reported apart (a layer's coverage alpha can move where its colour on
-    /// black cannot); the distribution is over LIT pixels, any RGB channel
-    /// at 1 or more in either image.
+    /// Per PNG present in both: the largest RGB and alpha difference, p99.9,
+    /// and the share of lit pixels off by 1, 2, 3-4, 5-8 and more levels. Exits
+    /// non-zero when any file's max exceeds N (default 2) or fewer than PCT
+    /// percent (default 99.9) of its lit pixels are within 1 level, the
+    /// criterion of docs/design/neon-glow-cover-resolution-plan.md section 5 for
+    /// a change that may move pixels. RGB and alpha are reported apart (a
+    /// layer's coverage alpha can move where its colour on black cannot); the
+    /// distribution is over LIT pixels, any RGB channel at 1 or more in either
+    /// image.
     int Diff(int argc, char **argv)
     {
         if (argc < 4)
@@ -107,8 +106,7 @@ namespace NeonScaleCheck
             int wa = 0, ha = 0, wb = 0, hb = 0;
             if (!LoadPNG4(a + "/" + n, pa, wa, ha))
             {
-                // A baseline that cannot be read is not a pass: skipping it
-                // let a truncated reference image through (I128).
+                // A baseline that cannot be read is not a pass.
                 std::printf("%-34s cannot be loaded from A (corrupt or truncated)\n", n.c_str());
                 ++failures;
                 continue;

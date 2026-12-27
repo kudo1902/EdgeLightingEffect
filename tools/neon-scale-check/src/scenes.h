@@ -3,12 +3,7 @@
 
 // The twelve scenes of docs/pages/neon-resolution-scale-comparison.html.
 //
-// These are the page's scenes exactly. The first version of the page was made
-// by a harness nobody kept, and its blurbs left out every colour, so each
-// definition below was recovered by rendering it at scale 1.0 and matching the
-// page's stored image: all twelve reproduce it within 1 level (2 on a handful
-// of values), the variance between the Apple M2 Pro that made it and the AMD
-// Radeon Pro 5300M that recovered it. Change one and every stored image and
+// These are the page's scenes exactly. Change one and every stored image and
 // number on the page stops describing it.
 //
 // Each scene also carries where the page looks at it: the crop rect its tiles

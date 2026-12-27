@@ -135,12 +135,10 @@ namespace NeonScaleCheck
     namespace
     {
         // Bounds, in 8-bit levels, on the largest channel difference between two renders of
-        // a rig. MEASURED 2026-12-20 on an Apple M2 Pro over the three rigs below:
-        //   reduced scale against 1.0: 0.5 -> 4, 0.25 -> 7, 0.125 -> 13
-        //   RGBA8 buffer against RGBA16F at the same scale: 3 (0.5 and 0.25)
-        // Each bound is 2x the measurement, so a real change in a reduced path fails and
-        // driver rounding does not. (docs/guides/internals.md's 11/255 for 0.5 -> 1.0 is a different,
-        // brighter on-device scene.) Raising one needs a reason written beside it.
+        // a rig. Each is 2x what the three rigs below measure (reduced scale against 1.0:
+        // 4, 7, 13 at 0.5, 0.25, 0.125; RGBA8 against RGBA16F: 3), so a real change in a
+        // reduced path fails and driver rounding does not. Raising one needs a reason
+        // written beside it.
         constexpr int SCALE_BOUND_0_5 = 8;
         constexpr int SCALE_BOUND_0_25 = 14;
         constexpr int SCALE_BOUND_0_125 = 26;
@@ -266,7 +264,7 @@ namespace NeonScaleCheck
                     ok = false;
                 }
             }
-            // The 8-bit path against half float, same scale (the dither moves to the blit).
+            // The 8-bit path against half float, same scale (on RGBA8 the pass dithers too).
             for (const RigCase &rig : rigs)
             {
                 for (float scale : {0.5f, 0.25f})
@@ -285,8 +283,8 @@ namespace NeonScaleCheck
         }
     }
 
-    /// `neon-scale-check spotlight-reuse [--digest] [--force-8bit] [--dump DIR]`: the
-    /// spotlight at its reduced scales, drawn as one scripted sequence and
+    /// `neon-scale-check spotlight-reuse [--digest] [--time] [--force-8bit] [--dump DIR]`:
+    /// the spotlight at its reduced scales, drawn as one scripted sequence and
     /// reported frame by frame.
     ///
     /// The sequence runs a five-lamp rig at 1.0, 0.5, 0.25 and 0.125 and moves
@@ -296,16 +294,15 @@ namespace NeonScaleCheck
     /// off and on, a lamp added, and the scale changing between frames.
     ///
     /// --force-8bit refuses RGBA16F through SharedBuffer::SetFormatRefuser, so
-    /// every reduced buffer lands on RGBA8 and the blit, not the draw, dithers
-    /// (HoldsSubLevels false) - the path a half-float-less driver takes.
+    /// every reduced buffer lands on RGBA8 and the pass dithers into it as well as
+    /// the blit (HoldsSubLevels false) - the path a half-float-less driver takes.
     ///
     /// With --digest each frame prints a 64-bit FNV-1a digest of its RGBA
     /// bytes, so the output of two builds can be diffed: the gate for a change
-    /// that must not move a pixel (D3 moved the spotlight's buffer onto
-    /// ScaledTarget and compared the digests before and after). Without it the
-    /// mode prints the frame list, then runs the self-comparing checks (reduced
-    /// scales against 1.0, the clip pin, RGBA8 against half float) and returns 1
-    /// if any fails. With it, only the digests: returns 0.
+    /// that must not move a pixel. Without it the mode prints the frame list, then
+    /// runs the self-comparing checks (reduced scales against 1.0, the clip pin,
+    /// RGBA8 against half float) and returns 1 if any fails. With it, only the
+    /// digests: returns 0.
     int SpotlightReuseCheck(int argc, char **argv)
     {
         bool digest = false;

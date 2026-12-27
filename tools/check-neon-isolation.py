@@ -29,8 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DIRS = ["lib/src", "lib/include"]
 # Path prefixes (relative to the root) and the reason each may read neon config.
-# Kept to files that actually need it: a prefix with no hit is removed, so a new
-# mention anywhere else fails. (The debug header names no neon config in code.)
+# Kept to files that need it: a prefix with no hit is removed, so a new mention
+# anywhere else fails.
 ALLOWED = [
     ("lib/src/renderer/neon/", "the neon layer itself"),
     ("lib/include/renderer/neon/", "the neon layer itself, its tuning header included"),
@@ -42,9 +42,8 @@ ALLOWED = [
     ("lib/include/config/config.h", "Config holds the neon group and its rect accessors"),
     ("lib/include/config/config-neon.h", "defines NeonConfig and NeonRectConfig, the config's own types"),
 ]
-# Outside renderer/neon/, the headers name the neon in comments only, which this
-# check ignores, so config.h and config-neon.h are the entries they need. The animation headers and config-fields.h speak of "neon.rects" in
-# comments.
+# Comments are ignored, so headers that only speak of the neon in them (the
+# animation headers, config-fields.h) need no entry.
 # `config.neon`, `.neon.`, `neon.rects`: the neon group as a member access.
 FORBIDDEN = re.compile(
     r"\b(GetNeonRect\w*|GetDrawnNeonRectCount|IsAnyNeonEnabled|NeonRectConfig|NeonConfig)\b"

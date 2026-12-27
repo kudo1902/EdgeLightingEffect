@@ -22,8 +22,8 @@
 #include <string>
 #include <vector>
 
-// The host's GL state (D4 of docs/design/render-kit-plan.md): the effect draws
-// the same frame whatever fixed-function state the host had set, and gives that
+// The host's GL state (docs/design/render-kit-plan.md): the effect draws the
+// same frame whatever fixed-function state the host had set, and gives that
 // state back. Five families, each against the SAME effect drawn under GL's
 // defaults:
 //   hostile  - blend, colour mask, culling, depth, stencil and scissor set the

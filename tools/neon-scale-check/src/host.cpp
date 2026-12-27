@@ -37,14 +37,13 @@ namespace NeonScaleCheck
             Config config;
             int frames;         ///< Frames per mode; more than one where something moves with the clock.
             bool sharedBuffer;  ///< Compare the neon's shared buffer, host against reference.
-            /// Levels the region may differ by at an ODD origin (0 = exact). The
-            /// layers that draw through an interpolated uv (the scaled blits, the
-            /// spotlight's lamp-local strip coordinates) interpolate in window
-            /// coordinates, where the fragment's rounding depends on the origin's
-            /// parity: the neon's vPos has the same property (see the
-            /// REGION_ORIGIN_SNAP note in docs/guides/internals.md), and no origin the host
-            /// chooses can be snapped here. An ALIGNED origin is always exact,
-            /// which is where a missing origin subtraction shows.
+            /// Levels the region may differ by at an ODD origin (0 = exact).
+            /// Layers that draw through an interpolated uv (the scaled blits, the
+            /// spotlight's lamp-local strip coordinates) round by the origin's
+            /// parity, like the neon's vPos (REGION_ORIGIN_SNAP,
+            /// docs/guides/internals.md), and a host's origin cannot be snapped.
+            /// An ALIGNED origin is always exact, which is where a missing origin
+            /// subtraction shows.
             int oddTolerance = 0;
             /// NeonBypass bits set on the neon of BOTH effects, so the two draw
             /// the same passes: RING_FIELD keeps the plain edge ring pass
@@ -537,8 +536,8 @@ namespace NeonScaleCheck
     /// into a frame-sized target (the reference), one through
     /// `EdgeLightingEffect::Render(fbo, origin, size)` into a larger host target
     /// prefilled with a position-dependent pattern. Per frame, in four modes
-    /// (aligned origin 128,64; odd origin 173,91; the origin alternating every
-    /// frame; the odd origin under a host scissor):
+    /// (aligned origin, odd origin, the origin alternating every frame, the odd
+    /// origin under a host scissor):
     ///   A. the host region equals the reference byte for byte, all channels
     ///      (under the scissor: inside the scissor box, and the prefill's
     ///      clear colour in the rest of the region);

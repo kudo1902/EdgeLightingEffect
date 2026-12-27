@@ -136,10 +136,10 @@ namespace NeonScaleCheck
             return steps;
         }
 
-        /// Largest error a reduced scale may show against its own 1.0 render:
-        /// what the edge ring measured on an AMD Radeon Pro 5300M, plus one level
-        /// for GPU-to-GPU variance. Everything reads max 2 there except the
-        /// 160 x 96 rect, which is 20 x 12 buffer texels at 0.125.
+        /// Largest error a reduced scale may show against its own 1.0 render: what the
+        /// edge ring measures (on an AMD Radeon Pro 5300M), plus one level for
+        /// GPU-to-GPU variance. Everything reads max 2 there except the 160 x 96 rect,
+        /// which is 20 x 12 buffer texels at 0.125.
         int MaxErrorBound(const char *id, int scaleIndex)
         {
             if (std::strcmp(id, "small_rect") == 0)
@@ -158,8 +158,7 @@ namespace NeonScaleCheck
 
         /// Scale 1.0 against the page's committed image: GPU-to-GPU variance only.
         const int REFERENCE_DRIFT_BOUND = 2;
-        /// The moving hairline's centroid error, any scale (measured: 0.05 below
-        /// 1.0, 0.02 at 1.0; 0.53 at 0.25 before the edge ring).
+        /// The moving hairline's centroid error, any scale (it reads about 0.05).
         const double SWEEP_BOUND_PX = 0.1;
     }
 
@@ -201,10 +200,9 @@ namespace NeonScaleCheck
         std::string label = "run";
         bool images = false;
         bool timing = true;
-        // What changes between the timed frames, as for `time`. The page is
-        // timed with the hue rotating: since a still frame reuses its passes
-        // at every scale (I40, I46), a still timing no longer shows what the
-        // scale costs on the frames where it matters.
+        // What changes between the timed frames, as for `time`. The page is timed with
+        // the hue rotating (--mode hue): a still frame reuses its passes at every
+        // scale, so a still timing does not show what the scale costs.
         TimeMode mode = TimeMode::STILL;
         for (int i = 3; i < argc; ++i)
         {

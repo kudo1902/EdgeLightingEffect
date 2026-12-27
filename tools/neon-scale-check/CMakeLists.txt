@@ -61,5 +61,5 @@ edge_lighting_set_warnings(neon-scale-check)
 
 # `animation-target` is CPU only (no window, no GL context: it drives Config and
 # the animations alone), so ctest runs it with the unit tests rather than leaving
-# it to whoever remembers to run the GL tool (I128).
+# it to whoever remembers to run the GL tool.
 add_test(NAME animation-target COMMAND neon-scale-check animation-target)

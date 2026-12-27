@@ -17,33 +17,25 @@ namespace NeonScaleCheck
     /// neon-scale-check time <out.json> [--label NAME] [--size WxH] [--mode MODE]
     ///                       [--arcs N] [--segments M] [--set cover] [--scene A,B]
     ///                       [--scales 1,0.5] [--gpu] [--passes]
-    ///     Timing only, at any frame size, plus each effect's initialisation
-    ///     time. For before / after comparisons; see README.md. MODE is what
-    ///     changes between the timed frames: still (the default), hue,
-    ///     intensity, arc-wipe, segment-travel, lights (N arcs and M segments
-    ///     changing length every frame, defaults 8 / 0) or resize. --set cover times the
-    ///     cover scenes at their own frame sizes instead of the page's. --gpu
-    ///     adds a timer query round each Render; --passes also each pass's
-    ///     share.
     ///
-    /// Timing only, at any frame size: every scene at every scale, plus how
-    /// long each freshly initialised effect took to construct. The scenes'
-    /// LAYOUT scales with the frame - rect position, size and corner radius by
-    /// the frame's ratio to 1280 x 720 - while the neon's own px parameters
-    /// (line width, glow radius, cutoffs) stay as they are, as a host's would
-    /// on a bigger display. Interleave runs of the builds being compared and
-    /// take the median per figure over the rounds they share; see README.md.
+    /// Timing only, at any frame size: every scene at every scale, plus how long
+    /// each freshly initialised effect took to construct; for before / after
+    /// comparisons. The scenes' LAYOUT scales with the frame - rect position, size
+    /// and corner radius by the frame's ratio to 1280 x 720 - while the neon's own
+    /// px parameters (line width, glow radius, cutoffs) stay as they are, as a
+    /// host's would on a bigger display. Interleave runs of the builds being
+    /// compared and take the median per figure over the rounds they share; see
+    /// README.md.
     ///
-    /// --mode picks what changes between the timed frames (TimeMode). The
-    /// default, still, is what every earlier figure measured; the animated
-    /// modes are the frames a host draws while something moves, and the only
-    /// ones that see the work the neon does on a changed frame alone.
+    /// --mode picks what changes between the timed frames (TimeMode): still (the
+    /// default), hue, intensity, arc-wipe, segment-travel, stops, lights (N arcs and
+    /// M segments changing length every frame, defaults 8 / 0) or resize. Only the
+    /// animated modes see the work the neon does on a changed frame alone.
     ///
-    /// --set cover times the cover scenes (cover.h) instead, each at its own
-    /// frame size and as its frame 0 configures it. --scene and --scales
-    /// narrow either set. --gpu adds each config's GPU frame time (TimeGPU),
-    /// --passes its passes' too. Every figure is also printed, one line per
-    /// scene and scale.
+    /// --set cover times the cover scenes (cover.h) instead, each at its own frame
+    /// size and as its frame 0 configures it. --scene and --scales narrow either
+    /// set. --gpu adds each config's GPU frame time (TimeGPU), --passes its passes'
+    /// too. Every figure is also printed, one line per scene and scale.
     int Time(int argc, char **argv)
     {
         if (argc < 3)

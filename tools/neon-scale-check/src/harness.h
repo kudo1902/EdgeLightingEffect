@@ -67,13 +67,8 @@ namespace NeonScaleCheck
     /// InitGL for the life of a scope, ShutdownGL when it ends. Declare it
     /// BEFORE anything in that scope that owns GL objects: locals are destroyed
     /// in reverse order, so the context then outlives every destructor that
-    /// deletes into it, on every return path.
-    ///
-    /// The commands used to call ShutdownGL by hand while their
-    /// EdgeLightingEffect was still in scope, so the effect's destructor ran
-    /// its glDelete* calls into a terminated context. macOS let that pass;
-    /// Mesa segfaulted on it, which threw away the buffered report and turned
-    /// `check`'s exit code into 139 whatever it had found.
+    /// deletes into it, on every return path. A glDelete* into a terminated
+    /// context passes on macOS but segfaults on Mesa, losing the report.
     class GLSession
     {
     public:
@@ -107,19 +102,18 @@ namespace NeonScaleCheck
     /// Set @p config, tick the clock once by 0, and render the steady frame -
     /// the second, each over a fresh clear - into an offscreen FRAME_WIDTH x
     /// FRAME_HEIGHT target over rgb(5, 5, 8). The first frame after a config
-    /// change can take a different path (the neon's field, I46).
+    /// change can take a different path (the neon's field).
     RGB Render(EdgeLightingEffect &effect, const Config &config);
 
     /// What changes between the frames @ref TimeRender times.
     ///
-    /// STILL is what every figure before these modes measured: one config,
-    /// Render() after Render() with nothing in between - so the work a frame
-    /// does only when something MOVED (the emission table's re-bake, the glow
-    /// coverage table's, anything a renderer skips on an unchanged frame) is
-    /// never in it. The other modes put that work back, the way a host's frame
-    /// loop does: each frame writes the mode's change through SetConfig and
-    /// then calls Update(1/60) - both inside the timed region, so the figure
-    /// includes the library's CPU path too. See neon-perf-plan.md.
+    /// STILL is one config, Render() after Render() with nothing in between, so
+    /// the work a frame does only when something MOVED (the emission table's
+    /// re-bake, the glow coverage table's, anything a renderer skips on an
+    /// unchanged frame) is never in it. The other modes put that work back, the
+    /// way a host's frame loop does: each frame writes the mode's change through
+    /// SetConfig and then calls Update(1/60) - both inside the timed region, so
+    /// the figure includes the library's CPU path too.
     typedef enum class TimeMode
     {
         STILL,          ///< Nothing changes; Render() only.
@@ -133,9 +127,8 @@ namespace NeonScaleCheck
     } TimeMode;
 
     /// The lights TimeMode::LIGHTS draws, in place of the scene's own: the
-    /// frames of a host animating several arcs or segments at once
-    /// (neon-animation-perf-analysis.md), which arc-wipe and
-    /// segment-travel - one light each - do not cover.
+    /// frames of a host animating several arcs or segments at once, which
+    /// arc-wipe and segment-travel - one light each - do not cover.
     ///
     /// @c arcs arcs evenly spaced over 0.6 of the ring, each length moving
     /// between 0.3 and 0.9 of its share on its own phase - or, with 0, one
@@ -172,11 +165,10 @@ namespace NeonScaleCheck
     /// What one config's frames cost on the GPU.
     ///
     /// READ IT AS A RATIO. On an AMD Radeon Pro 5300M under macOS GL these
-    /// queries read 3.6-4.0x the wall-clock time of the same frames (measured
-    /// 2026-10-09 over twelve light configs: 120 frames that the timer put at
-    /// 4.0 ms each finished in 125 ms, glFinish to glFinish), steadily enough
-    /// that ratios between configs and passes hold while the milliseconds do
-    /// not. TimeRender's wall-clock figure is the frame's real cost.
+    /// queries read 3.6-4.0x the wall-clock time of the same frames, steadily
+    /// enough that ratios between configs and passes hold while the
+    /// milliseconds do not. TimeRender's wall-clock figure is the frame's real
+    /// cost.
     typedef struct GpuTiming
     {
         double frameMs = 0.0; ///< Median over 120 frames of a GL_TIME_ELAPSED query round Render.
@@ -234,8 +226,9 @@ namespace NeonScaleCheck
     /// differ at all. 255 and every pixel when their sizes differ.
     int FrameDifference(const RGBA &a, const RGBA &b, long &differing);
 
-    /// FNV-1a 64: start from FNV_OFFSET, fold bytes in. Every --digest and the
-    /// `presets` frame hash use it, so changing it breaks the recorded baselines.
+    /// FNV-1a 64 with its own offset basis (not the standard one): start from
+    /// FNV_OFFSET, fold bytes in. Every --digest and the `presets` frame hash use
+    /// it, so changing it breaks the recorded baselines.
     static const uint64_t FNV_OFFSET = 1469598103934665603ULL;
     void HashBytes(uint64_t &hash, const void *data, size_t size);
     /// The hash of a frame's bytes.

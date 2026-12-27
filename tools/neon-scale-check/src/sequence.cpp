@@ -25,15 +25,14 @@ namespace NeonScaleCheck
 {
     namespace
     {
-        /// `normal` against `forced`, in 8-bit levels, on any channel of the
-        /// frame or of the shared buffer: the held gather region reads within
-        /// 1 level (I55), and each field's composite within 1 (I46, I52) - the
-        /// two can meet on one pixel.
+        /// `normal` against `forced`, in 8-bit levels, on any channel of the frame or
+        /// of the shared buffer: the held gather region reads within 1 level, and each
+        /// field's composite within 1 - the two can meet on one pixel.
         const int NORMAL_TOLERANCE = 2;
 
-        /// On a frame whose intensity moved: the fields keep their bake and
-        /// composite it scaled by I / I0 (I56), up to 2 levels off on the
-        /// default look and 6 at bloom 1.5 - the generator's ceiling.
+        /// On a frame whose intensity moved: the fields keep their bake and composite it
+        /// scaled by I / I0, up to 2 levels off on the default look and 6 at bloom 1.5
+        /// - the generator's ceiling.
         const int INTENSITY_TOLERANCE = 6;
 
         /// Failures listed per run before the rest are only counted.
@@ -256,8 +255,8 @@ namespace NeonScaleCheck
             return out.empty() ? "none" : out;
         }
 
-        /// Whether rect @p rect draws at all: the layer, the rect and (E1) the
-        /// shape it is drawn on all enabled, and the neon not in opaque-only.
+        /// Whether rect @p rect draws at all: the layer, the rect and the shape it is
+        /// drawn on all enabled, and the neon not in opaque-only.
         bool RectDrawn(const Config &config, const NeonRectConfig &rect)
         {
             if (!config.neon.enable || config.debug.opaqueOnly || !rect.enable)
@@ -409,14 +408,13 @@ namespace NeonScaleCheck
             AddRun(runs, "forced", uint32_t(NeonBypass::ALL), Bound::EXACT);
             AddRun(runs, "exact", uint32_t(NeonBypass::APPROXIMATE), Bound::EXACT);
             AddRun(runs, "normal", uint32_t(NeonBypass::NONE), Bound::NORMAL);
-            // `field-rebake`: the shipped renderer with every reused field baked
-            // afresh before its composite (NeonBypass::FIELD_REBAKE, in none of the
-            // bypass groups, so the other runs and their digests are untouched).
-            // Held to `normal` BYTE FOR BYTE, not to `forced` within 2 levels: a
-            // field key missing an input is a stale field, and that is exactly a
-            // frame where the reused bake and a fresh one differ. Frames whose
-            // intensity moved are skipped - the reused field is composited with
-            // gain I / I0 there (I56), which a fresh bake at I does not equal by
+            // `field-rebake`: the shipped renderer with every reused field baked afresh
+            // before its composite (NeonBypass::FIELD_REBAKE, in none of the bypass groups,
+            // so the other runs and their digests are untouched). Held to `normal` BYTE FOR
+            // BYTE, not to `forced` within 2 levels: a field key missing an input is a stale
+            // field, and that is exactly a frame where the reused bake and a fresh one
+            // differ. Frames whose intensity moved are skipped - the reused field is
+            // composited with gain I / I0 there, which a fresh bake at I does not equal by
             // design; every other frame of the reused field has gain 1.
             AddRun(runs, "field-rebake", uint32_t(NeonBypass::FIELD_REBAKE), Bound::EXACT);
             runs.back().against = NORMAL_RUN;
@@ -467,32 +465,27 @@ namespace NeonScaleCheck
             std::printf("\n");
         }
 
-        /// The skip checks (I126): a key that always misses draws a correct
-        /// frame, so no pixel comparison sees it. Asserted from the draws of
-        /// `exact` and `normal` (PassRecorder, readback off):
-        ///  - NOTHING MOVED: the config, the viewport and the shortcut bypass are
-        ///    those of the two frames before (held >= 2), no drawn rect rotates
-        ///    its hue or can run a colour fade (the two time inputs) - then the
-        ///    frame draws NO offscreen pass. The allowance is exactly one frame:
-        ///    the frame after a change is the LazyBake settle frame (the
-        ///    schedule's `settled` is set by that frame's Decide, so the ring's
-        ///    field is baked - P1F, and composited, P2r - on the NEXT frame,
-        ///    held == 1), which is why held >= 2 and not 1. `exact` leaves the
-        ///    gather out of the count: its GATHER skip is bypassed by design.
-        ///    A colour cross-fade is a time input too (it re-bakes the gradient
-        ///    ring, and with it the emission table, every frame it runs, and
-        ///    outlives the config that began it): frames up to the longest
-        ///    duration after any config that could start one are not counted.
-        ///    (The first version of this check read the config's own duration
-        ///    alone and tripped on a fade left running after the duration was
-        ///    set back to 0.)
-        ///  - COVERAGE: on any held frame (held >= 1), hue or not, the three
-        ///    coverage bakes (P0b, P0s, P0f) draw nothing: the table is a
-        ///    function of the arcs, segments and shape, never of time. The frames
-        ///    under a rotating hue are counted apart (the emission table and the
-        ///    gather may redraw there).
-        /// Control: frames where the config CHANGED must draw something, or the
-        /// counter would be blind. All three counts are required above 0.
+        /// The skip checks: a key that always misses draws a correct frame, so no pixel
+        /// comparison sees it. Asserted from the draws of `exact` and `normal`
+        /// (PassRecorder, readback off):
+        ///  - NOTHING MOVED: the config, the viewport and the shortcut bypass are those
+        ///    of the two frames before (held >= 2), no drawn rect rotates its hue or
+        ///    can run a colour fade (the two time inputs) - then the frame draws NO
+        ///    offscreen pass. The allowance is exactly one frame: the frame after a
+        ///    change is the LazyBake settle frame (that frame's Decide sets the
+        ///    schedule's `settled`, so the ring's field is baked - P1F, and composited,
+        ///    P2r - on the NEXT frame, held == 1). `exact` leaves the gather out of the
+        ///    count: its GATHER skip is bypassed by design. A colour cross-fade re-bakes
+        ///    the gradient ring, and with it the emission table, every frame it runs,
+        ///    and outlives the config that began it (a duration set back to 0 does not
+        ///    end it): frames up to the longest duration after any config that could
+        ///    start one are not counted.
+        ///  - COVERAGE: on any held frame (held >= 1), hue or not, the three coverage
+        ///    bakes (P0b, P0s, P0f) draw nothing: the table is a function of the arcs,
+        ///    segments and shape, never of time. The frames under a rotating hue are
+        ///    counted apart (the emission table and the gather may redraw there).
+        /// Control: frames where the config CHANGED must draw something, or the counter
+        /// would be blind. All three counts are required above 0.
         void CheckSkips(std::vector<Run> &runs, int sequenceIndex, int frameIndex, int heldFrames, bool fading,
                         const Step &step)
         {
@@ -760,33 +753,23 @@ namespace NeonScaleCheck
         }
     }
 
-    /// `neon-scale-check sequence [--sequences N] [--frames F] [--seed S]
-    /// [--only K] [--isolate] [--dump DIR]`: a differential check of the
-    /// neon's skips and reuses. Seeded random config SEQUENCES - arcs and
-    /// segments moving, intensity, bloom and glow animations, the hue on and
-    /// off, scale changes, viewport resizes, a moving and resizing rect, the
-    /// layer and opaqueOnly toggled, the one-sided cut, cutoffs, fills,
-    /// colours and shape changed, with held stretches between - are driven
-    /// through effects that differ ONLY in NeonRenderer::SetBypass:
-    ///   - `forced` (NeonBypass::ALL), the reference: every pass redone,
-    ///     every frame, every rebuild ungated, no field;
-    ///   - `exact` (only the skips documented exact active): every frame and
-    ///     every shared buffer texel byte-identical to `forced`;
-    ///   - `normal` (the renderer as shipped): within NORMAL_TOLERANCE of
-    ///     `forced`, INTENSITY_TOLERANCE on a frame whose intensity moved
-    ///     (the fields' gain, I56).
-    /// With --isolate, `normal` and `exact` each with one more skip bypassed
-    /// join them, one effect per bit, and every failing frame lists the ones
-    /// it passes: the skips whose bypass clears it. Each sequence
-    /// is seeded by S + its index, so --only K replays sequence K alone.
-    /// --scripted runs the hand-written cases (107) instead of the random ones: an
-    /// input moved by a path with no config change (a colour fade, a hue that
-    /// stops, another layer moving), a rect removed and added back, the layer
-    /// switched off and on, a viewport change and back, an intensity move that
-    /// stops, a resolution scale change - the shapes a pass's reuse key has to
-    /// see, each judged like a random sequence.
-    /// --dump writes each failing frame of each run and of `forced` as PNG.
-    /// Returns the process exit code.
+    /// `neon-scale-check sequence [--sequences N] [--frames F] [--seed S] [--only K]
+    /// [--extras E] [--isolate] [--digest] [--scripted] [--dump DIR]`: a
+    /// differential check of the neon's skips and reuses. Seeded random config
+    /// sequences (sequence K uses seed S + K, so --only K replays it alone), or the
+    /// hand-written cases with --scripted, are driven through effects that differ
+    /// ONLY in NeonRenderer::SetBypass:
+    ///   - `forced` (NeonBypass::ALL), the reference: every pass redone, every
+    ///     frame, every rebuild ungated, no field;
+    ///   - `exact` (only the skips documented exact active): every frame and every
+    ///     shared buffer texel byte-identical to `forced`;
+    ///   - `normal` (the renderer as shipped): within NORMAL_TOLERANCE of `forced`,
+    ///     INTENSITY_TOLERANCE on a frame whose intensity moved (the fields' gain);
+    ///   - `field-rebake`: byte-identical to `normal`.
+    /// --isolate adds `normal` and `exact` with one more skip bypassed, one effect
+    /// per bit, and each failing frame lists those it passes. --dump writes each
+    /// failing frame of each run and of `forced` as PNG. See README.md. Returns the
+    /// process exit code.
     int SequenceCheck(int argc, char **argv)
     {
         Options o = ParseOptions(argc, argv);

@@ -33,12 +33,11 @@ namespace NeonScaleCheck
             return c;
         }
 
-        // REVIEW (B5c): the host edits the BASE mid-run and after the stop, which is
-        // when a RESTORE can be told from a no-op: the effect rebuilds the active
-        // config from the base every frame, so with an unmoved base a restore and
-        // nothing look the same. Since I93 a stopped RESTORE under the effect writes
-        // nothing, so these cases show the host-edited base after the stop (before it
-        // they showed the capture-time snapshot).
+        // The host edits the BASE mid-run and after the stop, which is when a RESTORE
+        // can be told from a no-op: the effect rebuilds the active config from the base
+        // every frame, so with an unmoved base a restore and nothing look the same. A
+        // stopped RESTORE under the effect writes nothing, so these cases show the
+        // host-edited base after the stop.
         PresetCase MovedBase(std::vector<AnimationPtr> anims, EndAction action, const Config &start, bool arcs)
         {
             for (auto &a : anims)
@@ -106,11 +105,9 @@ namespace NeonScaleCheck
                              a->SetEndAction(EndAction::RESTORE);
                              return Simple(StartSegments(1), {a});
                          }});
-            // B5b cases: these record the RESTORE semantics B5b introduced ON PURPOSE
-            // (one saved float per OVERRIDE binding, not a whole-vector snapshot), so
-            // they have no pre-B5 baseline. B5c compares against b5b-base, which holds them.
-            // I93: under the effect a stopped RESTORE now writes nothing, so
-            // restore_after_arcwipe shows the still-running wipe after the RESTORE stops.
+            // RESTORE saves one float per OVERRIDE binding, not a whole-vector snapshot.
+            // A stopped RESTORE under the effect writes nothing, so restore_after_arcwipe
+            // shows the still-running wipe after the RESTORE stops.
             t.push_back({"endaction.field.restore_after_arcwipe", []() {
                              auto wipe = MakeArcWipe(0.8f, 0.2f, 0.6f, 0.3f);
                              auto a = std::make_shared<FieldBoundAnimation>(0.5f, PlaybackMode::ONE_SHOT);
@@ -152,7 +149,7 @@ namespace NeonScaleCheck
                              return Simple(StartArcs(1), {g});
                          }});
 
-            // The moved-base cases: each also runs against the subclasses at a76e863.
+            // The moved-base cases.
             t.push_back({"rv.arcwipe.restore.0arc", []() { return MovedBase({MakeArcWipe(0.8f, 0.2f, 0.6f, 0.3f)}, EndAction::RESTORE, StartArcs(0), true); }});
             t.push_back({"rv.arcwipe.restore.2arc", []() { return MovedBase({MakeArcWipe(0.8f, 0.2f, 0.6f, 0.3f)}, EndAction::RESTORE, StartArcs(2, true), true); }});
             t.push_back({"rv.tracer.restore.1arc", []() { return MovedBase({MakeOutlineTracer(0.8f)}, EndAction::RESTORE, StartArcs(1), true); }});
