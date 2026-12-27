@@ -250,3 +250,30 @@ TEST(ColorUtilsTest, BlendStopsHslRedToGreenMidpointIsYellow)
     EXPECT_NEAR(mid.g, 1.0f, 1e-4f);
     EXPECT_NEAR(mid.b, 0.0f, 1e-4f);
 }
+
+TEST(ColorUtilsTest, HsvToRgbTakesAHueJustBelowZeroAsRed)
+{
+    // Arrange: so small that hue - floor(hue) rounds to exactly 1
+    const float hue = -1e-9f;
+
+    // Act / Assert
+    ExpectVec3Near(HsvToRgb({hue, 1.0f, 1.0f}), {1.0f, 0.0f, 0.0f});
+}
+
+TEST(ColorUtilsTest, BakeRingHsvBlendAcrossRedStaysRed)
+{
+    // Arrange: hues g/6 either side of 0, so the midpoint of each ramp is red
+    for (int i = 1; i < 256; ++i)
+    {
+        const float g = static_cast<float>(i) / 255.0f * 0.5f;
+        const std::vector<ColorStop> stops = {{0.0f, {1, g, 0, 1}}, {0.5f, {1, 0, g, 1}}};
+
+        // Act
+        const std::vector<float> ring = BakeRing(stops, BlendSpace::HSV, 256);
+
+        // Assert
+        EXPECT_NEAR(ring[64 * 4 + 0], 1.0f, EPS) << "g = " << g;
+        EXPECT_NEAR(ring[64 * 4 + 1], 0.0f, EPS) << "g = " << g;
+        EXPECT_NEAR(ring[64 * 4 + 2], 0.0f, EPS) << "g = " << g;
+    }
+}

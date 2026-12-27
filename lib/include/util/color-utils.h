@@ -50,6 +50,8 @@ namespace EdgeLighting
             if (s > 0.0f && v > 0.0f)
             {
                 h = (h - std::floor(h)) * 6.0f;
+                // A tiny negative hue rounds up to a whole lap: sector 6 is sector 0.
+                h = (h >= 6.0f) ? 0.0f : h;
                 int i = static_cast<int>(h);
                 float f = h - static_cast<float>(i);
                 float p = v * (1.0f - s);
