@@ -160,7 +160,8 @@ namespace NeonScaleCheck
                 }
                 return lit ? 100.0 * double(sum) / double(lit) : 0.0;
             };
-            const double within1 = pct(0, 1);
+            // Nothing lit in either image is a match, not 0% of one.
+            const double within1 = lit ? pct(0, 1) : 100.0;
             const bool bad = maxRgb > maxAllowed || within1 < within1Required;
             failures += bad;
             worstMax = std::max(worstMax, maxRgb);

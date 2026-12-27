@@ -377,7 +377,8 @@ namespace NeonScaleCheck
                 for (const Pair &pair : PAIRS)
                 {
                     char label[32];
-                    std::snprintf(label, sizeof(label), "%d+%d%s", pair.a, pair.b, pair.c >= 0 ? "+3" : "");
+                    const std::string third = pair.c >= 0 ? "+" + std::to_string(pair.c) : "";
+                    std::snprintf(label, sizeof(label), "%d+%d%s", pair.a, pair.b, third.c_str());
                     std::printf("%-12s %-6s", label, variant.id);
                     for (int s : MULTI_SCALES)
                     {

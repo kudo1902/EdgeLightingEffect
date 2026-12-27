@@ -271,7 +271,7 @@ when:
 
 **Several rects** (the second half of the output, when the tool is built
 against a library with the rect group). Scenes of two and three overlapping
-rects (`0+3`, `9+10`, `1+4+3`: page scene numbers) at scales 1.0, 0.5 and
+rects (`0+3`, `9+10`, `1+4+2`: indices into `SCENES`) at scales 1.0, 0.5 and
 0.25, still and with every hue rotating, fail when the probe is handed no
 ready buffer, when the buffer's light on ANY rect's line (the lowest of them)
 is under 0.9 of the frame's, when a still frame moves the version, or when a
