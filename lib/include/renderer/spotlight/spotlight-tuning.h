@@ -13,8 +13,8 @@
 // THE INVARIANT THIS HEADER CANNOT ENFORCE: SolveConeAcross inverts the WHOLE
 // falloff spotlight.frag evaluates, not just these constants. Change the
 // falloff's SHAPE without redoing the solve and the strip clips lit pixels,
-// silently; the guard is the offscreen diff in
-// docs/design/spotlight-renderer-plan.md.
+// silently; the guard is tests/spotlight-strips-test.cpp, which holds
+// the strips to a C++ copy of that falloff.
 //
 // The derivations and measurements: docs/design/tuning-notes.md, "Spotlight".
 // ---------------------------------------------------------------------------

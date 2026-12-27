@@ -2,7 +2,7 @@
 precision highp float;
 
 // ---------------------------------------------------------------------------
-// Perimeter emission pre-pass (pass 0a).
+// Perimeter emission pre-pass (pass 0).
 //
 // Bakes the FRAGMENT-INVARIANT half of the gather loop (neon-gather.frag) into a
 // small texture, NEON_MAX_LOOP_SAMPLES wide and 2 tall: the arc winner-take-all,

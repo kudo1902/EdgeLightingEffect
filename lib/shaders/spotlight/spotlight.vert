@@ -11,7 +11,7 @@ precision highp float;
 //
 // aPos is in APP coordinates - origin top-left, +y DOWN, the same space as
 // Shape::geometry.position. uMVP carries a y-flipped ortho that maps it to clip
-// space (SpotlightRenderer::Render).
+// space (SpotlightRenderer::drawLamps).
 //
 // vApp forwards aPos to the fragment stage, where the clip area is evaluated. The
 // projection is an ortho, so it reads the same app pixel whatever buffer the strips

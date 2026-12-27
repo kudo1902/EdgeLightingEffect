@@ -42,10 +42,10 @@ namespace EdgeLighting
             const glm::vec2 split = GetGlowCoverSplit(config, layout);
             inst.mGlowCover.split = split;
 
-            // Draws the pieces of @p pieces of a table laid out as @p tableLayout
-            // and split as @p tableSplit, through the program whose uMVP is @p mvpUniform: the whole table in
-            // one draw when all are dirty, else each band's straight and corner
-            // as rectangles.
+            // Draws the pieces @p pieces of a table laid out as @p tableLayout and
+            // split as @p tableSplit, through the program whose uMVP is
+            // @p mvpUniform: the whole table in one draw when all are dirty, else
+            // each band's straight and corner as rectangles.
             auto drawPieces = [&](Uniform<glm::mat4> &mvpUniform, uint32_t pieces, const GlowCoverLayout &tableLayout,
                                   const glm::vec2 &tableSplit)
             {

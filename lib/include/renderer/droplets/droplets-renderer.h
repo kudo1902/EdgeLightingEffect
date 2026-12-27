@@ -43,7 +43,7 @@ namespace EdgeLighting
 
     private:
         bool mLoggedDangling = false; ///< followShape named no shape at the last change: logged once per change.
-        Config mCurrentConfig; ///< Last config seen; @ref setupGeometry sizes the quad from it.
+        Config mCurrentConfig; ///< Last config seen; @ref setupGeometry builds the band from it.
         /// The program's uniforms, resolved once after link.
         typedef struct Uniforms
         {

@@ -59,8 +59,8 @@ PerimeterGather gatherPerimeter(vec2 p) {
     // The COLOUR gather weight, and the one length in the neon that is NOT in
     // pixels. The colours are indexed by perimeter FRACTION, so a px-sized kernel
     // would show the same stops washed out on a small rect and crisp on a large
-    // one. As a fraction of the perimeter it is also a constant 1.13 sample
-    // spacings, so it cannot bead. See docs/design/tuning-notes.md, "Colour
+    // one. As a fraction of the perimeter it is also a constant number of
+    // sample spacings, 1.13 at NEON_MAX_LOOP_SAMPLES, which keeps it from beading. See docs/design/tuning-notes.md, "Colour
     // kernel".
     float kc  = max(rectPerimeter() * COLOR_BLEND_PERIM_FRAC, EMISSION_MIN_WIDTH);
     float kc2 = kc * kc;

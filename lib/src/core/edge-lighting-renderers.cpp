@@ -151,7 +151,7 @@ namespace EdgeLighting
         {
             return false;
         }
-        // Before the renderer is constructed (a construction makes no GL call, but the effect is inert while lost).
+        // Before the renderer is constructed: the effect is inert while lost.
         if (mContextLost)
         {
             LOG_E("EdgeLightingEffect: AddRenderer refused - the GL context is lost; call OnContextRestored first.");

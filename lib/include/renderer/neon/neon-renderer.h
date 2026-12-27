@@ -90,8 +90,7 @@ namespace EdgeLighting
 
         /// Phase 2 of the neon's frame, onto the caller's framebuffer,
         /// premultiplied over, for every instance; see
-        /// @ref NeonInstance::Render for the passes and the GL state the host
-        /// has to supply.
+        /// @ref NeonInstance::Render for the passes.
         virtual void Render(const FrameContext &ctx) override;
 
         /// The composited configuration changed. Creates or releases instances to
@@ -232,7 +231,7 @@ namespace EdgeLighting
         std::shared_ptr<SharedBuffer> mWithOver;
         PassCache mWithOverCache;
         bool mWithOverLive = false;
-        /// Two or more rects draw (OnConfigChanged), so a sum is wanted.
+        /// How many rects draw, as of the last OnConfigChanged. Two or more want a sum.
         int mDrawingRects = 0;
         /// The grid (x, y) and count of drawing rects (z) the sum's buffers could
         /// not be allocated for, 0 for none: not tried again until one of them

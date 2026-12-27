@@ -22,8 +22,8 @@ namespace EdgeLighting
             // read off gl_FragCoord:
             //   ALL     -> everywhere (whole viewport opaque).
             //   BOTH    -> the whole band, inside cutoff to outside.
-            //   INSIDE  -> only where d <= softEdge.
-            //   OUTSIDE -> mirror of INSIDE.
+            //   INSIDE  -> the rect side only (d <= 0), out to the inside cutoff.
+            //   OUTSIDE -> mirror of INSIDE, to the outside cutoff.
             // A mode whose coverage is 1 everywhere takes the clear below instead.
             //
             // Full-res and unscaled, so the centre is derived here. Viewport y runs

@@ -61,7 +61,7 @@ namespace EdgeLighting
         /// Whether stage 1 has a slice to draw for this rect.
         bool WantsEmission() const { return mPlan.active && mPlan.glowReady && mPlan.emissionStale; }
 
-        /// The reduced buffer, which @ref NeonInstance may register as the neon's
+        /// The reduced buffer, which @ref NeonRenderer may register as the neon's
         /// shared buffer (@c SharedBufferId::NEON).
         std::shared_ptr<SharedBuffer> GetScaledBuffer() const { return mScaled.Share(); }
 

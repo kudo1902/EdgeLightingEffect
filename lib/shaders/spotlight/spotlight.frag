@@ -35,7 +35,7 @@ precision highp float;
 //   a finite support to draw. See spotlight-tuning.h.
 //
 // This shader never reads gl_FragCoord: everything arrives interpolated in the
-// lamp's frame, or in app space through vApp. So the y-flip in Render is free,
+// lamp's frame, or in app space through vApp. So the y-flip in drawLamps is free,
 // resolutionScale needs no uniform to shape the light, and a host's viewport origin
 // needs no subtraction here.
 //

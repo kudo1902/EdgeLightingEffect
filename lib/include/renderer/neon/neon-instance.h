@@ -179,8 +179,8 @@ namespace EdgeLighting
 
         /// Suffix the names of every GL object this instance owns with
         /// "#index", for an index above 0. The objects are constructed under
-        /// their historical names, so their creation log lines carry those;
-        /// every later line carries the suffixed one.
+        /// the plain names, so their creation log lines carry those; every later
+        /// line carries the suffixed one.
         void nameObjects();
     };
 }

@@ -52,19 +52,19 @@
 //     sqrt(rho * min(rho, r)) (haloSegment, bloomSegment, arcTangentSegment).
 //     The NORM factors set the peaks at ad = 0 (0.86 halo, 1.005 bloom); the
 //     lit interior floor is intended. The corner block is gated on the uniform
-//     uCornerRadius > 0, so a sharp rect pays nothing: re-time a cornerRadius 0 scene as well as a
-//     rounded one after touching it. Notes: "Halo and bloom: the closed form and
-//     the corners". ---
+//     uCornerRadius > 0, but re-time a cornerRadius 0 scene as well as a rounded
+//     one after touching it: the sharp one pays for the block's registers. Notes:
+//     "Halo and bloom: the closed form and the corners". ---
 #define HALO_GAIN                 0.90
 #define HALO_NORM_FACTOR          0.43
 
 // --- Width of the COLOUR gather kernel, as a FRACTION OF THE PERIMETER: the
 //     gradient LUT is indexed by perimeter fraction, so a kernel in px would
 //     blend the stops differently on every rect size. Holds the anti-bead
-//     margin at 1.13 sample spacings everywhere, independent of numSamples and
-//     glowRadius; 0.0088 is 24 px on the stock 800x600. Unit-free: NO
-//     uResolutionScale correction (the perimeter is already scaled). Notes:
-//     "Colour kernel". ---
+//     margin at 1.13 sample spacings on every rect at the full
+//     NEON_MAX_LOOP_SAMPLES; fewer samples shrink it. 0.0088 is 24 px on the
+//     stock 800x600. Unit-free: NO uResolutionScale correction (the perimeter is
+//     already scaled). Notes: "Colour kernel". ---
 #define COLOR_BLEND_PERIM_FRAC    0.0088
 
 // --- Emission on/off ramp: halo and bloom fade in over glowRadius = [0, this]
@@ -78,8 +78,8 @@
 #define EMISSION_MIN_WIDTH        1e-3
 
 // --- Degenerate guard in arcTangentSegment (neon-pieces.glsl): a fragment
-//     exactly on an arc centre has no direction (it takes the nearer tangent point) and a
-//     zero rho (floored, to keep a NaN out). Unit-free. ---
+//     exactly on an arc centre has no direction (it takes the nearer tangent
+//     point) and a zero rho (floored, to keep a NaN out). Unit-free. ---
 #define ARC_FRAME_EPSILON         1e-6
 
 // --- Bloom (wide background spill). See the halo note above for the closed
@@ -87,10 +87,10 @@
 #define BLOOM_REACH_TO_GLOW       6.0
 #define BLOOM_NORM_FACTOR         0.32
 
-// --- Travelling-segment array size (shared by C++ vector cap + GLSL uniform array) ---
+// --- Travelling-segment array size (the C++ vector cap and the GLSL SegmentBlock). ---
 #define MAX_SEGMENT_BOOSTS        8
 
-// --- Arc range array size (shared by C++ vector cap + GLSL uniform array).
+// --- Arc array size (the C++ vector cap and the GLSL ArcBlock).
 //     Each arc gates a slice of the perimeter with its own colour + intensity.
 //     Overlap resolves winner-take-all (max mask*intensity wins). ---
 #define MAX_ARCS                  8

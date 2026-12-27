@@ -351,7 +351,7 @@ namespace EdgeLighting
         //    the ones that do not (hue phase, mvp, the gather's UV).
         //  - the three LUT and two block versions vs the emission table: a
         //    change to any of them makes isEmissionTableStale true, which the
-        //    reuse test (RenderOffscreen) refuses before this key is asked.
+        //    reuse test (PrepareOffscreen) refuses before this key is asked.
         //  - the gather stamp and gather UV vs the gather's own prediction in
         //    that reuse test (the gather must hold) - the stamp names what was
         //    drawn, the prediction what is about to be.
