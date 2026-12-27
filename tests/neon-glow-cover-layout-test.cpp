@@ -200,7 +200,8 @@ TEST(NeonGlowCoverLayoutTest, TableWidthDoesNotGrowWithAWiderGlow)
 TEST(NeonGlowCoverLayoutTest, TableWidthMatchesTheDocumentedExamples)
 {
     // Arrange: the examples table of docs/design/neon-glow-cover-resolution-plan.md
-    // (section 3) and docs/guides/internals.md. By hand, at kh = 5: spacing = clamp(0.8 * 5, 1.6, 5) = 4 px per column;
+    // (section 3) and docs/guides/internals.md. By hand, at kh = 5:
+    // spacing = clamp(0.8 * 5, 1.6, 5) = 4 px per column;
     // longest band = (long side - 2 r) + pi / 2 r.
     //  960 x 540, r 40:  880 + 62.8 = 943 px -> ceil(943 / 4) = 236 columns;
     //                    2 + 128 + 64 + 236 = 430 -> next multiple of 64 = 448.
@@ -548,7 +549,8 @@ TEST(NeonGlowCoverLayoutTest, ClockwisePerimeterFractionsLandInTheHandComputedPi
 
 TEST(NeonGlowCoverLayoutTest, CounterClockwisePerimeterFractionsLandInTheHandComputedPieces)
 {
-    // Arrange: counter-clockwise: [0, 3/14] is piece 0, [3/14, 1/2] piece 4, [1/2, 5/7] piece 2, [5/7, 1] piece 6.
+    // Arrange: counter-clockwise: [0, 3/14] is piece 0, [3/14, 1/2] piece 4,
+    // [1/2, 5/7] piece 2, [5/7, 1] piece 6.
     InstanceConfig config = MakeConfig(800, 600, 0);
     config.geometry.winding = Winding::COUNTER_CLOCKWISE;
     const auto spans = GetGlowCoverPieceSpans(config);

@@ -1,4 +1,4 @@
-// CPU tests for the shade pass's UniformSet: every member reaches the key.
+// CPU tests for the shade pass's NeonShadeUniforms: every member reaches the key.
 #include "gl/pass-key.h"
 #include "renderer/neon/neon-shade-uniforms.h"
 

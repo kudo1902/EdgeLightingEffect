@@ -162,7 +162,8 @@ namespace NeonScaleCheck
             return c;
         }
 
-        /// The config the edits-while-lost scenes set: the rect resizes and brightens, the flare and the lamps move.
+        /// The config the edits-while-lost scenes set: the rect resizes
+        /// and brightens, the flare and the lamps move.
         Config EditedConfig(Config c)
         {
             c.shapes[0].geometry.width = 700.0f;

@@ -30,7 +30,8 @@ namespace NeonScaleCheck
         const float FRAME_STEP = 1.0f / 60.0f;
         /// Frames the CPU half steps the clock by: 10 s at 60 fps.
         const int CPU_FRAMES = 600;
-        /// A layer whose phase moves changes some pixel by more than this between its first and last frame. A frozen phase changes none.
+        /// A layer whose phase moves changes some pixel by more than this
+        /// between its first and last frame. A frozen phase changes none.
         const int MIN_MOVE_LEVELS = 1;
 
         /// The neon with a two-colour ring so its rotation shows, the droplets,

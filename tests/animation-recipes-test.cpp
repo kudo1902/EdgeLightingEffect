@@ -377,7 +377,8 @@ TEST(RecipesTest, StrobeAndFadeInHoldTheirValues)
 TEST(RecipesTest, HueReverseFlipsAtEveryHalfPeriodBoundary)
 {
     // Arrange: rate 0.5, 8 s cycle, so the sign flips at 4, 8, 12 ...
-    // Act / Assert: [0,4) +, [4,8) -, a cycle is 8 s so 9 s wraps to 1 s: +; the boundary itself belongs to the later half
+    // Act / Assert: [0,4) +, [4,8) -; 9 s wraps to 1 s: +. The boundary itself
+    // belongs to the later half.
     const std::vector<std::pair<float, float>> expected = {{1.0f, 0.5f}, {3.9f, 0.5f}, {4.0f, -0.5f}, {5.0f, -0.5f}, {9.0f, 0.5f}};
     for (const auto &[t, rate] : expected)
     {

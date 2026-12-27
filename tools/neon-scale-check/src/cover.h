@@ -33,7 +33,7 @@ namespace NeonScaleCheck
         const char *id;
         int width;               ///< Frame width, px.
         int height;              ///< Frame height, px.
-        void (*apply)(Config &); ///< The scene, over CoverBase.
+        void (*apply)(Config &); ///< Writes the scene into a config.
         bool arcsMove;           ///< Every arc's length moves, each on its own phase.
         bool segmentsMove;       ///< Every segment's length moves likewise.
         bool segmentsTravel;     ///< Every segment also travels round the ring.

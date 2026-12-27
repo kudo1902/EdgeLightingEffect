@@ -14,7 +14,7 @@ namespace TestHelpers
 {
     /// Non-null stubs for every entry point EdgeLightingEffect::Initialize looks for
     /// (it refuses before any GL call when glad is not loaded, and this binary
-    /// never loads it) and for those Render touches with RestoreHostState off. The
+    /// never loads it) and for those Render touches with SetRestoreHostState(false). The
     /// renderers added under it must touch no GL. Back to null on exit.
     class GladStubs
     {
