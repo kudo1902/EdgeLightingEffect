@@ -30,7 +30,8 @@ namespace EdgeLighting
     /// Top-level configuration for the EdgeLightingEffect pipeline.
     ///
     /// Holds one sub-config per renderer. Renderers are independent - enable
-    /// any subset; their visual layers composite via additive blending.
+    /// any subset. The layers composite in stacking order, premultiplied "over",
+    /// except the spotlight, which screens, and the debug overlays, on top.
     typedef struct Config
     {
         /// The outlines: a vector so a scene can hold several, one default

@@ -101,13 +101,11 @@ namespace EdgeLighting
                                                uint32_t arcId = 1);
 
     /// One-shot three-phase wipe on the arc with id @p arcId: grow, chase, shrink.
-    /// The head and the tail move at one constant speed across the
-    /// phases. With total duration D, @c totalDist the head's forward
-    /// sweep from @p startPos to @p endPos (@p endPos <= @p startPos goes
-    /// around through 0, so equal is a full loop) and @c effMax
-    /// @p maxLength clamped to @c totalDist: speed = (totalDist + effMax)
-    /// / D, t1 = t3 = effMax / speed, t2 = D - 2 t1. @p curve eases the
-    /// whole timeline. Requires that arc (see @ref MakeOutlineTracer). Switch to LOOP with
+    /// The head and the tail move at one constant speed, from @p startPos
+    /// forwards to @p endPos (@p endPos <= @p startPos goes around through 0,
+    /// so equal is a full loop). @p maxLength, the length during the chase, is
+    /// clamped to that distance. @p curve eases the whole timeline. Requires
+    /// that arc (see @ref MakeOutlineTracer). Switch to LOOP with
     /// @ref Animation::SetPlaybackMode for a repeating chase.
     FieldBoundAnimationPtr MakeArcWipe(float duration = 2.0f, float startPos = 0.0f,
                                        float endPos = 1.0f, float maxLength = 0.25f,

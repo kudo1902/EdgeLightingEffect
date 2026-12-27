@@ -11,20 +11,17 @@ namespace EdgeLighting
 {
     /// One spotlight: a cone of light with its own place and aim.
     ///
-    /// Nothing here is derived from a @ref Shape (unless @c SpotlightConfig::clipFollowsShape is on, for the clip only). Unlike every other
-    /// renderer in this library, the spotlight layer is not a perimeter effect
-    /// - a lamp sits where the caller puts it and points where the caller aims
-    /// it, and the rect is not involved in the light at all.
+    /// Unlike every other layer, the spotlight is not a perimeter effect: a lamp
+    /// sits and points where the caller says, and no @ref Shape is involved,
+    /// except in the clip while @c SpotlightConfig::clipFollowsShape is on.
     typedef struct SpotLight
     {
         /// Lamp position in APP coordinates - the same space as
         /// @c RectGeometry::position: origin at the viewport's TOP-LEFT,
         /// +x right, +y DOWN.
         ///
-        /// Deliberately NOT rect-local, which has one consequence worth
-        /// stating plainly: moving @c RectGeometry::position moves the rect
-        /// and leaves the lamps where they are. If a rig should travel with
-        /// the frame, the caller moves it.
+        /// NOT rect-local: moving @c RectGeometry::position leaves the lamps where
+        /// they are. If a rig should travel with the rect, the caller moves it.
         glm::vec2 position = glm::vec2(0.0f, 0.0f);
         /// Direction the beam points, in degrees. 0 = +x (right), increasing
         /// CLOCKWISE on screen - which is what a +y-down space makes natural:

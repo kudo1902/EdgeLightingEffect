@@ -29,7 +29,7 @@ namespace EdgeLighting
         /// The LAYER's switch is @c NeonConfig::enable.
         bool enable = true;
 
-        /// Number of perimeter gather samples per fragment. Capped at
+        /// Number of perimeter samples the gather sums per texel. Capped at
         /// @c NEON_MAX_LOOP_SAMPLES - the UBO and the shader's array are both
         /// sized by it - and clamped to >= 1 at upload time. Lower is faster
         /// and makes the halo grainier, since the gap between lit samples
@@ -173,7 +173,7 @@ namespace EdgeLighting
         // emits: it starts at @c Arc::start and extends @c length of the
         // perimeter forwards (wrapping over 0/1 if needed). Overlapping arcs
         // resolve winner-take-all in the shader - the arc with the largest
-        // effective mask (arcMask * intensity) at a sample owns its colour
+        // coverage * intensity at a sample owns its colour
         // and intensity there.
         //
         //   arcs = { {0, 1, 1} }         -> full perimeter lit (default)
@@ -230,9 +230,9 @@ namespace EdgeLighting
 
         /// The fraction of the viewport the glow is shaded at, clamped to
         /// [MIN_RESOLUTION_SCALE, 1] at draw time; default 0.5. The gather runs at
-        /// its own coarser scale; the shaded buffer is bilinear-blitted back everywhere but a thin ring
-        /// round the edge, re-shaded at FULL resolution, so the filament, the cut and
-        /// the cutoffs are full resolution at any value.
+        /// its own coarser scale; the shaded buffer is bilinear-blitted back
+        /// everywhere but a thin ring round the edge, re-shaded at FULL resolution,
+        /// so the filament, the cut and the cutoffs are full resolution at any value.
         ///
         /// Quality: the error against 1.0 grows as the rect shrinks
         /// (docs/pages/neon-resolution-scale-comparison.html).

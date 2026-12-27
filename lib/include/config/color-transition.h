@@ -15,10 +15,10 @@ namespace EdgeLighting
     /// With one owner (EdgeLightingEffect, which sees the clock) every consumer
     /// evaluates the same overlay at the same time, and a paused clock freezes it.
     ///
-    /// The TARGET ring is not stored: it is the same rect's colourStops and
+    /// The TARGET ring is not stored: it is the same rect's colorStops and
     /// blendSpace baked by @c ColorUtils::BakeRing, so there is one copy of that
-    /// data. @ref ColorTransition::from "from" is a ring, not a stop list, because a retarget in flight
-    /// starts from a blend no stop set describes.
+    /// data. @ref ColorTransition::from "from" is a ring, not a stop list, because
+    /// a retarget in flight starts from a blend no stop set describes.
     ///
     /// A runtime member of NeonRectConfig outside the field table (derived
     /// state): not settable by a host, not animatable. The effect restamps it on

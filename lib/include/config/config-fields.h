@@ -427,14 +427,12 @@ namespace EdgeLighting
     /// becomes the row's max or min, and any other value outside [min, max] is
     /// clamped to it. Bools, enums and read-only identity leaves are untouched.
     /// Returns whether anything changed. Logs at WARN once per field per process;
-    /// allocates nothing after its first call. The effect applies it to every
-    /// config it is given (SetConfig) and to the animated config each frame.
+    /// allocates nothing after its first call.
     ///
-    /// @p mode CLAMP_TO_RANGE (the default) does all of the above. NON_FINITE_ONLY
-    /// replaces only NaN and infinity and leaves every finite value alone: what the
-    /// effect applies to the ANIMATED config each frame, since a recipe may overshoot
-    /// a row by float rounding (an arc length of 1.0033) and the renderers handle
-    /// finite values.
+    /// @p mode CLAMP_TO_RANGE (the default) does all of the above: what SetConfig
+    /// applies. NON_FINITE_ONLY leaves every finite value alone: what the effect
+    /// applies to the ANIMATED config each frame, since a recipe may overshoot a
+    /// row by float rounding and the renderers handle finite values.
     bool SanitizeConfig(Config &config, SanitizeMode mode = SanitizeMode::CLAMP_TO_RANGE);
 
     /// True when @ref SanitizeConfig would change @p config. Reads only.

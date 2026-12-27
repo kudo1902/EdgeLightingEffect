@@ -91,7 +91,7 @@ namespace EdgeLighting
     /// Interpolation colour space for multi-stop blending.
     typedef enum class BlendSpace
     {
-        RGB, ///< Blend directly in linear RGB.
+        RGB, ///< Blend the RGB channels directly.
         HSV, ///< Convert to HSV, interpolate, convert back (avoids muddy mid-tones).
         HSL  ///< Convert to HSL, interpolate; smoother mid-tones through neutral gray.
     } BlendSpace;
@@ -124,12 +124,8 @@ namespace EdgeLighting
         /// viewport's top-left, +x right, +y DOWN.
         glm::vec2 position = glm::vec2(0.0f, 0.0f);
         /// Area size in px. **Zero is a meaningful value, not "unset":** under
-        /// @c ClipMode::KEEP_INSIDE a zero-size area keeps nothing, so every
-        /// consumer that opted in draws nothing at all. That is deliberate -
-        /// treating a degenerate area as "no clip" would light the whole
-        /// output instead, the opposite of what a caller that set width to 0
-        /// asked for - but it does mean these two default to a state that
-        /// blanks anything pointed at them. See the struct comment.
+        /// @c ClipMode::KEEP_INSIDE a zero-size area, the default, keeps nothing,
+        /// so every consumer that opted in draws nothing. See the struct comment.
         float width = 0.0f;
         float height = 0.0f; ///< See @ref width.
 
@@ -137,12 +133,9 @@ namespace EdgeLighting
         /// side. 0 is a sharp rectangle.
         float cornerRadius = 0.0f;
 
-        /// Width of the fade across the cut, in px. 0 is a hard edge, and on a
-        /// smooth gradient a hard edge is a visibly aliased one - there is no
-        /// contrast to hide the staircase the way a cut through a sharp
-        /// feature would. 1.0 - the default - is a single pixel of feather,
-        /// enough to antialias the boundary and nothing more. Larger values
-        /// are a look, not a fix.
+        /// Width of the fade across the cut, in px. 0 is a hard, visibly aliased
+        /// edge; 1.0, the default, is just enough to antialias it. Larger values
+        /// are a look.
         float edgeSoftness = 1.0f;
 
         /// Whether the inside of the area survives, or the outside.
@@ -161,9 +154,10 @@ namespace EdgeLighting
     /// position: 1 = full brightness (default), 0 = no line there. It does NOT
     /// reach the halo or the bloom, which scale with a gathered coverage the
     /// emission table builds without alpha - an alpha-0 stretch keeps its full
-    /// glow (open, see docs/records/review-findings.md). To dim the glow along part
-    /// of the ring, gate it with arcs or an arc's intensity instead. It interpolates linearly between stops in every
-    /// @ref BlendSpace (the hue-space conversions apply to @c .rgb only).
+    /// glow (open, see docs/records/review-findings.md). To dim the glow along
+    /// part of the ring, gate it with arcs or an arc's intensity instead. Alpha
+    /// interpolates linearly between stops in every @ref BlendSpace (the hue-space
+    /// conversions apply to @c .rgb only).
     typedef struct ColorStop
     {
         float position;  ///< Normalised position along the perimeter [0-1].
@@ -184,7 +178,7 @@ namespace EdgeLighting
     typedef struct SegmentBoost
     {
         float position = 0.0f; ///< Centre in [0, 1) perimeter position.
-        float length = 0.15f;  ///< Width as a fraction of the perimeter (~2 sigma).
+        float length = 0.15f;  ///< Width as a fraction of the perimeter; the bell is at 1/e of its peak at both ends.
         float boost = 0.0f;    ///< Peak brightness (absolute; added on top of the base arc).
         /// Colour stops laid across the segment's span, head-to-tail. Empty
         /// means "inherit the base gradient" - the segment then reads its
@@ -208,10 +202,10 @@ namespace EdgeLighting
     } SegmentBoost;
 
     /// A slice of the perimeter that is "on". Several can coexist; overlap
-    /// resolves winner-take-all (the arc with the largest mask * intensity
-    /// at a given sample owns the emission there), so two adjacent arcs of
-    /// different colours crossfade smoothly at the seam because the arc mask
-    /// is already smoothstepped one sample-wide.
+    /// resolves winner-take-all (the arc with the largest coverage *
+    /// intensity at a given sample owns the emission there). Two adjacent arcs of
+    /// different colours hand over smoothly at the seam: each arc's coverage is
+    /// feathered, and the gather blends the colours of neighbouring samples.
     ///
     /// The @c intensity multiplier is independent of @c NeonRectConfig::intensity -
     /// dropping one arc's intensity to 0 leaves the others unaffected.

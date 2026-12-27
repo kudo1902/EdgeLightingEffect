@@ -31,13 +31,13 @@ namespace EdgeLighting
         /// Cubic ease-in-out: smooth start and stop with a steeper middle.
         float InOutCubic(float t);
 
-        /// Sine ease-in: smooth S-curve start.
+        /// Sine ease-in: the gentlest slow start.
         float InSine(float t);
 
-        /// Sine ease-out: smooth S-curve stop.
+        /// Sine ease-out: the gentlest slow stop.
         float OutSine(float t);
 
-        /// Sine ease-in-out: smooth S-curve both ends.
+        /// Sine ease-in-out: a gentle S-curve.
         float InOutSine(float t);
 
         /// Exponential ease-in: very slow start, rapid finish.

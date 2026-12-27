@@ -64,12 +64,12 @@ namespace EdgeLighting
                 endUnwrapped += 1.0f + std::floor(startPos - endPos);
             }
             mTotalDist = endUnwrapped - startPos;
-            // Clamp to totalDist so the wipe does not overshoot endPos; at the clamp the
+            // Clamp to mTotalDist so the wipe does not overshoot endPos; at the clamp the
             // chase vanishes and the wipe is grow-then-shrink.
             mEffMaxLength = std::min(maxLength, mTotalDist);
 
-            // Constant-speed timing at s = (totalDist + effMaxLength) / duration:
-            //   t1 = t3 = effMaxLength / s ; t2 = duration - t1 - t3.
+            // Constant-speed timing at s = (mTotalDist + mEffMaxLength) / duration:
+            //   mT1 = mT3 = mEffMaxLength / s ; mT2 = duration - mT1 - mT3.
             if (duration > 0.0f)
             {
                 float speed = (mTotalDist + mEffMaxLength) / duration;
