@@ -18,9 +18,14 @@ KNOWN_BROKEN = [
 ]
 root = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 os.chdir(root)
-tracked = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard'], capture_output=True, text=True).stdout.split('\n')
+listing = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard'], capture_output=True, text=True)
+if listing.returncode != 0:
+    sys.exit('check-doc-links: git ls-files failed: ' + listing.stderr.strip())
+tracked = listing.stdout.split('\n')
 tracked = [f for f in tracked if f and os.path.exists(f) and not f.startswith('external/')]
 docs = [f for f in tracked if f.endswith(('.md', '.html'))]
+if not docs:
+    sys.exit('check-doc-links: no document found under ' + os.getcwd())
 text_ext = ('.md', '.html', '.h', '.cpp', '.c', '.frag', '.vert', '.glsl', '.txt', '.in', '.py', '.json', '.cmake')
 def slug(h):
     h = re.sub(r'<[^>]+>', '', h).strip().lower()

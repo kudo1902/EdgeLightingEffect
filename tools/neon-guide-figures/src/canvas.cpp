@@ -114,6 +114,24 @@ namespace NeonGuideFigures
         return 255.0f * (0.2126f * rgb.r + 0.7152f * rgb.g + 0.0722f * rgb.b);
     }
 
+    namespace
+    {
+        int gSaveFailures = 0;
+
+        /// Says @p path was not written and counts it. @return false.
+        bool saveFailed(const std::string &path)
+        {
+            std::fprintf(stderr, "neon-guide-figures: could not write %s\n", path.c_str());
+            ++gSaveFailures;
+            return false;
+        }
+    }
+
+    int GetSaveFailures()
+    {
+        return gSaveFailures;
+    }
+
     bool SavePNG(const Canvas &canvas, const std::string &path)
     {
         CaptureUtil::Image image;
@@ -131,8 +149,7 @@ namespace NeonGuideFigures
         }
         if (!CaptureUtil::WritePNG(path, image, true))
         {
-            std::fprintf(stderr, "neon-guide-figures: could not write %s\n", path.c_str());
-            return false;
+            return saveFailed(path);
         }
         std::printf("  %s (%d x %d)\n", path.c_str(), canvas.width, canvas.height);
         return true;
@@ -236,12 +253,12 @@ namespace NeonGuideFigures
         s << "</svg>\n";
 
         std::ofstream file(path);
+        file << s.str();
+        file.close();
         if (!file)
         {
-            std::fprintf(stderr, "neon-guide-figures: could not write %s\n", path.c_str());
-            return false;
+            return saveFailed(path);
         }
-        file << s.str();
         std::printf("  %s\n", path.c_str());
         return true;
     }

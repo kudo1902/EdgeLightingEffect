@@ -71,6 +71,9 @@ namespace NeonGuideFigures
     /// Rec. 709 luma of a pixel, in 0..255.
     float Luma255(const glm::vec3 &rgb);
 
+    /// How many @ref SavePNG and @ref SaveSVG calls failed, for the exit code.
+    int GetSaveFailures();
+
     /// Write @p canvas as an RGB PNG. Logs the path on success.
     bool SavePNG(const Canvas &canvas, const std::string &path);
 

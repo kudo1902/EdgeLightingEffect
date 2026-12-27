@@ -247,7 +247,8 @@ namespace NeonScaleCheck
             }
         }
 
-        void RunCase(const PresetCaseEntry &entry, const std::string &path)
+        /// @return false, saying so, when @p path could not be written whole.
+        bool RunCase(const PresetCaseEntry &entry, const std::string &path)
         {
             PresetCase spec = entry.build();
             EdgeLightingEffect effect;
@@ -287,6 +288,13 @@ namespace NeonScaleCheck
                               static_cast<unsigned long long>(HashFrame(RenderOnce(effect, HASH_WIDTH, HASH_HEIGHT))));
                 os << HASH_PREFIX << hash << "\n";
             }
+            os.close();
+            if (!os)
+            {
+                std::fprintf(stderr, "presets: could not write %s\n", path.c_str());
+                return false;
+            }
+            return true;
         }
 
         std::vector<std::string> ReadLines(const std::string &path, bool &ok)
@@ -668,7 +676,10 @@ namespace NeonScaleCheck
                 {
                     continue;
                 }
-                RunCase(entry, dir + "/" + entry.name + ".txt");
+                if (!RunCase(entry, dir + "/" + entry.name + ".txt"))
+                {
+                    return 1;
+                }
                 ++cases;
             }
             const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();

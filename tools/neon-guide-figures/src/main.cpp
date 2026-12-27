@@ -6,6 +6,7 @@
 // is rendered by the library itself, offscreen, from a fixed config with time
 // frozen, so a rerun on the same GPU writes the same bytes. See README.md.
 
+#include "canvas.h"
 #include "figures.h"
 #include "pass-recorder.h"
 
@@ -130,5 +131,10 @@ int main(int argc, char **argv)
         WriteConfigFigures(effect, dir);
     }
     WritePassFigures(dir);
+    if (GetSaveFailures() > 0)
+    {
+        std::fprintf(stderr, "neon-guide-figures: %d file(s) could not be written\n", GetSaveFailures());
+        return 1;
+    }
     return 0;
 }
