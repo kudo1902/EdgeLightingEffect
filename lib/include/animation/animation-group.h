@@ -127,7 +127,8 @@ namespace EdgeLighting
 
         void Reset(Config &cfg) override
         {
-            Animation::Reset(cfg);
+            // Not Animation::Reset, which would write every child a second time.
+            rewind();
             forEachChild([&cfg](Animation &a)
                          { a.Reset(cfg); });
         }

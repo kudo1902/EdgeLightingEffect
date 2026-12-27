@@ -145,8 +145,7 @@ namespace EdgeLighting
         /// action applies until it is next stopped.
         virtual void Reset(Config &cfg)
         {
-            mElapsed = 0.0;
-            mHasRun = false;
+            rewind();
             ApplyAt(cfg, 0.0, nullptr);
         }
 
@@ -457,9 +456,14 @@ namespace EdgeLighting
         /// log.
         virtual bool OwnsPlaybackSettings() const { return true; }
 
-        /// @brief Hook for subclasses to rebuild duration-dependent state.
-        /// @details Called by @ref SetDuration when the duration actually
-        ///          changes. Default is a no-op.
+        /// The state half of @ref Reset - elapsed 0 and never played, writing nothing.
+        void rewind()
+        {
+            mElapsed = 0.0;
+            mHasRun = false;
+        }
+
+        /// Called by @ref SetDuration when the duration changes.
         virtual void OnDurationChanged(float /*newDuration*/) {}
 
         /// Write the snapshotted fields back. Called once per stop, from a standalone STOPPED

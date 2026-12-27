@@ -4,6 +4,8 @@
 
 #include "animation/animation-group.h"
 #include "animation/animation.h"
+#include "animation/field-bound-animation.h"
+#include "animation/modulator.h"
 #include "config/config.h"
 
 #include <gtest/gtest.h>
@@ -179,4 +181,27 @@ TEST(AnimationGroupSettingsTest, TheLargestSpeedKeepsElapsedFinite)
     a.Update(10.0f);
     a.Update(10.0f);
     EXPECT_TRUE(std::isfinite(a.GetElapsed()));
+}
+
+TEST(AnimationGroupSettingsTest, ResetWritesEachChildOnce)
+{
+    // Arrange: a term that adds up when it is applied twice, in a nested group too
+    auto add = std::make_shared<FieldBoundAnimation>();
+    ASSERT_TRUE(add->Bind(FieldId::NEON_RECT_INTENSITY, FieldIndex{}, 0, std::make_shared<Constant>(5.0f), ComposeMode::ADD));
+    auto inner = std::make_shared<AnimationGroup>();
+    ASSERT_TRUE(inner->Add(add));
+    AnimationGroup group;
+    ASSERT_TRUE(group.Add(inner));
+    group.Play();
+    group.Update(0.5f);
+    Config config;
+    config.neon.rects[0].intensity = 1.0f;
+
+    // Act
+    group.Reset(config);
+
+    // Assert
+    EXPECT_FLOAT_EQ(config.neon.rects[0].intensity, 6.0f);
+    EXPECT_EQ(add->GetElapsed(), 0.0);
+    EXPECT_EQ(group.GetElapsed(), 0.0);
 }
