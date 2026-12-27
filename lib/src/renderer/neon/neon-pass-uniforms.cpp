@@ -53,8 +53,8 @@ namespace EdgeLighting
             rectBlock.SetData(&block, sizeof(block));
             rectBlock.BindBase(RECT_BLOCK_BINDING);
 
-            // The gather no longer reads these (the emission pre-pass does), but
-            // the pointwise path still samples them for the colour-stop alpha.
+            // The gradient ring is sampled by the pointwise path, for the colour
+            // stops' alpha.
             inst.mGradientLUT.Bind(0);
             u.gradientLUT.Set(0);
             inst.mSegmentLUT.Bind(1);

@@ -181,8 +181,8 @@ namespace EdgeLighting
                 inst.mPrograms.glowCover.Unuse();
             }
 
-            // Stays although RenderOffscreen restores after its passes: a pass
-            // that returns early on a failure never reaches that one.
+            // Stays although FinishOffscreen restores too: that one is not reached
+            // on every path.
             RestoreTarget(ctx);
             inst.mGlowCover.dirtyArcPieces = 0;
             inst.mGlowCover.dirtySegmentPieces = 0;

@@ -36,8 +36,7 @@ namespace EdgeLighting
             LOG_E("Failed to compile/link NeonRenderer shaders.");
             return false;
         }
-        // Every rect's emission table, once: the atlas is allocated here and
-        // never revisited, as each rect's own table was in its Initialize.
+        // Every rect's emission table: the atlas is allocated here, once.
         if (!NeonPasses::AllocateEmissionAtlas(mEmissionAtlas))
         {
             LOG_E("Failed to allocate the emission table in any supported format.");
@@ -59,7 +58,7 @@ namespace EdgeLighting
     void NeonRenderer::ClaimSharedSlot()
     {
         // The slot is claimed once, for instance 0's reduced buffer, and moved by
-        // updateSharedBuffer as the rects that draw change. A second neon in one
+        // updateSharedBuffer as the drawing rects change. A second neon in one
         // effect is refused and keeps its buffers to itself.
         //
         // The claim is per REGISTRY: a neon the host kept after its first effect
@@ -130,7 +129,7 @@ namespace EdgeLighting
     void NeonRenderer::RenderOffscreen(const FrameContext &hostCtx)
     {
         // The instances and the combine share one state cache: the effect's, or,
-        // driven without an effect, this call's own scope. The instances never
+        // driven without an effect, this call's own scope, so the instances never
         // capture the host's state again.
         GLStateScope glScope = EnterGLState(hostCtx);
         const FrameContext &ctx = glScope.Context();
@@ -154,10 +153,9 @@ namespace EdgeLighting
             slot += instance->WillDraw() ? 1 : 0;
             instance->SetLinearWanted(linear && summedSlot);
         }
-        // PASS-MAJOR: every rect's decisions, then every rect's emission, coverage
-        // tables, gather, shading and closing. Passes of different rects read and
-        // write nothing of each other's, so the frame is the rect-by-rect one; the
-        // draws of one kind sit together under one bound target and program.
+        // PASS-MAJOR: every rect's decisions, then each pass for every rect.
+        // Passes of different rects share nothing, so the frame is the
+        // rect-by-rect one, with draws of one kind under one target and program.
         for (const std::unique_ptr<NeonInstance> &instance : mInstances)
         {
             instance->PrepareOffscreen(ctx);
@@ -274,8 +272,8 @@ namespace EdgeLighting
         // offscreen phase and Render. What that phase left is of the old rects,
         // and names instances that may be gone below: Render runs it again.
         dropOffscreenResult();
-        // The cap, applied here for want of a validation layer: rects past it
-        // are ignored, and logged once per change of the configured count.
+        // The cap: rects past it are ignored, logged once per change of the
+        // configured count.
         const int configured = static_cast<int>(config.neon.rects.size());
         if (configured != mLoggedRectCount)
         {

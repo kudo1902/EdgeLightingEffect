@@ -93,10 +93,9 @@ namespace EdgeLighting
 
         void SetupGeometry(NeonRectState &inst, const InstanceConfig &config)
         {
-            // Size the quad to the lit region, rect plus the glow's margin (
-            // @ref GetGlowMargin), so geometry bounds it rather than a discard per
-            // fragment. Built in SCALED space, matching the transform and the
-            // uniforms.
+            // Size the quad to the lit region, rect plus the glow's margin
+            // (@ref GetGlowMargin), so geometry bounds it rather than a discard per
+            // fragment. Built in SCALED space, as the transform and the uniforms.
             const float scale = GetClampedResolutionScale(config);
             const float margin = GetGlowMargin(config, scale, true);
 
@@ -106,15 +105,14 @@ namespace EdgeLighting
 
             // How far past the rect edge the one-sided cut still draws on the side
             // it culls, in FULL-RES px. Mirrors neon.frag's `sideCull` for pass 1b:
-            // the guard band the blit reconstructs the cut from, stated in BUFFER
-            // px.
+            // the guard band, stated in BUFFER px, the blit reconstructs the cut
+            // from.
             const float sideCullPx = static_cast<float>(BLIT_SIDE_GUARD_PX) / scale;
 
             // uQuadMargin KEEPS THE UNCAPPED VALUE: it is the distance the shader
-            // fades its emission out over, not the rectangle being drawn. A capped
-            // margin would put that fade on the lit interior. The rasteriser's own
-            // margin (geomMargin below) may be smaller where a cull discards the
-            // difference.
+            // fades its emission out over, so a capped one would put the fade on the
+            // lit interior. The rasteriser's margin (geomMargin below) may be
+            // smaller where a cull discards the difference.
             //
             // Notes: docs/design/source-notes.md, "Two margins: the shader's and
             // the rasteriser's".

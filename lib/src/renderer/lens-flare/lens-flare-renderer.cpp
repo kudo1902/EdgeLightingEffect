@@ -18,12 +18,10 @@ namespace EdgeLighting
         /// rather than per-program, so it is one no other renderer uses.
         constexpr GLuint GHOST_BLOCK_BINDING = 3;
 
-        /// @c mScaled is half float with an RGBA8 fallback (the shared list,
-        /// ScaledTarget::DefaultFormats). The haze lights the whole frame in
-        /// gradients that cross one 8-bit level every 20 to 600 px: RGBA8 rounds
-        /// them to plateaus no later noise can recover. Half float keeps them, and
-        /// lens-flare-blit.frag dithers once per destination pixel. On the fallback
-        /// the pass dithers into the buffer too (@c uDither).
+        /// @c mScaled is half float (ScaledTarget::DefaultFormats): the haze's
+        /// shallow gradients round to plateaus in RGBA8, which no later noise can
+        /// recover. On the RGBA8 fallback the pass dithers into the buffer too
+        /// (@c uDither).
         ///
         /// Notes: docs/design/source-notes.md, "The flare's buffer format".
 
@@ -38,18 +36,15 @@ namespace EdgeLighting
                       "GhostBlockData must match the shader's std140 layout");
 
         /// @c LensFlareConfig::resolutionScale clamped to
-        /// [MIN_RESOLUTION_SCALE, 1]. Above 1.0 is
-        /// refused: the knob exists to shade FEWER fragments, and 2.0 would
-        /// allocate a buffer four times the viewport.
+        /// [MIN_RESOLUTION_SCALE, 1]. The knob exists to shade FEWER fragments, so
+        /// above 1.0 is refused.
         inline float GetClampedFlareScale(const LensFlareConfig &flare)
         {
             return std::clamp(flare.resolutionScale, MIN_RESOLUTION_SCALE, 1.0f);
         }
 
-        /// Whether this config gives @c mScaled anything to do.
-        ///
-        /// ONE predicate for the questions that have to agree: whether
-        /// LensFlareRenderer::RenderOffscreen has a pass to draw, which path
+        /// Whether this config gives @c mScaled anything to do. ONE predicate for
+        /// whether LensFlareRenderer::RenderOffscreen draws, which path
         /// LensFlareRenderer::Render composites, and whether
         /// @ref LensFlareRenderer::OnConfigChanged may free the buffer.
         inline bool UsesScaledBuffer(const LensFlareConfig &flare)
@@ -99,9 +94,9 @@ namespace EdgeLighting
             return std::max(static_cast<float>(lMax) - ghostSize * static_cast<float>(FLARE_RING_L_BIAS), 0.0f);
         }
 
-        /// How far the hex sprite's argument steps per pixel of a target
-        /// @p height tall, for @c uHexPx: the closed form of its fwidth.
-        /// Derivation in lens-flare-tuning.h.
+        /// The closed form of the hex sprite argument's fwidth, per pixel of a
+        /// target @p height tall, for @c uHexPx. Derivation in
+        /// lens-flare-tuning.h.
         inline float GetHexPixelStep(float height)
         {
             return static_cast<float>(FLARE_HEX_SCALE) / height;
@@ -119,10 +114,8 @@ namespace EdgeLighting
         }
 
         /// Bakes the table the shader reads as @c uGhosts: xyz is a ghost's final
-        /// colour, w its distance along the sun axis. Both are pure functions of
-        /// the ghost index and the config, so they are CPU work rather than every
-        /// fragment's; ghostOffset, ghostColor and ghostTint reach the shader only
-        /// through it.
+        /// colour, w its distance along the sun axis. ghostOffset, ghostColor and
+        /// ghostTint reach the shader only through it.
         ///
         /// The distances come from a `fract(sin(w) * 1000.0)` hash. In double it
         /// gives every GPU the same ten values, which GLSL's @c sin does not.
@@ -163,8 +156,8 @@ namespace EdgeLighting
             return false;
         }
         setupGeometry();
-        // mCurrentFlare is whatever the last OnConfigChanged left, usually the
-        // host's real config: the effect calls it on registration.
+        // Usually the host's real config: the effect calls OnConfigChanged on
+        // registration.
         bakeGhostBlock(mCurrentFlare);
         mInitialized = true;
         return true;
@@ -172,9 +165,8 @@ namespace EdgeLighting
 
     void LensFlareRenderer::OnContextLost()
     {
-        // The buffer and the ghost block are gone, so the reuse key and the "baked"
-        // flag that describe them go too. Initialize (the restore) builds them
-        // again.
+        // The buffer and the ghost block are gone, so are the reuse key and the
+        // "baked" flag. Initialize builds them again.
         mScaled.Invalidate();
         mScaled->ForgetFormatTier();
         mScaled->MarkNotReady();
@@ -186,8 +178,8 @@ namespace EdgeLighting
     void LensFlareRenderer::Update(const FrameContext &ctx)
     {
         const double time = ctx.clockTime;
-        // The rays' rotation, every frame, so a rate that moves while the
-        // layer is off is integrated as it moved; drawFlare reads it again.
+        // The rays' rotation, every frame, so a rate that moves while the layer is
+        // off is still integrated; drawFlare reads it again.
         mRotation.AdvanceCyclePhase(time, mCurrentFlare.rotationRate);
     }
 
@@ -201,8 +193,8 @@ namespace EdgeLighting
         mFrame = ScaledFrame{};
         mFrame.Begin(glm::ivec2(viewportWidth, viewportHeight));
 
-        // Only the scaled path draws offscreen: at 1.0 the flare draws straight
-        // onto the caller's framebuffer, in Render.
+        // Only the scaled path draws offscreen; at 1.0 Render draws the flare
+        // straight onto the caller's framebuffer.
         if (!UsesScaledBuffer(mCurrentFlare))
         {
             return;
@@ -211,8 +203,7 @@ namespace EdgeLighting
         const glm::ivec2 target = ScaledTarget::SizeFor(glm::ivec2(viewportWidth, viewportHeight), scale);
 
         // Nothing the pass reads has moved since the buffer was drawn
-        // (makeFlareKey), so Render blits it as it stands. The common case is a
-        // still sun with the rays not spinning.
+        // (makeFlareKey), so Render blits it as it stands.
         const glm::vec2 sunPos = getSunPosition(scale, viewportWidth, viewportHeight);
         const float rotationTurns = getRotationTurns(time);
         if (mScaled.Reusable(makeFlareKey(target, sunPos, rotationTurns, !mScaled.HoldsSubLevels()), mBypass))
@@ -220,8 +211,6 @@ namespace EdgeLighting
             mFrame.scaledReady = true;
             return;
         }
-        // Both the framebuffer and the viewport go back to the context's
-        // (RestoreTarget): the caller's target is not always the window's.
 
         // A host scissor box is in the CALLER's coordinates and means nothing on
         // the reduced buffer. Begin applies PipelineState::Opaque, scissor off, and
@@ -242,13 +231,11 @@ namespace EdgeLighting
         const bool dither = !mScaled.HoldsSubLevels();
 
         // Premultiplied "over", as the blit composites it back - see Render.
-        // Undithered into half float: the blit dithers once per destination
-        // pixel (lens-flare-blit.frag).
         gl.Apply(PipelineState::PremultipliedOver());
         // A reduced buffer is its own target: its fragments start at 0.
         drawFlare(target, scale, viewportWidth, viewportHeight, time, dither, glm::ivec2(0));
 
-        // Back to the caller's target and viewport, both at once.
+        // Back to the caller's target and viewport.
         RestoreTarget(ctx);
         mFrame.scaledReady = true;
         mScaled.Commit(makeFlareKey(target, sunPos, rotationTurns, dither));
@@ -265,11 +252,10 @@ namespace EdgeLighting
             return;
         }
 
-        // ONE schedule for both resolution paths: `scaled` changes only where the
-        // flare lands and whether the blit runs.
+        // One schedule for both paths: `scaled` changes only where the flare lands
+        // and whether the blit runs. The predicate is the one OnConfigChanged's
+        // release gate asks.
         const float scale = GetClampedFlareScale(mCurrentFlare);
-        // Asked through the shared predicate, so it cannot disagree with the
-        // release gate in OnConfigChanged.
         const bool scaled = UsesScaledBuffer(mCurrentFlare);
 
         // The offscreen phase for this frame, if nothing ran it: a host that drives
@@ -289,16 +275,14 @@ namespace EdgeLighting
 
         // Premultiplied "over", alpha = brightest channel: the flare occludes under
         // its cores and blends additively in the dim ghost wings. Under the host's
-        // clip: the blit and the direct path's draw are the draws in the caller's
-        // coordinates.
+        // clip, since these draws are in the caller's coordinates.
         GLStateScope glScope = EnterGLState(ctx);
         GLState &gl = glScope.Get();
         gl.Apply(gl.OnCaller(PipelineState::PremultipliedOver()));
 
         if (scaled)
         {
-            // Composite: a bilinear read, its colour dithered once per destination
-            // pixel (lens-flare-blit.frag).
+            // A bilinear read, dithered once per destination pixel.
             mBlitShader.Use();
             mBlit.mvp.Set(glm::mat4(1.0f));
             mScaled->BindTexture(0);
@@ -309,8 +293,7 @@ namespace EdgeLighting
         }
         else
         {
-            // The direct path: onto the caller's framebuffer, dithered, since this
-            // is the write to the 8-bit target.
+            // Dithered, since this is the write to the 8-bit target.
             drawFlare(ScaledTarget::SizeFor(glm::ivec2(viewportWidth, viewportHeight), scale), scale, viewportWidth,
                       viewportHeight, time, true, ctx.viewportOrigin);
         }
@@ -318,9 +301,8 @@ namespace EdgeLighting
 
     void LensFlareRenderer::OnConfigChanged(const Config &config)
     {
-        // Only the ghost table is derived here. The support bounds are cheap enough
-        // for drawFlare, where a uniform handle skips an unchanged value; the table
-        // goes through a UBO, so a bake per frame would be work.
+        // Only the ghost table is derived here: it goes through a UBO. The support
+        // bounds are cheap enough for drawFlare.
         const bool ghostsDirty = !mGhostsBaked ||
                                  config.lensFlare.ghostOffset != mCurrentFlare.ghostOffset ||
                                  config.lensFlare.ghostColor != mCurrentFlare.ghostColor ||
@@ -343,38 +325,32 @@ namespace EdgeLighting
             mLoggedDangling = dangling;
         }
 
-        // Gated on the three fields BakeGhostTable reads: the others move
-        // constantly under an animation. Not before Initialize, since the host may
-        // not have loaded glad and the block is a GL buffer.
+        // Gated on the fields BakeGhostTable reads, since others move constantly
+        // under an animation. Not before Initialize: the block is a GL buffer and
+        // the host may not have loaded glad.
         if (ghostsDirty && mInitialized)
         {
             bakeGhostBlock(mCurrentFlare);
         }
 
-        // Give the scaled buffer back as soon as the config stops asking for it: it
-        // is by far the largest thing this renderer owns (4.1 MB at 1080p and 0.5).
-        // Here, because a pass must not delete a framebuffer; RenderOffscreen
-        // resizes before it binds, so a release too many costs one allocation.
+        // Release the scaled buffer (the largest thing this renderer owns) as soon
+        // as the config stops asking for it. Here, because a pass must not delete
+        // a framebuffer.
         if (!UsesScaledBuffer(mCurrentFlare))
         {
-            // A released buffer holds nothing to reuse - nor does the one a
-            // later Begin allocates in its place (Release forgets the key).
             mScaled.Release();
         }
     }
 
     bool LensFlareRenderer::setupShaders()
     {
-        // Its own blit, not the neon's, which has a rect's cuts to apply: this
-        // one composites and dithers. See lens-flare-blit.frag.
+        // Its own blit, not the neon's, which has a rect's cuts to apply.
         mBlitShader = ShaderProgram(ShaderSource::QUAD_VERT_SRC,
                                     ShaderSource::LENS_FLARE_BLIT_FRAG_SRC,
                                     "LensFlareRenderer.Blit");
         mFlareShader = ShaderProgram(ShaderSource::LENS_FLARE_VERT_SRC,
                                      ShaderSource::LENS_FLARE_FRAG_SRC,
                                      "LensFlareRenderer.Flare");
-        // Handles resolve once per link, on the program they belong to; a
-        // program that failed to build gives null handles.
         mBlit = BlitUniforms{mBlitShader.Resolve<glm::mat4>("uMVP"),
                              mBlitShader.Resolve<int>("uSource"),
                              mBlitShader.Resolve<glm::vec2>("uViewportSize")};
@@ -433,15 +409,12 @@ namespace EdgeLighting
         const LensFlareConfig &flare = mCurrentFlare;
         mFlareShader.Use();
 
-        // The two uniforms that depend on the scale. The shader normalises
-        // everything by uResolution, so the buffer's size reproduces the same flare
-        // at a lower resolution, and the sun's position scales with it.
+        // The shader normalises everything by uResolution, so the buffer's size
+        // reproduces the same flare at a lower resolution; the sun scales with it.
         const glm::vec2 resolution(static_cast<float>(target.x), static_cast<float>(target.y));
 
         mFlare.resolution.Set(resolution);
         mFlare.sunPos.Set(getSunPosition(scale, viewportWidth, viewportHeight));
-        // The third uniform the paths differ in, and not one that shapes the
-        // light: whether this pass writes an 8-bit target and dithers it.
         mFlare.dither.Set(dither ? 1.0f : 0.0f);
         mFlare.viewportOrigin.Set(glm::vec2(viewportOrigin));
         mFlare.sunColor.Set(flare.color);
@@ -454,10 +427,9 @@ namespace EdgeLighting
         // point is global context state.
         mGhostBlock.BindBase(GHOST_BLOCK_BINDING);
 
-        // Support bounds for the three compactly supported ghost terms, so the
-        // shader can skip each where it is exactly zero. Squared, so each gate is a
-        // dot product. A degenerate ghostSize's FLT_MAX squares to +inf, which
-        // keeps that gate open as meant.
+        // Support bounds for the three compactly supported ghost terms, squared so
+        // each shader gate is a dot product. A degenerate ghostSize's FLT_MAX
+        // squares to +inf, which keeps that gate open as meant.
         const float bloomRadius = GetGhostBloomRadius(flare.ghostSize);
         const float ringRadius = GetGhostRingRadius(flare.ghostSize);
         const float hexPx = GetHexPixelStep(resolution.y);

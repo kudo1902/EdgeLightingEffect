@@ -163,10 +163,8 @@ namespace EdgeLighting
                     const FieldDescriptor &field = fields[i];
                     const char *base = static_cast<const char *>(probe.Owner(field.owner));
                     const char *leaf = static_cast<const char *>(field.locateIn(base));
-                    // A leaf is identified by WHERE it sits in its owner, never by
-                    // its member name: a Cutoff sits in four places, so its leaves
-                    // have four rows each at one offset, and two members that share
-                    // a last path component have two offsets.
+                    // By WHERE it sits in its owner, never by member name: two members
+                    // that share a last path component have two offsets.
                     const uint32_t offset = static_cast<uint32_t>(leaf - base);
                     std::vector<LeafRun> &owned = leaves[static_cast<size_t>(field.owner)];
                     const bool listed = std::any_of(owned.begin(), owned.end(),
@@ -233,7 +231,7 @@ namespace EdgeLighting
         }
 
         /// Whether two byte runs are the same. A loop, not memcmp: a library call
-        /// per run measured slower than the whole comparison it sat in.
+        /// per run costs more than the comparison itself.
         bool BytesEqual(const char *a, const char *b, uint32_t bytes)
         {
             uint32_t differ = 0;

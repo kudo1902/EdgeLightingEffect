@@ -198,9 +198,9 @@ namespace EdgeLighting
         // Exactly what RenderGatherPass uploads and binds, besides its projection
         // and its quad. Add an input to that pass and it belongs here.
         //
-        // The viewport is NOT dead, although dropping it survived the gates: a
+        // The viewport is NOT dead, although no gate fails without it: a
         // WIDTH-only change under a quad that crosses the right edge needs texels
-        // the held buffer never drew, and no case there widens it so.
+        // the held buffer never drew.
         const float scale = GetClampedResolutionScale(config);
         PassKey &key = mKeyScratch.gather;
         key.Clear();
@@ -340,12 +340,10 @@ namespace EdgeLighting
         // that pass and it belongs here (a uniform, through NeonShadeUniforms),
         // or pass 1b is skipped on a frame that input alone moved.
         //
-        // SHADOWING - several inputs below are covered by another one, which
-        // is why a mutation that drops any ONE of them survives the gates.
-        // Keep them: they are the safety margin, and dropping two that cover
-        // each other together is caught only by a case that moves exactly one
-        // (dropping the whole uniform list AND the mesh stamp together was
-        // killed). The pairs:
+        // SHADOWING - several inputs below are covered by another one, so a
+        // mutation that drops any ONE of them survives the gates. Keep them:
+        // dropping two that cover each other is caught only by a case that moves
+        // exactly one. The pairs:
         //  - the uniforms vs the mesh stamp: bloom, line width, filament
         //    falloff, intensity, glow radius, winding, glow side and the
         //    cutoffs all rebuild the glow quad (geometryDirty), which bumps

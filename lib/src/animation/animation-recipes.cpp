@@ -80,7 +80,7 @@ namespace EdgeLighting
                 return animation;
             }
             // Only the driven light is added, by id (its position stays at the
-            // default 0): a recipe on id 3 no longer lights slots 0 and 1 too.
+            // default 0).
             animation->RequireLight(FieldCollection::SEGMENTS, id,
                                     {{FieldId::NEON_RECT_SEGMENT_LENGTH, 0, length},
                                      {FieldId::NEON_RECT_SEGMENT_BOOST, 0, boost}});

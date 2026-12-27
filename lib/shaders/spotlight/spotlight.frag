@@ -168,10 +168,9 @@ void main() {
     // near-straight rays, so rounding it draws bands with long straight edges. Half
     // a step of noise before the rounding spreads each edge over its band.
     //
-    // Rectangular +/- half a step, not triangular +/- one: strictly under half a
-    // step cannot take a fragment left at ZERO up to 1, and most of a strip is
-    // dark. The same offset on all channels and the coverage, so the hue does not
-    // move.
+    // Rectangular +/- half a step, not triangular +/- one (spotlight-dither.glsl):
+    // most of a strip is dark. The same offset on all channels and the coverage, so
+    // the hue does not move.
     //
     // vLocal, not vApp or gl_FragCoord: one fragment is one unit of it whatever the
     // lamp's angle, and the pattern travels WITH the beam. Scaled by uDither, which

@@ -97,12 +97,11 @@ namespace EdgeLighting
     bool NeonInstance::Initialize()
     {
         // The emission program and its atlas are NeonRenderer's to build; every
-        // other program is built the first time a frame needs it (NeonPrograms),
-        // and so is the glow coverage table, which a uniformly lit ring never
-        // reads.
+        // other program and the glow coverage table are built the first time a
+        // frame needs them.
         //
-        // The vertex FORMAT of the two arrays rebuilt at runtime, declared once: a
-        // VAO remembers it and the buffer it reads from, and neither ever changes.
+        // The vertex FORMAT of the arrays rebuilt at runtime, declared once: a VAO
+        // remembers it and the buffer it reads from.
         mGlowMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mFillMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
         mRingMesh.vertexArray.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
@@ -129,9 +128,8 @@ namespace EdgeLighting
     void NeonInstance::OnContextLost()
     {
         mTileCache.Invalidate();
-        // Every record of a pass drawn, a program built or a table uploaded
-        // describes objects that no longer exist. The GL wrappers forget their
-        // names on their own; this is what only the instance knows.
+        // Every record of a pass drawn, a program built or a table uploaded names
+        // objects that are gone; the wrappers forget their names on their own.
         mInitialized = false;
         mRebuildOnce = true;
         mFieldProgramsEnsured = false;
@@ -183,12 +181,11 @@ namespace EdgeLighting
         // layer is off still has to be integrated as it moved.
         mHuePhase.AdvanceCyclePhase(time, config.neon.hueRotationRate);
 
-        // The fade is the config's overlay evaluated at the CLOCK's time. A frame
-        // of it re-uploads the ring, which moves the version the emission table's
-        // key names; a ring that did not move uploads nothing.
+        // The colour fade is evaluated at the CLOCK's time; a ring that did not
+        // move uploads nothing.
         //
-        // Not before Initialize, which uploads it at mClockTime: with no context the
-        // upload goes nowhere, and the ring would still count as shown.
+        // Not before Initialize, which uploads it at mClockTime: with no context
+        // the upload goes nowhere and the ring would still count as shown.
         mClockTime = time;
         if (mInitialized)
         {
@@ -258,14 +255,12 @@ namespace EdgeLighting
         }
 
         // ===== Caller's framebuffer ==========================================
-        // Premultiplied-alpha "over": final = src.rgb + dst * (1 - src.a), for
-        // every pass from here on, so each composites cleanly over the last.
-        // The whole state, under the host's clip (see ApplyCompositeState).
+        // Premultiplied "over" for every pass from here on, under the host's clip
+        // (see ApplyCompositeState).
         NeonPasses::ApplyCompositeState(*this);
 
         // --- Pass 2a: opaque-mode background fill ---------------------------
-        // Full-res on the caller's framebuffer, under the glow: before the
-        // blit and the ring.
+        // Full-res, under the glow: before the blit and the ring.
         if (config.neon.opaqueMode != OpaqueMode::NONE)
         {
             NeonPasses::RenderFillPass(*this, ctx, config);

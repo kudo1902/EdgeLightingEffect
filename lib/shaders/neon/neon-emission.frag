@@ -82,7 +82,7 @@ void main() {
     float si = floor(gl_FragCoord.x) * invNumSamples;
     float ti = si - uHuePhase;
 
-    // --- Arc winner-take-all, moved verbatim from the gather ---------------
+    // --- Arc winner-take-all -----------------------------------------------
     float bestMask = 0.0;
     int   bestIdx  = -1;
     for (int a = 0; a < uArcCount; a++) {
@@ -102,13 +102,13 @@ void main() {
     vec3 segFallback;
     if (bestIdx >= 0) {
         vec4 winner = uArcs[bestIdx];
-        // .w is a bitmask (bit 0 = hasStops, bits 1-2 = abutment, used only by
-        // the consumer's coverage feather) - test bit 0, not the whole value.
+        // .w is a bitmask (bit 0 = hasStops; the bits above are the abutments,
+        // used only by the coverage feather) - test bit 0, not the whole value.
         if (mod(winner.w, 2.0) >= 0.5) {
             // NO hue term: uArc is the arc's own head-to-tail coordinate. WRAPPED,
-            // since an arc may straddle the seam. neon.frag's alpha read uses the
-            // same expression, or colour and alpha come from different texels of
-            // the row.
+            // since an arc may straddle the seam. filamentCover's alpha read
+            // (neon-shade.glsl) must use the same expression, or colour and alpha
+            // come from different texels of the row.
             float rowY = (float(bestIdx) + 0.5) / float(MAX_ARCS);
             float rel  = si - winner.x;
             rel       -= floor(rel);                          // wrap to [0, 1)

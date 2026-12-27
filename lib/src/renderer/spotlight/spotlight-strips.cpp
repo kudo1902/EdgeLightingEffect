@@ -13,10 +13,8 @@ namespace EdgeLighting
         constexpr float DEG_TO_RAD = 3.14159265358979323846f / 180.0f;
 
         /// Sub-samples per half-interval when widening a strip sample to the
-        /// support's maximum over the span its chords cover. It buys a tighter
-        /// guarantee, not a different image, and it is most of BuildStrips'
-        /// arithmetic (208 SupportAt calls per lamp at 8): the first thing to lower
-        /// if the solve ever shows up in a profile.
+        /// support's maximum over the span its chords cover. Most of BuildStrips'
+        /// arithmetic: the first thing to lower if the solve shows up in a profile.
         constexpr int WIDEN_SUBSAMPLES = 8;
 
         /// Blackbody colour anchors, linearly interpolated between. Free to change:
@@ -118,11 +116,11 @@ namespace EdgeLighting
 
         /// Furthest the cone reaches along its axis.
         ///
-        /// @ref SolveConeAcross's headroom strictly decreases with @c a for a >= 0,
-        /// so the crossing is a bisection, bracketed by doubling from the throw
-        /// length. That holds for any @c SpotLight::spreadFalloff >= 0, which the
-        /// clamp in @ref DeriveLamp ensures. The hard cap is the backstop for a low
-        /// exponent at a long throw, whose reach can be tens of thousands of px.
+        /// @ref SolveConeAcross's headroom strictly decreases with @c a for a >= 0
+        /// (given spreadFalloff >= 0, clamped in @ref DeriveLamp), so the crossing
+        /// is a bisection, bracketed by doubling from the throw length. The hard
+        /// cap is the backstop for a low exponent at a long throw, whose reach can
+        /// be tens of thousands of px.
         float SolveConeReach(const LampSolve &s)
         {
             if (SolveConeAcross(s, 0.0f) <= 0.0f)
@@ -341,9 +339,9 @@ namespace EdgeLighting
         ///
         /// This is not the whole argument. At a = 0 the support has a corner
         /// (SolveConeAcross reads max(a, 0)) that a long first segment cuts
-        /// inside by up to 1.7 px. No fragment is lost there only because
-        /// spotlight.frag's near-end fade, which the solve does not invert, is
-        /// still closing over that span: SPOT_NEAR_FADE is load bearing here.
+        /// inside. No fragment is lost there only because spotlight.frag's
+        /// near-end fade, which the solve does not invert, is still closing over
+        /// that span: SPOT_NEAR_FADE is load bearing here.
         /// tests/spotlight-strips-test.cpp holds the result to the falloff.
         ///
         /// Notes: docs/design/source-notes.md, "Why no strip clips a lit
@@ -378,7 +376,7 @@ namespace EdgeLighting
             return samples;
         }
 
-        /// Append the strip's quads to @p out.
+        // Append the strip's quads to out.
         void EmitStrip(const LampSolve &s, const LampFrame &frame, const StripSamples &samples, float clipWeight,
                        std::vector<StripVertex> &out)
         {

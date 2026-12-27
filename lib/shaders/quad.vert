@@ -8,8 +8,7 @@ precision highp float;
 // programs without this qualifier. Without it the ring's edge can show a 1 px seam.
 // See NeonInputs::SetupRingGeometry.
 //
-// Every renderer compiles this file. The qualifier moves no pixel: 36 captures
-// across all layers are byte-identical with and without it.
+// Every renderer compiles this file; the qualifier moves no pixel.
 invariant gl_Position;
 
 layout(location = 0) in vec2 aPos;

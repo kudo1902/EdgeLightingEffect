@@ -1,7 +1,7 @@
 # What the root CMakeLists.txt and lib/CMakeLists.txt both need, in one place so
-# lib/ can be configured on its own (cmake -S lib) and still agree with the root
-# (I129): the platform, the GLSL version line, the compile-time log threshold
-# and the paths to the vendored external/ tree. Every path variable keeps a
+# lib/ can be configured on its own (cmake -S lib) and still agree with the root:
+# the platform, the GLSL version line, the compile-time log threshold and the
+# paths to the vendored external/ tree. Every path variable keeps a
 # value the caller already set.
 include_guard(GLOBAL)
 

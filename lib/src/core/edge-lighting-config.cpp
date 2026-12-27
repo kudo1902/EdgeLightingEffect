@@ -184,8 +184,8 @@ namespace EdgeLighting
                       EvaluateRing(fade.overlay, fade.to, mClock.GetTime(), mFadeScratch)))
             {
                 // Also dropped when the clock now stands BEFORE the fade's start
-                // (SetTime, Stop, Reset): left in place it would show the old
-                // colours until the clock came round to the start again.
+                // (SetTime, Stop, Reset): kept, it would show the old colours until the
+                // clock came round to the start again.
 
                 // Landed: clear it, or it would show its `from` again whenever the
                 // clock goes back before its start. The ring is then `to` exactly,

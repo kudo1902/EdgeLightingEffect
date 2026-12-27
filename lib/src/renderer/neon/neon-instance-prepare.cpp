@@ -25,8 +25,7 @@ namespace EdgeLighting
 
     void NeonInstance::RenderOffscreen(const FrameContext &ctx)
     {
-        // One rect's frame: the stages in order. NeonRenderer calls the same
-        // stages on every rect, one stage at a time, instead.
+        // One rect's frame; NeonRenderer instead runs each stage on every rect.
         PrepareOffscreen(ctx);
         NeonPasses::RenderEmissionStage(*this, ctx);
         NeonPasses::RenderCoverStage(*this, ctx);
@@ -64,10 +63,9 @@ namespace EdgeLighting
         const float huePhase = mHuePhase.AdvanceCyclePhase(time, config.neon.hueRotationRate);
         mFrame.huePhase = huePhase;
 
-        // TWO PHASES: everything that renders OFFSCREEN here (the emission and
-        // coverage tables, the gather, pass 1b, the field bakes), then everything
-        // that lands on the caller's framebuffer (the fill, the blit, the edge
-        // ring) in Render. The effect runs this phase for every layer first, so the
+        // TWO PHASES: everything that renders OFFSCREEN here, then everything that
+        // lands on the caller's framebuffer (the fill, the blit, the edge ring) in
+        // Render. The effect runs this phase for every layer first, so the
         // caller's target is drawn in one unbroken run per frame: a tile-based GPU
         // stores and reloads its tiles at every switch away from it.
         //
@@ -84,13 +82,12 @@ namespace EdgeLighting
                                    static_cast<float>(viewportHeight) - config.geometry.position.y - halfRectH);
 
         // Debug: the fill and nothing else, to compare its silhouette against the
-        // emission's. A mode of this renderer's pass schedule, so it is read here
-        // although it lives in DebugConfig. Ahead of everything else, so fill-only
-        // mode compiles no glow program and bakes no table.
+        // emission's; a mode of this pass schedule, though it lives in DebugConfig.
+        // Ahead of everything else, so it compiles no glow program and bakes no
+        // table.
         if (config.debug.opaqueOnly)
         {
-            // No glow this frame, so nothing to share, and nothing offscreen to
-            // draw.
+            // Nothing to share, and nothing offscreen to draw.
             mScaled->MarkNotReady();
             return;
         }

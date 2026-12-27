@@ -1,4 +1,4 @@
-# Warning flags for first-party targets (I129).
+# Warning flags for first-party targets.
 #
 # Every target this project owns calls edge_lighting_set_warnings(target): the
 # library, the demos, the tools and the tests. Third-party code

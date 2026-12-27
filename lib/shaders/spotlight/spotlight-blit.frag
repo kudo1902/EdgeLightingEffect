@@ -12,11 +12,10 @@ precision highp float;
 // as its colour does. On the RGBA8 fallback spotlight.frag dithers into the buffer
 // as well (uDither 1).
 //
-// TWO THINGS HERE ARE FOR SPEED, both measured, because this pass covers the whole
-// viewport:
+// TWO THINGS HERE ARE FOR SPEED, because this pass covers the whole viewport:
 //
 //   - the pixel position comes from vPos and uViewportSize, NOT gl_FragCoord,
-//     which alone cost 1.29x the frame (AMD Radeon Pro 5300M).
+//     which alone is a measurable share of the frame.
 //   - an EMPTY texel writes an exact 0, a write the blend can skip.
 //
 // Notes: docs/design/source-notes.md, "What the blit does for speed".

@@ -36,7 +36,7 @@ namespace EdgeLighting
             // A fill whose coverage is 1 at every pixel is a flat overwrite: a
             // clear writes the same pixels with no fragments. The geometry build
             // asks the same @ref FillsWholeViewport, so such a mode has no
-            // mFillMesh. Measured: docs/design/tuning-notes.md, "Neon geometry".
+            // mFillMesh. See docs/design/tuning-notes.md, "Neon geometry".
             if (FillsWholeViewport(config.neon))
             {
                 // The whole state first: depth and stencil tests off, so the clear

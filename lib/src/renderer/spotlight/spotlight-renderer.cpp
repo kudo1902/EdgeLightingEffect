@@ -15,26 +15,21 @@ namespace EdgeLighting
     {
         using namespace SpotlightStrips;
 
-        /// @c mScaled is half float with an RGBA8 fallback (the shared list,
-        /// ScaledTarget::DefaultFormats). The spotlight's tail crosses one 8-bit
-        /// level every 13 to 50 px, so an RGBA8 buffer rounds it to plateaus the
-        /// blit then shows as blocky contours. Half float keeps the tail, and
-        /// spotlight-blit.frag dithers once per destination pixel. On the fallback
-        /// spotlight.frag dithers into the buffer too (@c uDither).
-        ///
-        /// The lamps are SCREENED into this buffer, so its format has to be
-        /// blendable as well as renderable.
+        /// @c mScaled is half float (ScaledTarget::DefaultFormats): the
+        /// spotlight's dark tail rounded to 8 bits shows as blocky contours
+        /// through the blit. On the RGBA8 fallback spotlight.frag dithers into the
+        /// buffer too (@c uDither). The lamps are SCREENED into it, so the format
+        /// has to be blendable as well as renderable.
         ///
         /// Notes: docs/design/source-notes.md, "The scaled buffer's format".
 
         /// Whether any lamp this pass will actually DRAW honours the clip area;
         /// gates the resolution scale (@ref GetClampedSpotScale).
         ///
-        /// The same `enable && intensity > 0` test
-        /// BuildStrips counts with. A lamp only its black tint
-        /// switches off counts here too, which costs the scale and nothing else.
-        /// Entries past @c SPOT_MAX_LAMPS never reach the VBO, so they do not
-        /// count.
+        /// The same `enable && intensity > 0` test BuildStrips counts with. A lamp
+        /// only its black tint switches off counts here too, which costs the scale
+        /// and nothing else. Entries past @c SPOT_MAX_LAMPS never reach the VBO,
+        /// so they do not count.
         bool HasClippedLamp(const SpotlightConfig &spotlight)
         {
             const int lampCount = std::min(static_cast<int>(spotlight.lamps.size()),
@@ -51,17 +46,11 @@ namespace EdgeLighting
         }
 
         /// @c SpotlightConfig::resolutionScale clamped to (0, 1], and PINNED to 1.0
-        /// while any drawn lamp is clipped.
-        ///
-        /// The clip is a mask per fragment, so a reduced buffer resolves its edge
-        /// at that buffer's texel pitch and the blit smears it: the boundary moves
-        /// by up to a pixel and light leaks past it. The neon applies its cut in
-        /// the full-res blit instead, which does not work here:
-        /// @c SpotLight::clipped is per lamp and the buffer holds every lamp's light
-        /// summed.
-        ///
-        /// @ref SpotlightRenderer::OnConfigChanged logs the transition, so the
-        /// host's setting is never overridden in silence.
+        /// while any drawn lamp is clipped: the clip is a mask per fragment, so a
+        /// reduced buffer would move its edge and leak light past it. The blit
+        /// cannot apply it instead, since @c SpotLight::clipped is per lamp and the
+        /// buffer holds every lamp summed. @ref SpotlightRenderer::OnConfigChanged
+        /// logs the transition.
         ///
         /// Notes: docs/design/source-notes.md, "Why a clipped lamp pins the scale
         /// to 1.0".
@@ -75,30 +64,25 @@ namespace EdgeLighting
             return std::min(std::max(spotlight.resolutionScale, MIN_RESOLUTION_SCALE), 1.0f);
         }
 
-        /// Whether this config gives @c mScaled anything to do.
-        ///
-        /// ONE predicate for two questions that have to agree: which path Render
-        /// takes, and whether OnConfigChanged may release the buffer. It goes
-        /// through @ref GetClampedSpotScale, so opting a lamp into the clip hands
-        /// the buffer back too.
+        /// Whether this config gives @c mScaled anything to do. ONE predicate for
+        /// which path Render takes and whether OnConfigChanged may release the
+        /// buffer, so the two agree.
         bool UsesScaledBuffer(const SpotlightConfig &spotlight)
         {
             return spotlight.enable && GetClampedSpotScale(spotlight) < 1.0f;
         }
 
-        // The spotlight's blend, PipelineState::Screen(): colour and alpha alike
-        // are `dst + src * (1 - dst)`. One preset, because three draws take it: the
-        // lamps onto the caller's framebuffer at 1.0, the lamps into the scaled
-        // buffer, and that buffer onto the framebuffer.
+        // The spotlight's blend, PipelineState::Screen(), colour and alpha alike:
+        // `dst + src * (1 - dst)`. Used by the lamps onto the caller's framebuffer,
+        // the lamps into the scaled buffer, and that buffer onto the framebuffer.
         //
         // A screen and not an add: spotlight.frag's highlight shoulder keeps ONE
         // lamp under 1.0 and cannot see the others, so an add clipped two crossing
         // beams to a flat white disc. It is symmetric and associative, so neither
-        // the lamp order nor the scaled path's intermediate buffer changes the
-        // composite.
+        // lamp order nor the intermediate buffer changes the composite.
         //
-        // The coverage alpha has to be written: a compositor or a video plane that
-        // blends the surface by alpha would otherwise drop the whole layer.
+        // The coverage alpha has to be written: a compositor that blends the
+        // surface by alpha would otherwise drop the layer.
         //
         // (1 - dst) is a weight only while the destination is in [0, 1]: on a
         // host's FLOAT framebuffer holding values above 1 the layer would subtract
@@ -106,13 +90,9 @@ namespace EdgeLighting
         //
         // Notes: docs/design/source-notes.md, "The spotlight's blend".
 
-        /// Warn when a host hands over more lamps than one pass can draw:
-        /// BuildStrips drops everything past @c SPOT_MAX_LAMPS.
-        /// The clamp is by INDEX, so disabled entries count.
-        ///
-        /// Fires on the TRANSITION into overflow (@p prev at or under the cap,
-        /// @p now above it), which keeps it to one line per overflow with nothing to
-        /// store.
+        /// Warn when a host hands over more lamps than one pass can draw
+        /// (@c SPOT_MAX_LAMPS; the clamp is by INDEX, so disabled entries count).
+        /// Fires only on the transition into overflow, so once per overflow.
         inline void WarnOnLampOverflow(size_t prev, size_t now)
         {
             if (static_cast<int>(now) > SPOT_MAX_LAMPS &&
@@ -124,9 +104,8 @@ namespace EdgeLighting
             }
         }
 
-        /// Say so when a clipped lamp takes @c resolutionScale out of effect, and
-        /// when it comes back (see @ref GetClampedSpotScale). On the TRANSITION, so
-        /// dragging a lamp under a clip does not print a line per frame.
+        /// Log when a clipped lamp takes @c resolutionScale out of effect and when
+        /// it comes back (@ref GetClampedSpotScale), on the transition only.
         inline void LogOnClipPinTransition(const SpotlightConfig &prev,
                                            const SpotlightConfig &now)
         {
@@ -179,9 +158,8 @@ namespace EdgeLighting
 
     void SpotlightRenderer::OnContextLost()
     {
-        // The strip VBO and the scaled buffer are gone, so the flags and the reuse
-        // key that describe them go too. Initialize (the restore) builds them
-        // again.
+        // The strip VBO and the scaled buffer are gone, so are the flags and the
+        // reuse key that describe them. Initialize builds them again.
         mBufferReady = false;
         mBuilt = false;
         mInitialized = false;
@@ -204,18 +182,14 @@ namespace EdgeLighting
         mFrame = ScaledFrame{};
         mFrame.Begin(glm::ivec2(viewportWidth, viewportHeight));
 
-        // Only the scaled path draws offscreen: at 1.0, or pinned there by a
-        // clipped lamp, the strips draw straight onto the caller's framebuffer in
-        // Render.
+        // Only the scaled path draws offscreen; at 1.0 the strips draw straight
+        // onto the caller's framebuffer in Render.
         if (!UsesScaledBuffer(mCurrentSpotlight) || mVertexCount <= 0 || viewportWidth <= 0 || viewportHeight <= 0)
         {
             return;
         }
         const float scale = GetClampedSpotScale(mCurrentSpotlight);
         const glm::ivec2 bufSize = ScaledTarget::SizeFor(glm::ivec2(viewportWidth, viewportHeight), scale);
-
-        // Both the framebuffer and the viewport go back to the context's
-        // (RestoreTarget): the caller's target is not always the window's.
 
         // A host scissor box is in the CALLER's coordinates and means nothing on
         // the reduced buffer. Begin applies PipelineState::Opaque, scissor off, and
@@ -231,8 +205,7 @@ namespace EdgeLighting
             return;
         }
 
-        // The lamps screened into the cleared buffer, as the blit screens the
-        // buffer onto the target - see PipelineState::Screen.
+        // The lamps screened into the cleared buffer - see PipelineState::Screen.
         gl.Apply(PipelineState::Screen());
         drawLamps(viewportWidth, viewportHeight, true);
 
@@ -275,10 +248,9 @@ namespace EdgeLighting
         gl.Apply(gl.OnCaller(PipelineState::Screen()));
         if (scaled)
         {
-            // A bilinear read, dithered (spotlight-blit.frag) and SCREENED onto the
-            // target, colour and alpha alike. The screen is associative, so this is
-            // the composite each lamp would have made on the target itself, up to
-            // the buffer's rounding.
+            // Screened onto the target. The screen is associative, so this is the
+            // composite each lamp would have made on the target itself, up to the
+            // buffer's rounding.
             mBlitShader.Use();
             mBlit.mvp.Set(glm::mat4(1.0f));
             mScaled->BindTexture(0);
@@ -289,18 +261,15 @@ namespace EdgeLighting
         }
         else
         {
-            // The direct path: the strips straight onto the caller's
-            // framebuffer, under the host's clip.
             drawLamps(viewportWidth, viewportHeight, false);
         }
     }
 
     void SpotlightRenderer::OnConfigChanged(const Config &config)
     {
-        // The clip area RESOLVED: the followed shape's place and size while
-        // clipFollowsShape is on. Compared and stored in this form, so a followed
-        // shape that moves is a change here although config.spotlight did not move,
-        // and the strips are rebuilt.
+        // The clip area RESOLVED (the followed shape's outline while
+        // clipFollowsShape is on), compared and stored in this form so a followed
+        // shape that moves rebuilds the strips.
         SpotlightConfig resolved = config.spotlight;
         if (resolved.clipFollowsShape)
         {
@@ -320,21 +289,16 @@ namespace EdgeLighting
                 mLoggedDangling = dangling;
             }
         }
-        // No else: toggling clipFollowsShape must not re-arm the log. The latch
-        // moves only when the dangling state itself changes.
+        // No else: toggling clipFollowsShape must not re-arm the log.
 
-        // Give the buffer back as soon as the config stops asking for it. Here,
-        // because Render must not delete a framebuffer.
+        // Release the buffer here, because Render must not delete a framebuffer.
         if (!UsesScaledBuffer(resolved))
         {
             mScaled.Release();
         }
 
-        // Before mCurrentSpotlight is overwritten: both halves of the transition
-        // are read from it.
+        // Both read the old config, so before mCurrentSpotlight is overwritten.
         WarnOnLampOverflow(mCurrentSpotlight.lamps.size(), config.spotlight.lamps.size());
-        // Same placement, same reason: both halves of the transition are read
-        // from mCurrentSpotlight, and it is about to be overwritten.
         LogOnClipPinTransition(mCurrentSpotlight, resolved);
 
         if (mBuilt && resolved == mCurrentSpotlight)
@@ -357,13 +321,10 @@ namespace EdgeLighting
         mShaderProgram = ShaderProgram(ShaderSource::SPOTLIGHT_VERT_SRC,
                                        ShaderSource::SPOTLIGHT_FRAG_SRC,
                                        "SpotlightRenderer");
-        // Its own blit, not the flare's: the scaled path dithers there, after the
-        // bilinear read. See spotlight-blit.frag.
+        // Its own blit, not the flare's: it dithers after the bilinear read.
         mBlitShader = ShaderProgram(ShaderSource::QUAD_VERT_SRC,
                                     ShaderSource::SPOTLIGHT_BLIT_FRAG_SRC,
                                     "SpotlightRenderer.Blit");
-        // Handles are resolved once per link, on the program they belong to;
-        // a null handle (a program that failed to build) ignores every write.
         mStrip = StripUniforms{mShaderProgram.Resolve<glm::mat4>("uMVP"),
                                mShaderProgram.Resolve<float>("uDither"),
                                mShaderProgram.Resolve<glm::vec4>("uClipRect"),
@@ -376,8 +337,8 @@ namespace EdgeLighting
 
     void SpotlightRenderer::setupBlitGeometry()
     {
-        // Static fullscreen NDC quad for the scaled path's composite. Built
-        // unconditionally, so the first scaled frame does not stall on it.
+        // Fullscreen NDC quad. Built unconditionally, so the first scaled frame
+        // does not stall on it.
         // clang-format off
         const float ndc[] = {
             -1.0f,  1.0f,  -1.0f, -1.0f,   1.0f, -1.0f,
@@ -431,33 +392,28 @@ namespace EdgeLighting
 
     void SpotlightRenderer::drawLamps(int viewportWidth, int viewportHeight, bool scaled)
     {
-        // A y-FLIPPED ortho: bottom and top are swapped relative to the other
-        // renderers', so the VBO holds app coordinates verbatim (top-left origin,
-        // +y down) and a resize costs this uniform, not a rebuild. The flip
-        // reverses triangle winding, which BuildStrips winds for.
+        // A y-FLIPPED ortho (bottom and top swapped relative to the other
+        // renderers'), so the VBO holds app coordinates verbatim (top-left, +y
+        // down) and a resize costs this uniform, not a rebuild. BuildStrips winds
+        // for the flip.
         const glm::mat4 mvp = glm::ortho(0.0f, static_cast<float>(viewportWidth),
                                          static_cast<float>(viewportHeight), 0.0f,
                                          -1.0f, 1.0f);
 
         mShaderProgram.Use();
 
-        // The ONE uniform that differs between the two paths. The scale is all in
-        // the viewport transform: the fragment stage reads interpolated full-res
-        // lamp pixels, so its LIGHT never learns which buffer it shades into.
-        //
-        // At 1.0 this pass dithers its own output. Below it the buffer is half
-        // float, so the pass writes undithered and the blit adds the noise once per
-        // destination pixel; on the RGBA8 fallback both dither. Dithered into a
-        // buffer that is read back filtered, the noise averages into blotches.
+        // The scale is all in the viewport transform: the fragment stage reads
+        // full-res lamp pixels, so only the dither differs between the paths. At
+        // 1.0 this pass dithers its output. Below it the buffer is half float, so
+        // the pass writes undithered and the blit dithers; on the RGBA8 fallback
+        // both dither. Noise in a buffer read back filtered averages into blotches.
         const bool blitDithersAlone = scaled && mScaled.HoldsSubLevels();
         mStrip.mvp.Set(mvp);
         mStrip.dither.Set(blitDithersAlone ? 0.0f : 1.0f);
 
-        // The clip area, in the APP coordinates the ortho maps, so the values do
-        // not change with the scale; the mask's edge would, which is why a clipped
-        // lamp pins it (GetClampedSpotScale). Uploaded even when no lamp is
-        // clipped: the opt-in is a vertex attribute, so the uniforms are then
-        // inert.
+        // The clip area in APP coordinates, the same at every scale (the mask's
+        // edge is not, hence the pin in GetClampedSpotScale). Uploaded even with no
+        // clipped lamp: the opt-in is a vertex attribute, so they are then inert.
         const ClipSolve clipSolve = DeriveClip(mCurrentSpotlight.clipArea);
         mStrip.clipRect.Set(glm::vec4(clipSolve.center.x, clipSolve.center.y,
                                       clipSolve.half.x, clipSolve.half.y));

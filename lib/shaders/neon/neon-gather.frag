@@ -83,7 +83,7 @@ PerimeterGather gatherPerimeter(vec2 p) {
     // Without segments the table's row 1 is exactly 0, so the second body drops
     // that fetch and its two accumulations and nothing else. The branch has to be
     // OUTSIDE the loop: per iteration it costs what the fetch it skips costs.
-    // Measured again on the coarse grid: one body for both is slower.
+    // One body for both is slower, on the coarse grid too.
     //
     // Notes: docs/design/source-notes.md, "Two loop bodies, one uniform branch".
     if (uSegmentCount > 0) {

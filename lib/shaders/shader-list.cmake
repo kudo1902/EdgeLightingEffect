@@ -1,4 +1,4 @@
-# The one list of GLSL programs the library embeds (E3).
+# The one list of GLSL programs the library embeds.
 #
 # One entry per program, in the order the generated header declares them: the
 # path under lib/shaders/. The C++ variable is derived from the file name alone,

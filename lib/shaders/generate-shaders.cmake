@@ -1,4 +1,4 @@
-# Build-time shader preprocessor (E3). Run as
+# Build-time shader preprocessor. Run as
 #
 #   cmake -DGLSL_VERSION=... -DSHADER_DIR=... -DINCLUDE_DIR=... \
 #         -DSHADER_LIST=... -DOUTPUT=... [-DDEPFILE=...] -P generate-shaders.cmake
@@ -16,8 +16,8 @@
 #
 # on a line of its own and the line's text is replaced by the named file's
 # content, verbatim (the line's own newline stays, so a chunk that ends in a
-# newline is followed by one blank line, as it always was). Every path is from
-# one of those two roots, never relative to the including file. Includes nest and a
+# newline is followed by one blank line). Every path is from one of those two
+# roots, never relative to the including file. Includes nest and a
 # cycle is an error. A define a program needs ahead of a chunk (the glow
 # coverage bake's NEON_GLOW_COVER_BAKE) is a plain `#define` line in that
 # program's file, between the includes.

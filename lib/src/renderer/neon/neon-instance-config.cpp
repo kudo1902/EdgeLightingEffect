@@ -18,12 +18,8 @@ namespace EdgeLighting
         using namespace NeonDetail;
 
         /// Warn when a host hands over more arcs or segments than the shader's
-        /// fixed-size arrays hold (@c MAX_ARCS / @c MAX_SEGMENT_BOOSTS): the excess
-        /// never reaches the GPU.
-        ///
-        /// Fires on the TRANSITION into overflow (@p prev at or under the cap,
-        /// @p now above it), which keeps it to one line per overflow with nothing to
-        /// store.
+        /// arrays hold (@c MAX_ARCS / @c MAX_SEGMENT_BOOSTS). Fires only on the
+        /// transition into overflow (@p prev at or under the cap, @p now above).
         inline void WarnOnOverflow(const char *what, size_t prev, size_t now, int cap)
         {
             if (static_cast<int>(now) > cap && static_cast<int>(prev) <= cap)
@@ -62,9 +58,8 @@ namespace EdgeLighting
         }
         mFillAllDemoted = demote;
 
-        // Nothing this rect reads moved: another rect's or another layer's change
-        // brought us here. The first call always runs, and so does every call under
-        // NeonBypass::REBUILD.
+        // Nothing this rect reads moved (another rect's or layer's change). The
+        // first call always runs, as does every call under NeonBypass::REBUILD.
         if (mConfigured && !rebuilding() && mNextConfig.geometry == mCurrentConfig.geometry &&
             mNextConfig.neon == mCurrentConfig.neon && mNextConfig.debug.opaqueOnly == mCurrentConfig.debug.opaqueOnly)
         {
@@ -78,8 +73,8 @@ namespace EdgeLighting
     void NeonInstance::applyConfig(const InstanceConfig &config)
     {
         // No pass's reuse is invalidated here: each keys on what it reads when it
-        // next decides (RenderOffscreen). Accumulated until the next Render
-        // consumes it, since this can run more than once between two frames.
+        // next decides (PrepareOffscreen). Accumulated until a frame consumes it,
+        // since this can run more than once between two frames.
         mIntensityMoving = mIntensityMoving || config.neon.intensity != mCurrentConfig.neon.intensity;
 
         // Snapshot dirtiness before mCurrentConfig is overwritten. Each rebuild is
@@ -116,8 +111,7 @@ namespace EdgeLighting
                                config.neon.opaqueMode != mCurrentConfig.neon.opaqueMode ||
                                config.neon.opaqueInsideCutoff != mCurrentConfig.neon.opaqueInsideCutoff ||
                                config.neon.opaqueOutsideCutoff != mCurrentConfig.neon.opaqueOutsideCutoff;
-        // This flag only gates the coverage table's dirty pieces below: the
-        // segments are read straight from the config.
+        // Only gates the coverage table's dirty pieces below.
         const bool segmentsDirty = rebuildAll || config.neon.segmentBoosts != mCurrentConfig.neon.segmentBoosts;
         const bool arcsDirty = rebuildAll || config.neon.arcs != mCurrentConfig.neon.arcs;
         // The glow coverage table's inputs, exactly: the two light blocks and what
@@ -132,9 +126,8 @@ namespace EdgeLighting
                                          config.geometry.cornerRadius != mCurrentConfig.geometry.cornerRadius ||
                                          config.geometry.winding != mCurrentConfig.geometry.winding ||
                                          config.neon.glowRadius != mCurrentConfig.neon.glowRadius;
-        // Before mCurrentConfig is overwritten, since the previous counts are still
-        // in it. Both count what the HOST ASKED FOR: the consumers clamp for
-        // themselves.
+        // Before mCurrentConfig is overwritten, for the previous counts. Both
+        // count what the HOST ASKED FOR: the consumers clamp for themselves.
         WarnOnOverflow("arcs", mCurrentConfig.neon.arcs.size(), config.neon.arcs.size(),
                        int(MAX_ARCS));
         WarnOnOverflow("segments", mCurrentConfig.neon.segmentBoosts.size(),
@@ -176,14 +169,14 @@ namespace EdgeLighting
                     GetGlowCoverDirtySegmentPieces(oldSegmentBlock, PackSegmentBlock(config.neon.segmentBoosts), config);
             }
         }
-        // The width the table wants, applied by ensureGlowCoverBuffer on the next
-        // frame that reads it. Computed whatever glowCoverShapeDirty says: a host
-        // whose first config matches the defaults never sets that flag.
+        // The width the table wants, applied by ensureGlowCoverBuffer. Computed
+        // whatever glowCoverShapeDirty says: a host whose first config matches the
+        // defaults never sets that flag.
         mGlowCover.wantedWidth = GetGlowCoverWidth(config);
-        // And the segments': a table of their own at the width their narrowest bell
-        // wants, or none, where it would be nearly as wide as the main one. With a
-        // margin on the way back out, so a length swinging round the threshold does
-        // not flip the mode, and re-bake every piece, each frame.
+        // And the segments' own table, at the width their narrowest bell wants, or
+        // none where it would be nearly as wide as the main one. With a margin on
+        // the way back, so a length swinging round the threshold does not flip the
+        // mode (re-baking every piece) each frame.
         mGlowCover.segWantedWidth =
             GetGlowCoverSegmentWidth(PackSegmentBlock(config.neon.segmentBoosts), config, mGlowCover.wantedWidth);
         const float directShare = static_cast<float>(GLOW_COVER_SEG_DIRECT_SHARE) * (mGlowCover.segDirect ? 1.0f : 1.2f);

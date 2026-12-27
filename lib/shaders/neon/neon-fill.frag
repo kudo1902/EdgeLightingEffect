@@ -41,8 +41,8 @@ void main() {
     // ONE straight-line path to a single write: no early return above the
     // derivative, and no discard. A return that branches on a uniform reads as
     // free, but the compiler need not prove it uniform, and the derivative after it
-    // then puts EVERY fragment on a slower path (~35% measured). A new guard goes
-    // in the coverage chain (neon-fill-coverage.glsl), below the derivative.
+    // then puts EVERY fragment on a slower path. A new guard goes in the coverage
+    // chain (neon-fill-coverage.glsl), below the derivative.
     //
     // Notes: docs/design/source-notes.md, "No early return above the fill's
     // derivative".

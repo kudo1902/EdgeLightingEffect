@@ -103,9 +103,8 @@ namespace EdgeLighting
             {
                 return;
             }
-            // Unblended: each of these passes applies PipelineState::Opaque
-            // itself, so none depends on pass 1a having run - it is skipped on a
-            // frame its inputs held.
+            // Each of these passes applies PipelineState::Opaque itself, since pass
+            // 1a is skipped on a frame its inputs held.
             BindLightBlocks(inst);
             if (inst.mPlan.field.bake)
             {
@@ -180,10 +179,8 @@ namespace EdgeLighting
                 }
             }
 
-            // The shared buffer holds this frame's image now - drawn, or reused,
-            // which keeps its version - unless a pass failed. Every frame that has
-            // it, read or not; the composites, this layer's blit and any other
-            // renderer's, only READ it.
+            // The shared buffer holds this frame's image now (a reused one keeps
+            // its version) unless a pass failed. The composites only READ it.
             if (inst.mPlan.glowReady)
             {
                 inst.mScaled->MarkReady(inst.mPlan.viewport);

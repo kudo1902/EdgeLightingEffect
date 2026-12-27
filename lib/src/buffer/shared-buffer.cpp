@@ -96,8 +96,8 @@ namespace EdgeLighting
 
         // Bind, then clear: ClearBuffer acts on whatever is BOUND. Only this
         // write's window and the last write's, since every texel outside both is
-        // still 0: clearing a whole viewport-sized buffer on every redraw cost a
-        // small rect up to 1.65x a frame at 4K on an AMD Radeon Pro 5300M.
+        // still 0, and clearing a whole viewport-sized buffer on every redraw is
+        // expensive for a small rect.
         gl.Apply(PipelineState::Opaque());
         mBuffer.Bind();
         if (mDirtyKnown)

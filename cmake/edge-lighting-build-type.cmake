@@ -1,11 +1,9 @@
 # Default build type, for the project being configured and never for a host's:
 # the root and lib/ include this only when they are the top-level project.
 #
-# Without it a bare `cmake -S . -B build` - the command in README.md, and so the
-# one everybody actually runs - leaves CMAKE_BUILD_TYPE empty, and an empty build
-# type contributes NO optimisation flag at all. Measured against -O3: the
-# per-frame config path ran 1.5x slower and the static library was 11.6 MB
-# instead of 844 KB.
+# Without it a bare `cmake -S . -B build` - the command in README.md - leaves
+# CMAKE_BUILD_TYPE empty, and an empty build type contributes NO optimisation
+# flag at all.
 #
 # Only a default. An explicit -DCMAKE_BUILD_TYPE=Debug (or a multi-config
 # generator, which drives the choice per-build and leaves this variable empty

@@ -75,10 +75,8 @@ namespace EdgeLighting
                    !config.debug.opaqueOnly;
         }
 
-        /// Whether the LUT strip will be drawn this frame, and so whether this
-        /// renderer's own ring is worth maintaining: only
-        /// @ref DebugRenderer::renderGradientLUTStrip samples @c mGradientLUT. One
-        /// predicate, shared by the upload and the draw, so the two cannot drift.
+        /// Whether the LUT strip will be drawn this frame, the one consumer of
+        /// @c mGradientLUT. One predicate for the upload and the draw.
         inline bool IsStripVisible(const Config &config)
         {
             return config.debug.enable && config.debug.showGradientLUT && IsAnnotatedGlowVisible(config);
@@ -131,16 +129,14 @@ namespace EdgeLighting
 
     void DebugRenderer::Update(const FrameContext &ctx)
     {
-        // Settings arrive through OnConfigChanged only (see BaseRenderer).
         const Config &config = mCurrentConfig;
         // Every frame, whether or not the strip is shown, as the neon advances its
         // own, so the two agree when it comes back.
         advanceHuePhases(ctx.clockTime, config);
 
-        // This renderer's own copy of the ring at the clock's time: a pure function
-        // of (stops, overlay, time), the same one the neon evaluates. Only while
-        // the strip is on screen, since nothing else samples it.
-        // Not before Initialize, which uploads it: there may be no GL yet.
+        // This renderer's own copy of the ring at the clock's time, only while the
+        // strip samples it. Not before Initialize, which uploads it: there may be
+        // no GL yet.
         mClockTime = ctx.clockTime;
         if (IsStripVisible(config) && mLUTDebugShader.IsValid())
         {
@@ -159,14 +155,10 @@ namespace EdgeLighting
             return;
         }
 
-        // Nothing selected: checked before any matrix work.
-        //
-        // The strip and the markers ANNOTATE the glow, so with no glow they are
-        // suppressed: neon off, or the fill-only debug mode. The box annotates the
-        // GEOMETRY and survives both.
+        // The strip and the markers annotate the glow, so they are suppressed with
+        // no glow (neon off, or fill-only). The box annotates the GEOMETRY and
+        // survives both.
         const bool glowVisible = IsAnnotatedGlowVisible(config);
-        // The same predicate the ring's upload gates on, so the strip is never
-        // drawn from a stale ring.
         const bool wantStrip = IsStripVisible(config);
         const bool wantMarkers = config.debug.showColorStops && glowVisible &&
                                  !GetAnnotatedRect(config).colorStops.empty();
@@ -186,10 +178,9 @@ namespace EdgeLighting
             return;
         }
 
-        // Full-resolution throughout, whatever the neon's resolution scale: these
-        // annotate the FINAL composited image. `center` places all of them, so they
-        // stay aligned with each other and with the glow. Viewport y runs down in
-        // Config but up in the projection, hence the mirror.
+        // Full resolution whatever the neon's scale: these annotate the final
+        // image. Viewport y runs down in Config but up in the projection, hence
+        // the mirror.
         const RectGeometry &stripGeometry = GetAnnotatedGeometry(config);
         const RectGeometry &boxGeometry = GetBoxShape(config).geometry;
         const float halfRectW = stripGeometry.width * 0.5f;
@@ -258,9 +249,8 @@ namespace EdgeLighting
             setupGeometry(config);
         }
 
-        // Only while the strip is drawn: it is the ring's one consumer, and off by
-        // default. Becoming visible is itself a config change, so the show it needs
-        // arrives with it.
+        // The strip is the ring's one consumer. Becoming visible is itself a
+        // config change, so the show it needs arrives with it.
         if (IsStripVisible(config))
         {
             showRing(config);
@@ -275,9 +265,8 @@ namespace EdgeLighting
 
     bool DebugRenderer::setupShaders()
     {
-        // Both reuse the shared vertex shader (uMVP + aPos -> vPos), so the strip
-        // respects the glow's transform and each marker is placed by its own model
-        // matrix.
+        // The shared vertex shader, so the strip respects the glow's transform and
+        // each marker is placed by its own model matrix.
         mLUTDebugShader = ShaderProgram(ShaderSource::QUAD_VERT_SRC,
                                         ShaderSource::NEON_LUT_DEBUG_FRAG_SRC,
                                         "DebugRenderer.LUTDebug");
@@ -289,13 +278,10 @@ namespace EdgeLighting
         mWireframeShader = ShaderProgram(ShaderSource::WIREFRAME_VERT_SRC,
                                          ShaderSource::WIREFRAME_FRAG_SRC,
                                          "DebugRenderer.Wireframe");
-        // The shared-buffer inset reuses the shared vertex shader too: its quad
-        // is placed by uMVP and the fragment reads vPos as inset-local px.
+        // The inset reuses it too: the fragment reads vPos as inset-local px.
         mSharedBufferShader = ShaderProgram(ShaderSource::QUAD_VERT_SRC,
                                             ShaderSource::SHARED_BUFFER_DEBUG_FRAG_SRC,
                                             "DebugRenderer.SharedBuffer");
-        // Handles resolve once per link; a program that failed to build gives
-        // null handles that ignore every write.
         mLUTDebug = LUTDebugUniforms{mLUTDebugShader.Resolve<glm::mat4>("uMVP"),
                                      mLUTDebugShader.Resolve<glm::vec2>("uStripHalfSize"),
                                      mLUTDebugShader.Resolve<float>("uHuePhase"),
@@ -314,9 +300,8 @@ namespace EdgeLighting
 
     void DebugRenderer::setupStopMarkerQuad()
     {
-        // Unit quad for the per-stop markers, [-1,+1] on both axes: uMVP scales and
-        // translates it to each stop, and the marker shader treats vPos as disc
-        // space. It never changes, so it is uploaded once.
+        // Unit quad [-1,+1] for the stop markers: uMVP places it at each stop, and
+        // the marker shader treats vPos as disc space. Uploaded once.
         // clang-format off
         float unitQuad[] = {
             -1.0f,  1.0f,  -1.0f, -1.0f,   1.0f, -1.0f,
@@ -330,7 +315,6 @@ namespace EdgeLighting
     void DebugRenderer::setupGeometry(const Config &config)
     {
         // Centred on the geometry origin so it sits inside the rounded box.
-        // Full-res: the strip annotates the composited frame.
         float halfW = GetAnnotatedGeometry(config).width * 0.5f;
         float halfH = GetAnnotatedGeometry(config).height * 0.5f;
         float stripHalfW = halfW * STRIP_HALF_WIDTH_FRAC;
@@ -361,8 +345,8 @@ namespace EdgeLighting
 
     void DebugRenderer::renderGradientLUTStrip(const glm::mat4 &mvp, double time)
     {
-        // Overwrites the neon within the strip (the caller draws it unblended), so
-        // the ring is readable whatever the glow's brightness.
+        // The caller draws this unblended, so the ring is readable whatever the
+        // glow's brightness.
         mLUTDebugShader.Use();
         mLUTDebug.mvp.Set(mvp);
         mLUTDebug.stripHalfSize.Set(mLUTStripHalfSize);
@@ -378,8 +362,7 @@ namespace EdgeLighting
     void DebugRenderer::renderColorStopMarkers(const glm::mat4 &proj, const glm::vec2 &center,
                                                float halfWidth, float halfHeight, const Config &config)
     {
-        // Draws a disc in each stop's colour at its perimeter position. The caller
-        // sets the straight-alpha blend its ring and antialiased edge need.
+        // The caller sets the straight-alpha blend.
         float markerRadius = std::min(std::min(halfWidth, halfHeight) * MARKER_RADIUS_FRAC,
                                       MARKER_RADIUS_MAX);
         mStopMarkerShader.Use();

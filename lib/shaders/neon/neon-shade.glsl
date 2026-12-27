@@ -10,10 +10,6 @@
 // section per block, in this order.
 // ---------------------------------------------------------------------------
 
-// precision, vPos, uRectSize / uCornerRadius, the segment block and PI are in
-// neon-common.glsl, which is included ahead of this file and by neon-gather.frag;
-// the perimeter gather itself (gatherPerimeter) is neon-gather.frag's.
-
 // ---------------------------------------------------------------------------
 // Tuning constants
 // ---------------------------------------------------------------------------
@@ -34,8 +30,6 @@
 // NeonPrograms::EnsureGlowPrograms.
 out vec4 fragColor;
 
-// The per-rect values are in neon-common.glsl's RectBlock.
-
 // The buffer's size over the viewport's: 1.0 for the edge ring,
 // NeonConfig::resolutionScale for pass 1b.
 //
@@ -49,9 +43,6 @@ uniform float uResolutionScale;
 // bake, which apply both after the grade. Not a test of the scale: at 1.0 pass 1b
 // still goes through the blit.
 uniform int uBlitOwnsCut;
-
-// The segment block (uSegmentCount, uSegments) is in neon-common.glsl - the
-// gather branches on it too.
 
 // Per-segment gradient atlas (RGBA8, CLAMP), one row per segment, head to tail.
 // Read only when the segment has stops of its own (uSegments.w).
@@ -81,8 +72,6 @@ uniform sampler2D uGradientLUT;
 // it, encoded c / (1 + c). Laid out in neon-pieces.glsl.
 uniform sampler2D uGlowCover;
 
-// The gather's own inputs are neon-gather.frag's alone.
-
 // The gather's results (neon-gather.frag), read back bilinearly from its coarse
 // grid: Lorentzian-weighted means whose kernel is never narrower than kc, so they
 // survive it.
@@ -97,9 +86,6 @@ uniform vec2      uGatherUVOffset;
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-// sdRoundBox and the band boundaries are in neon-sdf.glsl, the tone map in
-// neon-grade.glsl.
 
 // --- Finite-segment halo / bloom ---------------------------------------
 // The halo and bloom kernels integrated along a STRAIGHT SEGMENT: `a` the
@@ -129,10 +115,6 @@ float bloomSegment(float a, float t1, float t2, float k) {
 float bloomSegmentPedestalled(float a, float t1, float t2, float k, float reach, float pedestal, float fadeLo) {
     return (a < reach) ? max(bloomSegment(a, t1, t2, k) - pedestal, 0.0) * (1.0 - smoothstep(fadeLo, reach, a)) : 0.0;
 }
-
-// --- Corner arcs, developed onto their tangent -------------------------
-// arcTangentSegment is in neon-pieces.glsl: the coverage bake develops a corner
-// along the same line, so the two share one copy.
 
 // --- The outline's pieces, for the filament -----------------------------
 // Eight PIECES in CW order - 0 top, 1 top-right, 2 right, 3 bottom-right, 4 bottom,
@@ -773,8 +755,8 @@ vec3 neonShade(bool fieldBake, out NeonEdge edge) {
     // below, so every piece takes the correction's first return.
     //
     // Do NOT turn this into an `if (!uniformCover)` around the corrections:
-    // measured on an M2 Pro, that made every scene slower at scale 1.0, fully lit
-    // ones included. Notes: docs/design/neon-frag-notes.md, "uniformCover".
+    // that makes every scene slower at scale 1.0, fully lit ones included.
+    // Notes: docs/design/neon-frag-notes.md, "uniformCover".
     //
     // Decided ONCE, on the CPU, by the test that skips baking the coverage table,
     // so wherever the table may be stale nothing reads it.

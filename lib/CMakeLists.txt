@@ -18,7 +18,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/edge-lighting-platform.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/edge-lighting-warnings.cmake")
 
 # ---------------------------------------------------------------------------
-# Shaders are embedded at BUILD time (E3)
+# Shaders are embedded at BUILD time
 # ---------------------------------------------------------------------------
 # shaders/generate-shaders.cmake (plain CMake, run with `cmake -P`) resolves the
 # `#include` lines of every program in shaders/shader-list.cmake and writes

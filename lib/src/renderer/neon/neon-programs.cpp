@@ -12,8 +12,8 @@ namespace EdgeLighting
 
     bool NeonPrograms::EnsureEmissionProgram()
     {
-        // The one program every frame uses, so it is built in Initialize. Every
-        // other one is built the first time a frame needs it.
+        // Every frame uses it, so it is built in Initialize; the others are built
+        // the first time a frame needs them.
         return ensureProgram(emission, ShaderSource::NEON_EMISSION_FRAG_SRC, "NeonRenderer.Emission",
                              PROGRAM_EMISSION, BLOCK_SEGMENT | BLOCK_ARC, "the neon layer is disabled",
                              [this](ShaderProgram &p) { emissionUniforms = NeonUniforms::Emission::Link(p); });
@@ -72,11 +72,11 @@ namespace EdgeLighting
 
     bool NeonPrograms::EnsureGlowPrograms()
     {
-        // The shading is compiled TWICE, one program object for pass 1b at the
-        // reduced scale and one for the edge ring at full resolution, so that each
-        // draws ONE render target in one blend state per frame. One program drawing
-        // an offscreen buffer unblended and the caller's framebuffer blended
-        // measured 93-624x slower on the AMD macOS driver
+        // The shading is compiled TWICE, for pass 1b at the reduced scale and for
+        // the edge ring at full resolution, so that each program draws ONE render
+        // target in one blend state per frame: one program drawing an offscreen
+        // buffer unblended and the caller's framebuffer blended was up to 624x
+        // slower on the AMD macOS driver
         // (docs/design/neon-resolution-scale-plan.md section 7, build AB). Do not
         // merge them.
         const char *noGlow = "the glow is not drawn";
@@ -96,11 +96,9 @@ namespace EdgeLighting
 
     bool NeonPrograms::EnsureGlowCoverProgram()
     {
-        // Built on first use: a large program (~10 ms on an AMD Radeon Pro 5300M)
-        // that a uniformly lit ring never needs.
-        //
-        // The shared vertex shader over the NDC quad, the fragment shader keyed off
-        // gl_FragCoord, as in the emission pre-pass.
+        // Built on first use: a large program that a uniformly lit ring never
+        // needs. The shared vertex shader over the NDC quad, keyed off
+        // gl_FragCoord.
         return ensureProgram(glowCover, ShaderSource::NEON_GLOW_COVER_FRAG_SRC, "NeonRenderer.GlowCover",
                              PROGRAM_GLOW_COVER, BLOCK_SEGMENT | BLOCK_ARC, "a partly lit ring will draw no glow",
                              [this](ShaderProgram &p) { glowCoverUniforms = NeonUniforms::GlowCover::Link(p); });

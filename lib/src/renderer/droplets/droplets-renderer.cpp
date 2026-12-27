@@ -20,16 +20,16 @@ namespace EdgeLighting
             LOG_E("Failed to compile/link DropletsRenderer shaders.");
             return false;
         }
-        // mCurrentConfig is whatever the last OnConfigChanged left, usually the
-        // host's real config: the effect calls it on registration.
+        // Usually the host's real config: the effect calls OnConfigChanged on
+        // registration.
         setupGeometry(mCurrentConfig);
         return true;
     }
 
     void DropletsRenderer::Update(const FrameContext &ctx)
     {
-        // The field's time, every frame, so a speed that moves while the layer
-        // is off is integrated as it moved; Render reads it again.
+        // The field's time, every frame, so a speed that moves while the layer is
+        // off is still integrated; Render reads it again.
         advanceDropTime(ctx.clockTime, mCurrentConfig);
     }
 
@@ -42,7 +42,6 @@ namespace EdgeLighting
 
     void DropletsRenderer::Render(const FrameContext &ctx)
     {
-        // Settings arrive through OnConfigChanged only (see BaseRenderer).
         const Config &config = mCurrentConfig;
         const int viewportWidth = ctx.viewportSize.x;
         const int viewportHeight = ctx.viewportSize.y;
@@ -80,9 +79,8 @@ namespace EdgeLighting
         mUniforms.rectCenter.Set(rectCenter);
         mUniforms.viewportOrigin.Set(glm::vec2(ctx.viewportOrigin));
         mUniforms.cornerRadius.Set(GeometryUtils::GetEffectiveCornerRadius(shape.geometry));
-        // The field's own time, the speed integrated (mDropTime) and wrapped in
-        // double before it becomes a float: see DROPLET_HASH_ROWS for why the wrap
-        // leaves no seam.
+        // The speed integrated (mDropTime) and wrapped in double before it becomes
+        // a float; see DROPLET_HASH_ROWS for why the wrap leaves no seam.
         const double dropTime = advanceDropTime(ctx.clockTime, config);
         mUniforms.dropTime.Set(static_cast<float>(dropTime));
         mUniforms.amount.Set(config.droplets.amount);
@@ -132,13 +130,11 @@ namespace EdgeLighting
 
     bool DropletsRenderer::setupShaders()
     {
-        // Reuses the shared vertex shader (uMVP + aPos -> vPos) so the
-        // pane quad lives in the same rect-local space as the glow quad.
+        // The shared vertex shader, so the quad is in rect-local space like the
+        // glow's.
         mShaderProgram = ShaderProgram(ShaderSource::QUAD_VERT_SRC,
                                        ShaderSource::DROPLETS_FRAG_SRC,
                                        "DropletsRenderer");
-        // Resolved once per link; a program that failed to build gives null
-        // handles that ignore every write.
         mUniforms = Uniforms{mShaderProgram.Resolve<glm::mat4>("uMVP"),
                              mShaderProgram.Resolve<glm::vec2>("uRectSize"),
                              mShaderProgram.Resolve<glm::vec2>("uRectCenter"),
@@ -158,11 +154,8 @@ namespace EdgeLighting
     void DropletsRenderer::setupGeometry(const Config &config)
     {
         // A RING of four strips round the band, in rect-local px centred on the
-        // origin (DropletsBand::BuildBandStrips): the band hugs the perimeter, so a
-        // fullscreen quad would spend almost every fragment on a discard.
-        //
-        // Measured on an 800x600 rect in a 1600x1200 viewport, for a band of ~100k
-        // px: ~1.9M fragments for a fullscreen quad, ~140k for the ring.
+        // origin (DropletsBand::BuildBandStrips): a fullscreen quad would spend
+        // almost every fragment on a discard.
         const std::vector<float> strips = DropletsBand::BuildBandStrips(config);
         mVertexCount = static_cast<int>(strips.size() / 2);
         mVertexArray.SetVertexData(strips.data(), strips.size() * sizeof(float));

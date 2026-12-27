@@ -25,9 +25,8 @@ precision highp float;
 
 // --- A cheaper two-argument atan ----------------------------------------
 // An octant-reduced minimax polynomial in place of the driver's atan(y, x), the
-// shading's hottest transcendental: 1.07-1.11x on animated frames on an AMD Radeon
-// Pro 5300M. Its error is at most 1.7e-6 rad. Undefined only where atan(y, x) is
-// (both zero), where it returns 0.
+// shading's hottest transcendental. Its error is at most 1.7e-6 rad. Undefined
+// only where atan(y, x) is (both zero), where it returns 0.
 //
 // Measure on each target GPU before trusting the gain.
 float minimaxAtan(float y, float x) {

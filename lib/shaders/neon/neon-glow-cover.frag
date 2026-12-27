@@ -89,8 +89,8 @@ uniform int   uBakeArcs;       ///< 1 to integrate the arcs (.r / .g); 0 when on
 uniform int   uBakeSegments;   ///< 1 to integrate the segments (.b / .a); 0 when only the arcs changed, likewise.
 uniform int   uBakeTarget;     ///< 0 the main table (all four channels); 1 the segment table (the segments' two, on .r / .g).
 
-// See neon.frag's copies: the abutment bits pick each endpoint's feather
-// direction. Values are 0..7, all exact in a float.
+// As arcTailAbut / arcHeadAbut in neon-shade.glsl, which says what uArcs[].w
+// packs.
 float coverTailAbut(float flags) { return mod(floor(flags * 0.5), 256.0) / 255.0; }
 float coverHeadAbut(float flags) { return floor(flags / 512.0) / 255.0; }
 
@@ -198,8 +198,7 @@ vec2 linearMass2(float q0, float q1, float v0, float v1, float x, float cH, floa
 // left. The feather cap (ARC_FEATHER_MAX_SHARE) keeps b <= c.
 //
 // ONE linearMass2 in a loop whose bound comes from the data, so it is not unrolled:
-// every inlined copy is compile time on the first frame that bakes (three copies
-// cost ~20 ms on an AMD Radeon Pro 5300M).
+// every inlined copy is compile time on the first frame that bakes.
 vec2 trapezoidMass2(float a, float b, float c, float d, float len, float x, float cH, float cB) {
     vec2 mass  = vec2(0.0);
     int  spans = (d > a) ? 3 : 0;
@@ -271,7 +270,7 @@ vec2 arcsOnPiece(vec2 place, float len, float x, float cH, float cB, vec2 total)
 
 // --- The segments ------------------------------------------------------
 // 16-point Gauss-Legendre on [-1, 1], positive half; the rule is symmetric. Not 8:
-// that read 3 levels off a long, bright segment.
+// that is visibly off on a long, bright segment.
 const vec4 GL16_X0 = vec4(0.0950125098376374, 0.2816035507792589, 0.4580167776572274, 0.6178762444026438);
 const vec4 GL16_X1 = vec4(0.7554044083550030, 0.8656312023878318, 0.9445750230732326, 0.9894009349916499);
 const vec4 GL16_W0 = vec4(0.1894506104550685, 0.1826034150449236, 0.1691565193950025, 0.1495959888165767);

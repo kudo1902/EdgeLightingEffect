@@ -29,9 +29,7 @@ precision highp float;
 //
 // Both have to stay continuous through the corners, so neither may read the SDF's
 // GRADIENT: it flips 90 degrees over about a pixel along a corner's inner diagonal,
-// and anything derived from it inherits a hard seam. @ref BandAcross samples the
-// field at the point of interest, and the orientation mix reads per-axis face
-// distances.
+// and anything derived from it inherits a hard seam.
 //
 // Drops are self-lit: a transparent body, a crescent rim and a specular dot. No
 // framebuffer capture and no refraction, which is invisible over the smooth glow
