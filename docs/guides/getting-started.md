@@ -1,7 +1,7 @@
 # Getting started
 
-From an empty project to a glowing rectangle, then the three things most hosts
-do next: place shapes, change the look, animate it. What each field does to the
+From an empty project to a glowing rectangle, then how the config works and the
+things most hosts do next: place shapes, change the look, animate it, combine layers. What each field does to the
 picture is in [`effect-reference.md`](effect-reference.md); how the library works
 inside is in [`implementation.md`](implementation.md).
 
@@ -107,13 +107,55 @@ You should see a rainbow outline whose colours move around it.
   framebuffer that is bound, and sets the viewport. To draw into part of a
   target, use the overload that takes a framebuffer, an origin and a size.
 
-## 3. Place shapes
+## 3. How the config works
+
+`Config` is a plain struct that describes the whole picture. It has one part per
+layer, plus the shapes they share:
+
+| Part | What it holds |
+| ---- | ------------- |
+| `shapes` | the outlines the layers follow |
+| `neon` | the glow: its switch, its resolution, and a list of rects, each with its own look |
+| `droplets` | rain drops in a band along a shape's edge |
+| `lensFlare` | a sun that rides a shape's edge, with its rays and ghosts |
+| `spotlight` | a list of lamps, placed anywhere |
+| `debug` | overlays for inspecting the rest |
+
+You never talk to a layer directly. Copy the config, edit the copy and set it back:
+
+```cpp
+EdgeLighting::Config config = effect.GetConfig(); // a copy
+config.neon.enable = true;
+config.droplets.enable = true;
+config.droplets.amount = 0.9f;
+effect.SetConfig(config);
+```
+
+What happens to it then:
+
+1. **`SetConfig` cleans it.** NaN becomes the default, out-of-range values are
+   clamped, and a reference to a shape that does not exist becomes 0. So `GetConfig`
+   can return something other than what you set.
+2. **It becomes the base config**, what `GetConfig` returns.
+3. **The active config is built from it**: the base plus whatever the attached
+   animations write. `Update` rebuilds it every frame, and `GetActiveConfig` returns it.
+4. **If the active config changed, every layer is told.** If not, nothing happens, so
+   setting the same config every frame is cheap.
+
+- The change shows at the next `Render`. New neon colours fade in over
+  the rect's `colorTransitionDuration`, 0.3 seconds by default; 0 switches at once.
+- Editing your copy does nothing until you call `SetConfig`.
+- Start from `GetConfig`, not `GetActiveConfig`, or you bake the animations' current
+  values into your base.
+- `SetConfig` is refused inside an animation's callback. Call it after `Update`.
+
+## 4. Place shapes
 
 A shape is an outline: its rectangle, corner radius, and which side glows.
 Shapes live in `Config::shapes`, and each layer names the one it follows by id.
 A default config has one shape, id 1, and one neon rect on it.
 
-To change something later, copy the config, edit the copy and set it back:
+Change the first shape, then add a second one with its own neon:
 
 ```cpp
 EdgeLighting::Config config = effect.GetConfig();
@@ -147,17 +189,35 @@ effect.SetConfig(config);
 | debug box | `debug.shape` |
 | spotlight | `spotlight.clipShape`, only while `spotlight.clipFollowsShape` is on |
 
-- Id 0, or an id no shape has, means the first shape.
 - Several layers or rects may share a shape; moving it moves them all.
 - `enable = false` on a shape hides everything on it, except that a spotlight
   clip keeps clipping.
 - There can be at most 8 shapes (`MAX_SHAPES`) and 16 neon rects
   (`MAX_NEON_RECTS`).
 
+### Why ids start at 1
+
+Id 0 is reserved: on a layer it means "no particular shape, use the first one", and
+it is the default. If a shape could have id 0, a layer left unset would look the same
+as one that chose that shape.
+
+| A layer's shape id | What it follows |
+| ------------------ | --------------- |
+| 0 (default) | whichever shape is first in the list |
+| 1 | the shape whose id is 1, wherever it is in the list |
+| 7, when no shape has id 7 | the first shape, as a fallback |
+
+An id is a name, not a position: `shapes[0]` is the first slot, and in a default
+config the shape in it has id 1. Reorder the list and a layer on id 1 stays with its
+shape, while a layer on id 0 moves to the new first one.
+
+With one shape, leave every layer's id at 0. With several, give each shape a unique
+id from 1 up and set the id on each layer.
+
 Every shape field is in
 [`config-reference.md`](config-reference.md#shape-and-rectgeometry).
 
-## 4. Change the look
+## 5. Change the look
 
 Each neon rect has its own look:
 
@@ -171,11 +231,10 @@ rect.hueRotationRate = 0.0f;
 effect.SetConfig(config);
 ```
 
-`SetConfig` clamps out-of-range values, so `GetConfig` can return something
-other than what you set. For ready-made looks, see the recipes in
+For ready-made looks, see the recipes in
 [`effect-reference.md`](effect-reference.md#4-common-recipes).
 
-## 5. Animate it
+## 6. Animate it
 
 Include `animation/animation-recipes.h`, attach an animation once and play it.
 `Update` does the rest:
@@ -190,7 +249,60 @@ An animation writes on top of your config, never into it: `GetConfig` returns
 what you set, `GetActiveConfig` what is drawn. A neon animation drives rect 0
 unless you call `SetNeonTarget(index)`. `Detach` removes it.
 
-## 6. If nothing shows
+## 7. How the layers combine
+
+Layers do not read each other's settings. They meet in three ways: a shared shape,
+the order they are drawn in, and the neon's image.
+
+**A shared shape.** Layers that name the same shape stay lined up: move the shape,
+from your code or with an animation, and they all move. Turning one layer on or off
+does not affect another.
+
+**The order they are drawn in.** Each layer blends over the ones before it. The
+default order, bottom first:
+
+| Layer | How it lands on what is below |
+| ----- | ----------------------------- |
+| neon | covers it where the glow is bright, adds to it where the glow is dim |
+| droplets | the drops cover it, the gaps between them leave it alone |
+| lens flare | covers it at the bright core, adds to it in the faint ghosts |
+| spotlight | only brightens, and less the brighter it already is |
+| debug | the box, strip and buffer view replace it; the stop dots cover it |
+
+So the default order puts drops on top of the glow, and light on top of both. To
+change it, list every layer you added exactly once, bottom first. With only these
+three added:
+
+```cpp
+using EdgeLighting::RendererLayer;
+using EdgeLighting::ToId;
+effect.SetLayerOrder({ToId(RendererLayer::LENS_FLARE), // now under the glow
+                      ToId(RendererLayer::NEON),
+                      ToId(RendererLayer::DROPLETS)});
+```
+
+A list that misses a layer or repeats one is refused and changes nothing. A neon rect
+with `opaqueMode` set also paints a solid fill, which hides the layers below the neon
+where it reaches; `OpaqueMode::ALL` fills the whole viewport.
+
+**The neon's image.** Every frame has two steps: all layers first draw what they need
+offscreen, then all of them draw onto your framebuffer in order. The neon's glow image
+is therefore ready before any layer is drawn, whatever the order. Of the built-in
+layers only debug reads it, for `debug.showSharedBuffer`; your own renderer can too
+([internals](internals.md#shared-buffers)).
+
+Two exceptions to "layers do not read each other's settings":
+
+- **Debug** reads the neon rect that `debug.rect` picks, to draw its colour strip and
+  stop dots. Both go away when the neon is off; the box stays.
+- **`debug.opaqueOnly`** is read by the neon: it draws only the solid fill, even with
+  `debug.enable` off.
+
+Within the neon, up to 16 rects are drawn back to front in list order. Where glows
+overlap, those of the backmost four add up as light, and later ones are drawn over
+them.
+
+## 8. If nothing shows
 
 - `config.neon.enable` is still `false`, its default.
 - The layer was never added with `AddRenderer`, or failed to initialise: check

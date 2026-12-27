@@ -36,7 +36,7 @@ pass and shader stage, with renders from the library itself.
 
 | document | what it is |
 | -------- | ---------- |
-| [`getting-started.md`](guides/getting-started.md) | For a host: link the library, draw a first frame, place shapes, change the look, animate it. |
+| [`getting-started.md`](guides/getting-started.md) | For a host: link the library, draw a first frame, how the config works, place shapes, change the look, animate it, how the layers combine. |
 | [`implementation.md`](guides/implementation.md) | The library's structure and the per-frame flow. Start here. |
 | [`internals.md`](guides/internals.md) | Every mechanism, what enforces it and what must change with it, a section each. The long form of `CLAUDE.md`'s rules; read a section before changing the code it covers. |
 | [`neon-onboarding-guide.md`](guides/neon-onboarding-guide.md) | The long on-ramp: GPU concepts, then the neon field by field, pass by pass, shader by shader. Ends with pitfalls, recipes and exercises. |
