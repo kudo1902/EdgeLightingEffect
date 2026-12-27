@@ -5,6 +5,21 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-27 - Comments cleaned up, and the review's findings fixed
+
+The comments and Doxygen of `lib/`, `tests/`, `tools/` and `cmake/` are shorter: they keep
+the rule, the reason and what must change together, and drop history and repetition. The
+code with its comments stripped did not move, nor did the generated shaders.
+
+The read that went with it found V44 and I147 to I153, all fixed
+([`review-findings.md`](review-findings.md#items-i147-to-i153-and-v44-the-2026-12-27-review)).
+What a host sees is in
+[upgrade notes section 32](../guides/upgrade-notes.md#32-an-hsv-blend-across-red-and-three-small-fixes-2026-12-27).
+
+ctest passes 710/710. `context-loss`, `shared-buffer`, `wrap`, `check` and
+`animation-target` pass; all 133 presets and the 306 images of the cover set are identical
+to a build of `9a0a8a1e`, so none of them showed the magenta texel (V44).
+
 ## 2026-12-26 - Sampler precision on ES, and one effect per animation
 
 V39 and I92 are fixed and I13 is closed as already fixed

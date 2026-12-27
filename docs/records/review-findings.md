@@ -45,7 +45,7 @@ old fork survived.
 | open | V9, V16, V18, V29, I18, I82, I83, I84, I88 |
 | open by decision - documented, audited or a known limit | V5, I5, I8, I25, I28, V17, I146 |
 | closed with the C ABI (removed 2026-12-20) | I91, I114 |
-| fixed or changed | every other V, I and R item, through the forty-second pass. V39 still wants a look on a device |
+| fixed or changed | every other V, I and R item, through the forty-third pass. V39 still wants a look on a device |
 
 The R items come from a re-read after the V and I fixes landed - see
 Second pass. V8 and V9 come from a later read of
@@ -716,6 +716,30 @@ went with the C ABI. V39, from the same pass, was closed later, below.
 - **I130** (LOW) - FIXED (504f275..3823727, C++ only: 64-bit versions, `Mesh::Upload` and `SetParams` bump only on a change, the segment table released on a failed fill, capture checks the context generation, `localtime_r`, `FormatString` never throws, the spotlight's latch, `textureLod` in the emission pass, no `atan(0, 0)` at the sun, an overflowing composed channel dropped, a NaN fade time shows the target, a fade dropped when the clock is sought before its start - the real V34 defect, the seed itself was right - duplicate shape ids renumbered, the equality derivation keyed by offset. Already fixed: the moved-from texture, `AlternatingSign`, the `neon-blit.frag` comment. Skipped: the C-only items, since the C ABI is deprecated) - twenty small items, listed in the report so they are not
   found again.
 
+### Items I147 to I153 and V44 (the 2026-12-27 review)
+
+*From the forty-third pass, a full read of `9a0a8a1e` alongside a cleanup of its
+comments.* V44 and I147 to I150 were reproduced; I151 and I152 are gate faults found
+by reading. Next free ids: I154, V45.
+
+- **V44** (MEDIUM) - FIXED - an HSV blend across red could bake one magenta texel: a hue
+  a hair below 0 rounds up to a whole lap, and `HsvToRgb` took sector 6 for sector 5.
+  Half of the mirrored pairs (`{0: (1, g, 0)}, {0.5: (1, 0, g)}`) hit it.
+- **I147** (LOW) - FIXED - `MakeArcWipe` drew nothing when `endPos` was more than a lap
+  behind `startPos`: it unwrapped by one lap only, so the length came out negative.
+- **I148** (LOW) - FIXED - `AnimationGroup::Reset` wrote every child twice, so an `ADD` of
+  5 added 10.
+- **I149** (LOW) - FIXED - `SetConfig` replaced a NaN colour in a rect's stop by the
+  default ring's red, not the white an arc's or a segment's stop takes.
+- **I150** (LOW) - FIXED - erasing, or shrinking away, a hand-made copy of a shape sent
+  the references to its id to the first shape though the original was still there.
+- **I151** (MEDIUM, tool) - FIXED - `context-loss` did not track `glBindSampler`, and after
+  a second loss it still took the first new context's names for live ones.
+- **I152** (LOW, tools) - FIXED - faults that passed: `neon-guide-figures` and `presets
+  generate` ignored failed writes, `check-doc-links.py` a failed `git ls-files`; and
+  `diff` failed two black images. `shared-buffer` misnamed its third scene.
+- **I153** (LOW, tests) - FIXED - nine tests could not fail for what their name says.
+
 ### V39, I92 and I13, closed on 2026-12-26
 
 - **V39** (HIGH, never observed) - FIXED, **not yet seen on a device** - GLSL ES
@@ -735,7 +759,7 @@ went with the C ABI. V39, from the same pass, was closed later, below.
 
 *From the forty-second pass, a read of `8262c0e8` with a sanitizer fuzzer (410 seeds)
 and every GL gate, all of which passed.* All were reproduced; I146 is open by
-decision. Next free ids: I147, V44.
+decision. (Next free ids: see the 2026-12-27 review below.)
 
 - **V42** (HIGH) - FIXED (23c438b9) - an arc whose `start` was negative, or whose
   `start + length` passed 2, went partly or wholly dark: `arcInside` in the emission

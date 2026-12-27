@@ -1169,3 +1169,16 @@ and arguments. What changes:
 - **On GLSL ES, every program sets `precision highp sampler2D`.** Nothing changes on
   desktop. Check the glow and the frame time on your device: the tables were read at
   whatever `lowp` means there.
+
+## 32. An HSV blend across red, and three small fixes (2026-12-27)
+
+**Nothing to do.** What changes:
+
+- **An HSV gradient that crosses red no longer has a magenta texel in it.** RGB and HSL
+  gradients draw as before.
+- **`MakeArcWipe` takes positions any number of laps apart.** With `endPos` more than a
+  lap behind `startPos` it drew nothing.
+- **`AnimationGroup::Reset` writes each child once.** An `ADD` or `MULTIPLY` child was
+  applied twice.
+- **`SetConfig` turns a NaN colour in a rect's stop into white**, as it does in an arc's
+  or a segment's. It became the default ring's red.
