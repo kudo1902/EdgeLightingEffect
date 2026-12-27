@@ -161,7 +161,7 @@ namespace EdgeLighting
     /// position: 1 = full brightness (default), 0 = no line there. It does NOT
     /// reach the halo or the bloom, which scale with a gathered coverage the
     /// emission table builds without alpha - an alpha-0 stretch keeps its full
-    /// glow (V18 in docs/records/review-findings.md, open). To dim the glow along part
+    /// glow (open, see docs/records/review-findings.md). To dim the glow along part
     /// of the ring, gate it with arcs or an arc's intensity instead. It interpolates linearly between stops in every
     /// @ref BlendSpace (the hue-space conversions apply to @c .rgb only).
     typedef struct ColorStop
@@ -199,7 +199,7 @@ namespace EdgeLighting
         /// hands ids out, one past the highest live). LAST member on purpose: the
         /// aggregate initialisers that name the render fields positionally stay valid.
         /// 0 means "no identity yet" (a hand-built element); never matched by a lookup.
-        /// Compared by operator== (the table derives it) but never read by the renderer.
+        /// Compared by operator== but never read by the renderer.
         uint32_t id = 0;
 
         /// Derived from the field table (config/config-fields.h), defined in config-equality.cpp.
@@ -217,7 +217,7 @@ namespace EdgeLighting
     /// dropping one arc's intensity to 0 leaves the others unaffected.
     ///
     /// If @c colorStops is empty, the arc inherits the base gradient at its
-    /// current perimeter samples, matching the pre-multi-arc behaviour.
+    /// current perimeter samples.
     typedef struct Arc
     {
         float start = 0.0f;     ///< Arc start in [0, 1) perimeter position.

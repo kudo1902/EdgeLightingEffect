@@ -81,8 +81,8 @@
 /// the RGB vector is scaled by a C1 Reinhard shoulder on its brightest channel,
 /// so a hot lamp keeps its hue rather than clipping to white. 0.30 keeps a
 /// driven lamp from streaking down the beam, at the cost of a dimmer pinpoint
-/// at low intensity. Per lamp: the renderer's SCREEN blend bounds their sum
-/// (V12a). Shader only, and safe: it only scales down, far above the
+/// at low intensity. Per lamp: the renderer's SCREEN blend bounds their sum.
+/// Shader only, and safe: it only scales down, far above the
 /// visibility floor. 1.0 disables it. Notes: "Highlight knee".
 #define SPOT_HIGHLIGHT_KNEE       0.30
 

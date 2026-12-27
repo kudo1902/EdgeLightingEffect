@@ -1,10 +1,11 @@
 #ifndef _NEON_GEOMETRY_H_
 #define _NEON_GEOMETRY_H_
 
-// The neon's pure CPU helpers. No GL call, so a CPU test can hold them. Three files:
+// The neon's pure CPU helpers. No GL call, so a CPU test can hold them. Four files:
 // this one, the rules the others derive from, the light blocks and the per-frame
-// predicates; neon-geometry-glow.h, how far the light reaches; and
-// neon-geometry-regions.h, where the buffers sit and what the quads cover.
+// predicates; neon-geometry-glow.h, how far the light reaches;
+// neon-geometry-regions.h, where the buffers sit and what the quads cover; and
+// neon-glow-cover-layout.h, the glow coverage table.
 
 #include "renderer/neon/neon-rect-types.h"
 #include "renderer/neon/neon-tuning.h"
@@ -21,12 +22,10 @@ namespace EdgeLighting
     namespace NeonGeometry
     {
         // --- Rules every helper shares -----------------------------------------
-        // The rules every other NeonGeometry header derives from: where a cutoff's
-        // fade starts and ends (the shaders' own rule, mirrored), the safety margins
-        // on the bounds built from them, whether the opaque fill covers the viewport,
-        // and the clamps on the resolution scale and the sample count that every pass
-        // must read the same way. Also names NeonDetail's value types unqualified for
-        // the rest of the family.
+        // Where a cutoff's fade starts and ends (the shaders' own rule, mirrored), the
+        // safety margins on bounds built from them, whether the opaque fill covers the
+        // viewport, and the clamps every pass must apply the same way to the
+        // resolution scale and sample count.
 
         // The value types neon-rect-types.h declares, unqualified for the family.
         using NeonDetail::Annulus;
@@ -51,9 +50,8 @@ namespace EdgeLighting
 
         /// The distance where a cutoff's fade ends and the layer is gone, for a shader
         /// that floors the fade's width at @p floorPx. Every CPU bound derived from a
-        /// cutoff asks this, so the geometry follows the shaders' own rule: the fade's
-        /// midpoint is @c size + softness/2, and the floored width is laid
-        /// symmetrically about it.
+        /// cutoff asks this: the fade's midpoint is @c size + softness/2, and the
+        /// floored width is laid symmetrically about it.
         ///
         /// @p floorPx is nominal: where the shader floors at fwidth(d) it is 1 px on a
         /// straight edge and up to 1.41 on a diagonal, so callers add slack.
@@ -124,10 +122,9 @@ namespace EdgeLighting
         }
 
         // --- Light blocks ------------------------------------------------------
-        // The CPU mirrors of the neon's std140 light blocks (SegmentBlock,
-        // LoopSamplesBlock, ArcBlock) and the functions that pack them, the arcs'
-        // abutment flags included. The layout must match the GLSL to the byte, which
-        // the static_asserts below pin.
+        // CPU mirrors of the std140 light blocks (SegmentBlock, LoopSamplesBlock,
+        // ArcBlock) and the functions that pack them. The layout must match the GLSL to
+        // the byte, which the static_asserts pin.
 
         /// CPU mirror of the std140 `SegmentBlock`.
         typedef struct SegmentBlockData
@@ -240,8 +237,7 @@ namespace EdgeLighting
         }
 
         /// The std140 SegmentBlock for @p segments: (position, invSigma, boost,
-        /// hasStops) each. The upload and the coverage table's dirty pieces both use
-        /// it, so they describe one block.
+        /// hasStops) each. The upload and the coverage table's dirty pieces both use it.
         inline SegmentBlockData PackSegmentBlock(const std::vector<SegmentBoost> &segments)
         {
             SegmentBlockData block = {};
@@ -274,11 +270,8 @@ namespace EdgeLighting
         }
 
         // --- Predicates --------------------------------------------------------
-        // Per-frame decisions on a config: the drawn corner radius and perimeter,
-        // whether the coverage table or the perimeter position is read at all, whether
-        // the shading factors into a field, and the scale the gather runs at. Each
-        // predicate is the ONE test both the CPU schedule and the shader's uniform
-        // take, so the two cannot disagree.
+        // Per-frame decisions on a config. Each predicate is the ONE test both the CPU
+        // schedule and the shader's uniform take, so the two cannot disagree.
 
         /// The corner radius the shaders draw, in full-res px: the effective
         /// radius, clamped to half the shorter side as neon-common.glsl's

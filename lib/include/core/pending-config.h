@@ -8,7 +8,7 @@
 
 namespace EdgeLighting
 {
-    /// @brief Hands a @ref Config from any thread to the one that owns the effect.
+    /// Hands a @ref Config from any thread to the one that owns the effect.
     ///
     /// An effect belongs to one thread, and calling @c SetConfig from another is a
     /// data race. A host whose settings live elsewhere (a UI thread) posts them
@@ -34,7 +34,7 @@ namespace EdgeLighting
         PendingConfig(const PendingConfig &) = delete;
         PendingConfig &operator=(const PendingConfig &) = delete;
 
-        /// @brief Leave @p config for the next @ref Take. Any thread.
+        /// Leave @p config for the next @ref Take. Any thread.
         /// @param config The whole configuration. Move it in to save a copy.
         void Post(Config config)
         {
@@ -46,7 +46,7 @@ namespace EdgeLighting
             // The replaced config is freed here, after the lock is released.
         }
 
-        /// @brief The newest config posted since the last call, or nothing.
+        /// The newest config posted since the last call, or nothing.
         /// Empties the slot, so call it where @c SetConfig is allowed: a config
         /// taken inside a renderer's or an animation's callback is refused there,
         /// and lost.

@@ -44,9 +44,7 @@ namespace EdgeLighting
 
     protected:
         BaseLUT() = default;
-        /// See the class comment.
-        ~BaseLUT() = default;
-
+        ~BaseLUT() = default; // Protected and non-virtual: see the class comment.
         // Declaring the destructor suppresses these, and Texture2D is move-only.
         BaseLUT(BaseLUT &&) noexcept = default;
         BaseLUT &operator=(BaseLUT &&) noexcept = default;
@@ -111,8 +109,7 @@ namespace EdgeLighting
         /// reallocation.
         int mTextureWidth = 0;
         int mTextureHeight = 0;
-        /// The wrap last set; 0, no valid wrap, before the first upload. Every LUT
-        /// today keeps one wrap for life.
+        /// The wrap last set; 0, no valid wrap, before the first upload.
         GLint mTextureWrapS = 0;
     };
 

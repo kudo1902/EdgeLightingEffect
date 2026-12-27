@@ -13,10 +13,9 @@ namespace EdgeLighting
     namespace GeometryUtils
     {
         /// The corner radius the geometry can carry: @c geom.cornerRadius clamped to
-        /// [0, min(halfWidth, halfHeight)]. A larger radius turns `sdRoundBox` into
-        /// a lens with cusps, which once made the SDF and the perimeter walk describe
-        /// two shapes. Every consumer applies this clamp; the perimeter walk below
-        /// spells it inline as `min(r, min(halfW, halfH))` - change one, change both.
+        /// [0, min(halfWidth, halfHeight)]. A larger radius turns `sdRoundBox` into a lens with
+        /// cusps. Every consumer applies this clamp; the perimeter walk below spells it inline as
+        /// `min(r, min(halfW, halfH))` - change one, change both.
         inline float GetEffectiveCornerRadius(const RectGeometry &geom)
         {
             float halfMin = std::min(geom.width, geom.height) * 0.5f;
@@ -25,14 +24,9 @@ namespace EdgeLighting
 
         namespace Detail
         {
-            /// Fraction of the way along a perimeter span, guarding the spans
-            /// that can legitimately collapse to zero length: a full stadium
-            /// (cornerRadius == halfW or halfH) has no straight run on two of
-            /// its sides, and a zero-width or zero-height rect degenerates
-            /// further still. The `dist <= len` tests below still enter such a
-            /// span when dist is 0, so an unguarded divide yields 0/0 = NaN and
-            /// poisons every consumer of the point. Both endpoints of a
-            /// zero-length span are the same point, so 0 is the right answer.
+            /// Fraction of the way along a perimeter span. Spans can be zero length (a stadium
+            /// side, a zero-size rect) and are still entered at dist 0: 0/0 would be NaN, and both
+            /// ends are one point, so 0 is right.
             inline float SafeFrac(float dist, float len)
             {
                 return len > 0.0f ? dist / len : 0.0f;
@@ -328,14 +322,10 @@ namespace EdgeLighting
             return AppToLocal(appPts, geom.width * 0.5f, geom.height * 0.5f);
         }
 
-        /// Position of the lens-flare sun in gl_FragCoord pixels (origin
-        /// bottom-left, +Y up) for a full-resolution viewport.
-        ///
-        /// The sun rides the rect perimeter at @c LensFlareConfig::perimeterPosition,
-        /// pushed out from the rect by @c perimeterOffset. Shared by both
-        /// lens-flare renderers so the sun lands in the identical spot; the
-        /// half-res variant scales the result into its FBO by multiplying by its
-        /// resolution scale.
+        /// Position of the lens-flare sun in gl_FragCoord pixels (origin bottom-left, +Y up) for
+        /// a full-resolution viewport: on the rect perimeter at
+        /// @c LensFlareConfig::perimeterPosition, pushed out by @c perimeterOffset. A caller
+        /// drawing into a scaled buffer multiplies the result by its scale.
         inline glm::vec2 GetSunFragPosition(const LensFlareConfig &lensFlare,
                                             const RectGeometry &geom,
                                             int viewportWidth,
@@ -346,12 +336,9 @@ namespace EdgeLighting
             float halfW = geom.width * 0.5f;
             float halfH = geom.height * 0.5f;
 
-            // Sample the OFFSET rounded rect itself (half extents grown by the offset,
-            // radius r + offset, clamped at 0) rather than pushing base-rect samples
-            // along a normal: the position then advances by arc length along the path
-            // the sun travels, so it keeps a constant speed through the corners instead
-            // of whipping round them, jumping a sharp corner or backtracking through a
-            // cusp when the offset is below -r.
+            // Sample the offset rounded rect itself (half extents and radius grown by the
+            // offset), not base samples pushed along a normal: the sun then moves at constant
+            // speed through corners, without jumping or backtracking.
             RectGeometry offsetGeom = geom;
             float radius = GetEffectiveCornerRadius(geom);
             offsetGeom.width = std::max(geom.width + 2.0f * lensFlare.perimeterOffset, 0.0f);

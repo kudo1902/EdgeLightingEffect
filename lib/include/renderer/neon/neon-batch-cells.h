@@ -10,9 +10,9 @@
 
 /// @file
 /// The summed frame's blit, cut on the CPU into rectangles whose pixels all
-/// need the same work: those one rect can answer for alone take its ordinary
-/// blit, and only the rest, usually a small part, take neon-batch-blit.frag,
-/// which costs several times as much a pixel.
+/// need the same work: those one rect can answer for take its ordinary blit,
+/// and only the rest, usually a small part, take the costlier
+/// neon-batch-blit.frag.
 
 namespace EdgeLighting
 {

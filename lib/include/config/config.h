@@ -17,9 +17,7 @@
 
 namespace EdgeLighting
 {
-    // -----------------------------------------------------------------------
-    // Top-level configuration
-    // -----------------------------------------------------------------------
+    // --- Top-level configuration ---
 
     /// The shapes of a default @ref Config "Config": ONE, of id 1 and every default.
     inline std::vector<Shape> DefaultShapes()
@@ -138,7 +136,8 @@ namespace EdgeLighting
         }
 
         /// Whether the neon glow is on at all: the layer's switch AND some drawn
-        /// rect that is on itself and sits on a shape that is on. What "the glow is visible" means for the debug overlays.
+        /// rect that is on itself and sits on a shape that is on. What "the glow
+        /// is visible" means for the debug overlays.
         bool IsAnyNeonEnabled() const
         {
             if (!neon.enable)

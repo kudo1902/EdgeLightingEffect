@@ -250,10 +250,9 @@ namespace EdgeLighting
             return SortStops(std::move(stops));
         }
 
-        /// Sample a cyclic stop ring at perimeter position @p pos: past the last stop
-        /// it wraps to the first. For @c NeonRectConfig::colorStops. The rows of an arc
-        /// or a segment are spans, not rings: @ref SampleSpan. Using the wrong one is
-        /// silent.
+        /// Sample a cyclic stop ring at perimeter position @p pos: past the last stop it wraps
+        /// to the first. For @c NeonRectConfig::colorStops. The rows of an arc or segment are
+        /// spans, not rings (@ref SampleSpan); using the wrong one is silent.
         ///
         /// Returns straight RGBA; do not premultiply. Alpha scales the emission, and
         /// the shader normalises the gathered colour, which would divide it back out.

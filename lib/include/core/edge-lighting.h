@@ -15,7 +15,7 @@ namespace EdgeLighting
     class AnimationManager;
     class GLState;
 
-    /// @brief The effect: the host's one object.
+    /// The effect: the host's one object.
     ///
     /// Owns a base @ref Config (what @ref SetConfig writes), an active one (base
     /// plus animation overlays, what the renderers see - @ref GetActiveConfig),
@@ -37,31 +37,29 @@ namespace EdgeLighting
         EdgeLightingEffect();
         ~EdgeLightingEffect();
 
-        /// @brief Initialise every registered renderer. One that fails is logged,
-        ///        dropped and listed in @ref GetFailedLayers; the rest still run.
-        /// Call it once: a second call re-initialises every renderer (nothing leaks,
-        /// nothing is saved). A renderer added later is initialised by
-        /// @ref AddRenderer itself. Refused, before any GL call, if the host has not
-        /// loaded glad.
+        /// Initialise every registered renderer. One that fails is logged, dropped and listed in
+        /// @ref GetFailedLayers; the rest still run.
+        /// Call it once: a second call re-initialises every renderer (nothing leaks, nothing is
+        /// saved). A renderer added later is initialised by @ref AddRenderer. Refused, before any
+        /// GL call, if the host has not loaded glad.
         /// @returns false if any renderer failed to initialise.
         bool Initialize();
 
-        /// @brief The layers whose @ref BaseRenderer::Initialize returned false,
-        ///        in attempt order: @ref Initialize clears the list and refills
-        ///        it, and an @ref AddRenderer after Initialize appends to it.
-        ///        Refusals (unregistered or duplicate id) are not failures of a
-        ///        layer and are not listed; neither is a lazily built shader
-        ///        that fails at its first draw (that one is only logged).
+        /// The layers whose @ref BaseRenderer::Initialize returned false,
+        /// in attempt order: @ref Initialize clears the list and refills
+        /// it, and an @ref AddRenderer after Initialize appends to it.
+        /// Refusals (unregistered or duplicate id) are not failures of a
+        /// layer and are not listed; neither is a lazily built shader
+        /// that fails at its first draw (that one is only logged).
         const std::vector<RendererId> &GetFailedLayers() const;
 
-        /// @brief Advance animation time and propagate updates to renderers.
+        /// Advance animation time and propagate updates to renderers.
         /// @param deltaTime Seconds since the last frame.
         void Update(float deltaTime);
 
-        /// @brief Render all active renderers in registration order, in two
-        ///        phases: every renderer's offscreen work
-        ///        (BaseRenderer::RenderOffscreen), then every renderer's
-        ///        composite (BaseRenderer::Render).
+        /// Render all active renderers in layer order, in two phases: every renderer's offscreen
+        /// work (BaseRenderer::RenderOffscreen), then every renderer's composite
+        /// (BaseRenderer::Render).
         /// @param viewportWidth  Current framebuffer width in pixels.
         /// @param viewportHeight Current framebuffer height in pixels.
         ///
@@ -72,9 +70,9 @@ namespace EdgeLighting
         /// another viewport sees it replaced.
         void Render(int viewportWidth, int viewportHeight);
 
-        /// @brief As @ref Render(int, int), into the rectangle @p size px at
-        ///        @p origin (window px, y up) of framebuffer @p targetFbo - a panel
-        ///        of a larger target.
+        /// As @ref Render(int, int), into the rectangle @p size px at
+        /// @p origin (window px, y up) of framebuffer @p targetFbo - a panel
+        /// of a larger target.
         /// Binds @p targetFbo, sets the viewport to the rectangle and leaves both
         /// bound. The frame is the one a whole target at origin 0 draws, pixel for
         /// pixel (every shader reading a window position subtracts @p origin); the
@@ -84,8 +82,8 @@ namespace EdgeLighting
         /// @param size      The effect's frame size, px.
         void Render(uint32_t targetFbo, const glm::ivec2 &origin, const glm::ivec2 &size);
 
-        /// @brief The host's GL context was lost, or destroyed and replaced. Call
-        ///        it with no context current, or a dead one.
+        /// The host's GL context was lost, or destroyed and replaced. Call
+        /// it with no context current, or a dead one.
         /// Makes no GL call: it declares every name of the library stale
         /// (@ref GLContext::Lost), so no wrapper ever deletes one - a delete would
         /// land on a live object of the next context that reuses the number - and
@@ -105,10 +103,10 @@ namespace EdgeLighting
         /// itself.
         void OnContextLost();
 
-        /// @brief A new context is current: every renderer remakes its GL objects
-        ///        and is handed the active config with every rebuild gate open, so
-        ///        the frames after it are a fresh effect's at the same config and
-        ///        clock time.
+        /// A new context is current: every renderer remakes its GL objects
+        /// and is handed the active config with every rebuild gate open, so
+        /// the frames after it are a fresh effect's at the same config and
+        /// clock time.
         /// A layer that cannot be rebuilt is dropped and listed in
         /// @ref GetFailedLayers (cleared first). An effect never initialised only
         /// leaves the lost state.
@@ -116,8 +114,8 @@ namespace EdgeLighting
         ///         before it.
         bool OnContextRestored();
 
-        /// @brief Whether @ref Render gives the host's fixed-function state back
-        ///        (default true).
+        /// Whether @ref Render gives the host's fixed-function state back
+        /// (default true).
         /// Every draw applies the whole @ref PipelineState it needs, so the host's
         /// state is never a precondition and the frame is the same either way. On,
         /// @ref Render reads that state once (about 16 queries) and restores it on
@@ -132,8 +130,8 @@ namespace EdgeLighting
         void SetRestoreHostState(bool restore);
         bool GetRestoreHostState() const { return mRestoreHostState; }
 
-        /// @brief Replace the base configuration and notify the renderers if the
-        ///        active one changed.
+        /// Replace the base configuration and notify the renderers if the
+        /// active one changed.
         /// The copy is sanitised (NaN to the default, out-of-range values clamped,
         /// dangling shape ids repointed to 0, duplicate shape ids renumbered) and
         /// @ref GetConfig returns it. Attached animations compose at their current
@@ -141,46 +139,45 @@ namespace EdgeLighting
         /// @param config New base configuration.
         void SetConfig(const Config &config);
 
-        /// @brief The base (authored) configuration.
+        /// The base (authored) configuration.
         const Config &GetConfig() const;
 
-        /// @brief The active (composited) configuration - base + animation overlays.
+        /// The active (composited) configuration - base + animation overlays.
         const Config &GetActiveConfig() const;
 
-        /// @brief Attach a standalone animation to be advanced and composited
-        ///        each @ref Update.
+        /// Attach a standalone animation, advanced and composited each @ref Update.
         /// @return true if it was added. An animation belongs to one effect at a
         ///         time: false, logged, for one attached to another
         ///         (@ref AnimationManager::Attach).
         bool Attach(const AnimationPtr &animation);
 
-        /// @brief Detach a previously attached animation (by identity).
+        /// Detach a previously attached animation (by identity).
         /// @return true if it was attached and removed.
         bool Detach(const AnimationPtr &animation);
 
-        /// @brief The animation manager (attach list + broadcast control).
+        /// The animation manager (attach list + broadcast control).
         AnimationManager &GetAnimationManager();
         const AnimationManager &GetAnimationManager() const;
 
-        /// @brief Register a renderer. Added after @ref Initialize, it is
-        ///        initialised on the spot (and not added if that fails); either way it
-        ///        is handed the active config at once.
+        /// Register a renderer. Added after @ref Initialize, it is
+        /// initialised on the spot (and not added if that fails); either way it
+        /// is handed the active config at once.
         /// Refused, logged, if its id is NONE or unregistered or already held, if it
         /// already belongs to an effect (free again once that one is destroyed), or
         /// from inside a renderer callback of this effect.
         /// @return true if the renderer was added.
         bool AddRenderer(std::shared_ptr<BaseRenderer> renderer);
 
-        /// @brief The registered renderers, in compositing order (first drawn
-        ///        first, so the last one sits on top).
+        /// The registered renderers, in compositing order (first drawn
+        /// first, so the last one sits on top).
         ///
         /// Reflects what @ref Initialize left behind: a renderer that failed to
         /// initialise has already been dropped from this list.
         const std::vector<std::shared_ptr<BaseRenderer>> &GetRenderers() const;
 
-        /// @brief Re-order the renderers without re-initialising any. @p order must
-        ///        be a permutation of @ref GetRenderers; anything else is refused and
-        ///        changes nothing.
+        /// Re-order the renderers without re-initialising any. @p order must
+        /// be a permutation of @ref GetRenderers; anything else is refused and
+        /// changes nothing.
         /// Takes effect on the next @ref Render. Only compositing depends on the
         /// order: updates, config notifications and shared buffers (filled before
         /// any composite) do not.
@@ -229,7 +226,7 @@ namespace EdgeLighting
 
         ///@}
 
-        /// @brief Access the shared clock for play/pause/time control.
+        /// Access the shared clock for play/pause/time control.
         Clock &GetClock();
         const Clock &GetClock() const;
 
@@ -286,8 +283,7 @@ namespace EdgeLighting
         Config mActiveConfig; ///< Base + animation overlays - forwarded to renderers.
         /// Scratch the animated composite is built in: copy-assigning into it and
         /// swapping with @c mActiveConfig reuses every vector's capacity, so the
-        /// per-frame path allocates nothing (a local copy allocated 3 to 19 times a
-        /// frame).
+        /// per-frame path allocates nothing.
         Config mScratchConfig;
         Clock mClock;
         float mLastWallDelta = 0.0f; ///< The last Update's raw step, carried in Render's FrameContext.

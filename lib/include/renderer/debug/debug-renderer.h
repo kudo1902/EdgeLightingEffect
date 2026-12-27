@@ -31,7 +31,6 @@ namespace EdgeLighting
     /// The one layer besides the neon that reads @c Config::neon: it annotates
     /// the rect @c debug.rect names, and needs that rect's stops, blend space and
     /// hue rate. The box goes round the shape @c debug.shape names.
-    /// has to read that layer's state.
     class DebugRenderer : public BaseRenderer
     {
     public:
@@ -55,13 +54,11 @@ namespace EdgeLighting
 
         /// Show the strip's ring for @p config's annotated rect (DebugConfig::rect) at @c mClockTime.
         void showRing(const Config &config);
-        /// Upload the static unit quad every colour-stop marker is drawn from.
-        /// Called once from @ref Initialize "Initialize": the geometry reaches each
-        /// marker through its own model matrix, so unlike @ref setupGeometry's
-        /// quads the vertices never change.
+        /// Upload the static unit quad every colour-stop marker is drawn from, once
+        /// from @ref Initialize "Initialize": each marker places it with its own
+        /// model matrix.
         void setupStopMarkerQuad();
-        /// Size the strip and the bounding box to the current geometry. The
-        /// markers are not here - see @ref setupStopMarkerQuad.
+        /// Size the strip and the bounding box to the current geometry.
         void setupGeometry(const Config &config);
 
         // Render applies the whole PipelineState before each overlay, since they want
@@ -140,8 +137,8 @@ namespace EdgeLighting
 
         /// This renderer's own bake of the annotated rect's ring, from the inputs the
         /// neon bakes from, cross-fade included (@c NeonRectConfig::colorTransition at
-        /// the clock's time). A second 1 KB texture, so that neither renderer reaches
-        /// into the other.
+        /// the clock's time). A second small texture, so that neither renderer
+        /// reaches into the other.
         GradientRingLUT mGradientLUT;
 
         /// The clock time of the last @ref Update, which is what a config change between

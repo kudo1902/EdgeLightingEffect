@@ -149,8 +149,8 @@ namespace EdgeLighting
         } RingFieldLayout;
 
         /// Where the reduced buffer sits on the viewport's grid of
-        /// @c floor(viewport * scale) texels: the whole grid while one rect draws, or,
-        /// with several, the window of it the glow writes (GetRegionLayout). Passes
+        /// @c floor(viewport * scale) texels: the whole grid while one rect draws,
+        /// with several the window of it the glow writes (GetRegionLayout). Passes
         /// draw through the grid's projection with the viewport shifted by minus
         /// @c origin (SharedBuffer::BeginWrite), so only the target texel moves.
         typedef struct ReducedLayout
@@ -289,7 +289,7 @@ namespace EdgeLighting
     ///
     /// The first two groups only redo work: with them set each frame is drawn
     /// afresh, so a skip key missing an input shows as a stale frame beside a plain
-    /// renderer (`neon-scale-check sequence`). With only the @c EXACT ones active
+    /// renderer (`neon-scale-check sequence`). With only the @c EXACT skips active
     /// the frame is byte-identical to @c ALL; the @c APPROXIMATE ones are within a
     /// level or two.
     ///

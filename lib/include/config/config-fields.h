@@ -15,15 +15,15 @@ namespace EdgeLighting
     /// bindings all derive from it, so a leaf added to Config needs a row here.
     /// C++17 cannot enumerate members, so the completeness ctest
     /// (tools/check-config-fields.py, clang's record layouts against the table)
-    /// is the check; the size asserts in tests/config-fields-test.cpp catch most
-    /// additions first, but not one that fits in padding.
+    /// is the check; the size asserts in tests/config-fields-test.cpp miss an
+    /// addition that fits in padding.
 
     /// Identity of one leaf. The values are fixed numbers, grouped in blocks
-    /// with gaps per layer so the numbering can be append-only: a
-    /// new field takes the next free value of its block, an existing value is
-    /// never reused or renumbered, so a host that stores a FieldId (a saved
-    /// animation binding, a UI layout) keeps meaning the same field. There is no "count" value; the table's size
-    /// is GetFieldDescriptors.
+    /// with gaps per layer so the numbering is append-only: a new field takes
+    /// the next free value of its block, and an existing value is never reused
+    /// or renumbered, so a host that stores a FieldId (a saved animation
+    /// binding, a UI layout) keeps meaning the same field. There is no "count"
+    /// value; the table's size is GetFieldDescriptors.
     typedef enum class FieldId : uint16_t
     {
         // --- neon layer: 0.. ---
@@ -31,8 +31,7 @@ namespace EdgeLighting
         NEON_RESOLUTION_SCALE = 1,
 
         // --- shapes (one Shape, addressed by FieldIndex::item): 50.. ---
-        // The rect geometry ids 100..104 and the glow side ids 121, 122 were
-        // retired when these moved here; they are never reused.
+        // Ids 100..104, 121 and 122 are retired: never reuse them.
         SHAPE_ID = 50, ///< read-only identity
         SHAPE_ENABLE = 51,
         SHAPE_GEOMETRY_WIDTH = 52,
@@ -226,20 +225,17 @@ namespace EdgeLighting
     /// Number of FieldOwner values (CONFIG is the last).
     constexpr int FIELD_OWNER_COUNT = static_cast<int>(FieldOwner::CONFIG) + 1;
 
-    /// A widget hint for a UI that draws a field from the table, for the
-    /// places where the field's type and range alone pick the wrong control. A
-    /// hint is added only where a real widget in the demos needs it: nothing
-    /// here is speculative, and a field with no row below is drawn from its
-    /// type, range and enumNames alone.
+    /// A widget hint for a UI that draws a field from the table, for the places
+    /// where the field's type and range alone pick the wrong control. A field
+    /// without one is drawn from its type, range and enumNames.
     typedef enum class FieldHint : uint8_t
     {
         /// Draw from the type and range: a checkbox, a slider, a combo, a vector of sliders.
         NONE = 0,
         /// A VEC3 or VEC4 that is a colour in [0, 1] (alpha, if a VEC4, is shown
-        /// as a preview or a bar): a colour picker, not three unrelated sliders.
-        /// Needed because a VEC4 is also a plain 4-vector in principle, and the
-        /// table's range for a colour can be unbounded above (droplets.tint) while
-        /// the picker stays in [0, 1].
+        /// as a preview or a bar): a colour picker, not separate sliders. The
+        /// table's range for a colour can be unbounded above (droplets.tint)
+        /// while the picker stays in [0, 1].
         COLOR,
         /// A colour that may exceed 1 (lensFlare.color, lensFlare.ghostColor, a
         /// lamp's tint): a picker with the HDR flag and float readout. Values above
@@ -249,9 +245,8 @@ namespace EdgeLighting
         /// A VEC2 in app pixels, origin top-left, +y down (the rect's position,
         /// a lamp's, the clip area's). The table has ONE soft range per field,
         /// which cannot say that x runs over the viewport's width and y over its
-        /// height - the demos range them differently - so the UI ranges each axis
-        /// itself and keeps the table's range as the fallback for a host that
-        /// has no viewport.
+        /// height, so the UI ranges each axis itself and keeps the table's range
+        /// as the fallback for a host that has no viewport.
         APP_POSITION
     } FieldHint;
 
@@ -313,8 +308,8 @@ namespace EdgeLighting
         /// and must not be null. What the per-struct operator== is written over.
         const void *(*locateIn)(const void *owner);
         /// True for a leaf that is IDENTITY, not configuration: the host never
-        /// sets it, it can only read it: Arc::id and SegmentBoost::id (handed out
-        /// by a resize and by util/light-ids.h).
+        /// sets it, it can only read it: Arc::id, SegmentBoost::id and Shape::id
+        /// (handed out by a resize and by util/light-ids.h).
         /// The C++ table still locates it like any other leaf (equality needs it);
         /// a generic UI must not offer it for editing. Its range is the ids the pool can
         /// hand out (1 .. INT32_MAX), which a default element's 0 does not meet:

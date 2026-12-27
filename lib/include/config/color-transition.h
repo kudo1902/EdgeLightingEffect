@@ -12,22 +12,17 @@ namespace EdgeLighting
     /// The cross-fade of a neon rect's base colour ring, as DATA the effect
     /// stamps into the active config, so the ring on screen is a pure function
     /// of (config, clock time) rather than of how many frames a renderer ticked.
-    ///
-    /// Why it lives in the config and not in the renderer: a fade that each
-    /// renderer advanced by the host's raw frame step ran while the clock was
-    /// paused, and the neon's ring and the debug strip's copy had to be kept in
-    /// step by hand. With one owner (EdgeLightingEffect, which sees the clock)
-    /// every consumer evaluates the same overlay at the same time.
+    /// With one owner (EdgeLightingEffect, which sees the clock) every consumer
+    /// evaluates the same overlay at the same time, and a paused clock freezes it.
     ///
     /// The TARGET ring is not stored: it is the same rect's colourStops and
     /// blendSpace baked by @c ColorUtils::BakeRing, so there is one copy of that
     /// data. @ref ColorTransition::from "from" is a ring, not a stop list, because a retarget in flight
     /// starts from a blend no stop set describes.
     ///
-    /// A runtime member of NeonRectConfig outside the field table (it is derived
-    /// state, and a vector of floats is no FieldType): not settable by a host,
-    /// not animatable. The effect restamps it on every
-    /// refresh, so a host never needs to write it.
+    /// A runtime member of NeonRectConfig outside the field table (derived
+    /// state): not settable by a host, not animatable. The effect restamps it on
+    /// every refresh.
     typedef struct ColorTransition
     {
         /// The ring on screen when the fade began, RGBA floats, size * 4.
@@ -88,8 +83,7 @@ namespace EdgeLighting
             return true;
         }
 
-        // One narrowing from double, then float math, so the arithmetic is the
-        // shape the per-frame step used and only the elapsed time's source moved.
+        // One narrowing from double, then float math.
         const float elapsed = static_cast<float>(time - transition.startTime);
         const size_t n = to.size();
         out.resize(n);

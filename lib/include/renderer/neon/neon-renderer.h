@@ -31,11 +31,10 @@ namespace EdgeLighting
     /// buffer (@c SharedBufferId::NEON) and the bypass mask.
     ///
     /// @ref OnConfigChanged narrows the @ref Config to what an instance may read
-    /// - its @ref NeonRectConfig, its @ref Shape and the @ref NeonLayerInputs -
-    /// and applies the rect cap, logged once per change of count (there is no
-    /// validation layer). The offscreen work runs stage by stage across the
-    /// instances, then the shared buffer is chosen; @ref Render draws the rects
-    /// back to front.
+    /// (its @ref NeonRectConfig, its @ref Shape and the @ref NeonLayerInputs)
+    /// and applies the rect cap, logged once per change of count. The offscreen
+    /// work runs stage by stage across the instances, then the shared buffer is
+    /// chosen; @ref Render draws the rects back to front.
     ///
     /// The shared buffer keeps one contract (see @ref NeonInstance) however
     /// many rects draw:
@@ -54,9 +53,8 @@ namespace EdgeLighting
     class NeonRenderer : public BaseRenderer
     {
     public:
-        /// Creates instance 0. Makes no GL call, so it is safe before the
-        /// host loads glad; builds no program and allocates no buffer: see
-        /// @ref Initialize.
+        /// Creates instance 0. Makes no GL call, so it is safe before the host loads
+        /// glad; builds no program and allocates no buffer: see @ref Initialize.
         NeonRenderer();
         /// Gives the shared buffer's slot back, then releases every GL object
         /// through the RAII wrappers; the context they were created in must be
@@ -83,11 +81,11 @@ namespace EdgeLighting
         /// @ref NeonInstance::Update.
         virtual void Update(const FrameContext &ctx) override;
 
-        /// Phase 1 of the neon's frame, for every instance; see
-        /// @ref NeonInstance::RenderOffscreen. Then the shared buffer: which
-        /// buffer is registered, and with two or more rects drawing, the
-        /// combine pass. Restores the framebuffer and
-        /// viewport it was handed; every pass applies its own whole GL state.
+        /// Phase 1 of the neon's frame, for every instance (see
+        /// @ref NeonInstance::RenderOffscreen), then the shared buffer: which buffer
+        /// is registered, and with two or more rects drawing, the combine pass.
+        /// Restores the framebuffer and viewport it was handed; every pass applies
+        /// its own whole GL state.
         virtual void RenderOffscreen(const FrameContext &ctx) override;
 
         /// Phase 2 of the neon's frame, onto the caller's framebuffer,
@@ -96,12 +94,10 @@ namespace EdgeLighting
         /// has to supply.
         virtual void Render(const FrameContext &ctx) override;
 
-        /// The composited configuration changed. Creates or releases instances
-        /// to match the configured rect count (a new one is initialised at
-        /// once if the renderer is), then hands every instance its own pair
-        /// and the layer inputs; each records what moved and rebuilds only
-        /// what that feeds - see @ref NeonInstance::OnConfigChanged. Can run
-        /// before @ref Initialize.
+        /// The composited configuration changed. Creates or releases instances to
+        /// match the configured rect count (a new one is initialised at once if the
+        /// renderer is), then hands every instance its own pair and the layer inputs
+        /// (@ref NeonInstance::OnConfigChanged). Can run before @ref Initialize.
         virtual void OnConfigChanged(const Config &config) override;
         virtual void OnContextLost() override;
         virtual bool OnContextRestored() override;
@@ -109,15 +105,13 @@ namespace EdgeLighting
         /// @return the id of @c RendererLayer::NEON.
         virtual RendererId GetRendererId() const override { return ToId(RendererLayer::NEON); }
 
-        /// Bypass the skips and reuses @p mask names (bits of @ref NeonBypass)
-        /// from the next frame on, in every instance - a verification hook;
-        /// see @ref NeonBypass. @c NeonBypass::REBUILD acts in
-        /// @ref OnConfigChanged, so on the next config change. The
-        /// @c NeonBypass::SHORTCUTS bits (GLOW_HOLE, CORNER_SKIP,
-        /// PERIMETER_UNREAD, GLOW_COVER_UNREAD) turn off a CPU mirror's
-        /// shortcut instead of a skip; they are not in @c ALL, may move
-        /// pixels by up to a level, and act where the geometry is built, so
-        /// set them before the first config (`neon-scale-check mirrors`).
+        /// Bypass the skips and reuses @p mask names (bits of @ref NeonBypass) from
+        /// the next frame on, in every instance - a verification hook.
+        /// @c NeonBypass::REBUILD acts in @ref OnConfigChanged, so on the next config
+        /// change. The @c NeonBypass::SHORTCUTS bits turn off a CPU mirror's shortcut
+        /// instead; they are not in @c ALL, may move pixels by up to a level, and act
+        /// where the geometry is built, so set them before the first config
+        /// (`neon-scale-check mirrors`).
         void SetBypass(uint32_t mask);
         /// @return The mask @ref SetBypass last set; 0 by default.
         uint32_t GetBypass() const { return mBypass; }
@@ -160,15 +154,13 @@ namespace EdgeLighting
         /// The buffer the slot holds now: instance buffer or @c mCombined.
         std::shared_ptr<SharedBuffer> mRegistered;
 
-        /// What one frame's combine drew from: each drawing instance's buffer
-        /// and its version, in z-order, and the viewport - one PassKey. The
-        /// combine runs only when it differs from the last one drawn. A buffer
-        /// is named by its id (SharedBuffer::GetId), NOT its address: a rect
-        /// removed and added back between two frames destroys its instance and
-        /// makes a new one, whose buffer could land at the old one's address
-        /// with the same version after one write - and the key matched, so the
-        /// combined buffer kept the removed rect where it was. Invalid while
-        /// @c mCombined holds nothing.
+        /// What one frame's combine drew from: each drawing instance's buffer and
+        /// version, in z-order, and the viewport. The combine runs only when it
+        /// differs from the last one drawn. A buffer is named by its id
+        /// (SharedBuffer::GetId), NOT its address: a rect removed and added back
+        /// between two frames makes a new buffer that could land at the old address
+        /// with the same version, and the removed rect would stay in the combined
+        /// buffer. Invalid while @c mCombined holds nothing.
         PassCache mCombineCache;
 
         /// One rect's part of the sum, as last resolved.
@@ -202,12 +194,12 @@ namespace EdgeLighting
         bool mCombinedLive = false;
 
         // --- The summed glow (two or more rects) -------------------------------
-        /// With two or more rects drawing and half float, the glows of the
-        /// backmost NEON_BATCH_RECTS of them ADD before
-        /// one tone map: each rect's buffer holds its linear emission, they are
-        /// summed into @c mSum and graded into @c mCombined, and Render draws
-        /// one blit and each rect's ring under exact-weight masks
-        /// (neon-batch.glsl). Otherwise each rect composites over the last.
+        /// With two or more rects drawing and half float, the glows of the backmost
+        /// NEON_BATCH_RECTS of them ADD before one tone map: each rect's buffer holds
+        /// its linear emission, they are summed into @c mSum and graded into
+        /// @c mCombined, and Render draws one blit and each rect's ring under
+        /// exact-weight masks (neon-batch.glsl). Otherwise each rect composites over
+        /// the last.
         typedef enum class FrameMode
         {
             OVER,    ///< Each instance's own Render, back to front.
@@ -340,11 +332,10 @@ namespace EdgeLighting
         void resizeInstances(int count);
 
         // --- One per rect ------------------------------------------------------
-        /// The rects, in z-order - index 0 is the backmost. Never empty:
-        /// instance 0 is the first rect. Owned through @c unique_ptr because an instance holds a
-        /// reference to @c mPrograms and move-only GL members, so it is
-        /// neither copyable nor assignable, and a container of them must not
-        /// move them as it grows.
+        /// The rects, in z-order - index 0 is the backmost. Never empty: instance 0 is
+        /// the first rect. Owned through @c unique_ptr because an instance holds a
+        /// reference to @c mPrograms and move-only GL members, so it is neither
+        /// copyable nor assignable, and the container must not move them as it grows.
         std::vector<std::unique_ptr<NeonInstance>> mInstances;
     };
 }

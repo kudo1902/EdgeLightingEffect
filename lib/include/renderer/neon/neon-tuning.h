@@ -20,15 +20,15 @@
 //     FILAMENT_NYQUIST_* is the SAMPLING floor, in BUFFER px (NOT converted):
 //     the profile must keep MIN_SHARE of its peak SAMPLE_PX out, i.e.
 //         sigma >= SAMPLE_PX / pow(log2(1 / MIN_SHARE), 1/N)
-//     evaluated by neon.frag and NeonInputs::SetupGeometry, both gated to
-//     scales below 1.0. At the default falloff (N = 2) it is exactly 0.5 buffer
-//     px. Notes: "Filament floors". ---
+//     evaluated by neon-shade.glsl and NeonInputs::SetupGeometry, both gated
+//     to scales below 1.0. At the default falloff (N = 2) it is exactly 0.5
+//     buffer px. Notes: "Filament floors". ---
 #define FILAMENT_MIN_HALF_WIDTH   0.5
 #define FILAMENT_NYQUIST_SAMPLE_PX 1.0
 #define FILAMENT_NYQUIST_MIN_SHARE 0.0625
 #define FILAMENT_GAIN             12.0
 
-// --- Continuous-arc filament gate feathers (neon.frag).
+// --- Continuous-arc filament gate feathers (neon-shade.glsl).
 //     INWARD FEATHER: the smooth ramp sits INSIDE the arc's own perimeter
 //     span, so nothing outside the arc gets lit -> no corner bleed regardless
 //     of width, no perpendicular spike, and the profile is a plain smoothstep
@@ -46,14 +46,13 @@
 //     cap". ---
 #define ARC_FEATHER_MAX_SHARE     0.4
 
-// --- Halo (sharp coloured glow). Halo and bloom are the closed forms of the
-//     old perimeter sums, taken over eight finite pieces: the four straights,
-//     trimmed to their tangent points, and the four corner arcs, each developed
-//     onto its own tangent at rate sqrt(rho * min(rho, r)) (neon.frag's
-//     haloSegment, bloomSegment, arcTangentSegment). The NORM factors keep the
-//     old peaks at ad = 0 (0.86 halo, 1.005 bloom); the lit interior floor is
-//     intended. The corner block is gated on the uniform uCornerRadius > 0, so
-//     a sharp rect pays nothing: re-time a cornerRadius 0 scene as well as a
+// --- Halo (sharp coloured glow). Halo and bloom are closed forms taken over
+//     eight finite pieces: the four straights, trimmed to their tangent points,
+//     and the four corner arcs, each developed onto its own tangent at rate
+//     sqrt(rho * min(rho, r)) (haloSegment, bloomSegment, arcTangentSegment).
+//     The NORM factors set the peaks at ad = 0 (0.86 halo, 1.005 bloom); the
+//     lit interior floor is intended. The corner block is gated on the uniform
+//     uCornerRadius > 0, so a sharp rect pays nothing: re-time a cornerRadius 0 scene as well as a
 //     rounded one after touching it. Notes: "Halo and bloom: the closed form and
 //     the corners". ---
 #define HALO_GAIN                 0.90
@@ -78,13 +77,13 @@
 //     anything this small is already multiplied out by GLOW_GATE_FADE_PX. ---
 #define EMISSION_MIN_WIDTH        1e-3
 
-// --- Degenerate guard in arcTangentSegment (neon.frag): a fragment exactly on
-//     an arc centre has no direction (it takes the nearer tangent point) and a
+// --- Degenerate guard in arcTangentSegment (neon-pieces.glsl): a fragment
+//     exactly on an arc centre has no direction (it takes the nearer tangent point) and a
 //     zero rho (floored, to keep a NaN out). Unit-free. ---
 #define ARC_FRAME_EPSILON         1e-6
 
 // --- Bloom (wide background spill). See the halo note above for the closed
-//     form; BLOOM_SPACING_FLOOR is gone with the gather. ---
+//     form. ---
 #define BLOOM_REACH_TO_GLOW       6.0
 #define BLOOM_NORM_FACTOR         0.32
 
@@ -97,9 +96,9 @@
 #define MAX_ARCS                  8
 
 // --- Slots of the per-rect shade block (RectBlock in neon-common.glsl, one
-//     NeonRect per slot). One while every rect still draws its own passes;
-//     the batched pass grows it. The shading reads its slot through
-//     NEON_RECT_SLOT, defined in neon-common.glsl. ---
+//     NeonRect per slot). One: every rect draws its own passes (the batched
+//     composites have their own BatchBlock). The shading reads its slot
+//     through NEON_RECT_SLOT, defined in neon-common.glsl. ---
 #define NEON_RECT_SLOTS           1
 
 // The most rects the BATCHED composites sum: one sampler (uWindow0..3) and one
@@ -238,8 +237,8 @@
 
 // --- Where the quad-edge fade begins, as a FRACTION of the quad margin (which
 //     follows glowRadius), so the bloom's tail never clips as a hard rectangle.
-//     Both shaders floor its start at an outside cutoff inside the quad
-//     (neon.frag's fadeStart). Notes: "Quad fade". ---
+//     The shading floors its start at an outside cutoff inside the quad
+//     (neonShade's fadeStart). Notes: "Quad fade". ---
 #define QUAD_FADE_START_FRAC      0.8
 
 // --- Where each piece's bloom starts fading out, as a FRACTION of `reach`
@@ -255,7 +254,7 @@
 //         reach = sigma * log2(FILAMENT_GAIN / FILAMENT_CUTOFF) ^ (1/N)
 //     clamped to [MIN_SIGMAS, MAX_SIGMAS]; the shaders pedestal-subtract the core
 //     at exactly this reach. Keep it in step across NeonInputs::SetupGeometry and
-//     both fragment shaders. Notes: "Filament reach". ---
+//     neon-shade.glsl. Notes: "Filament reach". ---
 #define FILAMENT_CUTOFF           0.002
 #define FILAMENT_REACH_MIN_SIGMAS 2.0
 #define FILAMENT_REACH_MAX_SIGMAS 64.0

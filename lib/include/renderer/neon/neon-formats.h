@@ -10,8 +10,8 @@
 
 namespace EdgeLighting
 {
-    /// The neon's texture formats: the lists its buffers walk, the walk, and
-    /// the constants the passes and the allocations share.
+    /// The neon's texture formats: its buffers' format lists, the walk, and the
+    /// constants the passes and the allocations share.
     namespace NeonDetail
     {
         /// One candidate texture format of a buffer that walks a list
@@ -56,7 +56,7 @@ namespace EdgeLighting
                       "the glow coverage table's two format lists are walked by one index");
 
         /// Gather-buffer formats, best first. Half float, because the results are data
-        /// the shading amplifies before the tone map: RGBA8 reads up to 3/255 off
+        /// the shading amplifies before the tone map, so RGBA8 shows
         /// (docs/design/neon-resolution-scale-plan.md section 13).
         constexpr TargetFormat GATHER_FORMATS[] = {
             {GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, "RGBA16F"},
@@ -69,7 +69,7 @@ namespace EdgeLighting
         ///
         /// Keep @p tier beside the buffer and pass it back on every call: asking again
         /// for a refused format would reallocate the attachment, and a released buffer
-        /// cannot remember the refusal itself.
+        /// cannot remember the refusal.
         /// @return false only if no candidate allocated; there is no attachment then.
         inline bool ResizeInBestFormat(Framebuffer &buffer, const TargetFormat *formats, size_t count, size_t &tier,
                                        int width, int height, GLint filter, int attachments, const char *what,

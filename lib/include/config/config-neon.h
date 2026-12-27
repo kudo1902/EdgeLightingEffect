@@ -11,7 +11,7 @@
 namespace EdgeLighting
 {
     /// ONE neon rect: its geometry and everything that describes how its glow
-    /// looks - the unit @c NeonRectConfig::rects holds, one or more of, back to front.
+    /// looks - the unit @c NeonConfig::rects holds, one or more of, back to front.
     ///
     /// The renderer composites three layers: a crisp **filament** (the bright
     /// line), a sharp coloured **halo** around it, and a wide soft background
@@ -36,8 +36,8 @@ namespace EdgeLighting
         /// grows.
         int numSamples = NEON_MAX_LOOP_SAMPLES;
 
-        /// Width in texels of the baked colour-ring LUT. Floored at 4 and not
-        /// capped above; a power of two is not required (the demos offer 32-256).
+        /// Width in texels of the baked colour-ring LUT. Floored at 4 and capped at 2048
+        /// (ColorUtils::MAX_RING_SIZE); a power of two is not required (the demos offer 32-256).
         /// 256 resolves any gradient the eye can; a smaller ring bakes faster
         /// and costs less texture memory. A change to this SNAPS rather than
         /// cross-fading - two rings of different length cannot be blended
@@ -154,19 +154,12 @@ namespace EdgeLighting
         float hueRotationRate = 0.5f;
 
         // --- Travelling segments (spatial brightness bumps) ---
-        //
-        // Zero or more Gaussian-shaped brightness peaks ride on top of the base
-        // neon line. Each entry has its own position / length / boost. The
-        // shader sums the per-entry bell weights, so peaks can overlap.
-        // Empty vector (default) means "no boost anywhere" - the feature costs
-        // one skip in the gather loop and is otherwise free.
-        //
-        // Drive an entry's `position` over time with @ref MakeSegmentTravel or
-        // @ref MakeSegmentBounce (by the entry's id) for a moving spot; keep
-        // another entry static for a fixed hotspot, etc.
 
-        /// The segment boosts, each addressed by its stable @c SegmentBoost::id
-        /// (animations bind by the id; the index is only
+        /// The segment boosts: Gaussian-shaped brightness peaks riding on top of
+        /// the base line, each with its own position / length / boost; peaks can
+        /// overlap. Empty (default) means no boost anywhere.
+        ///
+        /// Each is addressed by its stable @c SegmentBoost::id (the index is only
         /// a position and moves when an earlier segment is erased). At most
         /// @c MAX_SEGMENT_BOOSTS reach the shader. Drive an entry's position
         /// with @ref MakeSegmentTravel / @ref MakeSegmentBounce, which take the
@@ -235,16 +228,14 @@ namespace EdgeLighting
 
         // --- Resolution and cost knob ---
 
-        /// The fraction of the viewport the glow is shaded at, clamped to (0, 1] at
-        /// draw time; default 0.5. The gather runs at its own coarser scale;
-        /// the shaded buffer is bilinear-blitted back everywhere but a thin ring
+        /// The fraction of the viewport the glow is shaded at, clamped to
+        /// [MIN_RESOLUTION_SCALE, 1] at draw time; default 0.5. The gather runs at
+        /// its own coarser scale; the shaded buffer is bilinear-blitted back everywhere but a thin ring
         /// round the edge, re-shaded at FULL resolution, so the filament, the cut and
         /// the cutoffs are full resolution at any value.
         ///
-        /// Quality: within 2/255 of 1.0 down to 0.125 on the scenes of
-        /// docs/pages/neon-resolution-scale-comparison.html, except a small rect; the
-        /// error grows as the rect shrinks (a 20 x 17 rect reads 18 / 53 / 93 at
-        /// 0.5 / 0.25 / 0.125).
+        /// Quality: the error against 1.0 grows as the rect shrinks
+        /// (docs/pages/neon-resolution-scale-comparison.html).
         ///
         /// Cost: only the shading pass scales with it - not the gather, the coverage
         /// table, the ring or the blit - so it pays on frames whose config animates,
@@ -256,7 +247,6 @@ namespace EdgeLighting
         ///
         /// The LAYER's, shared by every rect: their buffers are windows of one grid.
         float resolutionScale = 0.5f;
-
 
         /// The rects, back to front. See the type's comment for the empty case.
         std::vector<NeonRectConfig> rects = std::vector<NeonRectConfig>(1);

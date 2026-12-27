@@ -112,7 +112,8 @@ namespace EdgeLighting
         ClipArea clipArea;
 
         /// Fraction of the viewport the lamps are shaded at before a bilinear blit
-        /// back; 1.0 (default) draws straight onto the target. Clamped to (0, 1].
+        /// back; 1.0 (default) draws straight onto the target. Clamped to
+        /// [MIN_RESOLUTION_SCALE, 1].
         /// Lossless in shape (the shader works in full-res lamp-local px), half
         /// float with a full-resolution dither. But this layer already draws only
         /// what its lamps light, so the blit's full viewport of fragments is a floor:
@@ -121,16 +122,16 @@ namespace EdgeLighting
         /// docs/guides/spotlight-renderer.md section 4.6.
         ///
         /// Held at 1.0 while any enabled lamp is @c clipped: a reduced buffer would
-        /// resolve the clip at its own texel pitch (up to 101/255 off at 0.25). The
-        /// value is kept and both transitions are logged.
+        /// resolve the clip at its own texel pitch. The value is kept and both
+        /// transitions are logged.
         float resolutionScale = 1.0f;
 
         /// Whether @c clipArea takes its place and size from a shape: while on,
         /// the clip's position, width, height and corner radius are those of
         /// the shape @c clipShape names, and its @c edgeSoftness and @c mode
-        /// stay its own. Off by default - the clip is then independent app
-        /// coordinates, as it has always been. Moving the followed shape moves
-        /// the clip (and, under @c ClipMode::KEEP_INSIDE, narrows the strips).
+        /// stay its own. Off by default: the clip is then independent app
+        /// coordinates. Moving the followed shape moves the clip (and, under
+        /// @c ClipMode::KEEP_INSIDE, narrows the strips).
         /// A disabled shape does NOT unclip: the clip keeps following it, so a
         /// lamp is never suddenly lit everywhere.
         bool clipFollowsShape = false;

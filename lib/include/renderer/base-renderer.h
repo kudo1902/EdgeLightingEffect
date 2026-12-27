@@ -64,7 +64,6 @@ namespace EdgeLighting
         ///      subtracts the origin. The host's fixed-function state is not a
         ///      precondition: each draw applies its whole @ref PipelineState through
         ///      @ref EnterGLState, and only the host's scissor clips the composites.
-        /// @param ctx  The frame - see @ref FrameContext.
         virtual void Render(const FrameContext &ctx) = 0;
 
         /// Called when the configuration changes (e.g. on key press), and once
@@ -74,7 +73,6 @@ namespace EdgeLighting
         /// Like @ref Update, it may come before @ref Initialize, with no GL loaded
         /// or no context current: record the settings then, and build and upload in
         /// @ref Initialize.
-        /// @param config  The new configuration to adapt to.
         virtual void OnConfigChanged(const Config &config) = 0;
 
         /// The id this renderer is registered under in

@@ -1,8 +1,6 @@
 #ifndef _EDGE_LIGHTING_ANIMATION_GROUP_H_
 #define _EDGE_LIGHTING_ANIMATION_GROUP_H_
 
-// AnimationGroup: an Animation that holds others and forwards to them.
-
 #include "animation/animation.h"
 #include "util/log-util.h"
 #include <algorithm>
@@ -14,16 +12,13 @@ namespace EdgeLighting
     /// @addtogroup animations
     /// @{
 
-    /// @brief Animations updated and applied together, in the order added (a
-    ///        later child writes over an earlier one).
-    /// @details @ref Add and @ref Remove work live. @ref Play, @ref Pause,
-    ///          @ref Stop, @ref Reset and @ref CaptureBaseline are broadcast;
-    ///          @ref Update and @ref Apply forwarded. The group's state, mode and
-    ///          duration are derived from the children (PLAYING if any plays, LOOP
-    ///          if any loops, the longest duration, 0 if any loops), so it refuses
-    ///          its own speed, playback mode, end action and duration (the setters
-    ///          return false and log): set those on the children. Sequence children
-    ///          with their own @ref OnComplete.
+    /// Animations updated and applied together, in the order added (a later child writes over
+    /// an earlier one). @ref Play, @ref Pause, @ref Stop, @ref Reset and @ref CaptureBaseline
+    /// are broadcast; @ref Update and @ref Apply forwarded. The group's state, mode and
+    /// duration are derived from the children (PLAYING if any plays, LOOP if any loops, the
+    /// longest duration, 0 if any loops), so it refuses its own speed, playback mode, end
+    /// action and duration (the setters return false and log): set those on the children.
+    /// Sequence children with their own @ref OnComplete.
     class AnimationGroup : public Animation
     {
     public:
@@ -31,8 +26,7 @@ namespace EdgeLighting
 
         AnimationGroup() = default;
 
-        /// @brief Set this group's target and every current child's (see
-        ///        @ref Animation::SetNeonTarget for why it forwards).
+        /// Sets every current child's target too.
         void SetNeonTarget(int index) override
         {
             Animation::SetNeonTarget(index);
@@ -47,9 +41,7 @@ namespace EdgeLighting
 
         // --- Composition -------------------------------------------------
 
-        /// @brief Append a child. Added children start in whatever state they
-        ///        already carry (typically Stopped - call @c child->Play() or
-        ///        @ref Play on the group to start them).
+        /// Append a child, in whatever play state it has.
         /// @return false, adding nothing and logging an error, for a null
         ///         @p animation, a child this group already has (it would advance
         ///         twice a frame) or one that holds this group (itself, or a group
@@ -78,8 +70,7 @@ namespace EdgeLighting
             return true;
         }
 
-        /// @brief Detach a child (by shared_ptr identity). The child keeps
-        ///        running if the caller still holds a reference.
+        /// Detach a child (by shared_ptr identity).
         /// @return true if the child was found and removed.
         bool Remove(const AnimationPtr &animation)
         {
@@ -105,18 +96,13 @@ namespace EdgeLighting
 
         // --- Broadcast control ------------------------------------------
         //
-        // These override the base's control methods to also fan out to every
-        // child. The base's per-animation state still tracks the group's own
-        // state (so `IsPlaying()` on the group reflects the last broadcast
-        // command), but child states can drift if a child is controlled
-        // individually.
+        // Each also fans out to every child. The group's own state is the last command
+        // broadcast; a child controlled individually can drift from it.
 
         //
-        // Each of them, and Update, reaches the children's callbacks
-        // (OnStateChanged, OnComplete), which may Add or Remove children - so
-        // they walk a snapshot (forEachChild), and skip a child removed
-        // earlier in the walk. A child added during one is first reached by
-        // the next call.
+        // Each of them, and Update, reaches the children's callbacks, which may Add or
+        // Remove children - so they walk a snapshot and skip a child removed earlier in
+        // the walk. A child added during one is first reached by the next call.
 
         void Play() override
         {
@@ -158,8 +144,8 @@ namespace EdgeLighting
             }
             dt = SanitizeFrameDelta(dt);
             Animation::Update(dt);
-            // The per-frame walk reuses a member snapshot, so it allocates
-            // nothing once warm; reset even if a callback throws.
+            // A member snapshot, so the per-frame walk allocates nothing once warm; reset
+            // even if a callback throws.
             typedef struct WalkScope
             {
                 AnimationGroup &group;
@@ -181,13 +167,8 @@ namespace EdgeLighting
             }
         }
 
-        /// @brief Forward Apply to every child unconditionally.
-        /// @details Overrides the base Apply's Stopped dispatch: the group's
-        ///          own state is a broadcast convenience, not a gate on
-        ///          children. A Playing child in a Stopped group must still
-        ///          write to config, otherwise Play on the child does
-        ///          nothing when the group defaults to Stopped. Each child's
-        ///          own Apply performs its own state check.
+        /// Forward Apply to every child, whatever the group's state: a child played on its
+        /// own must still write. Each child's Apply checks its own state.
         using Animation::Apply;
         void Apply(Config &cfg, ChannelComposer *composer) const override
         {
@@ -197,8 +178,8 @@ namespace EdgeLighting
             }
         }
 
-        /// @brief Forward the snapshot to every child, so a standalone RESTORE
-        ///        of a child has one (the group has no baseline of its own).
+        /// Forward the snapshot to every child, so a standalone RESTORE
+        /// of a child has one (the group has no baseline of its own).
         void CaptureBaseline(const Config &cfg) override
         {
             forEachChild([&cfg](Animation &a)
@@ -237,10 +218,7 @@ namespace EdgeLighting
         /// A group's settings are its children's: see the class comment.
         bool OwnsPlaybackSettings() const override { return false; }
 
-        /// @brief Forward Apply to every child in registration order.
-        /// @details Each child's @ref Apply performs its own state check
-        ///          (Stopped children are handled inside Animation::Apply
-        ///          per the child's own end action).
+        /// Forward Apply to every child, in the order added.
         void ApplyAt(Config &cfg, double /*elapsed*/, ChannelComposer *composer) const override
         {
             for (const auto &a : mAnimations)

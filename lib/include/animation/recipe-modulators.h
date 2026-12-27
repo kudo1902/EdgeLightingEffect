@@ -9,14 +9,13 @@
 
 namespace EdgeLighting
 {
-    /// @brief Two values that swap every half period: @c +base, then @c -base.
-    /// @details Not an @ref Oscillator with a SQUARE waveform, which reduces time
-    ///          to a cycle phase first and rounds a flip on the boundary the other
-    ///          way. For @ref MakeHueRotationReverse.
+    /// Two values that swap every half period: @c +base, then @c -base.
+    /// Not an @ref Oscillator with a SQUARE waveform, which reduces time
+    /// to a cycle phase first and rounds a flip on the boundary the other
+    /// way. For @ref MakeHueRotationReverse.
     class AlternatingSign : public Modulator
     {
     public:
-        /// @param base       The magnitude of both values.
         /// @param halfPeriod Seconds between flips.
         AlternatingSign(float base, float halfPeriod) : mBase(base), mHalfPeriod(halfPeriod) {}
 
@@ -38,11 +37,8 @@ namespace EdgeLighting
         float mHalfPeriod;
     };
 
-    /// @brief One output of the three-phase arc wipe (grow, chase, shrink).
-    /// @details The wipe sets an arc's start and its length from one timeline:
-    ///          bind one @c START and one @c LENGTH built from the same arguments.
-    ///          Phase durations keep the head and the tail at one constant speed.
-    ///          See @ref MakeArcWipe.
+    /// One output of the three-phase arc wipe (grow, chase, shrink): bind one @c START and
+    /// one @c LENGTH built from the same arguments. See @ref MakeArcWipe.
     class ArcWipeProfile : public Modulator
     {
     public:
@@ -52,28 +48,24 @@ namespace EdgeLighting
             LENGTH
         } Output;
 
-        /// @param output    Which channel this modulator is.
         /// @param duration  Total wipe time in seconds.
         /// @param startPos  Where the tail begins [0, 1).
         /// @param endPos    Where both ends meet at the end; <= startPos means
         ///                  "around through 0", so equal is a full loop.
         /// @param maxLength Arc length during the chase.
-        /// @param curve     Easing applied to the whole timeline.
         ArcWipeProfile(Output output, float duration, float startPos, float endPos,
                        float maxLength, EasingFunction::Curve curve)
             : mOutput(output), mDuration(duration), mStartPos(startPos), mCurve(curve)
         {
-            // Unwrap endPos forward so an endPos <= startPos means "loop around
-            // through 0" - the wipe always advances forward, never reverses.
+            // Unwrap endPos forward, so the wipe never reverses.
             float endUnwrapped = endPos;
             if (endUnwrapped <= startPos)
             {
                 endUnwrapped += 1.0f;
             }
             mTotalDist = endUnwrapped - startPos;
-            // Clamp to totalDist so a wipe from 0.1 to 0.2 with maxLength 0.5
-            // does not overshoot endPos; with effMax == totalDist the chase
-            // vanishes and the wipe is grow-then-shrink between the endpoints.
+            // Clamp to totalDist so the wipe does not overshoot endPos; at the clamp the
+            // chase vanishes and the wipe is grow-then-shrink.
             mEffMaxLength = std::min(maxLength, mTotalDist);
 
             // Constant-speed timing at s = (totalDist + effMaxLength) / duration:
@@ -96,8 +88,8 @@ namespace EdgeLighting
             float arcStart = mStartPos;
             float arcLength = 0.0f;
 
-            // Multiplied back by the duration, so t stays in seconds for the phase
-            // comparisons. Bounded by the duration, so a float holds it.
+            // Eased on [0, 1] and multiplied back, so t stays in seconds. Bounded by the
+            // duration, so a float holds it.
             float t = static_cast<float>(time);
             float dur = mDuration;
             if (mCurve && dur > 0.0f)

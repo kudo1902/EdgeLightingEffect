@@ -35,15 +35,15 @@ namespace EdgeLighting
     /// @ref NeonRenderer::Initialize; every other by the first frame that needs it,
     /// through its @c Ensure* method. One that fails to compile is logged once and
     /// never retried: the method returns false and the caller degrades (no glow,
-    /// the fill alone). What a failure means for a rect's own state is the rect's
-    /// to record (@ref NeonInstance).
+    /// the fill alone). What a failure means for a rect's state is
+    /// @ref NeonInstance's to record.
     ///
     /// @par One object per target
     /// The shading is compiled into two objects (@c shade and @c ring), and the
     /// ring field's composite is its own, so each program draws one kind of target
     /// in one blend state. Do not merge them: one program drawing an offscreen
     /// buffer unblended and the caller's framebuffer blended in the same frame is
-    /// 93-624x slower on the AMD macOS driver
+    /// many times slower on the AMD macOS driver
     /// (docs/design/neon-resolution-scale-plan.md section 7).
     class NeonPrograms
     {
@@ -91,9 +91,9 @@ namespace EdgeLighting
         /// Build the opaque fill. Called only when a fill draws through the shader, not
         /// when a clear stands in for it.
         bool EnsureFillProgram();
-        /// The programs the summed-glow frame draws with: the resolve, the
-        /// batched blit and the two batched rings. Built on the first frame
-        /// with two or more rects drawing.
+        /// The programs the summed-glow frame draws with: the resolve, the batched
+        /// blit, the two batched rings and the two crossing-tile bakes. Built on the
+        /// first frame with two or more rects drawing.
         bool EnsureBatchPrograms();
 
         /// Upload the static NDC quad. Once, from @ref NeonRenderer::Initialize

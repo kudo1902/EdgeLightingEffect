@@ -58,8 +58,7 @@ namespace EdgeLighting
         /// handed - the line and the glow over the whole viewport at the
         /// resolution scale, no opaque fill, no cut or cutoffs. Nothing is
         /// drawn while the buffer is not ready (the neon off, or
-        /// @c opaqueOnly). Still gated by @c enable. Not exposed through the C
-        /// API.
+        /// @c opaqueOnly). Still gated by @c enable.
         bool showSharedBuffer = false;
 
         /// The inset's width as a share of the viewport's, its height following

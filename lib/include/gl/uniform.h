@@ -13,7 +13,7 @@ namespace EdgeLighting
     /// @ref Uniform so the skip rule needs no GL context to test.
     ///
     /// Equality is @c operator==, so a NaN never matches and is uploaded every
-    /// time - the behaviour the string API's per-location caches had.
+    /// time.
     template <typename T>
     class UniformValueCache
     {

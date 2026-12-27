@@ -10,7 +10,8 @@ namespace EdgeLighting
     /// to sample it. Call while @c view.IsReady(): an unallocated buffer binds
     /// texture 0. The reader's counterpart of what the producer does with its
     /// own framebuffer, a sampler object on the unit unbound included, so a
-    /// reader that wants its own sampler binds it after this. It lives in the GL kit so the core headers stay GL-free.
+    /// reader that wants its own sampler binds it after this. It lives in the GL
+    /// kit so the core headers stay GL-free.
     inline void BindSharedBuffer(const SharedBufferView &view, GLuint unit)
     {
         glActiveTexture(GL_TEXTURE0 + unit);

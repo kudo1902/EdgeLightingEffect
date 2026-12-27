@@ -149,9 +149,7 @@ namespace EdgeLighting
             glUniformBlockBinding(mId.Get(), index, bindingPoint);
         }
 
-        // -------------------------------------------------------------------
-        // Uniform handles
-        // -------------------------------------------------------------------
+        // --- Uniform handles ---
 
         /// Receives every Resolve: the program's name and id, the uniform's
         /// name, the GL type its handle declares and whether the program has

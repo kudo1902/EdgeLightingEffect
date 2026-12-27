@@ -26,8 +26,7 @@ namespace EdgeLighting
     } RectGeometry;
 
     /// The most shapes one @ref Config holds (a library limit, no GLSL reads it).
-    /// Sized as four rects plus one per other layer when four was the rect cap;
-    /// rects may share a shape, so it does not bound MAX_NEON_RECTS.
+    /// Rects may share a shape, so it does not bound MAX_NEON_RECTS.
     constexpr int MAX_SHAPES = 8;
 
     /// ONE outline the layers draw on or follow: where it is, whether it is
@@ -49,8 +48,7 @@ namespace EdgeLighting
         bool enable = true;    ///< Hides every follower while false (see above)
 
         /// Restrict the glow (and the droplets' band) to one side of the line,
-        /// or let it spill both ways. Moved here from @c NeonRectConfig so the
-        /// layers that follow the shape read the same side.
+        /// or let it spill both ways. Every layer that follows the shape reads it.
         GlowSide glowSide = GlowSide::BOTH;
         /// Feather width in px of the one-sided cut, from the edge INTO the lit side;
         /// 0 is pixel-tight (floored to one px of analytic coverage, antialiased).

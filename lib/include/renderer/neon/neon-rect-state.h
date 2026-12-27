@@ -112,9 +112,9 @@ namespace EdgeLighting
         glm::mat4 frameMVP(const glm::ivec2 &viewport) const;
 
         // --- Skip keys: whether a pass has to run ----------------------------
-        // Each make*Key names every input of its pass as the pass would upload and
-        // bind it now. It builds into a scratch key of its own (mKeyScratch), so
-        // the reference is valid until the same function is called again.
+        // Each make*Key names every input of its pass as the pass would upload and bind
+        // it now. It builds into its own scratch key (mKeyScratch), so the reference is
+        // valid until the same function is called again.
 
         /// Pass 0's key, the hue phase included.
         /// @pre @ref NeonInputs::PackLightBlocks has run this frame: the blocks'
@@ -125,8 +125,7 @@ namespace EdgeLighting
         const PassKey &makeTileKey(const NeonBatchBlockData &block, int self, const Framebuffer &atlas) const;
 
         /// Whether pass 0 has to run: the rect's emission slice was never baked, or an
-        /// input in @ref makeEmissionKey moved. The slice is a pure function of those
-        /// inputs and nothing else writes it, so an unmoved frame reads what is there.
+        /// input in @ref makeEmissionKey moved. Nothing else writes the slice.
         ///
         /// The key names the bound objects by version, not the config fields that feed
         /// them, so an animation that changes none of them (intensity, glow, geometry)
@@ -206,9 +205,9 @@ namespace EdgeLighting
         /// @ref NeonInstance::OnConfigChanged, which can run before it.
         bool mInitialized = false;
 
-        /// The hue's phase: NeonRectConfig::hueRotationRate integrated over the clock's
-        /// time, never time * rate, which races when the rate moves. The debug strip
-        /// keeps its own, fed the same times and rates.
+        /// The hue's phase: NeonRectConfig::hueRotationRate integrated over clock time,
+        /// never time * rate, which races when the rate moves. The debug strip keeps
+        /// its own, fed the same times and rates.
         PhaseAccumulator mHuePhase;
 
         /// A config change since the last frame moved NeonRectConfig::intensity. The
@@ -317,11 +316,10 @@ namespace EdgeLighting
 
         /// Pass 1b's target at the resolution scale, released when the layer is
         /// disabled. With one rect drawing it covers the whole viewport and is the
-        /// neon's shared buffer; with several
-        /// (@ref NeonLayerInputs::regionBuffers) it covers the window of that grid the
-        /// glow writes (@ref ReducedLayout), and the shared buffer is the layer's
-        /// combined one. Shared with the effect's registry, so a reader never outlives
-        /// it.
+        /// neon's shared buffer; with several (@ref NeonLayerInputs::regionBuffers) it
+        /// covers the window of that grid the glow writes (@ref ReducedLayout), and the
+        /// shared buffer is the layer's combined one. Shared with the effect's
+        /// registry, so a reader never outlives it.
         ScaledTarget mScaled;
 
         /// What this rect's crossing tiles were drawn from: @ref makeTileKey.

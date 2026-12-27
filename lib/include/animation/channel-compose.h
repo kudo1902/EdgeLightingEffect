@@ -7,9 +7,9 @@
 
 namespace EdgeLighting
 {
-    /// @brief How a bound channel combines with the value the config holds (see
-    ///        @ref FieldBoundAnimation::Bind), so two animations on one channel
-    ///        have a defined result.
+    /// How a bound channel combines with the value the config holds (see
+    /// @ref FieldBoundAnimation::Bind), so two animations on one channel
+    /// have a defined result.
     ///
     /// Under an @ref AnimationManager "AnimationManager":
     /// @code
@@ -38,13 +38,12 @@ namespace EdgeLighting
     /// Number of ComposeMode values (MULTIPLY is the last).
     constexpr int COMPOSE_MODE_COUNT = static_cast<int>(ComposeMode::MULTIPLY) + 1;
 
-    /// @brief One float in a Config: a field, the elements that address it and,
-    ///        for a vector leaf, the component.
-    /// @details Indices a field's collection does not read are 0, so two keys of
-    ///          one channel compare equal. For ARCS / SEGMENTS and their stop
-    ///          collections (and SHAPES) @c item is the
-    ///          element's stable id, not its slot (see FieldBoundAnimation::Bind);
-    ///          the same for SHAPES, where 0 (without a config) also keeps @c rect.
+    /// One float in a Config: a field, the elements that address it and, for a vector leaf,
+    /// the component.
+    /// Indices a field's collection does not read are 0, so two keys of one channel compare
+    /// equal. For ARCS / SEGMENTS, their stop collections and SHAPES, @c item is the element's
+    /// stable id, not its slot (see FieldBoundAnimation::Bind); a SHAPES 0 made without a
+    /// config also keeps @c rect.
     typedef struct ChannelKey
     {
         FieldId field = FieldId::NEON_ENABLE;
@@ -56,32 +55,28 @@ namespace EdgeLighting
 
     bool operator==(const ChannelKey &a, const ChannelKey &b);
 
-    /// @brief The key of the channel (@p descriptor, @p index, @p component),
-    ///        with every index the field's collection does not read zeroed and
-    ///        @c rect taken from @p neonTarget for a field under the neon rects.
-    ///        For a SHAPES field @c item is a shape id and 0 means the shape the
-    ///        rect @p neonTarget is drawn on; given @p cfg the key is
-    ///        CANONICAL - it holds that shape's real id and no rect - so two
-    ///        routes to one shape are one channel and a composed term is not
-    ///        applied twice. Without @p cfg the route is kept as given.
+    /// The key of the channel (@p descriptor, @p index, @p component),
+    /// with every index the field's collection does not read zeroed and
+    /// @c rect taken from @p neonTarget for a field under the neon rects.
+    /// For a SHAPES field @c item is a shape id and 0 means the shape the
+    /// rect @p neonTarget is drawn on; given @p cfg the key is
+    /// CANONICAL - it holds that shape's real id and no rect - so two
+    /// routes to one shape are one channel and a composed term is not
+    /// applied twice. Without @p cfg the route is kept as given.
     ChannelKey MakeChannelKey(const FieldDescriptor &descriptor, const FieldIndex &index,
                               int neonTarget, int component, const Config *cfg = nullptr);
 
-    /// @brief The float @p key names inside @p cfg, or nullptr when the element
-    ///        does not exist (a rect, an arc or segment id, a stop or a lamp
-    ///        that is not there, or a negative index).
+    /// The float @p key names inside @p cfg, or nullptr when the element
+    /// does not exist (a rect, an arc or segment id, a stop or a lamp
+    /// that is not there, or a negative index).
     float *LocateChannel(Config &cfg, const FieldDescriptor &descriptor, const ChannelKey &key);
     const float *LocateChannel(const Config &cfg, const FieldDescriptor &descriptor, const ChannelKey &key);
 
-    /// @brief The ADD and MULTIPLY terms of one frame, per channel.
-    /// @details An @ref AnimationManager makes one per Apply (a local, so the
-    ///          manager keeps no per-apply state), hands it to every animation's
-    ///          @ref Animation::Apply as an explicit parameter and resolves it
-    ///          after the last one: see @ref ComposeMode for the formula. A frame
-    ///          with no ADD / MULTIPLY term allocates nothing. Nothing is
-    ///          ambient: an animation applied with a nullptr composer (a Config
-    ///          of its own, a preview) applies ADD / MULTIPLY at once and
-    ///          cannot reach another frame's composer.
+    /// The ADD and MULTIPLY terms of one frame, per channel.
+    /// An @ref AnimationManager makes one per Apply (a local), passes it to every animation's
+    /// @ref Animation::Apply and resolves it after the last one (formula: @ref ComposeMode). A
+    /// frame with no ADD / MULTIPLY term allocates nothing. An animation applied with a nullptr
+    /// composer applies them at once and cannot reach another frame's composer.
     class ChannelComposer
     {
     public:

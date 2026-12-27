@@ -12,10 +12,9 @@
 /// @file
 /// Where edge rings cross, the lowest rect draws the pixel, and reading the
 /// others from their reduced windows would soften their lines there. These are
-/// the pieces of each rect's ring that a lower ring draws, so that rect's light
-/// can be shaded at full resolution into a tile of a crossing atlas. Computed
-/// from the boxes the shaders test
-/// (@ref EdgeLighting::NeonBatchCells::Snap).
+/// the pieces of each rect's ring that a lower ring draws, so that its light can
+/// be shaded at full resolution into a tile of a crossing atlas. Computed from
+/// the boxes the shaders test (@ref EdgeLighting::NeonBatchCells::Snap).
 ///
 /// A tile belongs to a rect, not to a crossing: its light is the same whichever
 /// lower ring reads it, and a rect's tiles never overlap.

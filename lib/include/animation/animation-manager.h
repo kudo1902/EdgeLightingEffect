@@ -8,9 +8,8 @@
 
 namespace EdgeLighting
 {
-    /// @brief The animations that overlay a @ref Config "Config": a plain list, no
-    ///            base
-    ///        config and no effect. @ref EdgeLightingEffect embeds one.
+    /// The animations that overlay a @ref Config "Config": a plain list, with no base config
+    /// and no effect. @ref EdgeLightingEffect embeds one.
     ///
     /// @code
     ///     manager.Update(clockDelta); // tick every animation
@@ -39,9 +38,7 @@ namespace EdgeLighting
 
         // --- Attach / detach ---------------------------------------------
 
-        /// @brief Attach a standalone animation.
-        /// @details The animation keeps whatever play state it carries - call
-        ///          @c anim->Play() to start it.
+        /// Attach an animation; its play state is kept.
         /// @return true if it was added. False for null and for one already attached
         ///         here, both ignored, and for one attached to another manager (so to
         ///         another effect), which is logged: each would advance it, and it
@@ -50,20 +47,17 @@ namespace EdgeLighting
         ///       still be attached on its own, and then advances twice.
         bool Attach(const AnimationPtr &animation);
 
-        /// @brief Detach by shared_ptr identity.
+        /// Detach by shared_ptr identity.
         /// @return true if it was attached and removed.
         bool Detach(const AnimationPtr &animation);
 
-        /// @brief Detach every animation.
         void DetachAll();
 
-        /// @brief True if @p animation is currently attached.
         bool Contains(const AnimationPtr &animation) const;
 
-        /// @brief Number of attached animations.
         size_t GetCount() const { return mAnimations.size(); }
 
-        /// @brief Attached animation at @p index, in attach order.
+        /// Attached animation at @p index, in attach order.
         /// @note Bounds are the caller's responsibility (see @ref GetCount).
         const AnimationPtr &GetAnimation(size_t index) const
         {
@@ -72,31 +66,25 @@ namespace EdgeLighting
 
         // --- Drive -------------------------------------------------------
         //
-        // Mirror the two-phase Animation::Update / Animation::Apply split: one
-        // advances time, the other writes the current values into a config.
+        // The two phases of Animation: Update advances time, Apply writes into a config.
 
-        /// @brief Advance every attached animation by @p dt (forwards to each
-        ///        @ref Animation::Update).
-        /// @param dt Time to advance (typically the effect clock's delta, so a
-        ///           paused clock freezes every animation).
-        /// @note Safe against callbacks that attach or detach - see the class
-        ///       note. A nested call, from a callback, does nothing.
+        /// Advance every attached animation by @p dt.
+        /// @param dt Time to advance (typically the effect clock's delta, so a paused clock
+        ///           freezes every animation).
+        /// @note Callbacks may attach or detach (see the class note). A nested call, from a
+        ///       callback, does nothing.
         void Update(float dt);
 
-        /// @brief Apply every attached animation onto @p target in attach order
-        ///        (forwards to each @ref Animation::Apply), then resolve the
-        ///        collected ADD / MULTIPLY terms (see the class note). Stopped
-        ///        animations no-op, leaving @p target's field at its incoming
-        ///        (base) value.
+        /// Apply every animation onto @p target in attach order, then resolve the collected
+        /// ADD / MULTIPLY terms (see the class note). A stopped animation may write nothing,
+        /// leaving the base value.
         void Apply(Config &target) const;
 
     private:
         std::vector<AnimationPtr> mAnimations;
-        /// What @ref Update walks: a copy of @c mAnimations taken as it
-        /// starts, so the callbacks it fires can change the list. A member,
-        /// copy-assigned, so the per-frame walk reuses its capacity and
-        /// allocates nothing; cleared after the walk, so it never keeps a
-        /// detached animation alive past the Update that detached it.
+        /// What @ref Update walks: a copy of @c mAnimations, so callbacks can change the
+        /// list. A member, so the walk allocates nothing once warm; cleared after the walk, so
+        /// it keeps no detached animation alive.
         std::vector<AnimationPtr> mWalk;
         /// True while @ref Update walks @c mWalk - a nested Update from a
         /// callback would overwrite it under the walk.

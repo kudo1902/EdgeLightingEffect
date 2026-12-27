@@ -12,10 +12,8 @@ namespace EdgeLighting
     namespace NeonGeometry
     {
         // --- Reach -------------------------------------------------------------
-        // How far the neon's light reaches from its line, in full-res px: the
-        // filament's extent, the edge ring's half-width, the glow's reach and the
-        // glow quad's margin past it. The ring and the quad are sized from these, so
-        // each mirrors the shader term it bounds.
+        // How far the light reaches from its line, in full-res px. The ring and the glow
+        // quad are sized from these, so each mirrors the shader term it bounds.
 
         /// The filament's half-width @c sigma and the distance @c reach where it is
         /// gone, in the px space of @p scale, as neon.frag computes them there.
@@ -113,10 +111,10 @@ namespace EdgeLighting
         }
 
         // --- Bounds ------------------------------------------------------------
-        // Closed-form bounds on the halo and bloom, for the two shortcuts that skip
-        // work where they add under half a level: the glow quad's interior hole
-        // (GetGlowInnerReach) and the corner-arc skip (GetCornerSkip). CPU mirrors of
-        // neon.frag's halo / bloom terms: change those and these must follow
+        // Closed-form bounds on the halo and bloom, for the two shortcuts that skip work
+        // adding under half a level: the glow quad's interior hole (GetGlowInnerReach)
+        // and the corner-arc skip (GetCornerSkip). CPU mirrors of neon.frag's halo /
+        // bloom terms: change those and these must follow
         // (docs/design/glow-inner-reach.md; `neon-scale-check mirrors` is the gate).
 
         /// An upper bound, per colour channel, on what neon.frag multiplies its summed

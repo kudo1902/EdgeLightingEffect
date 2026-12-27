@@ -51,7 +51,7 @@ namespace EdgeLighting
         /// scaled buffer every frame instead of reusing it. A reused frame must match
         /// one drawn with it byte for byte.
         void SetBypass(bool bypass) { mBypass = bypass; }
-        /// @return What @ref SetBypass last set; false by default.
+        /// What @ref SetBypass last set; false by default.
         bool GetBypass() const { return mBypass; }
 
     private:

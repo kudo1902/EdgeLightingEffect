@@ -12,10 +12,9 @@ namespace EdgeLighting
     namespace NeonGeometry
     {
         // --- Buffer regions ----------------------------------------------------
-        // Where the offscreen buffers sit: the region a buffer covers, the reduced
-        // grid and its windows, the field's region, and the projections and UV maps a
-        // pass draws or reads through. Also the guarded float-to-int conversions those
-        // use, so a huge config cannot overflow a cast.
+        // The region each offscreen buffer covers, the projections and UV maps a pass
+        // draws or reads through, and guarded float-to-int conversions, so a huge config
+        // cannot overflow a cast.
 
         /// How many reduced-buffer texels the blit's bilinear read reaches past a
         /// boundary: one for the filter, one for rounding and the density difference
@@ -59,10 +58,9 @@ namespace EdgeLighting
         inline constexpr int REGION_ORIGIN_SNAP = 32;
 
         /// A reduced buffer sized to the glow window @p window of a grid of @p grid
-        /// texels, as the instances use once several rects draw: the window grown to
-        /// multiples of REGION_ORIGIN_SNAP and clamped to the grid, so one reaching the
-        /// viewport's edge ends where the grid does and a bilinear read clamps to the
-        /// same texel.
+        /// texels, used once several rects draw: the window grown to multiples of
+        /// REGION_ORIGIN_SNAP and clamped to the grid, so one reaching the viewport's
+        /// edge ends where the grid does and a bilinear read clamps to the same texel.
         ///
         /// The snap is load-bearing: the buffer is drawn with the viewport shifted by
         /// minus the origin, and the GPU's interpolation is not shift invariant in the
@@ -228,10 +226,9 @@ namespace EdgeLighting
         }
 
         // --- Annuli ------------------------------------------------------------
-        // The rect-centred annuli the neon draws (the glow quad, the edge ring, the
-        // blit): the boxes they are built from, the vertex emitter both partition
-        // halves share (PushAnnulus), the lit and ring extents, coverage tests between
-        // two annuli, and the ring field's packed layout.
+        // The rect-centred annuli (glow quad, edge ring, blit): their boxes, the vertex
+        // emitter both partition halves share (PushAnnulus), the lit and ring extents,
+        // coverage tests, and the ring field's packed layout.
 
         /// 1 - 1/sqrt(2): how far the largest axis-aligned box inside a rounded box
         /// sits in from its half-extents, per px of corner radius.

@@ -142,13 +142,8 @@ namespace EdgeLighting
                 return true;
             }
 
-            // Past the early-out, so this is the allocation path and never a
-            // per-frame query. Both limits matter: attachments beyond
-            // GL_MAX_COLOR_ATTACHMENTS cannot be attached, and draw buffers
-            // beyond GL_MAX_DRAW_BUFFERS cannot be written. A conforming driver
-            // passes trivially (see MAX_COLOR_ATTACHMENTS); this is for one
-            // that does not, which should fail here, visibly, rather than
-            // render with outputs silently dropped.
+            // Past the early-out, so never a per-frame query. A driver below either
+            // limit fails here, visibly, rather than render with outputs dropped.
             if (colorAttachments > 1)
             {
                 GLint maxAttachments = 0;
@@ -203,8 +198,7 @@ namespace EdgeLighting
             {
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_TEXTURE_2D, mTextures[i], 0);
             }
-            // One attachment keeps GL's default draw buffer (attachment 0), so
-            // that FBO is byte for byte the one this class always built.
+            // One attachment keeps GL's default draw buffer (attachment 0).
             if (colorAttachments > 1)
             {
                 static_assert(MAX_COLOR_ATTACHMENTS == 3,
@@ -289,8 +283,7 @@ namespace EdgeLighting
                 return;
             }
 
-            // Draw buffer i is attachment i - see Resize - so this reaches each
-            // of them. One attachment is the one call this always made.
+            // Draw buffer i is attachment i - see Resize - so this reaches each.
             const GLfloat rgba[4] = {r, g, b, a};
             for (int i = 0; i < mAttachmentCount; ++i)
             {
@@ -299,13 +292,10 @@ namespace EdgeLighting
         }
 
         /// @ref ClearBuffer, but only over [x, x + width) x [y, y + height)
-        /// of each attachment, in texels: through the scissor, which goes
-        /// through @p gl like every other piece of state - switched on with
-        /// this box for the clear and back to what @p gl held before - the
-        /// test and the box - so the cache stays true and no query is made. The clear is bound by
-        /// the colour mask @p gl holds: the caller applies the state it wants
-        /// written first. Bind first, as for ClearBuffer. Nothing for an empty
-        /// rect.
+        /// of each attachment, in texels. The scissor is set through @p gl and then
+        /// put back (test and box), so the cache stays true with no query. The
+        /// colour mask @p gl holds applies, so apply the state you want written
+        /// first. Bind first, as for ClearBuffer. Nothing for an empty rect.
         void ClearBufferRect(GLState &gl, GLint x, GLint y, GLsizei width, GLsizei height, GLfloat r = 0.0f,
                              GLfloat g = 0.0f, GLfloat b = 0.0f, GLfloat a = 0.0f) const
         {

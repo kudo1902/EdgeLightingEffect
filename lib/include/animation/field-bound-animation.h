@@ -12,8 +12,8 @@
 
 namespace EdgeLighting
 {
-    /// @brief An animation that binds modulators to CHANNELS of the field table,
-    ///        all phase-locked on its one elapsed time.
+    /// An animation that binds modulators to CHANNELS of the field table,
+    /// all phase-locked on its one elapsed time.
     ///
     /// A channel is one float of a @ref Config "Config": a FLOAT leaf of the table
     /// (config/config-fields.h), or one component of a VEC2 / VEC3 / VEC4 leaf, at
@@ -62,8 +62,7 @@ namespace EdgeLighting
     class FieldBoundAnimation : public Animation
     {
     public:
-        /// @brief One accepted binding: a channel, the modulator that drives it
-        ///        and how the value combines (see @ref Bind).
+        /// One accepted binding (see @ref Bind).
         typedef struct FieldBinding
         {
             FieldId field;
@@ -84,10 +83,8 @@ namespace EdgeLighting
 
         // --- Construction ------------------------------------------------
 
-        /// @brief Zero-binding animation. Extend via @ref Bind.
-        /// @param duration Length of one cycle in seconds; 0 = modulator owns
-        ///                 its own periodicity (matches @ref Animation base).
-        /// @param mode     LOOP (default) or ONE_SHOT.
+        /// Zero-binding animation. Extend via @ref Bind.
+        /// @param duration Seconds per cycle; 0 = the modulator owns its period.
         explicit FieldBoundAnimation(float duration = 0.0f,
                                      PlaybackMode mode = PlaybackMode::LOOP)
         {
@@ -95,8 +92,8 @@ namespace EdgeLighting
             SetPlaybackMode(mode);
         }
 
-        /// @brief One-binding convenience constructor (an OVERRIDE of a scalar
-        ///        leaf that is not in a collection, or of element 0).
+        /// One-binding convenience constructor (an OVERRIDE of a scalar
+        /// leaf that is not in a collection, or of element 0).
         FieldBoundAnimation(FieldId field,
                             ModulatorPtr modulator,
                             float duration = 0.0f,
@@ -108,7 +105,7 @@ namespace EdgeLighting
 
         // --- Binding -----------------------------------------------------
 
-        /// @brief Drive channel (@p field, @p index, @p component) with @p modulator.
+        /// Drive channel (@p field, @p index, @p component) with @p modulator.
         /// @param field     A FLOAT leaf, or a VEC2 / VEC3 / VEC4 leaf.
         /// @param index     The element, for a field in a collection: @c item for
         ///                  an arc or segment (its stable id, NOT its slot: the
@@ -134,22 +131,22 @@ namespace EdgeLighting
         bool Bind(FieldId field, const FieldIndex &index, int component,
                   ModulatorPtr modulator, ComposeMode mode = ComposeMode::OVERRIDE);
 
-        /// @brief Bind component 0 of element @p index.
+        /// Bind component 0 of element @p index.
         bool Bind(FieldId field, const FieldIndex &index, ModulatorPtr modulator,
                   ComposeMode mode = ComposeMode::OVERRIDE)
         {
             return Bind(field, index, 0, std::move(modulator), mode);
         }
 
-        /// @brief Bind a leaf that needs no index (a neon scalar of the target
-        ///        rect, a lens-flare scalar), component 0.
+        /// Bind a leaf that needs no index (a neon scalar of the target
+        /// rect, a lens-flare scalar), component 0.
         bool Bind(FieldId field, ModulatorPtr modulator, ComposeMode mode = ComposeMode::OVERRIDE)
         {
             return Bind(field, FieldIndex(), 0, std::move(modulator), mode);
         }
 
-        /// @brief One write applied to each element a requirement adds: field
-        ///        @c field (of the required collection), @c component, @c value.
+        /// One write applied to each element a requirement adds: field
+        /// @c field (of the required collection), @c component, @c value.
         typedef struct SeedValue
         {
             FieldId field;
@@ -157,8 +154,8 @@ namespace EdgeLighting
             float value;
         } SeedValue;
 
-        /// @brief Require @p collection to hold at least @p minCount elements
-        ///        whenever this animation applies (see the class note).
+        /// Require @p collection to hold at least @p minCount elements
+        /// whenever this animation applies (see the class note).
         /// @param collection RECT_STOPS, ARC_STOPS, SEGMENT_STOPS or LAMPS: the
         ///                   vectors an animation may grow by count. ARCS and
         ///                   SEGMENTS are refused (use RequireLight: a count
@@ -178,64 +175,59 @@ namespace EdgeLighting
         bool RequireElements(FieldCollection collection, const FieldIndex &parent,
                              int minCount, std::vector<SeedValue> seed = {});
 
-        /// @brief Require the light with @p id to exist in the target rect's
-        ///        ARCS or SEGMENTS whenever this animation applies.
-        /// @details A missing light is appended (the collection's default element
-        ///          under the id asked for, then the @p seed writes); a light that
-        ///          exists is never touched, so two animations on ids 1 and 2 cannot
-        ///          clobber each other and a reorder or an erase moves nothing they
-        ///          write. Lights are required by id because a count names whichever
-        ///          light sits at that slot (RequireElements refuses them). Like
-        ///          RequireElements it snapshots the whole collection for the
-        ///          standalone RESTORE and covers the bindings in it.
+        /// Require the light with @p id to exist in the target rect's
+        /// ARCS or SEGMENTS whenever this animation applies.
+        /// A missing light is appended (the collection's default element
+        /// under the id asked for, then the @p seed writes); a light that
+        /// exists is never touched, so two animations on ids 1 and 2 cannot
+        /// clobber each other and a reorder or an erase moves nothing they
+        /// write. Lights are required by id because a count names whichever
+        /// light sits at that slot (RequireElements refuses them). Like
+        /// RequireElements it snapshots the whole collection for the
+        /// standalone RESTORE and covers the bindings in it.
         /// @return false (logged, nothing changed) for a collection that holds no
         ///         lights, id 0 or an id above INT32_MAX, or a seed that does not fit.
         ///         An append past the cap writes nothing and logs once.
         bool RequireLight(FieldCollection collection, uint32_t id, std::vector<SeedValue> seed = {});
 
-        /// @brief Replace the modulator of binding @p binding (index into
-        ///        @ref GetBindings), keeping its channel and mode.
+        /// Replace the modulator of binding @p binding (index into
+        /// @ref GetBindings), keeping its channel and mode.
         /// @return false for an index past the bindings or a null modulator.
         bool SetBindingModulator(size_t binding, ModulatorPtr modulator);
 
-        /// @brief Called with (this, new duration) when @ref SetDuration changes
-        ///        the duration, so a recipe can rebuild the modulators whose
-        ///        shape depends on it (a sine's frequency, an ease's length).
-        ///        Not called for the duration set at construction.
+        /// Called with (this, new duration) when @ref SetDuration changes
+        /// the duration, so a recipe can rebuild the modulators whose
+        /// shape depends on it (a sine's frequency, an ease's length).
+        /// Not called for the duration set at construction.
         typedef std::function<void(FieldBoundAnimation &, float)> DurationRebuild;
         void SetDurationRebuild(DurationRebuild rebuild) { mDurationRebuild = std::move(rebuild); }
 
         // --- Introspection -----------------------------------------------
 
-        /// @brief Read-only view of every accepted binding, in the order added.
+        /// Every accepted binding, in the order added.
         const std::vector<FieldBinding> &GetBindings() const { return mBindings; }
 
-        /// @brief Number of accepted bindings.
         size_t GetBindingCount() const { return mBindings.size(); }
 
-        /// @brief Drop every binding, requirement and the duration-rebuild hook
-        ///        (leaves state / duration alone).
+        /// Drop every binding, requirement and the duration-rebuild hook
+        /// (leaves state / duration alone).
         void ClearBindings();
 
         // --- Drive -------------------------------------------------------
 
-        /// @brief Evaluate every binding at @p elapsed and write into @p cfg.
-        /// @details The requirements run first (see @ref RequireElements), then
-        ///          each OVERRIDE binding writes at once. ADD / MULTIPLY bindings
-        ///          are handed to @p composer (the @ref AnimationManager's, passed
-        ///          down by @ref Animation::Apply) or, with nullptr, applied to the
-        ///          value found, in binding order.
+        /// Evaluate every binding at @p elapsed and write into @p cfg.
+        /// The requirements run first (see @ref RequireElements), then each OVERRIDE binding
+        /// writes at once. ADD / MULTIPLY values go to @p composer or, with nullptr, apply to the
+        /// value found, in binding order.
         void ApplyAt(Config &cfg, double elapsed, ChannelComposer *composer) const override;
 
         // --- RESTORE support ------------------------------------------
-        // One saved float per OVERRIDE binding, read at the binding's own
-        // channel (a binding inside a required collection saves none: the
-        // requirement snapshots the whole vector instead). Call @ref CaptureBaseline BEFORE @ref Play so the snapshot
-        // reflects the pre-animation value. Needed only for a STANDALONE Apply
-        // (nullptr composer), which writes the snapshot once after the stop; under
-        // an AnimationManager the base is rebuilt every frame and a stopped
-        // RESTORE animation writes nothing. ADD / MULTIPLY bindings save nothing:
-        // after a RESTORE they stop contributing and the value beneath shows.
+        // One saved float per OVERRIDE binding, read at its own channel (a binding inside
+        // a required collection saves none: the requirement snapshots the whole vector).
+        // Call @ref CaptureBaseline BEFORE @ref Play. Needed only for a STANDALONE Apply
+        // (nullptr composer); under an AnimationManager the base is rebuilt every frame and
+        // a stopped RESTORE writes nothing. ADD / MULTIPLY bindings save nothing: they just
+        // stop contributing.
         void CaptureBaseline(const Config &cfg) override;
 
     protected:
@@ -243,10 +235,8 @@ namespace EdgeLighting
         void OnDurationChanged(float duration) override;
 
     public:
-        /// With a duration-rebuild hook installed (every recipe that divides by its
-        /// duration - an oscillator's frequency is 1 / duration), the duration must
-        /// be positive: 0 would build an infinite frequency and write NaN. Without a
-        /// hook 0 is the usual "the modulator owns its period".
+        /// With a duration-rebuild hook installed (every recipe that divides by its duration)
+        /// the duration must be positive: 0 would build an infinite frequency and write NaN.
         bool AcceptsDuration(float duration) const override
         {
             return Animation::AcceptsDuration(duration) && (!mDurationRebuild || duration > 0.0f);

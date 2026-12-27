@@ -8,18 +8,16 @@
 
 namespace EdgeLighting
 {
-    /// One neon rect: its state (the base, @ref NeonRectState) and what moves
-    /// it - the lifecycle, the config change and each frame's decisions. The CPU
-    /// inputs and the geometry (@ref NeonInputs) and the GL passes
-    /// (@ref NeonPasses) are free functions over that state; @ref NeonRenderer
-    /// owns the instances and what they share (@ref NeonPrograms, the emission
-    /// atlas, the shared buffer's registration).
+    /// One neon rect: its state (the base, @ref NeonRectState) and what moves it -
+    /// the lifecycle, the config change and each frame's decisions. The CPU inputs
+    /// and geometry (@ref NeonInputs) and the GL passes (@ref NeonPasses) are free
+    /// functions over that state; @ref NeonRenderer owns the instances and what
+    /// they share (@ref NeonPrograms, the emission atlas, the shared buffer's
+    /// registration).
     ///
-    /// How a rect's glow is drawn - the gather at its own coarse scale, the
-    /// shading into the reduced buffer, the blit and the full-resolution edge
-    /// ring, the two fields, the coverage table - is docs/pages/cpp-design.html
-    /// (sections 09 to 11) and Part 6 of docs/guides/neon-onboarding-guide.md;
-    /// what the shaders compute is docs/pages/neon-renderer-reference.html.
+    /// How a rect's glow is drawn is docs/pages/cpp-design.html (sections 09 to 11)
+    /// and Part 6 of docs/guides/neon-onboarding-guide.md; what the shaders compute
+    /// is docs/pages/neon-renderer-reference.html.
     ///
     /// The contracts a change has to keep:
     ///   - the reduced buffer (@c mScaled) is the neon's shared buffer while this
@@ -45,34 +43,32 @@ namespace EdgeLighting
     {
     public:
         /// Makes no GL call: the meshes, uniform buffers and LUT textures create
-        /// their names on first use. Builds no program and allocates no
-        /// buffer: see @ref Initialize.
-        /// @p programs is held by reference and must outlive the instance.
-        /// @p index is the rect's place in the layer (0 is the backmost, and
-        /// the one whose GL objects and log lines keep their historical names:
-        /// every other index suffixes them with "#index").
+        /// their names on first use. Builds no program and allocates no buffer: see
+        /// @ref Initialize.
+        /// @p programs and @p atlas are held by reference and must outlive the
+        /// instance. @p index is the rect's place in the layer (0 is the backmost);
+        /// every index but 0 suffixes its GL object names and log lines with
+        /// "#index".
         NeonInstance(NeonPrograms &programs, NeonDetail::EmissionAtlas &atlas, int index);
         NeonInstance(const NeonInstance &) = delete;
         NeonInstance &operator=(const NeonInstance &) = delete;
-        /// Releases every GL object it holds, through their RAII wrappers; the
-        /// context they were created in must be current. Releases the shared
-        /// buffer's GL buffer first: a reader that still holds the buffer
+        /// Releases every GL object it holds; their context must be current. Releases
+        /// the shared buffer's GL buffer first: a reader that still holds the buffer
         /// finds it not ready, never dangling. The registry slot is
         /// @ref NeonRenderer's to give back.
         ~NeonInstance();
 
-        /// Declares the meshes' vertex format and builds the CPU-side inputs and
-        /// the geometry from the config the last @ref OnConfigChanged stored. The
-        /// emission table is two rows of the renderer's atlas, and the emission
-        /// program and the NDC quad are @ref NeonRenderer::Initialize's; every
-        /// other program is built on first use.
+        /// Declares the meshes' vertex format and builds the CPU-side inputs and the
+        /// geometry from the config the last @ref OnConfigChanged stored. The
+        /// emission program and the NDC quad are @ref NeonRenderer::Initialize's;
+        /// every other program is built on first use.
         /// @return true; a bool for the renderer's failure path.
         bool Initialize();
 
-        /// The context was lost: forget everything this rect remembers having
-        /// built, drawn or uploaded, so the frames after the restore take the
-        /// paths a fresh rect takes. Makes no GL call; the wrappers have
-        /// already forgotten their names. See @ref BaseRenderer::OnContextLost.
+        /// The context was lost: forget everything built, drawn or uploaded, so the
+        /// frames after the restore take a fresh rect's paths. Makes no GL call; the
+        /// wrappers have already forgotten their names. See
+        /// @ref BaseRenderer::OnContextLost.
         void OnContextLost();
 
         /// Per-frame bookkeeping before @ref Render; draws nothing. Advances the hue
@@ -137,22 +133,20 @@ namespace EdgeLighting
 
     private:
         // --- Programs: the rect-side of building them ------------------------
-        // The programs themselves are NeonPrograms', shared by every rect; these
-        // three wrap its builders with what a failure means for THIS rect.
+        // The programs are NeonPrograms', shared by every rect; these three wrap its
+        // builders with what a failure means for THIS rect.
         /// The segment table's fill program (neon-glow-cover-fill.frag, pass
         /// 0f), built on the first frame whose segments get a table of their
         /// own. A failure is logged once and sends the segments back into the
         /// main table's own bake for good (@c GlowCoverTable::fillUnavailable).
         bool ensureGlowCoverFillProgram();
 
-        /// Make sure the field's two programs - neon-field-bake.frag and
-        /// neon-field.frag - are built (@ref NeonPrograms::EnsureFieldPrograms). Called on
-        /// every frame whose config the field can serve, so they are built on
-        /// the first such frame - which shades directly, and is compiling its
-        /// path's programs too - rather than stalling the bake frame after it.
-        /// A failure is recorded by @ref NeonPrograms and in
-        /// @c mGlowField.schedule; the field is then never used and the shading
-        /// draws as before.
+        /// Build the field's programs, neon-field-bake.frag and neon-field.frag
+        /// (@ref NeonPrograms::EnsureFieldPrograms). Called on every frame whose
+        /// config the field can serve, so they build on the first such frame - which
+        /// shades directly, and is compiling its own programs - and do not stall the
+        /// bake frame after it. A failure is recorded by @ref NeonPrograms and in
+        /// @c mGlowField.schedule; the field is then never used.
         bool ensureFieldPrograms();
 
         /// Make sure the ring field's composite (neon-ring-field.frag) and the

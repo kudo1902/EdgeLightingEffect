@@ -7,14 +7,11 @@
 
 namespace EdgeLighting
 {
-    /// @brief A frame delta every consumer can add: @p deltaTime when it is finite
-    ///        and not negative, else 0 (logged once per process at WARN).
-    /// @details A NaN would make the clock NaN for good (`+=` never recovers), a
-    ///          negative step runs animations backwards (an arc wipe's length goes
-    ///          negative). Both come only from a host's bad arithmetic, so the frame
-    ///          simply does not advance. The effect applies it once at entry and
-    ///          every public `Update` of the animation layer applies it again, so a
-    ///          host driving them directly is covered too.
+    /// A frame delta every consumer can add: @p deltaTime when finite and not negative, else
+    /// 0 (logged once per process at WARN).
+    /// A NaN would make the clock NaN for good and a negative step runs animations backwards.
+    /// The effect applies it at entry and each animation-layer @c Update again, so a host
+    /// driving them directly is covered.
     inline float SanitizeFrameDelta(float deltaTime)
     {
         if (std::isfinite(deltaTime) && deltaTime >= 0.0f)
@@ -30,43 +27,35 @@ namespace EdgeLighting
         return 0.0f;
     }
 
-    /// @brief Play/pause time accumulator, owned by
-    ///        @ref EdgeLightingEffect "EdgeLightingEffect": a
-    ///        paused clock's @ref Update returns 0, so every animation freezes in
-    ///        lockstep.
+    /// Play/pause time accumulator, owned by @ref EdgeLightingEffect "EdgeLightingEffect": a
+    /// paused clock's @ref Update returns 0, so every animation freezes in lockstep.
     ///
-    /// @ref GetTime is a double: a float accumulator lost the 60 fps step after
-    /// half a day and froze past 2^19 s (~6.07 days). No shader is handed it: each
-    /// renderer reduces it on the CPU, in double, to a bounded phase driven by a
-    /// rate in the config - a @ref PhaseAccumulator.
+    /// @ref GetTime is a double, because a float accumulator loses frame steps after long
+    /// uptime. No shader is handed it: each renderer reduces it on the CPU, in double, to a
+    /// bounded phase driven by a rate in the config (@ref PhaseAccumulator).
     class Clock
     {
     public:
         Clock() = default;
 
-        /// @brief Start accumulating time.
-        /// @note The clock starts playing by default.
+        /// Start accumulating time. A new clock is already playing.
         void Play() { mIsPlaying = true; }
 
-        /// @brief Freeze time at the current value.
         void Pause() { mIsPlaying = false; }
 
-        /// @brief Pause and reset accumulated time to 0.
+        /// Pause and reset accumulated time to 0.
         void Stop()
         {
             mIsPlaying = false;
             mTime = 0.0;
         }
 
-        /// @brief Reset accumulated time to 0 without changing play state.
+        /// Reset accumulated time to 0 without changing play state.
         void Reset() { mTime = 0.0; }
 
-        /// @brief Advance the clock by @p deltaTime.
-        /// @param deltaTime Frame delta in seconds; a non-finite or negative one
-        ///                  advances nothing.
-        /// @return How far the clock advanced this call - @p deltaTime while
-        ///         playing, 0 while paused. Lets callers drive animations in
-        ///         lockstep with the clock's play state.
+        /// Advance the clock by @p deltaTime seconds; a non-finite or negative one advances
+        /// nothing.
+        /// @return How far the clock advanced: 0 while paused.
         float Update(float deltaTime)
         {
             if (!mIsPlaying)
@@ -78,8 +67,7 @@ namespace EdgeLighting
             return step;
         }
 
-        /// @brief Jump to an explicit time value.
-        /// @param time New clock time in seconds (useful for scrubbing/testing).
+        /// Jump to @p time seconds (scrubbing, testing).
         /// @return false, keeping the old time and logging, for a @p time that is not
         ///         finite: no later @ref Update would bring the clock back.
         bool SetTime(double time)
@@ -93,10 +81,8 @@ namespace EdgeLighting
             return true;
         }
 
-        /// @brief Current accumulated time in seconds.
         double GetTime() const { return mTime; }
 
-        /// @brief Whether the clock is currently accumulating time.
         bool IsPlaying() const { return mIsPlaying; }
 
     private:
@@ -104,7 +90,7 @@ namespace EdgeLighting
         bool mIsPlaying = true;
     };
 
-    /// @brief @p value wrapped into [0, @p period), in double.
+    /// @p value wrapped into [0, @p period), in double.
     ///
     /// The floor form rather than @c std::fmod so a negative @p value (a
     /// negative rate) wraps to the same non-negative range. A @p value just
@@ -121,16 +107,12 @@ namespace EdgeLighting
         return wrapped;
     }
 
-    /// @brief How far into its current cycle a CONSTANT rate of
-    /// @p cyclesPerSecond is at @p time: the fractional part of
-    /// `time * cyclesPerSecond`, computed in double and only then narrowed, in
-    /// [0, 1).
+    /// The cycle phase of a CONSTANT rate at @p time: the fractional part of
+    /// `time * cyclesPerSecond`, computed in double and only then narrowed, in [0, 1).
     ///
-    /// Bounded, so it keeps a float's full precision at any uptime, and 0
-    /// exactly at a rate of 0 or a time of 0. Right only while the rate holds:
-    /// a renderer whose rate is a config field, which a host or an animation
-    /// may change, takes its phase from a @ref PhaseAccumulator instead - which
-    /// returns exactly this until the rate first changes.
+    /// Bounded, so it keeps float precision at any uptime, and exactly 0 at a rate or time of
+    /// 0. Right only while the rate holds: a rate that is a config field, which may change,
+    /// takes its phase from a @ref PhaseAccumulator instead.
     inline float GetCyclePhase(double time, double cyclesPerSecond)
     {
         const float phase = static_cast<float>(WrapPeriod(time * cyclesPerSecond, 1.0));
@@ -138,19 +120,16 @@ namespace EdgeLighting
         return (phase >= 1.0f) ? 0.0f : phase;
     }
 
-    /// @brief A phase driven by a rate that may change while it runs: the rate
-    ///        integrated over the clock's time, wrapped into a period.
+    /// A phase driven by a rate that may change while it runs: the rate
+    /// integrated over the clock's time, wrapped into a period.
     ///
-    /// `rate * time` is that integral only while the rate holds; under a moving
-    /// rate it races by `time * d(rate)/dt` (the HueRotationEaseReverse preset
-    /// moved the hue 0.44 turn a frame a minute in). So the phase is advanced
-    /// from an anchor at the current rate, and a new rate re-anchors with the
-    /// phase the old one reached. Until the rate first changes the result is
-    /// `rate * time` wrapped, bit for bit @ref GetCyclePhase / @ref WrapPeriod.
-    /// A renderer advances it in its Update every frame (so a rate moved while
-    /// hidden is integrated) and reads it again in its draw. A paused clock holds
-    /// the phase; a clock set back runs it back. A non-finite rate counts as 0; a
-    /// non-finite time returns the last phase and changes nothing.
+    /// `rate * time` is that integral only while the rate holds; under a moving rate it races
+    /// by `time * d(rate)/dt`. So the phase advances from an anchor at the current rate, and a
+    /// new rate re-anchors with the phase reached. Until the rate first changes the result is
+    /// bit for bit @ref GetCyclePhase / @ref WrapPeriod. A renderer advances it in its Update
+    /// every frame (so a rate moved while hidden is integrated) and reads it again in its
+    /// draw. A paused clock holds the phase; a clock set back runs it back. A non-finite rate
+    /// counts as 0; a non-finite time returns the last phase and changes nothing.
     class PhaseAccumulator
     {
     public:

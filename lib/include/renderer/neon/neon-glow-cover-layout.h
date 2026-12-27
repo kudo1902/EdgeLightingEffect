@@ -14,11 +14,9 @@ namespace EdgeLighting
     namespace NeonGeometry
     {
         // --- Layout ------------------------------------------------------------
-        // The glow coverage table's layout: the columns each band gives its straight
-        // and its corner, the overhangs, the main table's width from the rect and the
-        // halo width, the segment table's width from the narrowest bell, and the split
-        // between a band's two pieces that the bake and every read share
-        // (docs/design/neon-glow-cover-resolution-plan.md).
+        // The columns each band gives its straight and its corner, the overhangs, the two
+        // tables' widths, and the split between a band's two pieces that the bake and
+        // every read share (docs/design/neon-glow-cover-resolution-plan.md).
 
         static_assert(GLOW_COVER_MIN_WIDTH - 2 - 2 * GLOW_COVER_OVERHANG - 2 * GLOW_COVER_CORNER_OVERHANG >=
                           2 * GLOW_COVER_MIN_INTERIOR,
@@ -145,10 +143,9 @@ namespace EdgeLighting
         }
 
         // --- Pieces ------------------------------------------------------------
-        // The table's eight pieces (four straights, four corner arcs) and where each
-        // lies on the perimeter, mirroring where the bake places them
-        // (straightStart / cornerStart in neon-glow-cover.frag): move a piece there and
-        // GetGlowCoverPieceSpans has to follow.
+        // The table's eight pieces (four straights, four corner arcs) and where each lies
+        // on the perimeter. Mirrors straightStart / cornerStart in
+        // neon-glow-cover.frag: move a piece there and GetGlowCoverPieceSpans follows.
 
         /// The table's pieces, numbered as its bands hold them: piece 2b is band b's
         /// straight, piece 2b + 1 its corner. One bit each in the dirty masks.
@@ -255,11 +252,11 @@ namespace EdgeLighting
         }
 
         // --- Dirty pieces ------------------------------------------------------
-        // Which pieces of the coverage table a light change dirties: one bit per piece,
-        // arcs and segments in separate masks, from the old and new packed blocks. The
-        // supports are the bake's own (an arc's feathered trapezoid, a segment's bell
-        // cut at GLOW_COVER_BELL_REACH): change how the bake places a light and these
-        // must follow, or the table stops matching a full bake.
+        // Which pieces a light change dirties: one bit per piece, arcs and segments in
+        // separate masks, from the old and new packed blocks. The supports are the
+        // bake's own (an arc's feathered trapezoid, a segment's bell cut at
+        // GLOW_COVER_BELL_REACH): change how the bake places a light and these must
+        // follow, or the table stops matching a full bake.
 
         /// Which pieces' arc channels (.r / .g) of the glow coverage table moved
         /// between the packed blocks @p oldArcs and @p newArcs, for a config whose
@@ -395,9 +392,9 @@ namespace EdgeLighting
         }
 
         /// The same for the segments: which pieces' segment channels (.b / .a) moved. A
-        /// changed segment dirties the pieces its old and
-        /// new bells reach, cut at GLOW_COVER_BELL_REACH as the bake cuts them; one that
-        /// reaches round the ring dirties all.
+        /// changed segment dirties the pieces its old and new bells reach, cut at
+        /// GLOW_COVER_BELL_REACH as the bake cuts them; one that reaches round the ring
+        /// dirties all.
         inline uint32_t GetGlowCoverDirtySegmentPieces(const SegmentBlockData &oldSegments,
                                                        const SegmentBlockData &newSegments, const InstanceConfig &config)
         {
