@@ -353,7 +353,10 @@ namespace EdgeLighting
     {
         if (mDurationRebuild)
         {
-            mDurationRebuild(*this, duration);
+            // A copy, so the hook may clear or replace itself (ClearBindings drops it)
+            // without destroying the callable it is running in.
+            const DurationRebuild rebuild = mDurationRebuild;
+            rebuild(*this, duration);
         }
     }
 
