@@ -45,16 +45,19 @@ namespace EdgeLighting
                 rect.colorTransition = ColorTransition();
             }
             SanitizeConfig(stripped);
+            // References first: a copy's fresh id may be the one a dangling reference
+            // names, which would then move onto the copy.
+            const size_t repointed = RepointDanglingShapeReferences(stripped);
             const size_t reassigned = ResolveDuplicateShapeIds(stripped);
-            if (reassigned != 0 && !(stripped == mBaseConfig))
+            // Once per change, so compared after both: a host that sets the same config
+            // every frame stores the same repaired copy and says nothing the second time.
+            const bool changed = !(stripped == mBaseConfig);
+            if (reassigned != 0 && changed)
             {
                 LOG_W("EdgeLightingEffect: SetConfig gave %zu shape(s) a new id, their id being another shape's.",
                       reassigned);
             }
-            const size_t repointed = RepointDanglingShapeReferences(stripped);
-            // Once per change: a host that sets the same config every frame
-            // stores the same repointed copy and says nothing the second time.
-            if (repointed != 0 && !(stripped == mBaseConfig))
+            if (repointed != 0 && changed)
             {
                 LOG_W("EdgeLightingEffect: SetConfig repointed %zu shape reference(s) naming an id no shape has to 0 "
                       "(the first shape).",
