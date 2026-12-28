@@ -173,7 +173,8 @@ namespace EdgeLighting
         ///
         /// Narrowed to what this rect reads - its geometry, its neon and
         /// @c debug.opaqueOnly, every other field the default - and effective: the
-        /// layer's scale, @c OpaqueMode::ALL demoted where it may not run.
+        /// layer's scale, a negative intensity or bloom strength at 0, @c OpaqueMode::ALL
+        /// demoted where it may not run.
         InstanceConfig mCurrentConfig;
 
         /// Where @ref NeonInstance::OnConfigChanged builds the next config, reusing its

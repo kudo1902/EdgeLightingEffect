@@ -79,6 +79,7 @@ add_executable(edge-lighting-tests
     framebuffer-failure-log-test.cpp
     debug-hue-phase-test.cpp
     neon-instance-retry-test.cpp
+    neon-instance-config-test.cpp
     neon-registry-claim-test.cpp
 )
 

@@ -307,9 +307,9 @@ together. Also owns the opaque fill pass (`neon-fill.frag`).
 | `opaqueOutsideCutoff` | `Cutoff` | `{false, 0, 0}` | see `Cutoff` | The FILL's exterior cap: `OUTSIDE/BOTH` fills are solid out to `d = +size` and gone at `d = +(size + softness)`. Independent of the glow's `outsideCutoff`. `enable = false` lets an `OUTSIDE` fill run to the viewport edge. `softness` as on `opaqueInsideCutoff`, set per side |
 | `lineWidth` | px | `4.0` | `>= 0`, no cap | Filament width. Peak always `1.0`, only width changes. `0` = no line (negatives too); past `min(w,h)` the line has swallowed the rect and only its outer edge still moves |
 | `filamentFalloff` | shape `N = 2*falloff` | `1.0` | `0.001 .. 32` | `0.5` Laplace / `1.0` Gaussian / `2.0` flat-top / `>3` near-rectangular. Sides only, peak fixed. Floored at `1e-3` (`0`, `0.0005`, `0.001` identical); above ~4 the profile is already rectangular and only its edge keeps sharpening |
-| `intensity` | multiplier | `1.0` | `0` and up, no cap. **Negatives break the output** | Master arc emission multiplier (filament + halo + bloom). Segments bypass it. Never saturates - the tone map keeps moving the outer fringe at `4096`. Core white-out starts near `8` |
+| `intensity` | multiplier | `1.0` | `>= 0`, no cap | Master arc emission multiplier (filament + halo + bloom). Segments bypass it. Never saturates - the tone map keeps moving the outer fringe at `4096`. Core white-out starts near `8`. Negatives render as `0`, an animated one too |
 | `glowRadius` | px | `5.0` | `>= 0`, no cap | Halo reach. Also seeds bloom and corner cross-fade widths. `0` = filament only (halo/bloom gated by `GLOW_GATE_FADE_PX`; negatives read as `0`). Sizes the draw quad as `glowRadius * 48 * (1 + bloomStrength * intensity)` px, so it also sets the distance past which a cutoff is a no-op |
-| `bloomStrength` | unitless | `0.30` | `0` and up, no cap. **Negatives break the output** | Wide spill on top of halo. `0` = halo only, `1+` = strong wash. Still changing at `1024` |
+| `bloomStrength` | unitless | `0.30` | `>= 0`, no cap | Wide spill on top of halo. `0` = halo only, `1+` = strong wash. Still changing at `1024`. Negatives render as `0`, an animated one too |
 | `insideCutoff` | `Cutoff` | `{false, 0, 0}` | see `Cutoff` | Glow interior cap. Does not shape the fill (see `opaqueInsideCutoff`). A complete no-op under `glowSide = OUTSIDE` - byte-identical at every size |
 | `outsideCutoff` | `Cutoff` | `{false, 0, 0}` | see `Cutoff` | Glow exterior cap. Also sizes the draw quad (far-exterior rasteriser cull). Does not shape the fill (see `opaqueOutsideCutoff`). No-op under `glowSide = INSIDE` |
 | `blendSpace` | enum | `RGB` | - | Base-ring interpolation space |
@@ -665,19 +665,17 @@ drawn area, so they move with rect size, frame size and the other fields.
 
 ### Out-of-range values that are NOT clamped
 
-Four fields take a value outside their documented range and render something
+Two fields take a value outside their documented range and render something
 broken rather than clamping to the edge. Guard these host-side.
 
 | Field | Documented | What actually happens |
 |---|---|---|
-| `neon.intensity` | multiplier | Negative values drive the tone map out of range: at `-1` the frame came back 80% lit and 75% of it pinned to 255 |
-| `neon.bloomStrength` | unitless | Same - `-1` and `-2` both produce large pinned-white regions |
 | `lensFlare.spread` | strength | Negative values render, differently at each value, with no sensible meaning |
 | `lensFlare.ghostTint` | `[0, 1]` | The range is intent only, nothing enforces it. `-1` and `3.0` both render (and `3.0` pinned 16% of the frame) |
 
-Compare `Arc.intensity` and `SegmentBoost.boost`, which sit in the same
-brightness family and DO floor at 0 - so the inconsistency is in these four,
-not in the ones that clamp.
+Compare `neon.intensity`, `neon.bloomStrength`, `Arc.intensity` and
+`SegmentBoost.boost`, which sit in the same brightness family and DO floor at 0 -
+so the inconsistency is in these two, not in the ones that clamp.
 
 ## Top-level Config
 
