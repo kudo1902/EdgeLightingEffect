@@ -5,6 +5,20 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-28 - Audit: animated values past a field's range
+
+An audit of `c1472c7d` found V45, V46 and I154 to I156, all fixed
+([`review-findings.md`](review-findings.md#items-i154-to-i156-v45-and-v46-the-2026-12-28-audit)).
+What a host sees is in
+[upgrade notes section 33](../guides/upgrade-notes.md#33-animated-values-out-of-range-and-a-copied-shapes-id-2026-12-28).
+Four of the five need an animation: `SetConfig` clamps a value to its field's range, the
+per-frame pass only replaces NaN and infinity.
+
+ctest passes 716/716. `check`, `mirrors`, `sequence` (random and scripted), `instances`,
+`spotlight-reuse`, `animation-target`, `shapes`, `host` and `context-loss` pass; all 133
+presets and the 306 images of the cover set are identical to a build of `c1472c7d`.
+Not changed: an animated value of 1e9 and up can still give NaN pixels.
+
 ## 2026-12-27 - Comments cleaned up, and the review's findings fixed
 
 The comments and Doxygen of `lib/`, `tests/`, `tools/` and `cmake/` are shorter: they keep
