@@ -531,6 +531,33 @@ TEST(RecipesTest, ClearBindingsAlsoDropsTheDurationRebuildThatAddressedThem)
     EXPECT_EQ(c.neon.rects[0].intensity, 1.0f);
 }
 
+TEST(RecipesTest, ADurationRebuildMayDropItselfWhileItRuns)
+{
+    // Arrange: a hook whose captures are read after it has cleared the bindings, and
+    // itself with them. The token dies with the hook.
+    auto a = std::make_shared<FieldBoundAnimation>();
+    ASSERT_TRUE(a->Bind(FieldId::NEON_RECT_GLOW_RADIUS, K(1.0f)));
+    auto token = std::make_shared<int>(7);
+    const std::weak_ptr<int> alive = token;
+    bool heldAfterClear = false;
+    a->SetDurationRebuild([token, alive, &heldAfterClear](FieldBoundAnimation &self, float)
+                          {
+                              const std::weak_ptr<int> watch = alive;
+                              bool &held = heldAfterClear;
+                              self.ClearBindings();
+                              held = !watch.expired();
+                          });
+    token.reset();
+
+    // Act
+    a->SetDuration(3.0f);
+
+    // Assert
+    EXPECT_TRUE(heldAfterClear) << "the hook was destroyed while it ran";
+    EXPECT_TRUE(alive.expired()) << "the cleared hook is still held";
+    EXPECT_TRUE(a->GetBindings().empty());
+}
+
 TEST(AlternatingSignTest, TakesTheHalfPeriodCountInDoubleNotInFloat)
 {
     // Arrange: 2^24 + 1 seconds is not a float; with a 1 s half period its count is

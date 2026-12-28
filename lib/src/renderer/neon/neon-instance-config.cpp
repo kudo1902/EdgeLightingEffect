@@ -9,6 +9,7 @@
 #include "renderer/neon/neon-geometry-regions.h"
 #include "renderer/neon/neon-glow-cover-layout.h"
 #include "util/log-util.h"
+#include <algorithm>
 
 namespace EdgeLighting
 {
@@ -33,10 +34,14 @@ namespace EdgeLighting
     void NeonInstance::OnConfigChanged(const NeonRectConfig &rect, const Shape &shape, const NeonLayerInputs &layer)
     {
         // The config the passes read: the rect, with the layer's resolution scale,
-        // enable and opaqueOnly folded in, and ALL read as NONE where it may not
-        // run. Every other field is the default and is never read.
+        // enable and opaqueOnly folded in, the two gains floored at 0, and ALL read as
+        // NONE where it may not run. Every other field is the default and is never read.
         mNextConfig.geometry = shape.geometry;
         static_cast<NeonRectConfig &>(mNextConfig.neon) = rect;
+        // SetConfig keeps these from going negative, an animation does not: a curve that
+        // undershoots 0 would give the tone map a negative peak, which it cannot grade.
+        mNextConfig.neon.intensity = std::max(rect.intensity, 0.0f);
+        mNextConfig.neon.bloomStrength = std::max(rect.bloomStrength, 0.0f);
         mNextConfig.neon.glowSide = shape.glowSide;
         mNextConfig.neon.glowSideSoftness = shape.glowSideSoftness;
         mNextConfig.neon.enable = layer.enable && rect.enable && shape.enable;

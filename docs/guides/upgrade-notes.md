@@ -1182,3 +1182,17 @@ and arguments. What changes:
   applied twice.
 - **`SetConfig` turns a NaN colour in a rect's stop into white**, as it does in an arc's
   or a segment's. It became the default ring's red.
+
+## 33. Animated values out of range, and a copied shape's id (2026-12-28)
+
+**Nothing to do.** What changes:
+
+- **An animated `intensity` or `bloomStrength` below 0 draws as 0.** It used to blow the
+  glow up. `GetActiveConfig()` still shows the value the animation wrote.
+- **An HSL blend clamps its stops' colours to [0, 1].** An animated channel over 1 gave a
+  grey or broken gradient. RGB and HSV blends are as before.
+- **A shape reference that names no shape goes to the first shape even when `SetConfig`
+  gives a copied shape that id.** It moved onto the copy.
+- **A `SetDurationRebuild` hook may call `ClearBindings()` or replace itself.**
+- **A lamp's cone is drawn at most about 100,000 px long** where its `throwLength` is
+  animated past that. A larger throw could hang `Render`.

@@ -172,3 +172,26 @@ TEST(ShapeReferenceTest, ShrinkingAwayACopyKeepsReferencesToTheIdThatIsLeft)
     GrowShapes(config, 1);
     EXPECT_EQ(config.neon.rects[0].shapeId, 0u);
 }
+
+TEST(ShapeReferenceTest, ADanglingReferenceIsNotCapturedByACopysFreshId)
+{
+    // Arrange: two shapes of id 1, and references to id 2, the id the copy is given
+    Config config = TwoShapes();
+    config.shapes[1] = config.shapes[0];
+    config.shapes[1].geometry.width = 777.0f;
+    config.neon.rects[0].shapeId = 2;
+    config.droplets.followShape = 2;
+    TestHelpers::LogCapture capture(Util::Level::WARN);
+
+    // Act: twice, as a host that sets the config every frame does
+    EdgeLightingEffect effect;
+    effect.SetConfig(config);
+    effect.SetConfig(config);
+
+    // Assert
+    const Config &stored = effect.GetConfig();
+    ASSERT_EQ(stored.shapes[1].id, 2u);
+    EXPECT_EQ(stored.neon.rects[0].shapeId, 0u);
+    EXPECT_EQ(stored.droplets.followShape, 0u);
+    EXPECT_EQ(capture.messages.size(), 2u) << "one line for the id, one for the references, once per change";
+}

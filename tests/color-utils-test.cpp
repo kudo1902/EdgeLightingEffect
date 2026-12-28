@@ -277,3 +277,25 @@ TEST(ColorUtilsTest, BakeRingHsvBlendAcrossRedStaysRed)
         EXPECT_NEAR(ring[64 * 4 + 2], 0.0f, EPS) << "g = " << g;
     }
 }
+
+TEST(ColorUtilsTest, BlendStopsHslTakesAColourOutsideTheRangeAsItsClampedSelf)
+{
+    // Arrange: what an ADD animation can write; max + min is 2, above 2, 0 and below 0
+    const glm::vec4 blue(0.0f, 0.0f, 1.0f, 1.0f);
+    const std::vector<glm::vec4> colours = {
+        {1.5f, 0.5f, 0.5f, 1.0f}, {1.5f, 0.6f, 0.6f, 1.0f}, {0.5f, -0.5f, 0.0f, 1.0f}, {0.2f, -0.6f, 0.0f, 1.0f}};
+
+    for (const glm::vec4 &colour : colours)
+    {
+        const glm::vec4 clamped = glm::clamp(colour, 0.0f, 1.0f);
+        for (const float t : {0.0f, 0.25f, 0.5f, 1.0f})
+        {
+            // Act
+            const glm::vec4 mixed = BlendStops(colour, blue, t, BlendSpace::HSL);
+
+            // Assert
+            ExpectVec3Near(glm::vec3(mixed), glm::vec3(BlendStops(clamped, blue, t, BlendSpace::HSL)), EPS);
+        }
+        ExpectVec3Near(glm::vec3(BlendStops(colour, blue, 0.0f, BlendSpace::HSL)), glm::vec3(clamped), 1e-4f);
+    }
+}
