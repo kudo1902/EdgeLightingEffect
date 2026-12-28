@@ -114,13 +114,17 @@ namespace EdgeLighting
             return std::sqrt(headroom / s.softK) * halfW;
         }
 
+        /// Where @ref SolveConeReach stops looking, px: past any viewport, and far under
+        /// 2^24, where adjacent floats are more than its 1 px tolerance apart.
+        constexpr float CONE_REACH_CAP = 1.0e5f;
+
         /// Furthest the cone reaches along its axis.
         ///
         /// @ref SolveConeAcross's headroom strictly decreases with @c a for a >= 0
         /// (given spreadFalloff >= 0, clamped in @ref DeriveLamp), so the crossing
         /// is a bisection, bracketed by doubling from the throw length. The hard
         /// cap is the backstop for a low exponent at a long throw, whose reach can
-        /// be tens of thousands of px.
+        /// be tens of thousands of px, and for an animated throw of any size.
         float SolveConeReach(const LampSolve &s)
         {
             if (SolveConeAcross(s, 0.0f) <= 0.0f)
@@ -128,8 +132,8 @@ namespace EdgeLighting
                 return 0.0f;
             }
 
-            float hi = s.throwLength;
-            while (hi < 1.0e5f && SolveConeAcross(s, hi) > 0.0f)
+            float hi = std::min(s.throwLength, CONE_REACH_CAP);
+            while (hi < CONE_REACH_CAP && SolveConeAcross(s, hi) > 0.0f)
             {
                 hi *= 2.0f;
             }

@@ -265,3 +265,26 @@ TEST(SpotlightStripsTest, LampsPastTheCapAreDropped)
     BuildStrips(Rig(std::vector<SpotLight>(SPOT_MAX_LAMPS + 3, Lamp())), verts);
     EXPECT_EQ(static_cast<int>(verts.size()), MAX_VERTS);
 }
+
+TEST(SpotlightStripsTest, AThrowPastFloatPrecisionStillSolves)
+{
+    // An animation can write any finite throw. Past 2^24 adjacent floats are more than
+    // 1 px apart, so a solve that bisects down to 1 px there never returns.
+    for (const float throwLength : {6.0e4f, 2.0e7f, 1.0e20f, 3.4e38f})
+    {
+        // Arrange
+        SpotLight lamp = Lamp();
+        lamp.throwLength = throwLength;
+        lamp.intensity = 1.0e9f;
+
+        // Act
+        std::vector<StripVertex> verts;
+        BuildStrips(Rig({lamp}), verts);
+
+        // Assert
+        ASSERT_EQ(static_cast<int>(verts.size()), VERTS_PER_LAMP) << throwLength;
+        const Strip strip(verts.data());
+        EXPECT_TRUE(std::isfinite(strip.a.back())) << throwLength;
+        EXPECT_GT(strip.a.back(), 32768.0) << "short of the largest viewport, throw " << throwLength;
+    }
+}
