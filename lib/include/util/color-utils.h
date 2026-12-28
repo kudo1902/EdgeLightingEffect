@@ -106,8 +106,11 @@ namespace EdgeLighting
             return glm::vec3(r, g, b);
         }
 
+        /// @p c is clamped to [0, 1] first: HSL is defined there only. An animation can
+        /// write a channel outside it, where the saturation's divisor reaches 0.
         inline glm::vec3 RgbToHsl(glm::vec3 c)
         {
+            c = glm::clamp(c, 0.0f, 1.0f);
             float r = c.r, g = c.g, b = c.b;
             float mx = std::max({r, g, b});
             float mn = std::min({r, g, b});
