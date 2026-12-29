@@ -52,6 +52,13 @@ namespace EdgeLighting
             return config.neon.rects[static_cast<size_t>(std::min(std::max(config.debug.rect, 0), last))];
         }
 
+        /// The rate the neon instance of rect @p index integrates: 0 for an empty
+        /// group's instance 0, as NeonRenderer hands it.
+        inline float GetHueRate(const Config &config, size_t index)
+        {
+            return index < config.neon.rects.size() ? config.neon.rects[index].hueRotationRate : 0.0f;
+        }
+
         /// The geometry the strip and the dots are drawn on: the annotated
         /// rect's own shape, so they sit on the glow they describe.
         inline const RectGeometry &GetAnnotatedGeometry(const Config &config)
@@ -101,15 +108,15 @@ namespace EdgeLighting
 
     void DebugRenderer::advanceHuePhases(double time, const Config &config)
     {
-        // The neon keeps max(drawn, 1) instances; an empty group's instance 0
-        // integrates a default rect's rate.
+        // The neon keeps max(drawn, 1) instances; an empty group's instance 0 holds
+        // its phase.
         const size_t drawn = std::min(config.neon.rects.size(), static_cast<size_t>(MAX_NEON_RECTS));
         const size_t live = std::max<size_t>(drawn, 1);
         for (size_t i = 0; i < mHuePhases.size(); ++i)
         {
             if (i < live)
             {
-                mHuePhases[i].AdvanceCyclePhase(time, config.GetNeonRectOrDefault(static_cast<int>(i)).hueRotationRate);
+                mHuePhases[i].AdvanceCyclePhase(time, GetHueRate(config, i));
             }
             else
             {
@@ -124,7 +131,7 @@ namespace EdgeLighting
         const size_t drawn = std::min(config.neon.rects.size(), static_cast<size_t>(MAX_NEON_RECTS));
         const size_t live = std::max<size_t>(drawn, 1);
         const size_t index = std::min(static_cast<size_t>(std::max(config.debug.rect, 0)), live - 1);
-        return mHuePhases[index].AdvanceCyclePhase(time, GetAnnotatedRect(config).hueRotationRate);
+        return mHuePhases[index].AdvanceCyclePhase(time, GetHueRate(config, index));
     }
 
     void DebugRenderer::Update(const FrameContext &ctx)

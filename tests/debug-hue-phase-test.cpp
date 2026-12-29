@@ -88,3 +88,25 @@ TEST(DebugHuePhaseTest, AMissingRectStartsFreshWhenItAppears)
     fresh.AdvanceCyclePhase(10.5, 0.4);
     EXPECT_NEAR(renderer.GetStripHuePhase(11.0), fresh.AdvanceCyclePhase(11.0, 0.4), 1e-4f);
 }
+
+TEST(DebugHuePhaseTest, AStaticRectAddedToAnEmptyGroupIsNotRotated)
+{
+    // Arrange: a static rect, then no rect at all for 3.3 s.
+    DebugRenderer renderer;
+    Config config;
+    config.neon.rects[0].hueRotationRate = 0.0f;
+    renderer.OnConfigChanged(config);
+    Step(renderer, 0.0);
+    Config empty = config;
+    empty.neon.rects.clear();
+    renderer.OnConfigChanged(empty);
+    Step(renderer, 0.5);
+    Step(renderer, 3.8);
+
+    // Act: the static rect comes back.
+    renderer.OnConfigChanged(config);
+    Step(renderer, 4.0);
+
+    // Assert: nothing on screen ever rotated, so its colours sit where its stops say.
+    EXPECT_FLOAT_EQ(renderer.GetStripHuePhase(4.0), 0.0f);
+}
