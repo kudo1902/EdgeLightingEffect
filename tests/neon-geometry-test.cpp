@@ -1129,6 +1129,33 @@ TEST(NeonGeometryTest, AnIdOnlyChangeLeavesThePackedBlocksAndTheDirtyMasksUntouc
     EXPECT_EQ(GetGlowCoverDirtySegmentPieces(segBlockA, segBlockB, config), 0u);
 }
 
+TEST(NeonGeometryTest, ALoneArcsEndsAbutEachOtherAsItClosesTheRing)
+{
+    // Arrange: one arc growing round a 1000 px outline. Free ends feather to 0 at
+    // the seam, so ends still free just short of a full lap are a dark notch that
+    // vanishes in the frame the length reaches 1.
+    const float perimeter = 1000.0f;
+    const auto abutment = [&](float length)
+    {
+        const std::vector<Arc> arcs = {MakeArc(0.15f, length)};
+        // The packing of uArcs[].w: 2 * q for the start, 512 * q for the end.
+        const int flags = static_cast<int>(PackArcFlags(arcs, 0, 1, perimeter));
+        return glm::ivec2((flags / 2) % 256, flags / 512);
+    };
+
+    // Act
+    const glm::ivec2 half = abutment(0.5f);
+    const glm::ivec2 closing = abutment(1.0f - 0.5f * static_cast<float>(TAIL_FEATHER_PX) / perimeter);
+    const glm::ivec2 closed = abutment(0.9999f);
+
+    // Assert: free with a wide gap, sliding over the last feather's width, closed at the end.
+    EXPECT_EQ(half, glm::ivec2(0, 0));
+    EXPECT_NEAR(closing.x, 128, 3) << "start, half a feather short of a lap";
+    EXPECT_NEAR(closing.y, 128, 3) << "end, half a feather short of a lap";
+    EXPECT_GE(closed.x, 250) << "start, 0.1 px short of a lap";
+    EXPECT_GE(closed.y, 250) << "end, 0.1 px short of a lap";
+}
+
 TEST(NeonGeometryTest, PackedSegmentCarriesPositionInverseSigmaBoostAndStopFlag)
 {
     // Arrange
