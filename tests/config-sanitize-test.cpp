@@ -338,6 +338,37 @@ TEST(ConfigSanitizeEffectTest, AFiniteAnimatedOvershootPassesThrough)
     EXPECT_EQ(effect.GetConfig().neon.rects[0].intensity, NeonRectConfig().intensity);
 }
 
+TEST(ConfigSanitizeEffectTest, ANegativeAnimatedShapeSizeReachesTheRenderersAsZero)
+{
+    // An ease that overshoots while it shrinks a shape. A negative side puts the
+    // perimeter on its floor, and the coverage bake then loops once per lap of a
+    // straight measured in it: a slow frame, or a GPU hang.
+    for (const FieldId side : {FieldId::SHAPE_GEOMETRY_WIDTH, FieldId::SHAPE_GEOMETRY_HEIGHT})
+    {
+        // Arrange
+        EdgeLightingEffect effect;
+        Config config;
+        config.shapes[0].geometry.width = 400.0f;
+        config.shapes[0].geometry.height = 60.0f;
+        effect.SetConfig(config);
+        FieldIndex shape;
+        shape.item = static_cast<int>(effect.GetConfig().shapes[0].id);
+        auto animation = std::make_shared<FieldBoundAnimation>();
+        ASSERT_TRUE(animation->Bind(side, shape, 0, std::make_shared<Constant>(-16.0f), ComposeMode::OVERRIDE));
+        effect.Attach(animation);
+        animation->Play();
+
+        // Act
+        effect.Update(1.0f / 60.0f);
+
+        // Assert
+        const RectGeometry &active = effect.GetActiveConfig().shapes[0].geometry;
+        const bool isWidth = side == FieldId::SHAPE_GEOMETRY_WIDTH;
+        EXPECT_EQ(active.width, isWidth ? 0.0f : 400.0f);
+        EXPECT_EQ(active.height, isWidth ? 60.0f : 0.0f);
+    }
+}
+
 TEST(ConfigSanitizeEffectTest, ANonFiniteAnimatedValueNeverReachesTheActiveConfig)
 {
     // Arrange: two MULTIPLYs by 3e38 overflow float to infinity in the composer.

@@ -432,7 +432,9 @@ namespace EdgeLighting
     /// @p mode CLAMP_TO_RANGE (the default) does all of the above: what SetConfig
     /// applies. NON_FINITE_ONLY leaves every finite value alone: what the effect
     /// applies to the ANIMATED config each frame, since a recipe may overshoot a
-    /// row by float rounding and the renderers handle finite values.
+    /// row by float rounding and the renderers handle finite values. The effect
+    /// also floors a shape's width and height at 0 there: no layer draws a
+    /// negative size.
     bool SanitizeConfig(Config &config, SanitizeMode mode = SanitizeMode::CLAMP_TO_RANGE);
 
     /// True when @ref SanitizeConfig would change @p config. Reads only.

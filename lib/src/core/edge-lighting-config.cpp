@@ -7,10 +7,26 @@
 #include "config/config-fields.h"
 #include "util/color-utils.h"
 #include "util/log-util.h"
+#include <algorithm>
 #include <utility> // std::swap - refreshActiveConfig swaps the composite scratch
 
 namespace EdgeLighting
 {
+    namespace
+    {
+        /// Floor every shape's width and height at 0. An animated size may pass it (an
+        /// ease that overshoots while it shrinks a shape), and no layer can draw a
+        /// negative one: the neon's perimeter would reach its floor, and the coverage
+        /// bake would loop once per lap of a straight measured in it.
+        void floorShapeSizes(Config &config)
+        {
+            for (Shape &shape : config.shapes)
+            {
+                shape.geometry.width = std::max(shape.geometry.width, 0.0f);
+                shape.geometry.height = std::max(shape.geometry.height, 0.0f);
+            }
+        }
+    } // namespace
 
     void EdgeLightingEffect::SetConfig(const Config &config)
     {
@@ -99,9 +115,10 @@ namespace EdgeLighting
             mAnimationManager->Apply(mScratchConfig);
             // An animation may write a NaN or infinity: never let one reach a
             // renderer. Finite overshoots of a row (a recipe's float rounding) pass
-            // through. The base is clean already, so only an animated frame is
-            // walked.
+            // through, except a shape's size below 0. The base is clean already, so
+            // only an animated frame is walked.
             SanitizeConfig(mScratchConfig, SanitizeMode::NON_FINITE_ONLY);
+            floorShapeSizes(mScratchConfig);
         }
         stampColorTransitions(mScratchConfig);
         if (mScratchConfig == mActiveConfig)
