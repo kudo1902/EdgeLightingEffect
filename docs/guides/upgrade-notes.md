@@ -1196,3 +1196,14 @@ and arguments. What changes:
 - **A `SetDurationRebuild` hook may call `ClearBindings()` or replace itself.**
 - **A lamp's cone is drawn at most about 100,000 px long** where its `throwLength` is
   animated past that. A larger throw could hang `Render`.
+
+## 34. A negative animated size, and a rect added to an empty group (2026-12-29)
+
+**Nothing to do.** What changes:
+
+- **An animated shape `width` or `height` below 0 is 0**, for every layer and in
+  `GetActiveConfig()`. With a partly lit ring it gave very slow frames and could hang
+  the GPU.
+- **A rect added after `neon.rects` was empty starts from the phase the last `rects[0]`
+  stopped at.** The empty group kept turning it at 0.5 rev/s, so even a rect with
+  `hueRotationRate` 0 came back with its colours moved.
