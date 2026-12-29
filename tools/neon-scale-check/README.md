@@ -818,7 +818,8 @@ through `SharedBuffer::SetFormatRefuser`: once, for the sum's buffer alone, wher
 that same frame must be the rects composited over each other (each one's own
 effect drawn in turn) and the glows must add again at a new viewport size and
 with a third rect; and always, as a driver without half float, where no frame
-may lack the glow. They first check that the added and the over-composited frame
+may lack the glow. A static rect added after 60 frames with no rect at all must be the
+one a fresh effect draws (V47). The refusal cases first check that the added and the over-composited frame
 differ, or they would prove nothing.
 
 **More than four rects.** After the 2-4 rect cases, `instances` runs 5, 8 and

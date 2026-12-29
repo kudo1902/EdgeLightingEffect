@@ -198,11 +198,44 @@ namespace NeonScaleCheck
             gRefusals = 0;
             return failed;
         }
+
+        /// A static rect added after a while with no rect at all is the one a
+        /// fresh effect draws: the empty group must not have turned its hue.
+        int StaticRectAfterEmptyGroup()
+        {
+            const int emptyFrames = 60;
+            const glm::ivec2 size(FRAME_WIDTH, FRAME_HEIGHT);
+            std::vector<RectSpec> one = BuildRects(1, 0, RECOVERY_SCALE);
+            one[0].neon.hueRotationRate = 0.0f;
+            const Config config = MultiConfig(one);
+            Config empty = config;
+            empty.neon.rects.clear();
+
+            EdgeLightingEffect fresh;
+            CreateWithBypass(fresh, 0);
+            fresh.SetConfig(config);
+            fresh.Update(DT);
+            const RGBA owed = RenderInTurn({&fresh}, size.x, size.y);
+
+            EdgeLightingEffect effect;
+            CreateWithBypass(effect, 0);
+            effect.SetConfig(config);
+            int failed = ExpectFrame(effect, size, owed, "a static rect, before") ? 0 : 1;
+            effect.SetConfig(empty);
+            for (int f = 0; f < emptyFrames; ++f)
+            {
+                effect.Update(DT);
+                RenderInTurn({&effect}, size.x, size.y);
+            }
+            effect.SetConfig(config);
+            failed += ExpectFrame(effect, size, owed, "the same static rect, after 60 frames with no rect") ? 0 : 1;
+            return failed;
+        }
     } // namespace
 
     int RecoveryCases()
     {
-        int failed = SumRefusedOnce() + NoHalfFloat();
+        int failed = SumRefusedOnce() + NoHalfFloat() + StaticRectAfterEmptyGroup();
         const int counts[][2] = {{6, 2}, {4, 1}, {2, 1}, {2, 4}, {3, 3}, {1, 2}};
         for (const auto &count : counts)
         {

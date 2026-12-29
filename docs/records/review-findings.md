@@ -45,7 +45,7 @@ old fork survived.
 | open | V9, V16, V18, V29, I18, I82, I83, I84, I88 |
 | open by decision - documented, audited or a known limit | V5, I5, I8, I25, I28, V17, I146 |
 | closed with the C ABI (removed 2026-12-20) | I91, I114 |
-| fixed or changed | every other V, I and R item, through the forty-fourth pass. V39 still wants a look on a device |
+| fixed or changed | every other V, I and R item, through the forty-fifth pass. V39 still wants a look on a device |
 
 The R items come from a re-read after the V and I fixes landed - see
 Second pass. V8 and V9 come from a later read of
@@ -716,11 +716,30 @@ went with the C ABI. V39, from the same pass, was closed later, below.
 - **I130** (LOW) - FIXED (504f275..3823727, C++ only: 64-bit versions, `Mesh::Upload` and `SetParams` bump only on a change, the segment table released on a failed fill, capture checks the context generation, `localtime_r`, `FormatString` never throws, the spotlight's latch, `textureLod` in the emission pass, no `atan(0, 0)` at the sun, an overflowing composed channel dropped, a NaN fade time shows the target, a fade dropped when the clock is sought before its start - the real V34 defect, the seed itself was right - duplicate shape ids renumbered, the equality derivation keyed by offset. Already fixed: the moved-from texture, `AlternatingSign`, the `neon-blit.frag` comment. Skipped: the C-only items, since the C ABI is deprecated) - twenty small items, listed in the report so they are not
   found again.
 
+### Items I157 and V47 (the 2026-12-29 audit)
+
+*From the forty-fifth pass, an audit of `b2635f60`: a long-lived effect compared with a
+fresh one given the same config, which `sequence` cannot do (both its sides share the
+history).* Both were reproduced, and each has a test that failed before its fix. Next free
+ids: I158, V48.
+
+- **I157** (HIGH, a hang) - FIXED - an animated shape size below 0 put the perimeter on
+  its 1e-3 floor, and the coverage bake of a partly lit ring looped once per lap of a
+  straight measured in it. A 400x6 bar at width -16 took 262 ms a frame, a 300x200 rect
+  at -900 hung the GPU. The effect floors both sizes at 0 after the animations.
+- **V47** (MEDIUM) - FIXED - while `neon.rects` was empty, the instance kept for it
+  integrated a default rect's `hueRotationRate` of 0.5, so a static rect added later was
+  drawn turned (241 levels after a second). It integrates 0 now, and so does the debug
+  strip.
+
+Left alone: `IsPerimeterUnread` moves a few pixels by up to 7 levels on a rect of zero
+width or height, and the coverage table's width slack 23 channel values by up to 6.
+
 ### Items I154 to I156, V45 and V46 (the 2026-12-28 audit)
 
 *From the forty-fourth pass, an audit of `c1472c7d`: the tests and gates, and a fuzzer
 over ANIMATED values, which are finite but not clamped to a field's range.* All five were
-reproduced, and each has a test that failed before its fix. Next free ids: I157, V47.
+reproduced, and each has a test that failed before its fix.
 
 - **V45** (MEDIUM) - FIXED - an animated `intensity` a little below 0 blew the glow up:
   the tone map divides by the peak, floored at 1e-6. At -0.02 one rect wrote 1103 into a

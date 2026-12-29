@@ -351,6 +351,9 @@ namespace EdgeLighting
         mLoggedPastSum = pastSum;
         NeonRectConfig absent;
         absent.enable = false;
+        // Instance 0 outlives an empty group and integrates this rate meanwhile: any
+        // other would turn the next rect drawn on it. DebugRenderer does the same.
+        absent.hueRotationRate = 0.0f;
         const Shape &absentShape = config.ResolveShape(0);
         bool enabledBehind = false;
         for (int i = 0; i < wanted; ++i)

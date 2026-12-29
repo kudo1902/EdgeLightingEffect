@@ -5,6 +5,19 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-29 - Audit: a negative animated size, and the empty group's phase
+
+An audit of `b2635f60` found I157 and V47, both fixed
+([`review-findings.md`](review-findings.md#items-i157-and-v47-the-2026-12-29-audit)).
+What a host sees is in
+[upgrade notes section 34](../guides/upgrade-notes.md#34-a-negative-animated-size-and-a-rect-added-to-an-empty-group-2026-12-29).
+Both came from comparing an effect with a long history of random edits with a fresh one
+given the same config, about 26,000 times.
+
+ctest passes 718/718 and every GL gate but `time` and `notch` was run and passes; all 133
+presets and the 306 images of the cover set are identical to a build of `b2635f60`.
+`instances` has a new recovery case for V47.
+
 ## 2026-12-28 - Audit: animated values past a field's range
 
 An audit of `c1472c7d` found V45, V46 and I154 to I156, all fixed

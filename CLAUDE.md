@@ -100,7 +100,7 @@ cmake --build build
 - The colour cross-fade is data (`NeonRectConfig::colorTransition`), stamped by the effect and evaluated by the pure `EvaluateRing`. It lives only in the active config; `SetConfig` strips it.
 
 **Config safety**
-- `SetConfig` sanitises: NaN becomes the default, out-of-range values are clamped, dangling shape references become 0. The per-frame pass replaces only non-finite values, because recipes overshoot a range by rounding. One NaN would defeat every skip.
+- `SetConfig` sanitises: NaN becomes the default, out-of-range values are clamped, dangling shape references become 0. The per-frame pass replaces only non-finite values, because recipes overshoot a range by rounding, and floors a shape's width and height at 0. One NaN would defeat every skip.
 
 **The renderer contract**
 - Settings arrive only through `OnConfigChanged`; a renderer keeps its own copy.
