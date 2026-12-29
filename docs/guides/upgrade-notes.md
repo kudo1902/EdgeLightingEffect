@@ -1207,3 +1207,14 @@ and arguments. What changes:
 - **A rect added after `neon.rects` was empty starts from the phase the last `rects[0]`
   stopped at.** The empty group kept turning it at 0.5 rev/s, so even a rect with
   `hueRotationRate` 0 came back with its colours moved.
+
+## 35. A closing arc, and the flare on a collapsed side (2026-12-29)
+
+**Nothing to do.** What changes:
+
+- **A lone arc closes the ring smoothly.** Its two ends blend over the last 14 px of gap,
+  as two arcs' ends do. `MakeOutlineTracer` kept a dark notch until its last step, and
+  `MakeOutlineCollapse` opened with one. An arc that leaves a wider gap draws as before.
+- **The flare's sun stays on the line that is left when one side of its path collapses**
+  (a negative `perimeterOffset`, or a shape animated to 0 wide or high). It jumped to the
+  shape's centre; it still goes there when both sides collapse.
