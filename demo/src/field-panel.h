@@ -33,6 +33,13 @@ namespace DemoCommon
         std::function<int(FieldBackend &, const PanelIndex &)> key;
     } CollectionStyle;
 
+    /// Top-level headers drawn together, in this order.
+    typedef struct HeaderGroup
+    {
+        std::string title; ///< A titled line above the group; empty draws none
+        std::vector<std::string> headers; ///< First path components, without "[]"
+    } HeaderGroup;
+
     /// Draws every field of the table as an ImGui widget, by walking the table
     /// in order: one CollapsingHeader per top-level path component, a TreeNode
     /// per struct along a path, and each collection as a list (Add / Remove
@@ -72,6 +79,14 @@ namespace DemoCommon
         void SetLeading(int fieldId) { mLeading.insert(fieldId); }
 
         void SetCollectionStyle(PanelCollectionId collection, const CollectionStyle &style);
+
+        /// Draw the headers in these groups instead of the table's order. A header no
+        /// group names joins the end of the last one, so a new layer is still drawn.
+        /// Call before the first Draw.
+        void SetHeaderGroups(const std::vector<HeaderGroup> &groups) { mHeaderGroups = groups; }
+
+        /// The top-level headers' labels in the order they are drawn (after a Draw).
+        std::vector<std::string> GetHeaderLabels() const;
 
         /// Open element @p element of a collection outside any other list, and what
         /// it sits under, and scroll to it, in the next Draw. Does nothing while a
@@ -128,6 +143,7 @@ namespace DemoCommon
         void build(FieldBackend &backend);
         void addField(FieldBackend &backend, int fieldIndex);
         void classifyNodes(FieldBackend &backend);
+        void orderHeaders();
         void selfCheck(FieldBackend &backend);
         void openNext() const;
         bool isOnRevealPath(int node) const;
@@ -155,6 +171,8 @@ namespace DemoCommon
         std::vector<std::pair<int, Note>> mNotes;
         std::map<int, std::pair<std::string, Choices>> mChoices; ///< Label and names, by field id
         std::set<int> mLeading;
+        std::vector<HeaderGroup> mHeaderGroups;
+        std::map<int, std::string> mGroupTitles; ///< By the group's first header node
         std::map<PanelCollectionId, CollectionStyle> mStyles;
         PanelCollectionId mPendingReveal = PanelCollectionId::NONE; ///< Asked for since the last Draw began
         int mPendingElement = 0;

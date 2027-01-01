@@ -242,14 +242,18 @@ void DebugUI::Build(EdgeLighting::Config &cfg, EdgeLighting::EdgeLightingEffect 
         mHooksInstalled = true;
     }
     mFieldBackend.Bind(&cfg, &active, static_cast<float>(fbW), static_cast<float>(fbH));
-    DemoCommon::DrawShapeRectMap(mFieldBackend, mFieldPanel, mNeonTarget);
-    buildLayerOrderSection(effect);
 
+    // Geometry, then the renderers and their order, then the tools: what a
+    // renderer draws on is set up above it, and nothing splits the renderers.
+    ImGui::SeparatorText("Shapes and rects");
+    DemoCommon::DrawShapeRectMap(mFieldBackend, mFieldPanel, mNeonTarget);
     // Every Config field, drawn by walking the field table.
     mFieldPanel.Draw(mFieldBackend);
+    buildLayerOrderSection(effect);
 
     // The panel's Remove button can shrink the rect list under the target.
     clampNeonTarget(cfg);
+    ImGui::SeparatorText("Tools");
     DemoCommon::DrawSpotlightTools(mFieldBackend, mNeonTarget);
     buildColorPickerSection(cfg);
     buildAnimationSection(cfg, effect.GetAnimationManager());

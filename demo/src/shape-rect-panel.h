@@ -11,7 +11,7 @@ namespace DemoCommon
     /// outlive its hooks at the same address (they reveal elements in it).
     void InstallShapeRectHooks(FieldPanel &panel);
 
-    /// The "Shapes and rects" section: every shape with the rects drawn on it.
+    /// The "Overview" section of "Shapes and rects": every shape with the rects drawn on it.
     /// Picks the rect the hand-written tools act on (@p targetRect) and jumps
     /// to a shape or a rect in @p panel.
     void DrawShapeRectMap(FieldBackend &backend, FieldPanel &panel, int &targetRect);

@@ -411,7 +411,7 @@ into colour stops placed on the rect's own perimeter parameterisation.
 **The demo draws every `Config` field from the field table** (B4b).
 The panel (`demo/src/field-panel.cpp` and its helpers) includes only ImGui and
 the standard library: `FieldPanel` walks a
-`FieldBackend` in table order (a header per top-level path component, a node per
+`FieldBackend` in table order, the shapes moved ahead of the renderers (a header per top-level path component, a node per
 struct, each collection a list with Add / Remove last), takes labels from the
 path, tooltips from `help` and widgets from type, range, `enumNames` and `hint`,
 clamps every typed value to `[min, max]` before a set and writes only on an edit.

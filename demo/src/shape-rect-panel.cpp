@@ -260,7 +260,7 @@ namespace DemoCommon
 
     void DrawShapeRectMap(FieldBackend &backend, FieldPanel &panel, int &targetRect)
     {
-        if (!ImGui::CollapsingHeader("Shapes and rects", ImGuiTreeNodeFlags_DefaultOpen))
+        if (!ImGui::CollapsingHeader("Overview", ImGuiTreeNodeFlags_DefaultOpen))
         {
             return;
         }

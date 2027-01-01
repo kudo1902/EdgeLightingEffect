@@ -213,6 +213,56 @@ namespace DemoCommon
         }
     }
 
+    /// Put the root's headers in the order of the groups, and note where each
+    /// titled group starts.
+    void FieldPanel::orderHeaders()
+    {
+        mGroupTitles.clear();
+        std::vector<Item> rest = mNodes[0].items;
+        std::vector<Item> ordered;
+        for (const HeaderGroup &group : mHeaderGroups)
+        {
+            bool isFirst = true;
+            for (const std::string &header : group.headers)
+            {
+                const auto found = std::find_if(rest.begin(), rest.end(), [&](const Item &item)
+                                                {
+                    const std::string &name = mNodes[static_cast<size_t>(item.index)].name;
+                    return item.isNode && (name == header || name == header + "[]"); });
+                if (found == rest.end())
+                {
+                    continue;
+                }
+                if (isFirst && !group.title.empty())
+                {
+                    mGroupTitles[found->index] = group.title;
+                }
+                isFirst = false;
+                ordered.push_back(*found);
+                rest.erase(found);
+            }
+        }
+        ordered.insert(ordered.end(), rest.begin(), rest.end());
+        mNodes[0].items = ordered;
+    }
+
+    std::vector<std::string> FieldPanel::GetHeaderLabels() const
+    {
+        std::vector<std::string> labels;
+        if (!mBuilt)
+        {
+            return labels;
+        }
+        for (const Item &item : mNodes[0].items)
+        {
+            if (item.isNode)
+            {
+                labels.push_back(mNodes[static_cast<size_t>(item.index)].label);
+            }
+        }
+        return labels;
+    }
+
     void FieldPanel::build(FieldBackend &backend)
     {
         mNodes.clear();
@@ -223,6 +273,7 @@ namespace DemoCommon
             addField(backend, fi);
         }
         classifyNodes(backend);
+        orderHeaders();
         mBuilt = true;
     }
 
@@ -360,6 +411,11 @@ namespace DemoCommon
         {
             if (item.isNode)
             {
+                const auto title = mGroupTitles.find(item.index);
+                if (title != mGroupTitles.end())
+                {
+                    ImGui::SeparatorText(title->second.c_str());
+                }
                 drawNode(backend, item.index, PanelIndex());
             }
         }

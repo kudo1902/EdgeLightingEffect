@@ -14,6 +14,7 @@
 #include "panel-widgets.h"
 #include "rect-hotkeys.h"
 #include "shape-rect-model.h"
+#include "panel-hooks.h"
 #include "shape-rect-panel.h"
 #include "imgui.h"
 
@@ -311,6 +312,36 @@ namespace
         {
             EXPECT_EQ(panel.GetDrawnFieldIds().count(mBackend.GetField(i).id), 1u) << mBackend.GetField(i).path;
         }
+    }
+
+    TEST_F(ShapeRectTest, TheShapesComeFirstAndNothingSplitsTheRenderers)
+    {
+        // Arrange
+        FieldPanel panel;
+        InstallPanelHooks(panel, []() { return 0; });
+
+        // Act
+        Bind();
+        Frame(panel, mBackend);
+
+        // Assert
+        const std::vector<std::string> expected = {"Shapes", "Neon", "Droplets", "Lens flare", "Spotlight", "Debug"};
+        EXPECT_EQ(panel.GetHeaderLabels(), expected);
+    }
+
+    TEST_F(ShapeRectTest, AHeaderNoGroupNamesIsStillDrawnLast)
+    {
+        // Arrange
+        FieldPanel panel;
+        panel.SetHeaderGroups({{"", {"shapes"}}, {"Some", {"spotlight", "noSuchLayer"}}});
+
+        // Act
+        Bind();
+        Frame(panel, mBackend);
+
+        // Assert
+        const std::vector<std::string> expected = {"Shapes", "Spotlight", "Neon", "Debug", "Droplets", "Lens flare"};
+        EXPECT_EQ(panel.GetHeaderLabels(), expected);
     }
 
     TEST_F(ShapeRectTest, RevealOpensTheElementInTheNextDrawOnly)
