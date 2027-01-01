@@ -42,10 +42,10 @@ old fork survived.
 
 | state | items |
 | ----- | ----- |
-| open | V9, V16, V18, V29, I18, I82, I83, I84, I88 |
+| open | V9, V16, V18, V29, I18, I82, I83, I84 |
 | open by decision - documented, audited or a known limit | V5, I5, I8, I25, I28, V17, I146 |
 | closed with the C ABI (removed 2026-12-20) | I91, I114 |
-| fixed or changed | every other V, I and R item, through the forty-sixth pass. V39 still wants a look on a device |
+| fixed or changed | every other V, I and R item, through the forty-seventh pass. V39 still wants a look on a device |
 
 The R items come from a re-read after the V and I fixes landed - see
 Second pass. V8 and V9 come from a later read of
@@ -107,7 +107,7 @@ V33, V34 and I85 to I89 come from a second read of the tree the same day,
 over the code the thirty-fourth pass only skimmed and over its own fixes - see
 Thirty-fifth pass. That pass
 changed no code; V33, V34, I85, I87 and I89 have been fixed since, with I76,
-I80 and I81 from the passes before it, I86 since (C4), and I88 is open.
+I80 and I81 from the passes before it, I86 since (C4), and I88 since (2027-01-01).
 
 I90 to I92 come from a third read the same day, over the orchestrator, the
 shared buffer, the GL wrappers, the modulators and the C ABI's lifecycle - see
@@ -476,7 +476,7 @@ shader files; the tuning headers' `#define` lines survive it - would remove
 both costs, and one more if the `PLATFORM_WINDOWS` branch is ever finished:
 MSVC refuses a string literal over 16 KB (C2026).
 
-### I88. The spotlight overwrites its strip buffer in place on every animated frame - OPEN
+### I88. The spotlight overwrites its strip buffer in place on every animated frame - FIXED
 
 *From the Thirty-fifth pass.*
 
@@ -491,6 +491,10 @@ previous frame's draw is often still in flight when the next frame's CPU work
 runs, that is the stall the neon avoided. **Not measured.** The two layers
 should follow one rule, chosen by a measurement on the target: orphan with
 `glBufferData` (the ceiling is 34 KB), or round-robin two stores.
+
+**Fixed** 2027-01-01: `uploadStrips` orphans with `SetVertexData`. On the M2 with the
+GPU saturated, `SetConfig` under a lamp animation took about 100 us at 1080p and 390 us
+at 4K, and takes about 14 us; paced at 60 Hz it never waited.
 
 ## What is left
 
@@ -585,7 +589,7 @@ with the 2026-10-09 docs cleanup), I13 from the fourth, and I18 from the sixth:
 | I85 | fixed | `CaptureUtil::ReadRegion` tested `GL_SAMPLES`, the DRAW framebuffer's, so a single-sample capture read after `End` was refused under a multisampled window; the pre-check is gone (glReadPixels' own INVALID_OPERATION is named instead) and a host pack buffer is unbound for the read and restored |
 | I86 | fixed (a471c88, C4) | on Linux / Tizen `LOG_D` stays live in the C ABI, so 74 of 82 getters log on every call; `el_animation_update` / `apply` log at INFO on every call everywhere (120 lines per 60 frames); no level filter or platform sink |
 | I87 | fixed | V30's fix left seven descriptions of `uHuePhase` as `fract(time * rate)`; all seven now describe the integrated phase (`PhaseAccumulator`) |
-| [I88](#i88-the-spotlight-overwrites-its-strip-buffer-in-place-on-every-animated-frame---open) | open | the spotlight overwrites its strip VBO with `glBufferSubData` every animated frame, where the neon orphans with `glBufferData` to avoid an implicit sync; not measured |
+| [I88](#i88-the-spotlight-overwrites-its-strip-buffer-in-place-on-every-animated-frame---fixed) | fixed | the spotlight overwrites its strip VBO with `glBufferSubData` every animated frame, where the neon orphans with `glBufferData` to avoid an implicit sync; it orphans now |
 | I89 | fixed | `el_animation_destroy` on an attached animation left it running with its C callback still holding the host's `userData`; destroy now clears both callbacks (use-after-free under ASan before, clean after); the orphaned animation is still removable only by `el_effect_detach_all_animations`, as the header now says |
 | I90 | fixed (be1c69d, 722ac1b) | `Sequence::Append` (and `el_modulator_sequence_append`) accepted a stage that reaches the sequence; self and mutual cycles both return success and then `el_modulator_evaluate` never returns (killed after 5 s), and the cycle leaks |
 | I91 | closed by removal (the C ABI is gone) | a second `el_effect_init*` builds a new effect and returns success, silently dropping the attached animations and the clock state (attached 1 -> 0, paused -> playing); undocumented |
@@ -716,11 +720,26 @@ went with the C ABI. V39, from the same pass, was closed later, below.
 - **I130** (LOW) - FIXED (504f275..3823727, C++ only: 64-bit versions, `Mesh::Upload` and `SetParams` bump only on a change, the segment table released on a failed fill, capture checks the context generation, `localtime_r`, `FormatString` never throws, the spotlight's latch, `textureLod` in the emission pass, no `atan(0, 0)` at the sun, an overflowing composed channel dropped, a NaN fade time shows the target, a fade dropped when the clock is sought before its start - the real V34 defect, the seed itself was right - duplicate shape ids renumbered, the equality derivation keyed by offset. Already fixed: the moved-from texture, `AlternatingSign`, the `neon-blit.frag` comment. Skipped: the C-only items, since the C ABI is deprecated) - twenty small items, listed in the report so they are not
   found again.
 
+### Items I158 and I159 (the 2027-01-01 performance review)
+
+*From the forty-seventh pass, a performance review of `d6951530` on an M2 Pro.* Both are
+fixed, each with a test that failed before. I88 above closed with them. Next free ids:
+I160, V50.
+
+- **I158** (MEDIUM) - FIXED - a changed stop, and every frame of a colour fade, dropped the
+  glow's and the ring's fields, though under an opaque ring the bakes read nothing that
+  moved. `RingMotion` keeps them; see
+  [internals](../guides/internals.md#the-glow-field-a-rotating-hue-or-a-moving-intensity).
+- **I159** (LOW) - FIXED - a colour fade wrote each frame's ring with `glTexSubImage2D`
+  into the texture the last frame was still sampling, 0.5 to 1.3 ms of waiting with the
+  GPU saturated and none at 60 Hz. `BaseLUT` goes round three textures. Respecifying one
+  at the same size did not help on Apple's driver.
+
 ### Items V48 and V49 (the second 2026-12-29 audit)
 
 *From the forty-sixth pass, an audit of `ac5ebcd3`: random valid configs with one field
 nudged by a ten-thousandth of its range, looking for a jump.* Both were reproduced, and
-each has a test that failed before its fix. Next free ids: I158, V50.
+each has a test that failed before its fix. The ids after them: I158, V50.
 
 - **V48** (MEDIUM) - FIXED - `GetSunFragPosition` put the flare's sun at the shape's
   centre as soon as ONE side of the offset rect was 0: 250 px on a 600x100 bar between

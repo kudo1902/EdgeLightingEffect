@@ -5,6 +5,33 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2027-01-01 - Performance review: colour changes and two uploads
+
+A performance review of `d6951530` on an M2 Pro. Fixed: I158, I159 and I88
+([`review-findings.md`](review-findings.md#items-i158-and-i159-the-2027-01-01-performance-review)).
+What a host sees is in
+[upgrade notes section 36](../guides/upgrade-notes.md#36-colour-changes-keep-the-glows-fields-2027-01-01).
+
+Release, GPU saturated, medians of five interleaved rounds, in microseconds:
+
+| case | 1080p | 4K |
+| ---- | ----- | -- |
+| a stop edited every frame, one rect, the frame | 1332 -> 185 | 1224 -> 495 |
+| five lamps swinging, `SetConfig` alone | 88 -> 15 | 480 -> 14 |
+
+Most of the first row at 1080p is the upload's wait, which a frame paced at 60 Hz does not
+have; the fields alone gave 1.7x at 1080p and 1.5x at 4K in the prototype. Hue frames are
+unchanged.
+
+ctest passes 741/741 and every GL gate but `time` and `notch` passes; the 306 images of the
+cover set and the 133 presets are identical to a build of `d6951530`, and so are the
+spotlight's and the flare's digests. `sequence --scripted` has a new case, stops edited
+every frame.
+
+Found and left: the first frame with a second rect compiles seven programs (54 to 63 ms);
+eight or more rects under a rotating hue cost 0.6 to 1.3 ms of CPU, by render-pass count;
+the lens flare at its default scale of 1.0 is the dearest layer.
+
 ## 2026-12-29 - Second audit: two jumps
 
 An audit of `ac5ebcd3` found V48 and V49, both fixed
