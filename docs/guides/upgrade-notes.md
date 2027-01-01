@@ -1218,3 +1218,13 @@ and arguments. What changes:
 - **The flare's sun stays on the line that is left when one side of its path collapses**
   (a negative `perimeterOffset`, or a shape animated to 0 wide or high). It jumped to the
   shape's centre; it still goes there when both sides collapse.
+
+## 36. Colour changes keep the glow's fields (2027-01-01)
+
+**Nothing to do.** What changes:
+
+- **Editing `colorStops`, or a `colorTransitionDuration` fade, is cheaper** while every stop
+  is opaque. Its frames may differ from before by 1 level of 255; the first frame after the
+  colours hold is shaded directly, as before.
+- **The first colour change of a rect with no rotating hue builds the field programs**, a few
+  milliseconds once, as the first intensity change already did.

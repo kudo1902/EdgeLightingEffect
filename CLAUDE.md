@@ -138,6 +138,7 @@ Passes, offscreen first: emission table (0), coverage table (0b, 0s, 0f), gather
 - An input added to a pass joins that pass's `make*Key`; a shading uniform joins `NeonShadeUniforms`, which both keys and uploads it. The coverage table's key is its dirty-piece masks: a new input joins the gate in `OnConfigChanged`.
 - Emission table: a pure function of `(sample, uHuePhase, config)` goes in the pre-pass, anything reading `vPos` stays out. Its slices live in one atlas, two rows a rect ([pre-pass](docs/guides/internals.md#the-emission-pre-pass)).
 - The field bake makes no culls; the composite does ([field](docs/guides/internals.md#the-glow-field-a-rotating-hue-or-a-moving-intensity)). The factorisation `tonemap(col * Fa + segColHue * Fs)` is an invariant of `neonShade`: a term that reads the hues non-linearly, reads time or multiplies after the tone map means extending `fieldBake` and both composites, or narrowing `IsFieldEligible` / `IsRingFieldEligible`.
+- The fields read the gradient ring's alpha, never its colour, so an opaque ring's new colours keep them. `RingMotion` tells the schedule; a bake that starts to read a ring colour must end that ([field](docs/guides/internals.md#the-glow-field-a-rotating-hue-or-a-moving-intensity)).
 - The ring field's layout, per-strip projections and lookup change together, and its mask is `neon.frag`'s cut and cutoffs term for term ([ring field](docs/guides/internals.md#the-edge-rings-field)).
 - A field's first frame must build, bake **and** shade directly, or the driver stalls on the frame that first draws it.
 
@@ -198,6 +199,7 @@ C++ only ([internals](docs/guides/internals.md#the-host-surface)). The C ABI was
 - **Versions** ([internals](docs/guides/internals.md#versions)). A resource a pass reads carries a `Stamp`, moved whenever its contents may have changed. Name a resource in a key by stamp, never by address.
 - **Pass keys** ([internals](docs/guides/internals.md#pass-keys)). A `PassKey` holds every input, compared byte for byte and never hashed.
 - **Scaled buffers** ([internals](docs/guides/internals.md#scaledtarget)). Use `ScaledTarget` with `DefaultFormats()`, never a format list of its own. A pass writes undithered only while `HoldsSubLevels()`: noise in a buffer read back filtered turns to blotches.
+- **Per-frame uploads** never write storage the last frame may still read: vertices through `SetVertexData`, a LUT through `BaseLUT::Upload`. `glBufferSubData` and `glTexSubImage2D` into it wait for the GPU.
 - **Uniforms** ([internals](docs/guides/internals.md#uniform-handles)). Resolve each once, at link, into a typed `Uniform<T>`. A name the compiler removed is a silent null handle, and so is a typo, which is why `uniforms` exists.
 - **Context loss** ([internals](docs/guides/internals.md#context-loss)). No GL call may reach a name from the old context. A wrapper holds its names as `GLName`; a flag that means "already built" is reset in the renderer's `OnContextLost`.
 - **Reading pixels**: `gl/capture-util.h`, never `glReadPixels` on the window's framebuffer.

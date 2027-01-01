@@ -616,7 +616,7 @@ described in 4.4. `COLOR_TEMP` is the only one that can change the bound
 without obviously looking like it does, for the same reason.
 
 The rebuild is bounded and small - tens of microseconds for a full eight-lamp
-rig, sub-data into a buffer allocated once at its ceiling - but it is not free
+rig, uploaded as a new store so it never waits for the GPU - but it is not free
 the way animating a pure shader uniform is.
 
 ---

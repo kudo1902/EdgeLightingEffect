@@ -184,11 +184,11 @@ segment configs used to shade pass 1b and the ring on every hue and still
 frame - now 2.1x on hue frames at 0.5 and 3.2x at 1.0, 1.5-2.1x still, M2,
 within 1/255); under a rotating hue, a ring
 opaque at every texel (else time moves the alpha `neon.frag` reads); with
-the hue rotating or the intensity moving (a still config never compiles or
+the hue rotating, the intensity moving or an opaque ring's colours changing (a still config never compiles or
 allocates it); and only where the quad fills at least half the field's box
 (`FIELD_MIN_FILL` - a thin band's box is the whole screen). The bake is
-LAZY: a frame that changed the config (or the viewport, or uploaded the
-gradient ring) shades pass 1b directly, and the field is baked only once
+LAZY: a frame that changed the config (or the viewport, or uploaded a
+gradient ring that is not opaque) shades pass 1b directly, and the field is baked only once
 that held for a frame (`LazyBake::settled`) - an animation changing the
 config every frame never pays a bake it cannot reuse - except an INTENSITY
 animation, which keeps the field (I56): `LazyBake` records the intensity I0
@@ -208,10 +208,20 @@ that frame. R16F at half the reduced buffer's size (0.84 MB at 0.5 for a
 960 x 540 rect at 1080p), RG16F with segments (`GetFieldFormat`, 1.7 MB) -
 the composite's `uFieldSegments` follows the same test; no 8-bit fallback - a driver that cannot render
 half float shades directly (`LazyBake::unavailable`). That schedule is
-`NeonRenderer::LazyBake`, one instance per field (`mGlowField.schedule`, `mRingField.schedule`),
+`NeonDetail::LazyBake`, one instance per field (`mGlowField.schedule`, `mRingField.schedule`),
 so the two fields cannot drift apart. The composite finds its texel from
 `vPos` (`floor((vPos - uFieldOrigin) * uFieldTexelScale)`), not
 `gl_FragCoord`.
+
+**An opaque ring's new colours keep both fields (I158).** The bakes write their
+own hue constants and read no colour of the ring, only its alpha, so an edited stop
+or a colour fade over an opaque ring moves just the two gathered hues, as a rotating
+hue does. `NeonDetail::RingMotion`, observed once per frame that prepares the glow,
+tells `LazyBake::Decide` version 0 for as long as the ring is opaque and its upload
+count otherwise, so every change to, from or within a translucent ring still drops
+the fields; its `moving` makes the glow's field eligible on the frame an opaque ring
+changed. A rect's first ring is not motion, or a still config would bake a field it
+never uses. Within 1 level of direct shading; the first held frame is shaded directly.
 
 ### The edge ring's field
 
@@ -646,7 +656,7 @@ To grab pixels, use `gl/capture-util.h` (`OffscreenCapture` + `CaptureUtil::Read
 
 ### Versions
 
-**Versions (D1 of [`docs/design/render-kit-plan.md`](../design/render-kit-plan.md)).** Every resource a pass may read carries a `Stamp` (`gl/version-stamp.h`): a process-unique id (new on construction, kept by a move, a fresh one left behind) and a 64-bit version that moves whenever the contents MAY have changed - `UniformBuffer` only on an upload that changed its bytes, `BaseLUT` on every `Upload` (its callers filter), `Texture2D` on `SetData` / `SetSubData`, `Framebuffer` on every (re)allocation AND whenever its storage goes (`destroy`, a failed `Resize`), the neon's `Mesh` on `Upload`, and each offscreen image the neon draws (`ProducedImage`: emission table, coverage table, gather buffer, the two fields) at the START of its write, before the clear. Conservative on purpose: a version that moves without a change only costs a redraw, one that does not move draws a stale frame. `GetVersion()` replaced `GetUploadCount()`; every version a key reads is 64-bit, `SharedBufferView::GetVersion`, `Texture2D` and `Framebuffer` included (I130); `Texture2D::SetParams` bumps only on a real change, and the neon's `Mesh::Upload` skips the respecify and the bump on byte-identical vertices. `PassKey` (`gl/pass-key.h`) is a flat run of 32-bit words compared byte for byte, NEVER hashed (a collision would be a silent stale frame no gate reproduces; the owner's call), and `Add<T>` refuses a type with padding at compile time (padding bytes are indeterminate); `PassCache` hits only on an exact, unbypassed, equal key. `UniformSet` (`gl/uniform-set.h`) is the X-macro shape one list will both apply and key through. D2 (below) moved the neon's hand-written skip keys onto these.
+**Versions (D1 of [`docs/design/render-kit-plan.md`](../design/render-kit-plan.md)).** Every resource a pass may read carries a `Stamp` (`gl/version-stamp.h`): a process-unique id (new on construction, kept by a move, a fresh one left behind) and a 64-bit version that moves whenever the contents MAY have changed - `UniformBuffer` only on an upload that changed its bytes, `BaseLUT` on every `Upload` (its callers filter; the version is the LUT's, not a texture's, since uploads go round three textures so that none waits for a frame still sampling the last one, I159), `Texture2D` on `SetData` / `SetSubData`, `Framebuffer` on every (re)allocation AND whenever its storage goes (`destroy`, a failed `Resize`), the neon's `Mesh` on `Upload`, and each offscreen image the neon draws (`ProducedImage`: emission table, coverage table, gather buffer, the two fields) at the START of its write, before the clear. Conservative on purpose: a version that moves without a change only costs a redraw, one that does not move draws a stale frame. `GetVersion()` replaced `GetUploadCount()`; every version a key reads is 64-bit, `SharedBufferView::GetVersion`, `Texture2D` and `Framebuffer` included (I130); `Texture2D::SetParams` bumps only on a real change, and the neon's `Mesh::Upload` skips the respecify and the bump on byte-identical vertices. `PassKey` (`gl/pass-key.h`) is a flat run of 32-bit words compared byte for byte, NEVER hashed (a collision would be a silent stale frame no gate reproduces; the owner's call), and `Add<T>` refuses a type with padding at compile time (padding bytes are indeterminate); `PassCache` hits only on an exact, unbypassed, equal key. `UniformSet` (`gl/uniform-set.h`) is the X-macro shape one list will both apply and key through. D2 (below) moved the neon's hand-written skip keys onto these.
 
 ### Pass keys
 
