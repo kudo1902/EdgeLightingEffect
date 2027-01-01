@@ -3,6 +3,8 @@
 
 #include "gl/texture-2d.h"
 #include "gl/version-stamp.h"
+#include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace EdgeLighting
@@ -14,6 +16,10 @@ namespace EdgeLighting
     ///     textures, so LUTs bake on the CPU and quantise through
     ///     @c ColorUtils::ToByte. @ref Upload is the one place that names a
     ///     format.
+    ///   - **An upload never writes the texture it last wrote**: a frame still in
+    ///     flight may be sampling it, and the driver then waits for the GPU. Uploads
+    ///     go round @ref TEXTURE_COUNT textures, each made when first reached, so a
+    ///     LUT uploaded once owns one.
     ///   - **The texture is a derived value**: only @ref Upload writes it, not
     ///     even a subclass otherwise, so it always holds the last bake.
     ///
@@ -24,19 +30,20 @@ namespace EdgeLighting
     public:
         /// Bind for sampling. Until the first @ref Upload there is no image behind
         /// it: see @ref IsValid.
-        void Bind(int unit = 0) const { mTexture.Bind(unit); }
+        void Bind(int unit = 0) const { current().texture.Bind(unit); }
 
         /// Whether this LUT holds an image worth sampling: a texture name can exist,
         /// or outlive a context loss, with nothing uploaded to it.
-        bool IsValid() const { return mTexture.IsValid() && HasUploaded(); }
+        bool IsValid() const { return current().texture.IsValid() && HasUploaded(); }
 
         /// The raw texture name, for reading the image back
-        /// (@c CaptureUtil::ReadTexture2D). Not for binding or writing.
-        GLuint GetId() const { return mTexture.GetId(); }
+        /// (@c CaptureUtil::ReadTexture2D). Not for binding or writing, nor for
+        /// keeping: the next @ref Upload moves to another texture.
+        GLuint GetId() const { return current().texture.GetId(); }
 
         /// Which LUT this is and which image it holds: every @ref Upload bumps it,
         /// re-bakes and cross-fade frames alike. A pass that reads the texture names
-        /// this in its key. The id moves with the texture.
+        /// this in its key. The id moves with the LUT.
         const Stamp &GetStamp() const { return mStamp; }
 
         /// The stamp's version; see @ref GetStamp.
@@ -52,7 +59,7 @@ namespace EdgeLighting
         /// Whether the texture holds an upload made in the current context: false
         /// before the first and again after a context loss, so a subclass that gates
         /// its bake on this re-uploads by itself.
-        bool HasUploaded() const { return mUploaded && mUploadedGeneration == GLContext::Generation(); }
+        bool HasUploaded() const { return current().HoldsImage(); }
 
         /// Upload one baked RGBA8 image and set the sampling: LINEAR, V clamped.
         /// Puts back the active texture unit and unit 0's binding, so a bake may run
@@ -70,27 +77,34 @@ namespace EdgeLighting
             GLint prevTexture = 0;
             glGetIntegerv(GL_TEXTURE_BINDING_2D, &prevTexture);
 
-            // Respecify only when there is no image in this context or the shape
+            if (HasUploaded())
+            {
+                mCurrent = (mCurrent + 1) % TEXTURE_COUNT;
+            }
+            Slot &slot = mSlots[mCurrent];
+
+            // Respecify only when the slot has no image in this context or its shape
             // changed: SetData reallocates the storage, and a cross-fade uploads a
-            // same-sized ring every frame.
-            const bool respecify = !HasUploaded() || width != mTextureWidth || height != mTextureHeight;
+            // same-sized ring every frame. Respecifying at the same size is no way
+            // round the wait either: Apple's driver keeps the storage.
+            const bool respecify = !slot.HoldsImage() || width != slot.width || height != slot.height;
             if (respecify)
             {
-                mTexture.SetData(data, width, height, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
-                mTextureWidth = width;
-                mTextureHeight = height;
+                slot.texture.SetData(data, width, height, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
+                slot.width = width;
+                slot.height = height;
             }
             else
             {
-                mTexture.SetSubData(data, width, height, GL_RGBA, GL_UNSIGNED_BYTE);
+                slot.texture.SetSubData(data, width, height, GL_RGBA, GL_UNSIGNED_BYTE);
             }
-            if (respecify || wrapS != mTextureWrapS)
+            if (respecify || wrapS != slot.wrapS)
             {
-                mTexture.SetParams(GL_LINEAR, GL_LINEAR, wrapS, GL_CLAMP_TO_EDGE);
-                mTextureWrapS = wrapS;
+                slot.texture.SetParams(GL_LINEAR, GL_LINEAR, wrapS, GL_CLAMP_TO_EDGE);
+                slot.wrapS = wrapS;
             }
-            mUploaded = true;
-            mUploadedGeneration = GLContext::Generation();
+            slot.uploaded = true;
+            slot.generation = GLContext::Generation();
             mStamp.Bump();
 
             glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prevTexture));
@@ -98,19 +112,31 @@ namespace EdgeLighting
         }
 
     private:
-        Texture2D mTexture;
-        /// Whether @ref Upload has put an image in @c mTexture.
-        bool mUploaded = false;
-        /// The context generation of the last @ref Upload; see @ref HasUploaded.
-        uint64_t mUploadedGeneration = 0;
+        /// How many textures the uploads go round: the frame being written and the
+        /// two a driver usually keeps in flight behind it.
+        static constexpr size_t TEXTURE_COUNT = 3;
+
+        /// One texture and the image it holds.
+        typedef struct Slot
+        {
+            Texture2D texture;
+            bool uploaded = false;   ///< @ref Upload has put an image in it...
+            uint64_t generation = 0; ///< ...in this context generation.
+            int width = 0;           ///< The image's shape, to tell a rewrite from a reallocation.
+            int height = 0;
+            GLint wrapS = 0; ///< The wrap last set; 0, no valid wrap, before the first upload.
+
+            /// Whether the image is there in the current context.
+            bool HoldsImage() const { return uploaded && generation == GLContext::Generation(); }
+        } Slot;
+
+        /// The slot last uploaded: the one sampled.
+        const Slot &current() const { return mSlots[mCurrent]; }
+
+        std::array<Slot, TEXTURE_COUNT> mSlots;
+        size_t mCurrent = 0;
         /// See @ref GetStamp.
         Stamp mStamp;
-        /// The shape in @c mTexture, so @ref Upload can tell a rewrite from a
-        /// reallocation.
-        int mTextureWidth = 0;
-        int mTextureHeight = 0;
-        /// The wrap last set; 0, no valid wrap, before the first upload.
-        GLint mTextureWrapS = 0;
     };
 
 } // namespace EdgeLighting
