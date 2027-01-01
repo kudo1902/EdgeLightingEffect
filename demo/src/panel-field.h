@@ -123,12 +123,14 @@ namespace DemoCommon
     {
         constexpr int NEON_ENABLE = 0;
         constexpr int SHAPE_ID = 50;
+        constexpr int SHAPE_ENABLE = 51;
         constexpr int SHAPE_GEOMETRY_WIDTH = 52;
         constexpr int SHAPE_GEOMETRY_HEIGHT = 53;
         constexpr int SHAPE_GEOMETRY_POSITION = 54;
         constexpr int SHAPE_GEOMETRY_CORNER_RADIUS = 55;
         constexpr int SHAPE_GLOW_SIDE = 57;
         constexpr int RECT_SHAPE_ID = 132;
+        constexpr int RECT_ENABLE = 105;
         constexpr int RECT_OPAQUE_MODE = 108;
         constexpr int RECT_STOP_POSITION = 200;
         constexpr int ARC_LENGTH = 301;
@@ -139,9 +141,20 @@ namespace DemoCommon
         constexpr int SEGMENT_STOP_POSITION = 404;
         constexpr int RECT_INSIDE_CUTOFF_ENABLE = 123;
         constexpr int RECT_OUTSIDE_CUTOFF_ENABLE = 126;
+        constexpr int DEBUG_ENABLE = 600;
+        constexpr int DEBUG_SHOW_WIREFRAME = 603;
         constexpr int DEBUG_SHARED_BUFFER_INSET_SIZE = 606;
         constexpr int DEBUG_OPAQUE_ONLY = 607;
+        constexpr int DEBUG_SHAPE = 608;
+        constexpr int DEBUG_RECT = 609;
+        constexpr int DROPLETS_ENABLE = 700;
+        constexpr int DROPLETS_FOLLOW_SHAPE = 707;
+        constexpr int LENS_FLARE_ENABLE = 800;
+        constexpr int LENS_FLARE_FOLLOW_SHAPE = 816;
+        constexpr int SPOTLIGHT_ENABLE = 900;
         constexpr int SPOTLIGHT_RESOLUTION_SCALE = 901;
+        constexpr int SPOTLIGHT_CLIP_FOLLOWS_SHAPE = 902;
+        constexpr int SPOTLIGHT_CLIP_SHAPE = 903;
         constexpr int CLIP_AREA_POSITION = 910;
         constexpr int CLIP_AREA_WIDTH = 911;
         constexpr int CLIP_AREA_HEIGHT = 912;

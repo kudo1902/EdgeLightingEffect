@@ -12,10 +12,13 @@
 #include "util/light-ids.h"
 #include "panel-labels.h"
 #include "panel-widgets.h"
+#include "shape-rect-model.h"
+#include "shape-rect-panel.h"
 #include "imgui.h"
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -174,6 +177,166 @@ namespace
         EXPECT_EQ(arcs[1].intensity, 2.5f);
         EXPECT_EQ(arcs[0].id, 1u);
         EXPECT_EQ(arcs[1].id, 3u); // the third arc kept ITS id, not slot 2's
+    }
+
+    /// Two shapes with ids 3 and 7 (so an id is never a slot), and three rects:
+    /// 0 on the first shape by default, 1 on shape 7, 2 on shape 3 by id.
+    EdgeLighting::Config TwoShapesThreeRects()
+    {
+        EdgeLighting::Config config;
+        config.shapes.resize(2);
+        config.shapes[0].id = 3;
+        config.shapes[1].id = 7;
+        config.shapes[1].geometry.width = 400.0f;
+        config.shapes[1].geometry.height = 300.0f;
+        config.neon.enable = true;
+        config.neon.rects.resize(3);
+        config.neon.rects[1].shapeId = 7;
+        config.neon.rects[2].shapeId = 3;
+        return config;
+    }
+
+    class ShapeRectTest : public FieldPanelTest
+    {
+    protected:
+        void Bind() { mBackend.Bind(&mConfig, &mConfig, VIEWPORT_WIDTH, VIEWPORT_HEIGHT); }
+
+        /// The names of the followers of the shape at @p slot, "(off)" added to an idle one.
+        std::vector<std::string> UsesOf(int slot)
+        {
+            std::vector<std::string> names;
+            for (const ShapeUse &use : GetShapeUses(mBackend, slot))
+            {
+                names.push_back(use.isOn ? use.name : use.name + " (off)");
+            }
+            return names;
+        }
+
+    protected:
+        EdgeLighting::Config mConfig = TwoShapesThreeRects();
+        ConfigFieldBackend mBackend;
+    };
+
+    TEST_F(ShapeRectTest, NamesAShapeByIdAndARectByIndexAndTheShapeItIsOn)
+    {
+        Bind();
+        mConfig.shapes[1].enable = false;
+        mConfig.neon.rects[2].enable = false;
+
+        EXPECT_EQ(GetShapeName(mBackend, 0), "Shape 3");
+        EXPECT_EQ(GetShapeLabel(mBackend, 1), "Shape 7 - 400 x 300 (off)");
+        EXPECT_EQ(GetRectLabel(mBackend, 1), "Rect 1 - on Shape 7");
+        EXPECT_EQ(GetRectLabel(mBackend, 2), "Rect 2 - on Shape 3 (off)");
+    }
+
+    TEST_F(ShapeRectTest, ListsEveryFollowerOfAShapeAndWhichAreOff)
+    {
+        Bind();
+        mConfig.debug.enable = true;
+        mConfig.debug.showWireframe = true;
+        mConfig.debug.shape = 7;
+        mConfig.droplets.enable = true;
+        mConfig.spotlight.enable = true;
+        mConfig.spotlight.clipFollowsShape = false; // names a shape, follows none
+        mConfig.lensFlare.enable = false;
+
+        EXPECT_EQ(UsesOf(0), (std::vector<std::string>{"Rect 0", "Rect 2", "Droplets", "Lens flare (off)",
+                                                       "Spotlight clip (off)"}));
+        EXPECT_EQ(UsesOf(1), (std::vector<std::string>{"Rect 1", "Debug wireframe"}));
+    }
+
+    TEST_F(ShapeRectTest, ARemovedShapesFollowersCountForTheFirstShape)
+    {
+        Bind();
+        FieldPanel panel;
+        Frame(panel, mBackend); // builds the panel's nodes
+
+        ASSERT_TRUE(panel.RemoveElementAt(mBackend, PanelCollectionId::SHAPES, PanelIndex(), 0));
+        EXPECT_EQ(GetRectLabel(mBackend, 0), "Rect 0 - on Shape 7");
+        EXPECT_EQ(GetRectLabel(mBackend, 2), "Rect 2 - on Shape 7");
+
+        mConfig.neon.rects[0].shapeId = 99; // as only an animation can leave it
+        EXPECT_EQ(GetRectLabel(mBackend, 0), "Rect 0 - on Shape 7");
+    }
+
+    TEST_F(ShapeRectTest, TheAnnotatedRectIsClampedAndAbsentWithoutRects)
+    {
+        Bind();
+        mConfig.debug.rect = 9;
+        EXPECT_EQ(GetAnnotatedRect(mBackend), 2);
+
+        mConfig.neon.rects.clear();
+        EXPECT_EQ(GetAnnotatedRect(mBackend), -1);
+        FieldPanel panel;
+        InstallShapeRectHooks(panel);
+        panel.SetForceOpen(true);
+        Frame(panel, mBackend); // an empty rect list draws
+        EXPECT_EQ(panel.GetDrawnFieldIds().count(PanelFieldId::DEBUG_RECT), 1u);
+    }
+
+    // A reference missing from GetShapeReferences falls back to a bare number.
+    TEST_F(ShapeRectTest, EveryFieldThatNamesAShapeIsAReference)
+    {
+        size_t found = 0;
+        for (int i = 0; i < mBackend.GetFieldCount(); ++i)
+        {
+            const PanelField &field = mBackend.GetField(i);
+            const std::string name = SplitPath(field.path).back();
+            if (field.type != PanelType::UINT || field.readOnly ||
+                (name.find("shape") == std::string::npos && name.find("Shape") == std::string::npos))
+            {
+                continue;
+            }
+            const std::vector<ShapeReference> &references = GetShapeReferences();
+            EXPECT_TRUE(std::any_of(references.begin(), references.end(),
+                                    [&field](const ShapeReference &r) { return r.fieldId == field.id; }))
+                << field.path << " names a shape but is not in GetShapeReferences";
+            found += 1;
+        }
+        EXPECT_EQ(found, GetShapeReferences().size());
+    }
+
+    TEST_F(ShapeRectTest, WithItsHooksThePanelStillDrawsEveryField)
+    {
+        Populate(mConfig);
+        Bind();
+        EnableGates(mBackend);
+        FieldPanel panel;
+        InstallShapeRectHooks(panel);
+        panel.SetForceOpen(true);
+        Frame(panel, mBackend);
+
+        for (int i = 0; i < mBackend.GetFieldCount(); ++i)
+        {
+            EXPECT_EQ(panel.GetDrawnFieldIds().count(mBackend.GetField(i).id), 1u) << mBackend.GetField(i).path;
+        }
+    }
+
+    TEST_F(ShapeRectTest, RevealOpensTheElementInTheNextDrawOnly)
+    {
+        Bind();
+        FieldPanel panel;
+        InstallShapeRectHooks(panel);
+        Frame(panel, mBackend);
+        ASSERT_EQ(panel.GetDrawnFieldIds().count(PanelFieldId::SHAPE_GLOW_SIDE), 0u); // two shapes start closed
+        ASSERT_EQ(panel.GetDrawnFieldIds().count(PanelFieldId::RECT_SHAPE_ID), 0u);
+
+        panel.Reveal(PanelCollectionId::SHAPES, 1);
+        Frame(panel, mBackend);
+        EXPECT_EQ(panel.GetDrawnFieldIds().count(PanelFieldId::SHAPE_GLOW_SIDE), 1u);
+        EXPECT_EQ(panel.GetDrawnFieldIds().count(PanelFieldId::RECT_SHAPE_ID), 0u);
+
+        // The neon's enable hides its rects: the request is dropped, not kept.
+        mConfig.neon.enable = false;
+        panel.Reveal(PanelCollectionId::NEON_RECTS, 1);
+        Frame(panel, mBackend);
+        mConfig.neon.enable = true;
+        Frame(panel, mBackend);
+        EXPECT_EQ(panel.GetDrawnFieldIds().count(PanelFieldId::RECT_SHAPE_ID), 0u);
+
+        panel.Reveal(PanelCollectionId::NEON_RECTS, 1);
+        Frame(panel, mBackend);
+        EXPECT_EQ(panel.GetDrawnFieldIds().count(PanelFieldId::RECT_SHAPE_ID), 1u);
     }
 
     TEST(PanelWidgets, MergeEditWritesOnlyTheComponentThatChanged)

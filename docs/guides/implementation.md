@@ -416,9 +416,10 @@ struct, each collection a list with Add / Remove last), takes labels from the
 path, tooltips from `help` and widgets from type, range, `enumNames` and `hint`,
 clamps every typed value to `[min, max]` before a set and writes only on an edit.
 `demo/src/config-field-backend.cpp` backs it with the C++ table. A new `Config` field needs no demo change. What
-stays hand-written is a compound tool: the rect-target selector, the layer
+stays hand-written is a compound tool: the map of shapes and rects and the
+lists that pick them by name (`shape-rect-model`, `shape-rect-panel`), the layer
 order and spotlight tools, the colour picker, animations, the background and the
-hotkeys; `debug-ui.cpp` is 595 lines where it was 1876. The animation row, the
+hotkeys; `debug-ui.cpp` is about 600 lines where it was 1876. The animation row, the
 border colour picker and the background section are separate files too
 (`animation-row`, `color-picker-panel`, `background-panel` in `demo/src`,
 each behind a small interface the demo implements: the animation handle, the

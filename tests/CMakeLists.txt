@@ -212,6 +212,8 @@ add_executable(field-panel-test
     ${PROJECT_SOURCE_DIR}/demo/src/field-panel.cpp
     ${PROJECT_SOURCE_DIR}/demo/src/panel-labels.cpp
     ${PROJECT_SOURCE_DIR}/demo/src/panel-widgets.cpp
+    ${PROJECT_SOURCE_DIR}/demo/src/shape-rect-model.cpp
+    ${PROJECT_SOURCE_DIR}/demo/src/shape-rect-panel.cpp
     ${PROJECT_SOURCE_DIR}/demo/src/config-field-backend.cpp
 )
 target_include_directories(field-panel-test PRIVATE ${PROJECT_SOURCE_DIR}/demo/src)

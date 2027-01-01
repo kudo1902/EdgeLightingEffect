@@ -47,6 +47,19 @@ namespace
     static_assert(PanelFieldId::RECT_INSIDE_CUTOFF_ENABLE == static_cast<int>(FieldId::NEON_RECT_INSIDE_CUTOFF_ENABLE), "");
     static_assert(PanelFieldId::RECT_OUTSIDE_CUTOFF_ENABLE == static_cast<int>(FieldId::NEON_RECT_OUTSIDE_CUTOFF_ENABLE), "");
     static_assert(PanelFieldId::LAMP_TINT == static_cast<int>(FieldId::SPOTLIGHT_LAMP_TINT), "");
+    static_assert(PanelFieldId::SHAPE_ENABLE == static_cast<int>(FieldId::SHAPE_ENABLE), "");
+    static_assert(PanelFieldId::RECT_ENABLE == static_cast<int>(FieldId::NEON_RECT_ENABLE), "");
+    static_assert(PanelFieldId::DEBUG_ENABLE == static_cast<int>(FieldId::DEBUG_ENABLE), "");
+    static_assert(PanelFieldId::DEBUG_SHOW_WIREFRAME == static_cast<int>(FieldId::DEBUG_SHOW_WIREFRAME), "");
+    static_assert(PanelFieldId::DEBUG_SHAPE == static_cast<int>(FieldId::DEBUG_SHAPE), "");
+    static_assert(PanelFieldId::DEBUG_RECT == static_cast<int>(FieldId::DEBUG_RECT), "");
+    static_assert(PanelFieldId::DROPLETS_ENABLE == static_cast<int>(FieldId::DROPLETS_ENABLE), "");
+    static_assert(PanelFieldId::DROPLETS_FOLLOW_SHAPE == static_cast<int>(FieldId::DROPLETS_FOLLOW_SHAPE), "");
+    static_assert(PanelFieldId::LENS_FLARE_ENABLE == static_cast<int>(FieldId::LENS_FLARE_ENABLE), "");
+    static_assert(PanelFieldId::LENS_FLARE_FOLLOW_SHAPE == static_cast<int>(FieldId::LENS_FLARE_FOLLOW_SHAPE), "");
+    static_assert(PanelFieldId::SPOTLIGHT_ENABLE == static_cast<int>(FieldId::SPOTLIGHT_ENABLE), "");
+    static_assert(PanelFieldId::SPOTLIGHT_CLIP_FOLLOWS_SHAPE == static_cast<int>(FieldId::SPOTLIGHT_CLIP_FOLLOWS_SHAPE), "");
+    static_assert(PanelFieldId::SPOTLIGHT_CLIP_SHAPE == static_cast<int>(FieldId::SPOTLIGHT_CLIP_SHAPE), "");
 
     // Enum parity, panel against table.
     static_assert(static_cast<int>(PanelType::ENUM) == static_cast<int>(FieldType::ENUM), "");

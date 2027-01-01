@@ -86,8 +86,8 @@ public:
     ///@}
 
 private:
-    /// The target rect selector: the one rect the hand-written tools address.
-    void buildNeonRectsSection(EdgeLighting::Config &cfg);
+    /// Keep the rect the hand-written tools address inside the rect list.
+    void clampNeonTarget(EdgeLighting::Config &cfg);
     /// Compositing order of the registered layers. Reorders through
     /// EdgeLightingEffect::SetLayerOrder - no config write, no
     /// re-init.

@@ -1,4 +1,5 @@
 #include "panel-hooks.h"
+#include "shape-rect-panel.h"
 
 #include "imgui.h"
 
@@ -116,6 +117,8 @@ namespace DemoCommon
 
     void InstallPanelHooks(FieldPanel &panel, const std::function<int()> &targetRect)
     {
+        InstallShapeRectHooks(panel);
+
         panel.SetAddSeed(PanelCollectionId::SEGMENTS, [](FieldBackend &b, const PanelIndex &e, int)
                          { WriteFloat(b, PanelFieldId::SEGMENT_BOOST, e, SEEDED_SEGMENT_BOOST); });
         panel.SetAddSeed(PanelCollectionId::ARCS, [](FieldBackend &b, const PanelIndex &e, int)

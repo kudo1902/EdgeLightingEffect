@@ -176,7 +176,8 @@ demo/
   src/ui-controls.h         terminal readout + hotkey list
   src/field-panel.{h,cpp}   the table-driven field panel (ImGui and the
                             standard library only), with its labels, widgets
-                            and hooks; also the animation row, colour picker,
+                            and hooks; also the shapes and rects map
+                            (shape-rect-*), animation row, colour picker,
                             background section, layer-order and spotlight tools
 
 docs/                       documentation - see docs/README.md for the index
