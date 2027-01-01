@@ -144,6 +144,7 @@ namespace DemoCommon
             return;
         }
         ImGui::TextDisabled("Pick an image from res/; sample its border into color stops.");
+        ImGui::Text("Acts on %s", host.GetTargetLabel().c_str());
 
         if (mFiles.empty())
         {

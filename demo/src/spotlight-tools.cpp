@@ -1,4 +1,5 @@
 #include "spotlight-tools.h"
+#include "shape-rect-model.h"
 
 #include "imgui.h"
 
@@ -44,7 +45,8 @@ namespace DemoCommon
         // area (the clip itself can follow a shape for good - Clip Follows Shape).
         PanelIndex rectIndex;
         rectIndex.item = ShapeSlotOfRect(backend, rect);
-        if (ImGui::Button("Copy shape to clip area"))
+        const std::string copyLabel = "Copy " + GetShapeName(backend, rectIndex.item) + " to clip area###copyShape";
+        if (ImGui::Button(copyLabel.c_str()))
         {
             Copy(backend, PanelFieldId::SHAPE_GEOMETRY_POSITION, rectIndex, PanelFieldId::CLIP_AREA_POSITION);
             Copy(backend, PanelFieldId::SHAPE_GEOMETRY_WIDTH, rectIndex, PanelFieldId::CLIP_AREA_WIDTH);

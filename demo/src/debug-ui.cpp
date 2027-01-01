@@ -9,6 +9,7 @@
 #include "color-picker-panel.h"
 #include "layer-order-panel.h"
 #include "panel-hooks.h"
+#include "shape-rect-model.h"
 #include "shape-rect-panel.h"
 #include "slider-controls.h"
 #include "spotlight-tools.h"
@@ -450,6 +451,7 @@ void DebugUI::buildAnimationSection(EdgeLighting::Config &cfg,
         }
     }
 
+    ImGui::TextDisabled("A new animation acts on %s.", DemoCommon::GetRectLabel(mFieldBackend, mNeonTarget).c_str());
     ImGui::Separator();
 
     // --- Added animation rows ---
@@ -469,8 +471,8 @@ void DebugUI::buildAnimationSection(EdgeLighting::Config &cfg,
     {
         const std::string &name = children[i]->GetName();
         const char *presetName = name.empty() ? "Animation" : name.c_str();
-        char label[80];
-        std::snprintf(label, sizeof(label), "%s##%zu", presetName, i);
+        char label[96];
+        std::snprintf(label, sizeof(label), "%s (Rect %d)##%zu", presetName, children[i]->GetNeonTarget(), i);
         if (DrawAnimationRow(label, *children[i], cfg, /*allowRemove=*/true))
         {
             manager.Detach(children[i]);
@@ -499,10 +501,13 @@ namespace
     {
     public:
         PickerHost(BorderColorPicker &picker, std::unique_ptr<EdgeLighting::Texture2D> &thumb,
-                   EdgeLighting::NeonRectConfig &rect, const EdgeLighting::RectGeometry &geometry)
-            : mPicker(picker), mThumb(thumb), mRect(rect), mGeometry(geometry)
+                   EdgeLighting::NeonRectConfig &rect, const EdgeLighting::RectGeometry &geometry,
+                   const std::string &targetLabel)
+            : mPicker(picker), mThumb(thumb), mRect(rect), mGeometry(geometry), mTargetLabel(targetLabel)
         {
         }
+
+        std::string GetTargetLabel() const override { return mTargetLabel; }
 
         bool LoadImage(const std::string &path) override
         {
@@ -580,6 +585,7 @@ namespace
         std::unique_ptr<EdgeLighting::Texture2D> &mThumb;
         EdgeLighting::NeonRectConfig &mRect;
         const EdgeLighting::RectGeometry &mGeometry; ///< The outline of the rect's shape.
+        std::string mTargetLabel;
     };
 } // namespace
 
@@ -591,6 +597,7 @@ void DebugUI::buildBackgroundSection()
 void DebugUI::buildColorPickerSection(EdgeLighting::Config &cfg)
 {
     EdgeLighting::NeonRectConfig &targetRect = cfg.neon.rects[static_cast<size_t>(mNeonTarget)];
-    PickerHost host(mColorPicker, mColorPickerThumb, targetRect, cfg.GetShapeOf(targetRect).geometry);
+    PickerHost host(mColorPicker, mColorPickerThumb, targetRect, cfg.GetShapeOf(targetRect).geometry,
+                    DemoCommon::GetRectLabel(mFieldBackend, mNeonTarget));
     mColorPickerPanel.Draw(host, RES_DIR);
 }
