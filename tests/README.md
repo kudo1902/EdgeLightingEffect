@@ -87,8 +87,9 @@ means the test was seen to fail with that piece of the fix taken out.
 - `debug-hue-phase-test` - the debug strip keeps one hue phase per rect (I124). Mutation:
   one shared accumulator
 - `field-panel-test` - the demo's panel run headless, in a binary of its own: with
-  everything populated and open, every field id of the table is drawn. Plus `MergeEdit`
-  and the label helpers
+  everything populated and open, every field id of the table is drawn. Plus `MergeEdit`,
+  the label helpers, and the shapes and rects: how they are named, who follows a shape,
+  the jump to one, and that every field naming a shape is in `GetShapeReferences`
 
 ### Time and animation
 

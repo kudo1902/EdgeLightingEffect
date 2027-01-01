@@ -213,6 +213,56 @@ namespace DemoCommon
         }
     }
 
+    /// Put the root's headers in the order of the groups, and note where each
+    /// titled group starts.
+    void FieldPanel::orderHeaders()
+    {
+        mGroupTitles.clear();
+        std::vector<Item> rest = mNodes[0].items;
+        std::vector<Item> ordered;
+        for (const HeaderGroup &group : mHeaderGroups)
+        {
+            bool isFirst = true;
+            for (const std::string &header : group.headers)
+            {
+                const auto found = std::find_if(rest.begin(), rest.end(), [&](const Item &item)
+                                                {
+                    const std::string &name = mNodes[static_cast<size_t>(item.index)].name;
+                    return item.isNode && (name == header || name == header + "[]"); });
+                if (found == rest.end())
+                {
+                    continue;
+                }
+                if (isFirst && !group.title.empty())
+                {
+                    mGroupTitles[found->index] = group.title;
+                }
+                isFirst = false;
+                ordered.push_back(*found);
+                rest.erase(found);
+            }
+        }
+        ordered.insert(ordered.end(), rest.begin(), rest.end());
+        mNodes[0].items = ordered;
+    }
+
+    std::vector<std::string> FieldPanel::GetHeaderLabels() const
+    {
+        std::vector<std::string> labels;
+        if (!mBuilt)
+        {
+            return labels;
+        }
+        for (const Item &item : mNodes[0].items)
+        {
+            if (item.isNode)
+            {
+                labels.push_back(mNodes[static_cast<size_t>(item.index)].label);
+            }
+        }
+        return labels;
+    }
+
     void FieldPanel::build(FieldBackend &backend)
     {
         mNodes.clear();
@@ -223,6 +273,7 @@ namespace DemoCommon
             addField(backend, fi);
         }
         classifyNodes(backend);
+        orderHeaders();
         mBuilt = true;
     }
 
@@ -290,6 +341,50 @@ namespace DemoCommon
         mNotes.emplace_back(fieldId, note);
     }
 
+    void FieldPanel::SetChoices(int fieldId, const std::string &label, const Choices &choices)
+    {
+        mChoices[fieldId] = std::make_pair(label, choices);
+    }
+
+    void FieldPanel::SetCollectionStyle(PanelCollectionId collection, const CollectionStyle &style)
+    {
+        mStyles[collection] = style;
+    }
+
+    const CollectionStyle *FieldPanel::findStyle(PanelCollectionId collection) const
+    {
+        const auto found = mStyles.find(collection);
+        return found == mStyles.end() ? nullptr : &found->second;
+    }
+
+    void FieldPanel::Reveal(PanelCollectionId collection, int element)
+    {
+        mPendingReveal = collection;
+        mPendingElement = element;
+    }
+
+    /// Whether @p node is, or holds, the collection being revealed.
+    bool FieldPanel::isOnRevealPath(int nodeIndex) const
+    {
+        if (mReveal == PanelCollectionId::NONE)
+        {
+            return false;
+        }
+        const Node &node = mNodes[static_cast<size_t>(nodeIndex)];
+        return (node.isCollection && node.collection == mReveal) ||
+               std::any_of(node.items.begin(), node.items.end(),
+                           [this](const Item &item) { return item.isNode && isOnRevealPath(item.index); });
+    }
+
+    void FieldPanel::drawRemoveHelp(PanelCollectionId collection) const
+    {
+        const CollectionStyle *style = findStyle(collection);
+        if (style != nullptr)
+        {
+            ShowTooltip(style->removeHelp);
+        }
+    }
+
     void FieldPanel::openNext() const
     {
         if (mForceOpen)
@@ -306,10 +401,21 @@ namespace DemoCommon
             selfCheck(backend);
         }
 
+        // A button inside the panel asks mid-draw, after its target may have been
+        // drawn already, so a request always waits for the next Draw.
+        mReveal = mPendingReveal;
+        mRevealElement = mPendingElement;
+        mPendingReveal = PanelCollectionId::NONE;
+
         for (const Item &item : mNodes[0].items)
         {
             if (item.isNode)
             {
+                const auto title = mGroupTitles.find(item.index);
+                if (title != mGroupTitles.end())
+                {
+                    ImGui::SeparatorText(title->second.c_str());
+                }
                 drawNode(backend, item.index, PanelIndex());
             }
         }
@@ -322,6 +428,10 @@ namespace DemoCommon
         ImGui::PushID(nodeIndex);
         const ImGuiTreeNodeFlags flags = (node.name == "debug") ? 0 : ImGuiTreeNodeFlags_DefaultOpen;
         openNext();
+        if (isOnRevealPath(nodeIndex))
+        {
+            ImGui::SetNextItemOpen(true);
+        }
         if (ImGui::CollapsingHeader(node.label.c_str(), flags))
         {
             // A collection at the top level (the shapes) is a list under its own
@@ -375,13 +485,26 @@ namespace DemoCommon
             }
         }
 
+        const auto isLeading = [&](const Item &item)
+        {
+            return !item.isNode &&
+                   mLeading.count(backend.GetField(mLeaves[static_cast<size_t>(item.index)].field).id) > 0;
+        };
+        for (const Item &item : node.items)
+        {
+            if (open && isLeading(item))
+            {
+                drawLeaf(backend, mLeaves[static_cast<size_t>(item.index)], index, false);
+            }
+        }
+
         for (size_t i = 0; i < node.items.size(); ++i)
         {
-            if (static_cast<int>(i) == gateItem)
+            const Item &item = node.items[i];
+            if (static_cast<int>(i) == gateItem || isLeading(item))
             {
                 continue;
             }
-            const Item &item = node.items[i];
             if (!item.isNode)
             {
                 const Leaf &leaf = mLeaves[static_cast<size_t>(item.index)];
@@ -403,7 +526,13 @@ namespace DemoCommon
             }
             ImGui::PushID(item.index);
             openNext();
-            if (ImGui::TreeNodeEx(child.label.c_str()))
+            if (isOnRevealPath(item.index))
+            {
+                ImGui::SetNextItemOpen(true);
+            }
+            // The geometry is what a shape is for: it starts open.
+            const bool startsOpen = node.isCollection && node.collection == PanelCollectionId::SHAPES;
+            if (ImGui::TreeNodeEx(child.label.c_str(), startsOpen ? ImGuiTreeNodeFlags_DefaultOpen : 0))
             {
                 drawItems(backend, child, index);
                 ImGui::TreePop();
@@ -437,6 +566,7 @@ namespace DemoCommon
         {
             count -= 1;
         }
+        drawRemoveHelp(node.collection);
         ImGui::EndDisabled();
     }
 
@@ -471,7 +601,12 @@ namespace DemoCommon
             ? ImGuiTreeNodeFlags_DefaultOpen
             : 0;
         openNext();
-        if (ImGui::TreeNodeEx(title, flags))
+        if (node.collection == mReveal)
+        {
+            ImGui::SetNextItemOpen(true);
+        }
+        // The title counts the elements: the id must not change with it.
+        if (ImGui::TreeNodeEx("##list", flags, "%s", title))
         {
             if (resizable)
             {
@@ -502,8 +637,9 @@ namespace DemoCommon
         const Node &node = mNodes[static_cast<size_t>(nodeIndex)];
         const bool removable = HasElementRemove(node.collection) && backend.CanResize(node.collection) &&
                                count > MinCount(node.collection);
+        const CollectionStyle *style = findStyle(node.collection);
         bool remove = false;
-        ImGui::PushID(element);
+        ImGui::PushID(style != nullptr && style->key ? style->key(backend, index) : element);
         if (node.isCompact)
         {
             ImGui::Text("%d", element);
@@ -520,15 +656,32 @@ namespace DemoCommon
         }
         else
         {
-            char label[96];
-            std::snprintf(label, sizeof(label), "%s %d", node.element.c_str(), element);
-            const bool open = node.collection == PanelCollectionId::NEON_RECTS || count == 1;
+            const std::string label = style != nullptr && style->title
+                                          ? style->title(backend, index)
+                                          : node.element + " " + std::to_string(element);
+            const bool open = count == 1; // several open ones bury what comes after them
+            const bool isRevealed = node.collection == mReveal && element == mRevealElement;
             openNext();
-            if (ImGui::TreeNodeEx(label, open ? ImGuiTreeNodeFlags_DefaultOpen : 0))
+            if (isRevealed)
+            {
+                ImGui::SetNextItemOpen(true);
+            }
+            const bool isOpen =
+                ImGui::TreeNodeEx("##element", open ? ImGuiTreeNodeFlags_DefaultOpen : 0, "%s", label.c_str());
+            if (isRevealed)
+            {
+                ImGui::SetScrollHereY(0.0f);
+            }
+            if (isOpen)
             {
                 if (removable)
                 {
                     remove = ImGui::SmallButton("Remove");
+                    drawRemoveHelp(node.collection);
+                }
+                if (style != nullptr && style->intro)
+                {
+                    style->intro(backend, index);
                 }
                 drawItems(backend, node, index);
                 ImGui::TreePop();
@@ -594,6 +747,36 @@ namespace DemoCommon
         return false;
     }
 
+    /// The list of names of a field SetChoices covers.
+    WidgetResult FieldPanel::drawChoices(FieldBackend &backend, const PanelField &field, FieldValue &edited)
+    {
+        const std::pair<std::string, Choices> &entry = mChoices.at(field.id);
+        const FieldChoices choices = entry.second(backend, edited.i);
+        const auto current = std::find_if(choices.options.begin(), choices.options.end(),
+                                          [&edited](const auto &option) { return option.first == edited.i; });
+        const std::string &preview = current == choices.options.end() ? choices.missing : current->second;
+
+        WidgetResult result;
+        result.handled = true;
+        if (!ImGui::BeginCombo(entry.first.c_str(), preview.c_str()))
+        {
+            return result;
+        }
+        for (const auto &option : choices.options)
+        {
+            ImGui::PushID(option.first);
+            const bool isSelected = option.first == edited.i;
+            if (ImGui::Selectable(option.second.c_str(), isSelected) && !isSelected)
+            {
+                edited.i = option.first;
+                result.changed = true;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+        return result;
+    }
+
     void FieldPanel::drawLeaf(FieldBackend &backend, const Leaf &leaf, const PanelIndex &index, bool compact)
     {
         const PanelField &field = backend.GetField(leaf.field);
@@ -628,7 +811,8 @@ namespace DemoCommon
         backend.GetViewportSize(spec.viewportWidth, spec.viewportHeight);
 
         ImGui::BeginGroup();
-        const WidgetResult result = DrawFieldWidget(spec, edited, shown);
+        const WidgetResult result = mChoices.count(field.id) > 0 ? drawChoices(backend, field, edited)
+                                                                 : DrawFieldWidget(spec, edited, shown);
         ImGui::EndGroup();
         storage->SetBool(pinId, ImGui::IsItemActive());
         ShowTooltip(field.help);

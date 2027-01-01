@@ -1,4 +1,5 @@
 #include "panel-hooks.h"
+#include "shape-rect-panel.h"
 
 #include "imgui.h"
 
@@ -116,6 +117,13 @@ namespace DemoCommon
 
     void InstallPanelHooks(FieldPanel &panel, const std::function<int()> &targetRect)
     {
+        InstallShapeRectHooks(panel);
+
+        // The shapes follow the map drawn above the panel; every renderer comes
+        // after them, bottom of the stack first, the debug overlays last.
+        panel.SetHeaderGroups({{"", {"shapes"}},
+                               {"Renderers", {"neon", "droplets", "lensFlare", "spotlight", "debug"}}});
+
         panel.SetAddSeed(PanelCollectionId::SEGMENTS, [](FieldBackend &b, const PanelIndex &e, int)
                          { WriteFloat(b, PanelFieldId::SEGMENT_BOOST, e, SEEDED_SEGMENT_BOOST); });
         panel.SetAddSeed(PanelCollectionId::ARCS, [](FieldBackend &b, const PanelIndex &e, int)

@@ -9,6 +9,8 @@
 #include "color-picker-panel.h"
 #include "layer-order-panel.h"
 #include "panel-hooks.h"
+#include "shape-rect-model.h"
+#include "shape-rect-panel.h"
 #include "slider-controls.h"
 #include "spotlight-tools.h"
 #include "ui-controls.h"
@@ -230,10 +232,7 @@ void DebugUI::Build(EdgeLighting::Config &cfg, EdgeLighting::EdgeLightingEffect 
 
     // The active config carries every animation's current overlay values
     const EdgeLighting::Config &active = effect.GetActiveConfig();
-    buildNeonRectsSection(cfg);
-    buildLayerOrderSection(effect);
-
-    // Every Config field, drawn by walking the field table.
+    clampNeonTarget(cfg);
     int fbW = 0;
     int fbH = 0;
     glfwGetFramebufferSize(mMainWindow, &fbW, &fbH);
@@ -243,10 +242,18 @@ void DebugUI::Build(EdgeLighting::Config &cfg, EdgeLighting::EdgeLightingEffect 
         mHooksInstalled = true;
     }
     mFieldBackend.Bind(&cfg, &active, static_cast<float>(fbW), static_cast<float>(fbH));
+
+    // Geometry, then the renderers and their order, then the tools: what a
+    // renderer draws on is set up above it, and nothing splits the renderers.
+    ImGui::SeparatorText("Shapes and rects");
+    DemoCommon::DrawShapeRectMap(mFieldBackend, mFieldPanel, mNeonTarget);
+    // Every Config field, drawn by walking the field table.
     mFieldPanel.Draw(mFieldBackend);
+    buildLayerOrderSection(effect);
 
     // The panel's Remove button can shrink the rect list under the target.
-    mNeonTarget = std::min(std::max(mNeonTarget, 0), static_cast<int>(cfg.neon.rects.size()) - 1);
+    clampNeonTarget(cfg);
+    ImGui::SeparatorText("Tools");
     DemoCommon::DrawSpotlightTools(mFieldBackend, mNeonTarget);
     buildColorPickerSection(cfg);
     buildAnimationSection(cfg, effect.GetAnimationManager());
@@ -332,29 +339,15 @@ void DebugUI::Render()
 // Sections
 // ---------------------------------------------------------------------------
 
-void DebugUI::buildNeonRectsSection(EdgeLighting::Config &cfg)
+void DebugUI::clampNeonTarget(EdgeLighting::Config &cfg)
 {
-    // The demo keeps at least one rect so every per-rect tool below has one to
+    // The demo keeps at least one rect so every per-rect tool has one to
     // address; the library itself allows an empty group.
     if (cfg.neon.rects.empty())
     {
         cfg.neon.rects.resize(1);
     }
-    const int count = static_cast<int>(cfg.neon.rects.size());
-    mNeonTarget = std::min(std::max(mNeonTarget, 0), count - 1);
-    if (!ImGui::CollapsingHeader("Target rect", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        return;
-    }
-
-    ImGui::SliderInt("Target rect", &mNeonTarget, 0, count - 1);
-    if (ImGui::IsItemHovered())
-    {
-        ImGui::SetTooltip("The rect the hand-written tools address: the colour picker, Match clip\n"
-                          "area to rect, and every animation added from now on. The fields\n"
-                          "below edit every rect, each under its own Rect node. 0 is drawn\n"
-                          "first (backmost).");
-    }
+    mNeonTarget = std::min(std::max(mNeonTarget, 0), static_cast<int>(cfg.neon.rects.size()) - 1);
 }
 
 void DebugUI::buildLayerOrderSection(EdgeLighting::EdgeLightingEffect &effect)
@@ -462,6 +455,7 @@ void DebugUI::buildAnimationSection(EdgeLighting::Config &cfg,
         }
     }
 
+    ImGui::TextDisabled("A new animation acts on %s.", DemoCommon::GetRectLabel(mFieldBackend, mNeonTarget).c_str());
     ImGui::Separator();
 
     // --- Added animation rows ---
@@ -481,8 +475,8 @@ void DebugUI::buildAnimationSection(EdgeLighting::Config &cfg,
     {
         const std::string &name = children[i]->GetName();
         const char *presetName = name.empty() ? "Animation" : name.c_str();
-        char label[80];
-        std::snprintf(label, sizeof(label), "%s##%zu", presetName, i);
+        char label[96];
+        std::snprintf(label, sizeof(label), "%s (Rect %d)##%zu", presetName, children[i]->GetNeonTarget(), i);
         if (DrawAnimationRow(label, *children[i], cfg, /*allowRemove=*/true))
         {
             manager.Detach(children[i]);
@@ -511,10 +505,13 @@ namespace
     {
     public:
         PickerHost(BorderColorPicker &picker, std::unique_ptr<EdgeLighting::Texture2D> &thumb,
-                   EdgeLighting::NeonRectConfig &rect, const EdgeLighting::RectGeometry &geometry)
-            : mPicker(picker), mThumb(thumb), mRect(rect), mGeometry(geometry)
+                   EdgeLighting::NeonRectConfig &rect, const EdgeLighting::RectGeometry &geometry,
+                   const std::string &targetLabel)
+            : mPicker(picker), mThumb(thumb), mRect(rect), mGeometry(geometry), mTargetLabel(targetLabel)
         {
         }
+
+        std::string GetTargetLabel() const override { return mTargetLabel; }
 
         bool LoadImage(const std::string &path) override
         {
@@ -592,6 +589,7 @@ namespace
         std::unique_ptr<EdgeLighting::Texture2D> &mThumb;
         EdgeLighting::NeonRectConfig &mRect;
         const EdgeLighting::RectGeometry &mGeometry; ///< The outline of the rect's shape.
+        std::string mTargetLabel;
     };
 } // namespace
 
@@ -603,6 +601,7 @@ void DebugUI::buildBackgroundSection()
 void DebugUI::buildColorPickerSection(EdgeLighting::Config &cfg)
 {
     EdgeLighting::NeonRectConfig &targetRect = cfg.neon.rects[static_cast<size_t>(mNeonTarget)];
-    PickerHost host(mColorPicker, mColorPickerThumb, targetRect, cfg.GetShapeOf(targetRect).geometry);
+    PickerHost host(mColorPicker, mColorPickerThumb, targetRect, cfg.GetShapeOf(targetRect).geometry,
+                    DemoCommon::GetRectLabel(mFieldBackend, mNeonTarget));
     mColorPickerPanel.Draw(host, RES_DIR);
 }

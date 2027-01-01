@@ -6,6 +6,8 @@ add_executable(edge-lighting-demo
     src/field-panel.cpp
     src/panel-labels.cpp
     src/panel-widgets.cpp
+    src/shape-rect-model.cpp
+    src/shape-rect-panel.cpp
     src/animation-row.cpp
     src/background-panel.cpp
     src/color-picker-panel.cpp

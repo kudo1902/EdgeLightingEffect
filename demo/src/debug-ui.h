@@ -79,6 +79,9 @@ public:
         return mColorPickerPanel.WantsBackdrop() && mColorPicker.HasImage() &&
                mColorPickerThumb && mColorPickerThumb->IsValid();
     }
+    /// Index of the rect the hand-written tools act on: the picker samples for
+    /// its shape, so the backdrop goes there. Always a rect of the config.
+    size_t GetNeonTarget() const { return static_cast<size_t>(mNeonTarget); }
     GLuint GetImageBackdropTextureId() const
     {
         return mColorPickerThumb ? mColorPickerThumb->GetId() : 0;
@@ -86,8 +89,8 @@ public:
     ///@}
 
 private:
-    /// The target rect selector: the one rect the hand-written tools address.
-    void buildNeonRectsSection(EdgeLighting::Config &cfg);
+    /// Keep the rect the hand-written tools address inside the rect list.
+    void clampNeonTarget(EdgeLighting::Config &cfg);
     /// Compositing order of the registered layers. Reorders through
     /// EdgeLightingEffect::SetLayerOrder - no config write, no
     /// re-init.

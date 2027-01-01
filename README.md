@@ -127,13 +127,15 @@ so you can visually verify the sampled stops against the source.
 
 ## Hotkeys (main window)
 
-Same actions are also on the debug UI sliders.
+Same actions are also on the debug UI sliders. The line width, intensity, glow
+radius, hue rate and winding keys act on the rect picked under "Shapes and
+rects"; the winding is its shape's, so it turns every rect on that shape.
 
 | Key | Action |
 | --- | --- |
-| `R` / `F` | inc / dec Neon line width |
-| `I` / `O` | inc / dec Neon intensity |
-| `[` / `]` | dec / inc Neon glow radius |
+| `R` / `F` | inc / dec line width |
+| `I` / `O` | inc / dec intensity |
+| `[` / `]` | dec / inc glow radius |
 | `P` / `L` | inc / dec hue rotation rate |
 | `N` | toggle Neon |
 | `D` | toggle Droplets |
@@ -176,7 +178,8 @@ demo/
   src/ui-controls.h         terminal readout + hotkey list
   src/field-panel.{h,cpp}   the table-driven field panel (ImGui and the
                             standard library only), with its labels, widgets
-                            and hooks; also the animation row, colour picker,
+                            and hooks; also the shapes and rects map
+                            (shape-rect-*), animation row, colour picker,
                             background section, layer-order and spotlight tools
 
 docs/                       documentation - see docs/README.md for the index

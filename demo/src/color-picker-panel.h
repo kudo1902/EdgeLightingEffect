@@ -25,6 +25,8 @@ namespace DemoCommon
     public:
         virtual ~ColorPickerHost() = default;
 
+        /// The rect Apply writes to, by name ("Rect 0 - on Shape 1").
+        virtual std::string GetTargetLabel() const = 0;
         /// Decode the image at @p path and upload its thumbnail. False on failure.
         virtual bool LoadImage(const std::string &path) = 0;
         virtual bool HasImage() const = 0;

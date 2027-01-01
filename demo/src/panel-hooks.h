@@ -16,6 +16,7 @@ namespace DemoCommon
     ///    one before it (0.1 on the base gradient, 0.25 on an arc's or a segment's).
     ///  - Notes: Opaque Only needs an opaque mode, the overlays need a lit neon,
     ///    and a lamp's tint can be reset to white.
+    ///  - Order: the shapes first, then the renderers together.
     ///
     /// @p targetRect names the neon rect those read (the C++ demo's target).
     void InstallPanelHooks(FieldPanel &panel, const std::function<int()> &targetRect);

@@ -64,18 +64,12 @@ namespace DemoCommon
         }
     };
 
-    /// The slot in the shapes collection of the shape neon rect @p rect is drawn
-    /// on: its @c shapeId looked up among the shapes' ids (0, or an id no shape
-    /// carries, is the first shape, slot 0). What every per-rect tool reads the
-    /// rect's outline and glow side through.
-    inline int ShapeSlotOfRect(FieldBackend &backend, int rect)
+    /// The slot in the shapes collection of the shape a reference holding @p id
+    /// resolves to: 0, or an id no shape carries, is the first shape, slot 0.
+    inline int ShapeSlotOfId(FieldBackend &backend, int id)
     {
-        const PanelField *refField = backend.FindField(PanelFieldId::RECT_SHAPE_ID);
         const PanelField *idField = backend.FindField(PanelFieldId::SHAPE_ID);
-        PanelIndex rectIndex;
-        rectIndex.rect = rect;
-        FieldValue ref;
-        if (refField == nullptr || idField == nullptr || !backend.GetValue(*refField, rectIndex, ref) || ref.i <= 0)
+        if (idField == nullptr || id <= 0)
         {
             return 0;
         }
@@ -84,13 +78,28 @@ namespace DemoCommon
         {
             PanelIndex shape;
             shape.item = i;
-            FieldValue id;
-            if (backend.GetValue(*idField, shape, id) && id.i == ref.i)
+            FieldValue shapeId;
+            if (backend.GetValue(*idField, shape, shapeId) && shapeId.i == id)
             {
                 return i;
             }
         }
         return 0;
+    }
+
+    /// The slot of the shape neon rect @p rect is drawn on. What every per-rect
+    /// tool reads the rect's outline and glow side through.
+    inline int ShapeSlotOfRect(FieldBackend &backend, int rect)
+    {
+        const PanelField *refField = backend.FindField(PanelFieldId::RECT_SHAPE_ID);
+        PanelIndex rectIndex;
+        rectIndex.rect = rect;
+        FieldValue ref;
+        if (refField == nullptr || !backend.GetValue(*refField, rectIndex, ref))
+        {
+            return 0;
+        }
+        return ShapeSlotOfId(backend, ref.i);
     }
 } // namespace DemoCommon
 
