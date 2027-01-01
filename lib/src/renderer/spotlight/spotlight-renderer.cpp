@@ -160,7 +160,7 @@ namespace EdgeLighting
     {
         // The strip VBO and the scaled buffer are gone, so are the flags and the
         // reuse key that describe them. Initialize builds them again.
-        mBufferReady = false;
+        mAttributesReady = false;
         mBuilt = false;
         mInitialized = false;
         mScaled.Invalidate();
@@ -349,14 +349,12 @@ namespace EdgeLighting
         mBlitQuad.SetAttribPointer(0, 2, GL_FLOAT, 2 * sizeof(float), 0);
     }
 
-    void SpotlightRenderer::ensureBuffer()
+    void SpotlightRenderer::ensureAttributes()
     {
-        if (mBufferReady)
+        if (mAttributesReady)
         {
             return;
         }
-
-        mVertexArray.SetVertexData(nullptr, MAX_VERTS * sizeof(StripVertex), GL_DYNAMIC_DRAW);
 
         const GLsizei stride = static_cast<GLsizei>(sizeof(StripVertex));
         mVertexArray.SetAttribPointer(0, 2, GL_FLOAT, stride, offsetof(StripVertex, pos));
@@ -367,12 +365,12 @@ namespace EdgeLighting
         mVertexArray.SetAttribPointer(5, 1, GL_FLOAT, stride, offsetof(StripVertex, clipWeight));
         mVertexArray.SetAttribPointer(6, 1, GL_FLOAT, stride, offsetof(StripVertex, spreadFalloff));
 
-        mBufferReady = true;
+        mAttributesReady = true;
     }
 
     void SpotlightRenderer::uploadStrips(const SpotlightConfig &spotlight)
     {
-        ensureBuffer();
+        ensureAttributes();
         mBuilt = true;
 
         BuildStrips(spotlight, mStripVerts);
@@ -382,12 +380,11 @@ namespace EdgeLighting
             return;
         }
 
-        // Sub-data into the ceiling-sized allocation from ensureBuffer: under an
-        // animation this runs every frame, and must not reallocate.
-        mVertexArray.BindBuffer();
-        glBufferSubData(GL_ARRAY_BUFFER, 0,
-                        static_cast<GLsizeiptr>(mStripVerts.size() * sizeof(StripVertex)),
-                        mStripVerts.data());
+        // A new store every time, as the neon's meshes do: under an animation this
+        // runs every frame, and writing into the store the last frame still draws
+        // from makes the driver wait for the GPU.
+        mVertexArray.SetVertexData(mStripVerts.data(), mStripVerts.size() * sizeof(StripVertex),
+                                   GL_DYNAMIC_DRAW);
     }
 
     void SpotlightRenderer::drawLamps(int viewportWidth, int viewportHeight, bool scaled)

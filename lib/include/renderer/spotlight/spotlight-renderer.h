@@ -73,9 +73,8 @@ namespace EdgeLighting
         bool setupShaders();
         void setupBlitGeometry();
 
-        /// Allocate the VBO at its ceiling size and record the attribute layout,
-        /// once: sizing to the live lamp count would reallocate under an animation.
-        void ensureBuffer();
+        /// Record the strips' attribute layout, once per context.
+        void ensureAttributes();
 
         /// Build the strips (@ref SpotlightStrips::BuildStrips) and upload them.
         /// Its inputs are @c Config::spotlight and the resolved clip alone.
@@ -132,8 +131,8 @@ namespace EdgeLighting
         /// does not allocate it every frame.
         std::vector<SpotlightStrips::StripVertex> mStripVerts;
 
-        int mVertexCount = 0;      ///< Vertices @ref uploadStrips last wrote.
-        bool mBufferReady = false; ///< Whether @ref ensureBuffer has run.
+        int mVertexCount = 0;          ///< Vertices @ref uploadStrips last wrote.
+        bool mAttributesReady = false; ///< Whether @ref ensureAttributes has run.
         /// Whether the VBO holds the strips of @c mCurrentSpotlight.
         bool mBuilt = false;
         /// Initialize has run (and no context loss since). Before it,

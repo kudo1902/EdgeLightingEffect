@@ -34,11 +34,11 @@ namespace EdgeLighting
         } StripVertex;
 
         static_assert(sizeof(StripVertex) == 17 * sizeof(float),
-                      "StripVertex must be tightly packed - SpotlightRenderer::ensureBuffer's "
+                      "StripVertex must be tightly packed - SpotlightRenderer::ensureAttributes' "
                       "attribute pointers use sizeof(StripVertex) as the stride.");
 
         inline constexpr int VERTS_PER_LAMP = SPOT_STRIP_SEGMENTS * 6;    ///< Two triangles per segment.
-        inline constexpr int MAX_VERTS = SPOT_MAX_LAMPS * VERTS_PER_LAMP; ///< What the VBO is allocated for.
+        inline constexpr int MAX_VERTS = SPOT_MAX_LAMPS * VERTS_PER_LAMP; ///< The most @ref BuildStrips writes.
 
         /// @c ClipArea resolved into the form the shader uniforms and the strip
         /// solve want: a CENTRED box with a clamped radius. Shared across the rig;
