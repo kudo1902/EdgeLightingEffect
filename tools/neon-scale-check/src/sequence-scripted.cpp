@@ -191,6 +191,26 @@ namespace NeonScaleCheck
                     Push(c.steps, b, VP, 40, "stops changed, then the fade runs on a held config");
                     cases.push_back(std::move(c));
                 }
+                // The stops edited every frame, opaque (the fields stay), then
+                // held, then to and from a stop below full alpha (they go).
+                {
+                    ScriptedCase c;
+                    c.name = "stops-every-frame-" + tag;
+                    Config a = scene(sceneIndex, scale);
+                    Push(c.steps, a, VP, 6, "start");
+                    for (int f = 0; f < 24; ++f)
+                    {
+                        a.neon.rects[0].colorStops = {Stop(0.0f, 0.04f * float(f), 0.3f, 0.9f),
+                                                      Stop(0.5f, 0.9f, 0.5f, 0.1f)};
+                        Push(c.steps, a, VP, 1, "opaque stops moving");
+                    }
+                    Push(c.steps, a, VP, 6, "stops held");
+                    a.neon.rects[0].colorStops[0].color.a = 0.4f;
+                    Push(c.steps, a, VP, 6, "a translucent stop");
+                    a.neon.rects[0].colorStops[0].color.a = 1.0f;
+                    Push(c.steps, a, VP, 6, "opaque again");
+                    cases.push_back(std::move(c));
+                }
                 {
                     ScriptedCase c;
                     c.name = "hue-then-stop-" + tag;
