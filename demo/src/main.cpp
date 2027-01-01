@@ -190,12 +190,12 @@ int main()
                 }
 
                 // Border color picker backdrop: draw the source image inside the
-                // rect so the sampled colours can be verified against it. Neon
+                // target rect so the sampled colours can be verified against it. Neon
                 // composites on top so the glow appears to trace the image edge.
                 if (debugUI.IsImageBackdropEnabled())
                 {
                     const EdgeLighting::Config &shown = gEffect->GetConfig();
-                    const auto &g = shown.GetShapeOf(shown.neon.rects[0]).geometry;
+                    const auto &g = shown.GetShapeOf(shown.neon.rects[debugUI.GetNeonTarget()]).geometry;
                     imageQuad.Draw(w, h, g.position.x, g.position.y,
                                    g.width, g.height,
                                    debugUI.GetImageBackdropTextureId());
