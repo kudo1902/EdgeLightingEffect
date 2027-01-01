@@ -118,15 +118,16 @@ namespace EdgeLighting
             bool settled = false;         ///< Nothing invalidated it on the last frame, so a bake now would be reused.
             bool unavailable = false;     ///< Not on this driver (a program failed, or no half-float target): shade directly.
             glm::ivec2 viewport{0};       ///< The viewport it was decided for.
-            uint64_t gradientVersion = 0; ///< The gradient ring's upload count it was decided for.
+            uint64_t gradientVersion = 0; ///< The gradient ring it was decided for, as @ref RingMotion::fieldVersion.
             float intensity = 0.0f;       ///< NeonRectConfig::intensity it was baked at (I0).
 
             /// The schedule's step for a frame whose config the field can serve:
-            /// @p frameViewport, the gradient ring at @p frameGradientVersion and the
+            /// @p frameViewport, the gradient ring at @p frameGradientVersion
+            /// (@ref RingMotion::fieldVersion, which an opaque ring holds still) and the
             /// neon at @p frameIntensity, which a config change moved since the last
             /// frame if @p intensityMoving; @p firstFrame when the field's programs
             /// were not built before this frame. See the table in cpp-design.html.
-            /// Records the viewport and the upload count, and may set @c settled; the
+            /// Records the viewport and the ring's version, and may set @c settled; the
             /// bake itself is recorded by @ref OnBaked.
             Decision Decide(const glm::ivec2 &frameViewport, uint64_t frameGradientVersion, bool firstFrame,
                             float frameIntensity, bool intensityMoving);
@@ -149,6 +150,27 @@ namespace EdgeLighting
                 intensity = bakedIntensity;
             }
         } LazyBake;
+
+        /// What the gradient ring's last upload means to the fields, seen once per
+        /// frame that prepares the glow. The bakes read no colour of the ring, only
+        /// its alpha: while every texel is opaque a new ring moves the two gathered
+        /// hues alone, which the composite multiplies in, so both fields stay.
+        typedef struct RingMotion
+        {
+            bool moving = false;       ///< An opaque ring replaced the one the last frame drew.
+            uint64_t fieldVersion = 0; ///< The ring as @ref LazyBake::Decide is told of it: 0 while opaque, else its upload count.
+            uint64_t drawnVersion = 0; ///< The upload count last seen; 0 before the first frame.
+
+            /// This frame draws the ring's upload @p version (1 or more), every texel
+            /// of it opaque if @p opaque. A rect's first ring is not motion, or a
+            /// still config would bake a field it never uses.
+            void Observe(uint64_t version, bool opaque)
+            {
+                moving = opaque && drawnVersion != 0 && version != drawnVersion;
+                fieldVersion = opaque ? 0 : version;
+                drawnVersion = version;
+            }
+        } RingMotion;
 
         /// The two limits a neon.frag program shades within, in the px of the pass that
         /// draws. @c mGlowLimits (pass 1b and its field's bake, scaled) and

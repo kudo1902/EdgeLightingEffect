@@ -247,9 +247,10 @@ namespace EdgeLighting
         NeonInputs::BakeLUTs(*this, config);
 
         // The field goes with any config that cannot use it: a hue that stopped
-        // rotating with the intensity still. Whether the ring is opaque is not
-        // asked, being the upload's to say.
-        if (!IsFieldEligible(config, true, mIntensityMoving) ||
+        // rotating with the intensity and the ring's colours still (as the last frame
+        // found them). Whether the ring is opaque is not asked, being the upload's
+        // to say.
+        if (!IsFieldEligible(config, true, mIntensityMoving || mRingMotion.moving) ||
             !FieldFillsRegion(GetAnnulusArea(mGlowBounds),
                               GetFieldRegion(config, mGlowBounds.outer, mGlowField.schedule.viewport.x,
                                              mGlowField.schedule.viewport.y),

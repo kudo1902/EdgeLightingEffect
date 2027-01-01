@@ -192,16 +192,22 @@ namespace EdgeLighting
                 mRingField.keys.Commit(ringKey, true);
             }
         }
+        // A new ring over an opaque one moves only the hues, so it drops neither
+        // field (RingMotion).
+        if (glowReady)
+        {
+            mRingMotion.Observe(mGradientLUT.GetVersion(), mGradientLUT.IsOpaque());
+        }
         LazyBake::Decision field;
         // The first-frame bake is THIS rect's: the programs are shared, so
         // whether they exist says only that another rect built them.
         const bool fieldProgramsBuilt = mFieldProgramsEnsured;
         if (glowReady && !mGlowField.schedule.unavailable && !bypasses(NeonBypass::GLOW_FIELD) &&
-            IsFieldEligible(config, mGradientLUT.IsOpaque(), intensityMoving) &&
+            IsFieldEligible(config, mGradientLUT.IsOpaque(), intensityMoving || mRingMotion.moving) &&
             FieldFillsRegion(GetAnnulusArea(mGlowBounds), fieldRegion, scale) && ensureFieldPrograms() &&
             (mFieldProgramsEnsured = true) && !reuseOffscreen)
         {
-            field = mGlowField.schedule.Decide(viewport, mGradientLUT.GetVersion(), !fieldProgramsBuilt,
+            field = mGlowField.schedule.Decide(viewport, mRingMotion.fieldVersion, !fieldProgramsBuilt,
                                                config.neon.intensity, intensityMoving);
         }
         // The edge ring factored the same way (pass 1r bakes, pass 2r composites in
@@ -216,7 +222,7 @@ namespace EdgeLighting
             if (layout.atlas.x > 0 && layout.atlas.y > 0 && ensureRingFieldPrograms())
             {
                 mRingFieldProgramsEnsured = true;
-                ringField = mRingField.schedule.Decide(viewport, mGradientLUT.GetVersion(), firstFrame,
+                ringField = mRingField.schedule.Decide(viewport, mRingMotion.fieldVersion, firstFrame,
                                                        config.neon.intensity, intensityMoving);
                 if (ringField.bake)
                 {

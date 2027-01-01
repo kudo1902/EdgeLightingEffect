@@ -135,6 +135,7 @@ namespace EdgeLighting
         mFieldProgramsEnsured = false;
         mRingFieldProgramsEnsured = false;
         mIntensityMoving = false;
+        mRingMotion = RingMotion();
 
         mEmission.cache.Invalidate();
         mOffscreen.cache.Invalidate();

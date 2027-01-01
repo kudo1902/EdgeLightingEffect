@@ -288,7 +288,7 @@ namespace EdgeLighting
         // The bake (neon-field-bake.frag) reads:
         //  - the shade uniforms: in the callers, through makeShadeUniforms;
         //  - uSegmentLUT, uArcLUT and the two light blocks: by version, below
-        //    (the gradient ring's version is LazyBake::Decide's own);
+        //    (the gradient ring reaches LazyBake::Decide through RingMotion);
         //  - the glow coverage table: a function of the arcs, segments, shape,
         //    winding and glow radius, all of which are the blocks and uniforms
         //    above, so its re-bakes move nothing the key lacks. Its layout and

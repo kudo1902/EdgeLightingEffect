@@ -216,6 +216,10 @@ namespace EdgeLighting
         /// moves (@ref LazyBake).
         bool mIntensityMoving = false;
 
+        /// Whether an opaque gradient ring changed since the last frame, which the
+        /// fields serve as they serve a rotating hue.
+        NeonDetail::RingMotion mRingMotion;
+
         /// Scratch for the make*Key functions, one per kind. Not state.
         struct KeyScratch
         {

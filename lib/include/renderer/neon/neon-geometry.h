@@ -353,12 +353,12 @@ namespace EdgeLighting
         /// Whether the glow's field (pass 1f) and its composite (pass 1c) serve this
         /// config: @ref IsShadingFactorable, and a frame left to save. Pass 1b is
         /// skipped already when nothing moved, so those are the frames of a rotating
-        /// hue and (@p intensityMoving) of an intensity animation. The cut and the
-        /// cutoffs are no bar: the blit applies them.
-        inline bool IsFieldEligible(const InstanceConfig &config, bool ringOpaque, bool intensityMoving)
+        /// hue and (@p lookMoving) of an intensity animation or an opaque ring whose
+        /// colours change. The cut and the cutoffs are no bar: the blit applies them.
+        inline bool IsFieldEligible(const InstanceConfig &config, bool ringOpaque, bool lookMoving)
         {
             return IsShadingFactorable(config, ringOpaque) &&
-                   (config.neon.hueRotationRate != 0.0f || intensityMoving);
+                   (config.neon.hueRotationRate != 0.0f || lookMoving);
         }
 
         /// Whether the edge ring's field (pass 1r) and composite (pass 2r) serve this
