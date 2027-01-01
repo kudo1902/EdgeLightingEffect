@@ -5,6 +5,18 @@ and what is open. Each entry names the commits it covers; the headers under
 `lib/include/` stay the source of truth, and the topic documents linked here
 hold the detail.
 
+## 2026-12-29 - Second audit: two jumps
+
+An audit of `ac5ebcd3` found V48 and V49, both fixed
+([`review-findings.md`](review-findings.md#items-v48-and-v49-the-second-2026-12-29-audit)).
+What a host sees is in
+[upgrade notes section 35](../guides/upgrade-notes.md#35-a-closing-arc-and-the-flare-on-a-collapsed-side-2026-12-29).
+
+ctest passes 720/720 and every GL gate but `time` and `notch` passes; the 306 images of the
+cover set are identical to a build of `ac5ebcd3`. 14 of the 133 presets differ, as meant:
+each runs `MakeOutlineTracer` or `MakeOutlineCollapse`, and only in frames whose arc is
+within a feather (14 px) of closing. A stored preset baseline must be regenerated.
+
 ## 2026-12-29 - Audit: a negative animated size, and the empty group's phase
 
 An audit of `b2635f60` found I157 and V47, both fixed

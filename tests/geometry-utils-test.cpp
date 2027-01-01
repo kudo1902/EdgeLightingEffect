@@ -214,6 +214,34 @@ TEST(GeometryUtilsTest, SunPositionOnASharpRectFlipsYIntoFragCoord)
     ExpectPoint(topRight, 900, 750);
 }
 
+TEST(GeometryUtilsTest, SunStaysOnTheLineLeftWhenOneSideCollapses)
+{
+    // Arrange: a 600x100 bar whose offset rect goes from a sliver (-49.99) to a
+    // line 500 px long (-50), and a bar whose own height is 0, as an animated size
+    // that overshoots is. Either is a line the sun can ride, not a point.
+    RectGeometry bar = MakeRect(600, 100, 0, Winding::CLOCKWISE);
+    RectGeometry sliver = MakeRect(600, 0.01f, 0, Winding::CLOCKWISE);
+    RectGeometry line = MakeRect(600, 0, 0, Winding::CLOCKWISE);
+    LensFlareConfig before;
+    before.perimeterOffset = -49.99f;
+    LensFlareConfig after;
+    after.perimeterOffset = -50.0f;
+    LensFlareConfig onEdge;
+
+    for (const float position : {0.0f, 0.1f, 0.3f, 0.6f, 0.9f})
+    {
+        before.perimeterPosition = after.perimeterPosition = onEdge.perimeterPosition = position;
+
+        // Act
+        const glm::vec2 byOffset = GetSunFragPosition(after, bar, 800, 400) - GetSunFragPosition(before, bar, 800, 400);
+        const glm::vec2 bySize = GetSunFragPosition(onEdge, line, 800, 400) - GetSunFragPosition(onEdge, sliver, 800, 400);
+
+        // Assert: a hundredth of a px of change moves the sun by about as much.
+        EXPECT_LT(glm::length(byOffset), 0.1f) << "offset -49.99 to -50, position " << position;
+        EXPECT_LT(glm::length(bySize), 0.1f) << "height 0.01 to 0, position " << position;
+    }
+}
+
 TEST(GeometryUtilsTest, SunPositionOfACollapsedRectIsItsCentreWithoutNaN)
 {
     // Arrange: an offset of -500 collapses 800x600 to nothing.

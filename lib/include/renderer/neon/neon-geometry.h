@@ -159,15 +159,16 @@ namespace EdgeLighting
                       "ArcBlockData must match the shader's std140 layout");
 
         /// Packs @c uArcs[].w for arc @p i: bit 0 = it has its own colour stops; bits
-        /// 1-8 how far another arc abuts its start and bits 9 and up its end, each
+        /// 1-8 how far an arc abuts its start and bits 9 and up its end, each
         /// quantised to 0..255 (255 = fully abutting).
         ///
         /// An endpoint's abutment slides its feather from inward (free) to outward
         /// (abutting) in the shaders' @c arcCoverContinuous, so arcs that tile the ring
         /// show no notch and a lone arc lights nothing past its own ends. It is 1 where
-        /// another arc covers the perimeter just beside the endpoint and falls to 0
+        /// an arc covers the perimeter just beside the endpoint and falls to 0
         /// over a feather's width of gap; a hard flip would make a growing arc's tip
-        /// jump as it touches the next.
+        /// jump as it touches the next. The arc's own other end counts, or a lone arc
+        /// closing the ring would keep a notch until its length reaches 1.
         ///
         /// Only the first @p count entries of @p arcs reach the shader, so only they
         /// abut. @p perimeter is the outline's length in px.
@@ -181,8 +182,10 @@ namespace EdgeLighting
             float flags = a.colorStops.empty() ? 0.0f : 1.0f;
 
             float end = a.start + a.length;
-            float tailAmount = 0.0f;
-            float headAmount = 0.0f;
+            // The arc's own far end, across the gap it leaves open.
+            const float ownGap = 1.0f - a.length;
+            float tailAmount = 1.0f - ownGap / tailReach;
+            float headAmount = 1.0f - ownGap / headReach;
             for (int b = 0; b < count; ++b)
             {
                 if (b == i)

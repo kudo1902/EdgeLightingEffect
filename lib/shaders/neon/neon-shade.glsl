@@ -234,7 +234,7 @@ float filamentPieceDistance(int seg, vec2 p, float reach, out float u) {
 
 // uArcs[].w, packed on the CPU by PackArcFlags:
 //   bit 0 (1)        - the arc has its own colour stops (row `a` of uArcLUT)
-//   2 * q, q 0..255  - how far another arc abuts its START (255 = it covers the
+//   2 * q, q 0..255  - how far an arc abuts its START (255 = it covers the
 //                      perimeter immediately before it, 0 = free)
 //   512 * q          - the same for its END
 // The abutment picks each endpoint's feather direction in arcCoverContinuous (0

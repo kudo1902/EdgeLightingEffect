@@ -279,8 +279,8 @@ Bulk data reaches the shader three ways:
 - **UBOs** (std140): `LoopSamplesBlock` (128 perimeter points),
   `SegmentBlock`, `ArcBlock`. Per-frame values that the shader indexes.
   `ArcBlock`'s `.w` is a bitmask, not a bool: bit 0 is "has own colour
-  stops", bits 1 and 2 record whether another arc abuts this one's tail /
-  head, which is what picks each endpoint's feather direction. Packed by
+  stops", bits 1-8 and 9 up record how far an arc abuts this one's tail /
+  head (its own other end counts), 0..255 each, which is what picks each endpoint's feather direction. Packed by
   `PackArcFlags` in both renderers.
 - **LUT textures**, all baked on the CPU as **RGBA8** - float textures are
   deliberately avoided for edge-device compatibility. Two shapes, and

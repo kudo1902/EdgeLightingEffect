@@ -346,10 +346,10 @@ namespace EdgeLighting
             offsetGeom.cornerRadius = std::max(radius + lensFlare.perimeterOffset, 0.0f);
 
             // Both rects share a centre, so the sample already sits in the base
-            // rect's local space. A negative offset large enough to collapse the
-            // rect degenerates to that shared centre.
+            // rect's local space. With one side collapsed the sun rides the line
+            // that is left; with both, it is that shared centre.
             glm::vec2 local(0.0f);
-            if (offsetGeom.width > 0.0f && offsetGeom.height > 0.0f)
+            if (offsetGeom.width > 0.0f || offsetGeom.height > 0.0f)
             {
                 local = GetPointOnRectangle(lensFlare.perimeterPosition, offsetGeom);
             }

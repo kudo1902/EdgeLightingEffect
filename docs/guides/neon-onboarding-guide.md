@@ -840,8 +840,9 @@ Each has an `intensity` and optionally its own `colorStops` laid head to tail
 across it (stop position 0 at `start`, 1 at the end). Where arcs overlap, the
 one with the largest `coverage x intensity` at a sample owns that sample's
 colour (**winner-take-all**). A free arc end fades out over 14 px
-(`HEAD_FEATHER_PX`, `TAIL_FEATHER_PX`) inward; an end that touches another arc
-fades outward instead, so tiled arcs meet with no visible notch. With no arcs
+(`HEAD_FEATHER_PX`, `TAIL_FEATHER_PX`) inward; an end that touches another arc,
+or the arc's own other end, fades outward instead, so tiled arcs and a closing one
+meet with no visible notch. With no arcs
 at all, nothing is lit (only segments can still shine).
 
 | one arc, two free ends | two arcs that tile, each with its own stops |
@@ -1245,8 +1246,8 @@ Default: `arcs = { Arc{} }`, one arc covering the whole ring. Up to 8
 
 Travels to: `ArcBlock` (binding 2), packed by `NeonInputs::PackLightBlockData` as
 `vec4(start, length, intensity, flags)`, where `flags` is a bitmask (bit 0:
-has its own stops; bit 1: another arc abuts its start; bit 2: another abuts
-its end); and `uArcLUT` (unit 2), one 128-texel row per arc. Read by P0
+has its own stops; bits 1-8: how far an arc abuts its start; bits 9 and up:
+its end, each 0..255); and `uArcLUT` (unit 2), one 128-texel row per arc. Read by P0
 (winner-take-all colour), the gather (via the table) and pointwise in
 `neon.frag` (coverage and alpha). No dirty flag: the block is packed on every
 frame and `UniformBuffer::SetData` skips an upload whose bytes did not change;
