@@ -12,6 +12,7 @@
 #include "util/light-ids.h"
 #include "panel-labels.h"
 #include "panel-widgets.h"
+#include "rect-hotkeys.h"
 #include "shape-rect-model.h"
 #include "shape-rect-panel.h"
 #include "imgui.h"
@@ -370,3 +371,73 @@ namespace
         EXPECT_STREQ(FormatFor(1920.0), "%.0f");
     }
 } // namespace
+
+// --- The main window's per-rect hotkeys (demo/src/rect-hotkeys.h) ----------------
+
+namespace
+{
+    /// Three rects, the last two on the second shape.
+    EdgeLighting::Config ThreeRectsOnTwoShapes()
+    {
+        EdgeLighting::Config config;
+        config.shapes.resize(2);
+        config.shapes[0].id = 1;
+        config.shapes[1].id = 2;
+        config.neon.rects.resize(3);
+        config.neon.rects[0].shapeId = 1;
+        config.neon.rects[1].shapeId = 2;
+        config.neon.rects[2].shapeId = 2;
+        return config;
+    }
+} // namespace
+
+TEST(RectHotkeyTest, EveryKeyEditsThePickedRectAndNoOther)
+{
+    for (const int key : {GLFW_KEY_R, GLFW_KEY_F, GLFW_KEY_I, GLFW_KEY_O, GLFW_KEY_LEFT_BRACKET, GLFW_KEY_RIGHT_BRACKET,
+                          GLFW_KEY_P, GLFW_KEY_L})
+    {
+        // Arrange
+        const EdgeLighting::Config before = ThreeRectsOnTwoShapes();
+        EdgeLighting::Config config = before;
+
+        // Act
+        ASSERT_TRUE(EdgeLightingDemo::ApplyRectHotkey(config, 1, key)) << key;
+
+        // Assert
+        EXPECT_TRUE(config.neon.rects[0] == before.neon.rects[0]) << key;
+        EXPECT_FALSE(config.neon.rects[1] == before.neon.rects[1]) << key;
+        EXPECT_TRUE(config.neon.rects[2] == before.neon.rects[2]) << key;
+        EXPECT_TRUE(config.shapes == before.shapes) << key;
+    }
+}
+
+TEST(RectHotkeyTest, TheWindingKeyTurnsThePickedRectsShape)
+{
+    // Arrange
+    const EdgeLighting::Config before = ThreeRectsOnTwoShapes();
+    EdgeLighting::Config config = before;
+
+    // Act
+    ASSERT_TRUE(EdgeLightingDemo::ApplyRectHotkey(config, 2, GLFW_KEY_W));
+
+    // Assert
+    EXPECT_EQ(config.shapes[0].geometry.winding, before.shapes[0].geometry.winding);
+    EXPECT_NE(config.shapes[1].geometry.winding, before.shapes[1].geometry.winding);
+}
+
+TEST(RectHotkeyTest, AnotherKeyAnEmptyListAndAStaleIndexAreSafe)
+{
+    // Arrange
+    const EdgeLighting::Config before = ThreeRectsOnTwoShapes();
+    EdgeLighting::Config other = before;
+    EdgeLighting::Config stale = before;
+    EdgeLighting::Config empty = before;
+    empty.neon.rects.clear();
+
+    // Act / Assert
+    EXPECT_FALSE(EdgeLightingDemo::ApplyRectHotkey(other, 0, GLFW_KEY_Z));
+    EXPECT_TRUE(other == before);
+    EXPECT_FALSE(EdgeLightingDemo::ApplyRectHotkey(empty, 0, GLFW_KEY_R));
+    EXPECT_TRUE(EdgeLightingDemo::ApplyRectHotkey(stale, 9, GLFW_KEY_R));
+    EXPECT_FALSE(stale.neon.rects[2] == before.neon.rects[2]) << "an index past the list is the last rect";
+}

@@ -279,8 +279,8 @@ namespace DemoCommon
         {
             return;
         }
-        ImGui::TextWrapped("Tools act on %s: colour picker, clip copy, new lamps and "
-                           "new animations.",
+        ImGui::TextWrapped("Tools act on %s: colour picker, clip copy, new lamps, new animations and "
+                           "the main window's hotkeys.",
                            GetRectName(targetRect).c_str());
     }
 } // namespace DemoCommon

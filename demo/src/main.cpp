@@ -5,6 +5,7 @@
 #include "debug-ui.h"
 #include "background-quad.h"
 #include "image-quad.h"
+#include "rect-hotkeys.h"
 #include "ui-controls.h"
 #include "gl/capture-util.h"
 #include "util/log-util.h"
@@ -12,6 +13,8 @@
 #include <string>
 
 std::unique_ptr<EdgeLighting::EdgeLightingEffect> gEffect;
+/// The rect picked in the debug window, which the per-rect hotkeys edit.
+size_t gTargetRect = 0;
 
 void OnResize(GLFWwindow *window, int width, int height);
 void OnKey(GLFWwindow *window, int key, int scancode, int action, int mods);
@@ -163,6 +166,7 @@ int main()
             EdgeLighting::Config base = gEffect->GetConfig();
             debugUI.Build(base, *gEffect);
             gEffect->SetConfig(base);
+            gTargetRect = debugUI.GetNeonTarget();
         }
         debugUI.Render();
 
@@ -266,7 +270,7 @@ void OnResize(GLFWwindow * /*window*/, int width, int height)
         geometry.height = static_cast<float>(height) / 2;
 
         gEffect->SetConfig(config);
-        EdgeLightingDemo::PrintCurrentConfig(config, gEffect->GetClock().IsPlaying());
+        EdgeLightingDemo::PrintCurrentConfig(config, gEffect->GetClock().IsPlaying(), gTargetRect);
     }
 }
 
@@ -291,41 +295,6 @@ void OnKey(GLFWwindow *window, int key, int /*scancode*/, int action, int mods)
 
     switch (key)
     {
-    case GLFW_KEY_R:
-    {
-        config.neon.rects[0].lineWidth = std::min(20.0f, config.neon.rects[0].lineWidth + 1.0f);
-        break;
-    }
-    case GLFW_KEY_F:
-    {
-        config.neon.rects[0].lineWidth = std::max(1.0f, config.neon.rects[0].lineWidth - 1.0f);
-        break;
-    }
-    case GLFW_KEY_I:
-    {
-        config.neon.rects[0].intensity = std::min(3.0f, config.neon.rects[0].intensity + 0.1f);
-        break;
-    }
-    case GLFW_KEY_LEFT_BRACKET:
-    {
-        config.neon.rects[0].glowRadius = std::max(1.0f, config.neon.rects[0].glowRadius - 1.0f);
-        break;
-    }
-    case GLFW_KEY_RIGHT_BRACKET:
-    {
-        config.neon.rects[0].glowRadius = std::min(80.0f, config.neon.rects[0].glowRadius + 1.0f);
-        break;
-    }
-    case GLFW_KEY_P:
-    {
-        config.neon.rects[0].hueRotationRate = std::min(5.0f, config.neon.rects[0].hueRotationRate + 0.1f);
-        break;
-    }
-    case GLFW_KEY_L:
-    {
-        config.neon.rects[0].hueRotationRate = std::max(0.0f, config.neon.rects[0].hueRotationRate - 0.1f);
-        break;
-    }
     case GLFW_KEY_SPACE:
     {
         if (gEffect->GetClock().IsPlaying())
@@ -364,24 +333,20 @@ void OnKey(GLFWwindow *window, int key, int /*scancode*/, int action, int mods)
         }
         else
         {
-            config.neon.rects[0].intensity = std::max(0.0f, config.neon.rects[0].intensity - 0.1f);
+            EdgeLightingDemo::ApplyRectHotkey(config, gTargetRect, key);
         }
-        break;
-    }
-    case GLFW_KEY_W:
-    {
-        EdgeLighting::RectGeometry &geometry = EdgeLightingDemo::ShapeOfRect(config).geometry;
-        int w = static_cast<int>(geometry.winding);
-        w = (w + 1) % 2;
-        geometry.winding = static_cast<EdgeLighting::Winding>(w);
         break;
     }
     default:
     {
-        return;
+        if (!EdgeLightingDemo::ApplyRectHotkey(config, gTargetRect, key))
+        {
+            return;
+        }
+        break;
     }
     }
 
     gEffect->SetConfig(config);
-    EdgeLightingDemo::PrintCurrentConfig(config, gEffect->GetClock().IsPlaying());
+    EdgeLightingDemo::PrintCurrentConfig(config, gEffect->GetClock().IsPlaying(), gTargetRect);
 }

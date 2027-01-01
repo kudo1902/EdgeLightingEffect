@@ -127,13 +127,15 @@ so you can visually verify the sampled stops against the source.
 
 ## Hotkeys (main window)
 
-Same actions are also on the debug UI sliders.
+Same actions are also on the debug UI sliders. The line width, intensity, glow
+radius, hue rate and winding keys act on the rect picked under "Shapes and
+rects"; the winding is its shape's, so it turns every rect on that shape.
 
 | Key | Action |
 | --- | --- |
-| `R` / `F` | inc / dec Neon line width |
-| `I` / `O` | inc / dec Neon intensity |
-| `[` / `]` | dec / inc Neon glow radius |
+| `R` / `F` | inc / dec line width |
+| `I` / `O` | inc / dec intensity |
+| `[` / `]` | dec / inc glow radius |
 | `P` / `L` | inc / dec hue rotation rate |
 | `N` | toggle Neon |
 | `D` | toggle Droplets |

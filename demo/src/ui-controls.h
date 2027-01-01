@@ -28,7 +28,7 @@ namespace EdgeLightingDemo
         std::cout << "\n=========================================\n";
         std::cout << "        Neon Edge Lighting Demo\n";
         std::cout << "=========================================\n";
-        std::cout << "Controls:\n";
+        std::cout << "Controls (line, intensity, glow, sweep and winding: the rect picked in the debug window):\n";
         std::cout << "  [R / F]        - Inc / Dec Neon Line Width\n";
         std::cout << "  [I / O]        - Inc / Dec Neon Intensity\n";
         std::cout << "  [[ / ]]        - Dec / Inc Neon Glow Radius\n";
@@ -44,20 +44,27 @@ namespace EdgeLightingDemo
     }
 
     /// One-line, in-place (\r) status strip. Fired on every hotkey, so it must
-    /// stay single-line and terse - see PrintFullConfig for the dump.
-    inline void PrintCurrentConfig(const EdgeLighting::Config &config, bool isPlaying)
+    /// stay single-line and terse - see PrintFullConfig for the dump. It reports
+    /// @p rect, the one the hotkeys edit.
+    inline void PrintCurrentConfig(const EdgeLighting::Config &config, bool isPlaying, size_t rect = 0)
     {
+        if (config.neon.rects.empty())
+        {
+            return;
+        }
+        const size_t index = std::min(rect, config.neon.rects.size() - 1);
+        const EdgeLighting::NeonRectConfig &neon = config.neon.rects[index];
         std::string neonStr = config.neon.enable ? "ON " : "OFF";
-        std::string windingStr = (config.GetShapeOf(config.neon.rects[0]).geometry.winding == EdgeLighting::Winding::CLOCKWISE) ? "CW" : "CCW";
+        std::string windingStr = (config.GetShapeOf(neon).geometry.winding == EdgeLighting::Winding::CLOCKWISE) ? "CW" : "CCW";
         const char *blendItems[] = {"RGB", "HSV", "HSL"};
-        std::string blendStr = blendItems[static_cast<int>(config.neon.rects[0].blendSpace)];
+        std::string blendStr = blendItems[static_cast<int>(neon.blendSpace)];
 
-        std::cout << "\r[Neon] LineW: " << std::setw(3) << config.neon.rects[0].lineWidth
+        std::cout << "\r[Rect " << index << "] LineW: " << std::setw(3) << neon.lineWidth
                   << " | En: " << neonStr
-                  << " | Int: " << std::fixed << std::setprecision(2) << std::setw(4) << config.neon.rects[0].intensity
-                  << " | GlowR: " << std::setprecision(0) << std::setw(3) << config.neon.rects[0].glowRadius
-                  << " | Bloom: " << std::setprecision(2) << std::setw(4) << config.neon.rects[0].bloomStrength
-                  << " | HueRate: " << std::setprecision(2) << std::setw(4) << config.neon.rects[0].hueRotationRate
+                  << " | Int: " << std::fixed << std::setprecision(2) << std::setw(4) << neon.intensity
+                  << " | GlowR: " << std::setprecision(0) << std::setw(3) << neon.glowRadius
+                  << " | Bloom: " << std::setprecision(2) << std::setw(4) << neon.bloomStrength
+                  << " | HueRate: " << std::setprecision(2) << std::setw(4) << neon.hueRotationRate
                   << " | " << windingStr
                   << " | " << blendStr
                   << " | Anim: " << (isPlaying ? "PLAY" : "PAUS")
